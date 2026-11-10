@@ -90,7 +90,45 @@ export function leaksWindow(original, out, n = 8) {
   return false
 }
 
-/** G2 决策：给定候选返回 'allow' | 'redact' | 'confirm' | 'deny' */
+/** G2 决策：给定候选返回 'allow' | 'redact' | 'confirm' | 'deny'（实现见下方 `egressDecision`） */
+/**
+ * §10.1 G1 第 5 项「**访问权限**」（P0-4）——与 G2 的"外发"是**两道不同的闸**：
+ *   · G1 = 这次**访问**（谁、以什么来源）有没有资格看见这条 → 不合格者**不进候选集**；
+ *   · G2 = 看得到的那些，能不能**外发给模型**（sensitivity / cloud_policy / 审批）。
+ * 判据依据（设计原文 L1381）：「G1 检索前置：owner / scope / status / 有效期 / 访问权限」。
+ *
+ * ⚠️ 边界（设计原文 L1384 明令）：**不得把 G2 提前到 G1**——否则"本该本地可见的内容被整条丢掉"。
+ * 所以这里的"访问权限"**不是**"敏感内容能不能进候选集"，而是"**这次访问的性质**是否合法"：
+ *   · `eval_replay`（回放/评测）不是真实用户访问 → 不得读取 personal / sensitive / restricted；
+ *   · `auto_recall`（自动召回）是正常读路径 → 任何敏感级都可进候选集，能不能外发由 **G2** 判；
+ *   · `admin_view` / `user_detail_view` / actor=admin → 最强一档，不受限。
+ */
+export const G1_ACCESS_POLICY = Object.freeze({
+  normal: Object.freeze({ deniedSources: Object.freeze([]) }),   // 回放可以读普通记忆
+  personal: Object.freeze({ deniedSources: Object.freeze(['eval_replay']) }),
+  sensitive: Object.freeze({ deniedSources: Object.freeze(['eval_replay']) }),
+  restricted: Object.freeze({ deniedSources: Object.freeze(['eval_replay']) }),
+  // 注意：`CLOUD_POLICY_BY_SENSITIVITY` 里的 `public` 档**故意不在此登记** ——
+  // DDL 的 `memories.sensitivity` CHECK 只允许 normal/personal/sensitive/restricted，
+  // 库里不会出现 `public`；真出现时走"未登记按最严"（fail-closed），不是漏写。
+})
+
+/** G1 访问权限判定：返回 { allowed, reason } */
+export function g1AccessVerdict({ sensitivity = 'personal', accessSource = 'auto_recall', actor = 'agent' } = {}) {
+  const level = String(sensitivity ?? 'personal')
+  const rule = G1_ACCESS_POLICY[level] ?? G1_ACCESS_POLICY.restricted   // 未登记档位按最严处理
+  const source = String(accessSource ?? 'auto_recall')
+  const who = String(actor ?? 'agent')
+  // 管理员/用户显式查看是最强的一档：不受 deniedSources 限制
+  if (who === 'admin' || source === 'admin_view' || source === 'user_detail_view') {
+    return { allowed: true, reason: null }
+  }
+  if (Array.isArray(rule.deniedSources) && rule.deniedSources.includes(source)) {
+    return { allowed: false, reason: `access_source:${source}` }
+  }
+  return { allowed: true, reason: null }
+}
+
 export function egressDecision(candidate = {}, payload = {}) {
   if (payload.privacyMode === 'local') {
     // 本地模式不外发：全部允许（不越过 G1）

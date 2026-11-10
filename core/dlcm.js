@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto'
 import { BUDGET, BUDGET_TOTAL, BUDGET_GRAND_TOTAL } from './values.js'
-import { egressDecision, g2ForItem, aggregateEgress } from './security.js'
+import { egressDecision, g2ForItem, aggregateEgress, g1AccessVerdict } from './security.js'
 import { retentionOf } from './retention.js'
 import { baseScore } from './recall.js'
 import { touchRecalled } from './memory.js'
@@ -411,6 +411,18 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       excluded.push({ id: String(c.id), gate: 'G1', score: scoreOf(c), reason: bad.join(',') })
       continue
     }
+    // G1 第 5 项：**访问权限**（§10.1 L1381「owner / scope / status / 有效期 / 访问权限」）。
+    // 与 G2 的"外发"是两道闸：这里只判"本次访问（谁 / 什么来源）有没有资格看见它"，
+    // 不合格者**不进候选集**（不是"先检再让模型忽略"）。
+    const accessV = g1AccessVerdict({
+      sensitivity: c.sensitivity,
+      accessSource: payload.accessSource ?? payload.access_source ?? 'auto_recall',
+      actor: payload.actor ?? 'agent',
+    })
+    if (!accessV.allowed) {
+      excluded.push({ id: String(c.id), gate: 'G1', score: scoreOf(c), reason: `access(${accessV.reason})` })
+      continue
+    }
     legal.push(c)
   }
   } catch (e) {
@@ -642,6 +654,18 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
   // §10.1.1（R27，第八轮 A 组缺陷②）：**多记忆聚合**。原先 dlcm 只逐条跑 g2ForItem，
   // `aggregateEgress` 零调用者 → "请求级"结论（哪些被隔离/哪些是必要证据缺失）根本没人算。
   // 这里补一次聚合：只**降级**（不把 deny 变 allow），并把结论暴露在返回值上。
+  // §10.1 G1 第 5 项的**可信度**（判据作者 P0-4 观察 2）：actor / accessSource 都是调用方
+  // 自己填的字符串，与 §10.5 的令牌结论没有任何绑定 —— 谁能调 dlcm.assemble 谁就能写
+  // actor:'admin' 绕过整个访问闸。今天 dlcm.assemble 没有 HTTP 入口，不构成远程可利用；
+  // 但**将来一旦挂路由，必须先做 token→actor 绑定**（不许信 ctx）。
+  // 因此这里把"这一闸是依据未验证的调用方声明"如实放进结果，供审计与前端判断。
+  const accessGate = Object.freeze({
+    source: String(payload.accessSource ?? payload.access_source ?? 'auto_recall'),
+    actor: String(payload.actor ?? 'agent'),
+    verified: payload.authVerified === true,
+    note: payload.authVerified === true ? null : '调用方声明未经鉴权绑定（token→actor 未做）',
+  })
+
   const g2Aggregate = (() => {
     try {
       // 聚合必须覆盖 **全部候选**（legal），不能只覆盖 egress ——

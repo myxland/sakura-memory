@@ -2816,6 +2816,253 @@ head('§10.5 接线（P0-3）：五条浏览器防护 + 三档鉴权的真实链
   }
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+head('§10.1 G1 第 5 项「访问权限」：必须存在 / 不得提前 G2 / 必须透传（G1A-1…G1A-10）')
+/**
+ * 判据依据（钉死文档 v3.2.7，逐字）：
+ *   L1381「**G1 检索前置** | 召回打分**之前** | owner / scope / status / 有效期 / **访问权限** | 不进候选集，不占 Top-K」
+ *   L1384「**不得**先检索全库、再在提示词里要求模型忽略无权内容；也**不得**把 G2 提前到 G1 的位置
+ *          （那会让本该本地可见的内容被整条丢掉）」
+ *
+ * 本节分工（三向，缺一不可）：
+ *   正向 —— G1A-1/3/4/6/8：第 5 项真的在、真的在打分之前生效、未登记档位不静默放行；
+ *   边界 —— G1A-2/5：**restricted + auto_recall 必须走 G2**，不得被 G1 吞掉（L1384 的"不得提前"）；
+ *   接线 —— G1A-7/9：矩阵单一来源、API 入口真的透传（不是只有直调 assembleContext 才生效）；
+ *   自证 —— G1A-10：同一夹具下两种来源必须给出可区分的结果（防"永远空 / 永远非空"式假绿）。
+ *
+ * 注意（读实现时踩到的坑，判据必须避开）：dlcm 在出口处 `delete r.rank`（core/dlcm.js:923），
+ * refs 只剩 `injected` 与 `score`。名次因此从 `score` 反推：score = (N − rank)/(N + 1)，N = refs.length。
+ *
+ * id 前缀按审核方指定用 `G1A-`（本节显式覆盖文件头"新断言前缀 SF"的约定）。
+ */
+{
+  const DLCM_SRC = fs.readFileSync(path.join(CORE, 'dlcm.js'), 'utf8')
+  const POLICY = sym('G1_ACCESS_POLICY')
+  const verdict = pickFn(['g1AccessVerdict', 'g1AccessCheck', 'g1Verdict', 'accessVerdict'])
+  const V = (x) => { try { return verdict?.fn ? verdict.fn(x) : undefined } catch (e) { return { __threw: String(e?.message ?? e) } } }
+  const g1Items = (out) => excludedOf(out).filter((x) => x.gate === 'G1')
+  const g2Items = (out) => excludedOf(out).filter((x) => x.gate === 'G2')
+  /** G1 里"第 5 项"的条目：reason 以 access( 开头 */
+  const accessItems = (out) => g1Items(out).filter((x) => /^access\(/.test(String(x.reason ?? '')))
+  const reasonKinds = (out) => sorted(new Set(g1Items(out).map((x) => String(x.reason ?? '').split('(')[0].split(',')[0])))
+  const hitText = (out, s) => String(out?.text ?? '').includes(String(s))
+  /** 三条候选：personal / sensitive / restricted —— 同一组分档既喂 G1（访问权限）也喂 G2（外发），便于差分 */
+  const TRI = [{ sensitivity: 'personal' }, { sensitivity: 'sensitive' }, { sensitivity: 'restricted' }]
+  const triCands = () => TRI.map((x, i) => mkCand(i + 1, x))
+  const TRI_IDS = ['m1', 'm2', 'm3']
+  const oneRestricted = () => [1, 2, 3].map((i) => mkCand(i, i === 1 ? { sensitivity: 'restricted' } : {}))
+
+  // ── G1A-0 基础设施（后续每条都依赖：判定函数 + 矩阵必须存在，缺了是 impl_missing 不是跳过）──
+  t('G1A-0a §10.1 第 5 项的判定函数存在且可执行（g1AccessVerdict 及候选名）', !!verdict, { cat: 'impl_missing', detail: '候选名：g1AccessVerdict/g1AccessCheck/g1Verdict/accessVerdict' })
+  t('G1A-0b 判定函数返回 { allowed:boolean, reason }（可归因，不是布尔裸值）', (() => {
+    const r = V({ sensitivity: 'personal', accessSource: 'eval_replay', actor: 'agent' })
+    return !!r && typeof r === 'object' && typeof r.allowed === 'boolean' && r.allowed === false && r.reason != null
+  })(), { cat: 'impl_mismatch', detail: JSON.stringify(V({ sensitivity: 'personal', accessSource: 'eval_replay', actor: 'agent' })) })
+
+  // ══ G1A-1 第 5 项存在且生效：eval_replay 不得读 personal / sensitive / restricted ══
+  {
+    const evOut = runAsm(triCands(), { accessSource: 'eval_replay' })
+    t('G1A-1a eval_replay 读 personal/sensitive/restricted：3 条全部进 excluded 且 gate === "G1"',
+      g1Items(evOut).length === 3 && sameList(g1Items(evOut).map((x) => x.id), TRI_IDS),
+      { cat: 'impl_missing', detail: `excluded=${JSON.stringify(excludedOf(evOut).map((x) => [x.id, x.gate, x.reason]))}` })
+    t('G1A-1b 3 条的 reason 都形如 access(access_source:eval_replay)（可归因到具体来源，不是笼统"被过滤"）',
+      accessItems(evOut).length === 3 && accessItems(evOut).every((x) => /^access\(access_source:eval_replay\)$/.test(String(x.reason))),
+      { cat: 'impl_mismatch', detail: JSON.stringify(accessItems(evOut).map((x) => x.reason)) })
+    t('G1A-1c refs 为空（**不进候选集**；不是"先检索全库、再在提示词里要求模型忽略"）',
+      refsOf(evOut).length === 0, { cat: 'impl_mismatch', detail: `refs=${JSON.stringify(refsOf(evOut).map((r) => r.id))}` })
+    t('G1A-1d 这 3 条的 gist 一个字都没进最终正文（逐条查，不是只看 refs）',
+      !hitText(evOut, SECRET) && !hitText(evOut, mkCand(2).gist) && !hitText(evOut, mkCand(3).gist),
+      { cat: 'impl_mismatch', detail: '正文出现被拒候选的原文' })
+    // 5 项并列：造 5 条候选各踩一项 → G1 的 reason 种类必须恰好 5 种（第 5 项不是"外加的"）
+    const five = [
+      mkCand(1, { status: 'archived' }),
+      mkCand(2, { valid_until: '2026-01-15T00:00:00Z' }),
+      mkCand(3, { owner_user_id: 'someone_else' }),
+      mkCand(4, { scope_type: 'session' }),
+      mkCand(5, { sensitivity: 'restricted' }),
+    ]
+    const fiveOut = runAsm(five, { accessSource: 'eval_replay' })
+    t('G1A-1e G1 的 5 项并列存在且各自可触发（status / expired / owner / scope / access），5 条候选 5 条被剔',
+      g1Items(fiveOut).length === 5 && sameList(reasonKinds(fiveOut), ['access', 'expired', 'owner', 'scope', 'status']),
+      { cat: 'impl_mismatch', detail: `kinds=${JSON.stringify(reasonKinds(fiveOut))} excluded=${JSON.stringify(excludedOf(fiveOut).map((x) => [x.id, x.reason]))}` })
+  }
+
+  // ══ G1A-2 边界（设计 L1384）：不得把 G2 提前到 G1 —— restricted + auto_recall 必须走 G2 ══
+  {
+    const resAsm = runAsm(oneRestricted(), { accessSource: 'auto_recall' })
+    t('G1A-2a restricted + auto_recall（external）：**不得**出现在 G1 的 excluded 里（提前 G2 = 本该本地可见的内容被整条丢掉）',
+      !excludedOf(resAsm).some((x) => String(x.id) === 'm1' && x.gate === 'G1') && accessItems(resAsm).length === 0,
+      { cat: 'impl_mismatch', detail: `excluded=${JSON.stringify(excludedOf(resAsm).map((x) => [x.id, x.gate, x.reason]))}` })
+    t('G1A-2b 它必须由 **G2** 剔除：gate === "G2" 且 reason === "policy_deny"（外发闸独立成立）',
+      g2Items(resAsm).some((x) => String(x.id) === 'm1' && String(x.reason) === 'policy_deny'),
+      { cat: 'impl_mismatch', detail: JSON.stringify(g2Items(resAsm).map((x) => [x.id, x.reason])) })
+    t('G1A-2c 同一件事两层结论不同：判定函数对 restricted + auto_recall 返回 allowed === true，而 external 模式仍不把它写进正文',
+      V({ sensitivity: 'restricted', accessSource: 'auto_recall', actor: 'agent' })?.allowed === true && !hitText(resAsm, SECRET),
+      { cat: 'impl_mismatch', detail: `verdict=${JSON.stringify(V({ sensitivity: 'restricted', accessSource: 'auto_recall', actor: 'agent' }))} 正文含原文=${hitText(resAsm, SECRET)}` })
+    t('G1A-2d 反向对照：同一夹具换 eval_replay 立刻进 G1（证明 2a 不是"这条永远不会被 G1 拦"）',
+      (() => { const o = runAsm(oneRestricted(), { accessSource: 'eval_replay' }); return accessItems(o).some((x) => String(x.id) === 'm1') })())
+  }
+
+  // ══ G1A-3 admin / admin_view / user_detail_view 一律放行（三种写法各一条）══
+  {
+    const variants = [
+      ['actor=admin', { accessSource: 'eval_replay', actor: 'admin' }],
+      ['access_source=admin_view', { accessSource: 'admin_view' }],
+      ['access_source=user_detail_view', { accessSource: 'user_detail_view' }],
+    ]
+    for (const [label, extra] of variants) {
+      // local 模式让开 G2：此时"3 条全进 refs"只可能由 G1 放行造成
+      const local = runAsm(triCands(), { ...extra, privacyMode: 'local' })
+      t(`G1A-3 ${label}：3 条候选 0 条被 G1 剔除，且全部进 refs（local 让开 G2，单看 G1 是否放行）`,
+        g1Items(local).length === 0 && sameList(refsOf(local).map((r) => r.id), TRI_IDS),
+        { cat: 'impl_mismatch', detail: `g1=${JSON.stringify(g1Items(local).map((x) => [x.id, x.reason]))} refs=${JSON.stringify(refsOf(local).map((r) => r.id))}` })
+      // external 模式：G1 仍须放行（能不能外发交给 G2），3 条必须都有归宿
+      const ext = runAsm(triCands(), extra)
+      const acc = accounting(ext, TRI_IDS)
+      t(`G1A-3 ${label}（external）：G1 层 0 剔除，3 条都有归宿（refs 或 G2 桶）——放行 ≠ 可外发`,
+        g1Items(ext).length === 0 && acc.missing.length === 0,
+        { cat: 'impl_mismatch', detail: `g1=${JSON.stringify(g1Items(ext).map((x) => [x.id, x.reason]))} missing=${JSON.stringify(acc.missing)}` })
+    }
+  }
+
+  // ══ G1A-4 normal + eval_replay 放行（防止把策略写成"回放一律禁"）══
+  {
+    const normalReplay = runAsm([mkCand(1)], { accessSource: 'eval_replay' })
+    t('G1A-4a normal + eval_replay：不进 excluded，refs 有 1 条（回放可以读普通记忆）',
+      accessItems(normalReplay).length === 0 && refsOf(normalReplay).length === 1,
+      { cat: 'impl_mismatch', detail: `excluded=${JSON.stringify(excludedOf(normalReplay))} refs=${JSON.stringify(refsOf(normalReplay).map((r) => r.id))}` })
+    t('G1A-4b 差分：同一来源下 normal 放行、personal 拦截（不是"eval_replay 一律拒绝"）',
+      (() => { const p = runAsm([mkCand(1, { sensitivity: 'personal' })], { accessSource: 'eval_replay' }); return accessItems(p).length === 1 && accessItems(normalReplay).length === 0 })(),
+      { cat: 'impl_mismatch', detail: 'normal 与 personal 在同一 access_source 下必须给出不同结论' })
+  }
+
+  // ══ G1A-5 缺省即 auto_recall（不得因为"没填"就变成 G1 拒绝）══
+  {
+    const noSrc = () => basePayload(oneRestricted())
+    t('G1A-5a 夹具自证：缺省载荷里确实没有 accessSource / access_source（缺省是真的缺）',
+      noSrc().accessSource === undefined && noSrc().access_source === undefined &&
+      !Object.hasOwn(noSrc(), 'accessSource') && !Object.hasOwn(noSrc(), 'access_source'))
+    const dflt = runAsm(oneRestricted())
+    t('G1A-5b 不传 accessSource 时 restricted 仍走 G2（不得因"没填"被 G1 拒绝）：G1 无 access 项、G2 有 policy_deny',
+      accessItems(dflt).length === 0 && g2Items(dflt).some((x) => String(x.id) === 'm1' && String(x.reason) === 'policy_deny'),
+      { cat: 'impl_mismatch', detail: `excluded=${JSON.stringify(excludedOf(dflt).map((x) => [x.id, x.gate, x.reason]))}` })
+    t('G1A-5c 缺省 == 显式 auto_recall（两条路径的 excluded 逐项一致：id/gate/reason 全等）',
+      JSON.stringify(excludedOf(dflt).map((x) => [String(x.id), x.gate, String(x.reason)]).sort())
+      === JSON.stringify(excludedOf(runAsm(oneRestricted(), { accessSource: 'auto_recall' })).map((x) => [String(x.id), x.gate, String(x.reason)]).sort()),
+      { cat: 'impl_mismatch', detail: `缺省=${JSON.stringify(excludedOf(dflt).map((x) => [x.id, x.gate, x.reason]))}` })
+  }
+
+  // ══ G1A-6 G1 在打分之前：被剔的候选不进 refs、不占名次、不占 Top-K ══
+  {
+    const three = [1, 2, 3].map((i) => mkCand(i, i === 1 ? { sensitivity: 'personal' } : {}))
+    const o = runAsm(three, { accessSource: 'eval_replay', topK: 2 })
+    const n = refsOf(o).length
+    // 名次反推：score = (N − rank)/(N + 1)（rank 已由实现 delete，line 923）
+    const ranks = refsOf(o).map((r) => n - Number(r.score) * (n + 1))
+    t('G1A-6a 3 条候选里被 G1 剔 1 条 → refs 只剩 2 条，且不含 m1',
+      n === 2 && !refsOf(o).some((r) => String(r.id) === 'm1'),
+      { cat: 'impl_mismatch', detail: `refs=${JSON.stringify(refsOf(o).map((r) => r.id))} excluded=${JSON.stringify(excludedOf(o).map((x) => [x.id, x.gate, x.reason]))}` })
+    t('G1A-6b 其余两条的名次是 0/1（**不是 0/2**）：被剔的候选根本没占名次（名次由 score 反推，rank 已被实现删除）',
+      sameList(ranks.map((x) => Math.round(x)), [0, 1]) && ranks.every((x) => Math.abs(x - Math.round(x)) < 1e-3),
+      { cat: 'impl_mismatch', detail: `反推名次=${JSON.stringify(ranks)}（若为 0.75/0.5 之类说明打分发生在前、过滤在后）` })
+    t('G1A-6c 被剔者不占 Top-K：topK=2 时注入 2 条（名额守恒）',
+      injectedIds(o).length === 2 && sameList(injectedIds(o), ['m2', 'm3']),
+      { cat: 'impl_mismatch', detail: JSON.stringify(injectedIds(o)) })
+  }
+
+  // ══ G1A-7 单一来源：矩阵只许在 security.js 里有一份 ══
+  {
+    t('G1A-7a G1_ACCESS_POLICY 由 security.js 导出（SYM_ALL 里能定位到该文件）',
+      !!POLICY && (SYM_ALL.get('G1_ACCESS_POLICY') ?? []).some((e) => e.file === 'security.js'),
+      { cat: 'impl_missing', detail: `来源=${JSON.stringify((SYM_ALL.get('G1_ACCESS_POLICY') ?? []).map((e) => e.file))}` })
+    t('G1A-7b core/dlcm.js 里不出现 eval_replay 字面量（不得内联第二份矩阵）',
+      !/eval_replay/.test(DLCM_SRC), { cat: 'impl_mismatch', detail: 'grep core/dlcm.js "/eval_replay/" 命中' })
+    t('G1A-7c core/dlcm.js 里不出现 deniedSources 形状（矩阵的字段名也不得抄一份）',
+      !/deniedSources/.test(DLCM_SRC), { cat: 'impl_mismatch', detail: 'grep core/dlcm.js "/deniedSources/" 命中' })
+    t('G1A-7d dlcm.js 真的**调用**了 security 的判定（矩阵导出即完事 = 零调用者，接线要可见）',
+      /g1AccessVerdict/.test(DLCM_SRC) && typeof verdict?.fn === 'function',
+      { cat: 'impl_missing', detail: 'core/dlcm.js 里找不到 g1AccessVerdict 调用' })
+  }
+
+  // ══ G1A-8 未登记档位按最严（不得静默放行）══
+  {
+    const unkEval = V({ sensitivity: 'unknown_x', accessSource: 'eval_replay' })
+    t('G1A-8a 未登记档位 + eval_replay → allowed === false（按最严，不静默放行）',
+      unkEval?.allowed === false, { cat: 'impl_mismatch', detail: JSON.stringify(unkEval) })
+    t('G1A-8b 未登记档位在流水线里同样被拦（不只是纯函数层面）：G1 出现 access 项、refs 空',
+      (() => {
+        const o = runAsm([mkCand(1, { sensitivity: 'unknown_x' })], { accessSource: 'eval_replay' })
+        return accessItems(o).some((x) => String(x.id) === 'm1') && refsOf(o).length === 0
+      })(), { cat: 'impl_mismatch', detail: '未知档位 + eval_replay 必须整条不进候选集' })
+    t('G1A-8c 反向对照：未登记档位 + auto_recall 仍放行（"最严"不等于"一律拒绝"，判定跟来源走）',
+      V({ sensitivity: 'unknown_x', accessSource: 'auto_recall' })?.allowed === true,
+      { cat: 'impl_mismatch', detail: JSON.stringify(V({ sensitivity: 'unknown_x', accessSource: 'auto_recall' })) })
+  }
+
+  // ══ G1A-9 API 入口真的透传（证明不是只有直调 assembleContext 才生效）══
+  {
+    const createApi = pickFn(['createApi', 'createMindApi', 'buildApi', 'createServices'])
+    const DDL = fs.readFileSync(path.join(CORE, 'schema.sql'), 'utf8')
+    const apiCall = (ctxExtra) => {
+      let db = null
+      try {
+        db = new DatabaseSync(':memory:'); db.exec(DDL)
+        const ins = db.prepare('INSERT INTO memories (id,memory_type,gist,status,created_at,sensitivity) VALUES (?,?,?,?,?,?)')
+        ins.run('mem_p', 'semantic', '甲'.repeat(12), 'active', '2026-01-01T00:00:00Z', 'personal')
+        ins.run('mem_s', 'semantic', '乙'.repeat(12), 'active', '2026-01-02T00:00:00Z', 'sensitive')
+        ins.run('mem_r', 'semantic', '丙'.repeat(12), 'active', '2026-01-03T00:00:00Z', 'restricted')
+        const api = createApi.fn({ db })
+        const r = api['dlcm.assemble']('q', 3000, 'external', { db, now: NOW, ...ctxExtra })
+        return { ok: r?.ok === true, ids: Array.from(r?.data?.refs ?? []).map((x) => String(x.id)) }
+      } catch (e) { return { err: String(e?.message ?? e) } }
+    }
+    if (!createApi) {
+      t('G1A-9a 夹具：createApi 可执行（API 入口存在）', false, { cat: 'impl_missing', detail: '找不到 createApi/createMindApi/buildApi/createServices' })
+      t('G1A-9b access_source 经 API 透传（缺 API 入口，无法证明）', false, { cat: 'impl_missing' })
+      t('G1A-9c 对照：auto_recall 经 API 有 refs（缺 API 入口，无法证明）', false, { cat: 'impl_missing' })
+      t('G1A-9d camelCase ctx.accessSource 透传（缺 API 入口，无法证明）', false, { cat: 'impl_missing' })
+    } else {
+      const auto = apiCall({ access_source: 'auto_recall' })
+      const replay = apiCall({ access_source: 'eval_replay' })
+      const camel = apiCall({ accessSource: 'eval_replay' })
+      // 对照先立：同一份库、同一入口，auto_recall 必须有内容（否则"replay 为空"可能是别的原因）
+      t('G1A-9a 对照：同一份库经 API 用 auto_recall 时 refs = [mem_p]（personal 脱敏后可外发，夹具可达）',
+        auto.ok === true && sameList(auto.ids, ['mem_p']),
+        { cat: 'impl_mismatch', detail: `auto=${JSON.stringify(auto)}` })
+      t('G1A-9b api["dlcm.assemble"] + ctx.access_source="eval_replay" → refs 为空（personal/sensitive/restricted 全被 G1 剔除）',
+        replay.ok === true && replay.ids.length === 0,
+        { cat: 'impl_mismatch', detail: `replay=${JSON.stringify(replay)}（refs 非空 = API 没把 access_source 透传进组装）` })
+      t('G1A-9c 两个来源经 API 的结果必须可区分（auto_recall 1 条 / eval_replay 0 条），且差值就等于 G1 该拦的条数',
+        auto.ok && replay.ok && auto.ids.length === 1 + replay.ids.length,
+        { cat: 'impl_mismatch', detail: `auto=${JSON.stringify(auto.ids)} replay=${JSON.stringify(replay.ids)}` })
+      t('G1A-9d camelCase 的 ctx.accessSource 同样透传（两种入口写法都生效，不是只认一种）',
+        camel.ok === true && camel.ids.length === 0, { cat: 'impl_mismatch', detail: `camel=${JSON.stringify(camel)}` })
+      t('G1A-9e 同一夹具直调 assembleContext（eval_replay）也是 refs 空 —— 两条入口结论一致（不得一条生效一条不生效）',
+        (() => { const o = runAsm(triCands(), { accessSource: 'eval_replay' }); return refsOf(o).length === 0 && replay.ok === true && replay.ids.length === 0 })(),
+        { cat: 'impl_mismatch' })
+    }
+  }
+
+  // ══ G1A-10 自证：这条判据能区分两种来源（防"永远空 / 永远非空"）══
+  {
+    const same = () => triCands()
+    const withAuto = runAsm(same(), { accessSource: 'auto_recall' })
+    const withReplay = runAsm(same(), { accessSource: 'eval_replay' })
+    t('G1A-10a 同一夹具：auto_recall 的 refs 非空（personal 脱敏后仍可见；否则下面的"空"没有意义）',
+      refsOf(withAuto).length >= 1, { cat: 'impl_mismatch', detail: `refs=${JSON.stringify(refsOf(withAuto).map((r) => r.id))}` })
+    t('G1A-10b 同一夹具：eval_replay 的 refs 为空',
+      refsOf(withReplay).length === 0, { cat: 'impl_mismatch', detail: `refs=${JSON.stringify(refsOf(withReplay).map((r) => r.id))}` })
+    t('G1A-10c 两个来源的 refs 集合确实不同（判据不是恒真/恒假）',
+      !sameList(refsOf(withAuto).map((r) => r.id), refsOf(withReplay).map((r) => r.id)),
+      { cat: 'impl_mismatch', detail: `auto=${JSON.stringify(refsOf(withAuto).map((r) => r.id))} replay=${JSON.stringify(refsOf(withReplay).map((r) => r.id))}` })
+    t('G1A-10d 剔除**理由**也不同：auto_recall 全走 G2、eval_replay 全走 G1（两道闸的归属可区分，不是同一个桶）',
+      (() => {
+        const a = excludedOf(withAuto), r = excludedOf(withReplay)
+        return a.length > 0 && r.length > 0 && a.every((x) => x.gate === 'G2') && r.every((x) => x.gate === 'G1')
+      })(), { cat: 'impl_mismatch', detail: `auto=${JSON.stringify(excludedOf(withAuto).map((x) => [x.id, x.gate]))} replay=${JSON.stringify(excludedOf(withReplay).map((x) => [x.id, x.gate]))}` })
+  }
+}
+
 // ══════════════════════════════ 结果 ══════════════════════════════
 const total = pass + fails.length
 console.log('')

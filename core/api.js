@@ -1090,6 +1090,10 @@ export function createApi(options = {}) {
         graphSeeds: ctx.graphSeeds ?? ctx.meta?.graphSeeds,
         graphHops: ctx.graphHops ?? ctx.meta?.graphHops,
         topK: ctx.topK ?? ctx.meta?.topK,
+        // §10.1 G1 第 5 项「访问权限」需要"谁在访问/以什么来源" —— 与 V 需要 queryVector 同理，
+        // 由调用方（API 的 meta）提供；缺省时 dlcm 按 auto_recall/agent 处理。
+        actor: ctx.actor ?? ctx.meta?.actor,
+        accessSource: ctx.accessSource ?? ctx.access_source ?? ctx.meta?.access_source,
       })
       // §7.3 强制保留内容超预算 → 不得静默裁剪
       // §7.3 / A-5 裁决：宪法（含安全规则）超预算 → 不得静默裁剪，整次拒绝；
