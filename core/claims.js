@@ -99,11 +99,15 @@ export function deriveEvidence(db, claimText, refs = [], { minRatio = RELEVANCE_
   const list = Array.isArray(refs) ? refs : []
   const valid = []
   const invalid = []
-  const seen = new Set()
+  const seen = new Set()      // 已计入的**有效**引用（决定 count）
+  const seenAny = new Set()   // 已出现过的引用（不论有效与否，决定"是否重复"）
   for (const r of list) {
     const mid = String(r?.memory_id ?? r?.memoryId ?? r?.id ?? '')
     if (!mid) { invalid.push({ memory_id: null, reason: 'EMPTY_REF' }); continue }
-    if (seen.has(mid)) { invalid.push({ memory_id: mid, reason: 'DUPLICATE_REF' }); continue }
+    // 重复判定要**先于**有效性判定：否则"重复的无效引用"会被报成两条 IRRELEVANT_EVIDENCE/其他原因，
+    // 把"这条其实是重复提交"的信息丢掉（判据作者实测的诊断精度问题）。
+    if (seenAny.has(mid)) { invalid.push({ memory_id: mid, reason: 'DUPLICATE_REF' }); continue }
+    seenAny.add(mid)
     const v = refValidityOf(db, mid)
     if (!v.ok) { invalid.push({ memory_id: mid, reason: v.reason }); continue }
     const rel = relevanceOf(claimText, `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`, { minRatio })
