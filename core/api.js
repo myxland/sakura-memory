@@ -6,6 +6,7 @@ import { recordRelationshipEvent, applyRelationEvent } from './relation.js'
 import { applyDrift } from './persona.js'
 import { recordStumble, solidifySkill } from './learn.js'
 import { runOuterGates } from './locks.js'
+import { normalizeText, deriveEvidence } from './claims.js'
 import { runGates, DEFAULT_GATES, lockOfDim, TRAIT_DIMS } from './locks.js'
 import { passesGate as decayPassesGate, strengthAtT, lifecycleState } from './decay.js'
 /**
@@ -466,30 +467,32 @@ export function createApi(options = {}) {
           }
         } catch { /* 习惯链失败不阻断记忆写入（它不是主数据） */ }
 
-        // §6.6：**自我声称的证据入账**（W-4 治理链）。
-        // 判据作者判决 4：`self_claims` 表在 core 里**零读零写**，`selfClaimActivation` 零调用
-        // → "≥3 条跨 ≥7 天证据才激活"这条规则在生产上永不发生。
-        // 这里按数据入账：本轮若带了自我声称文本（`selfClaim` / `self_claim`），记一次证据。
+        // §6.6 + 裁决 R8-2（2026-11-10）：**自我声称的证据入账**。
+        // 口径（人类原文要点）：
+        //   · evidence_refs 存可追溯记忆引用；evidence_count = count(distinct **有效** memory_id)，派生；
+        //   · 重复/无效（不存在/已删/隔离）/关联性不通过 的引用都不计入；
+        //   · distinct 只证明"来源不同"，**不能代替关联性** → claims.js 里两道校验分开做。
         try {
-          // ① 文本规范化：去空白/标点、全角转半角、小写 —— 否则"我很有耐心"与"我很有耐心。"会各占一行，
-          //    同一句声称永远不会攒够证据（判据作者实测的"过窄"）。
-          const normalizeClaim = (s) => String(s ?? '')
-            .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-            .replace(/[\s\p{P}\p{S}]/gu, '')
-            .toLowerCase()
-          // ② 证据闸：只"说一句"不算证据 —— 必须有 evidence（判据作者实测的"过宽"：
-          //    同一句 claim 配同一条无关注记重复 3 次就能激活）
-          const hasEvidence = Array.isArray(turn.evidence) ? turn.evidence.length > 0
-            : Boolean(turn.selfClaimEvidence ?? turn.evidenceRefs ?? turn.evidence_refs)
-          const claimText = hasEvidence ? normalizeClaim(turn.selfClaim ?? turn.self_claim) : ''
-          if (claimText) {
-            const row = db.prepare('SELECT id, evidence_count, first_seen_at FROM self_claims WHERE text = ?').get(claimText)
+          const claimRaw = String(turn.selfClaim ?? turn.self_claim ?? '')
+          const claimKey = normalizeText(claimRaw)
+          const refsIn = Array.isArray(turn.evidence) ? turn.evidence
+            : (Array.isArray(turn.evidenceRefs) ? turn.evidenceRefs
+              : (Array.isArray(turn.evidence_refs) ? turn.evidence_refs : []))
+          if (claimKey && refsIn.length > 0) {
+            const row = db.prepare('SELECT id, evidence_refs, first_seen_at FROM self_claims WHERE text = ?').get(claimKey)
+            // 合并新旧引用（按 memory_id 去重），再按"当前有效引用"重算
+            let prev = []
+            try { prev = JSON.parse(String(row?.evidence_refs ?? '[]')) } catch { prev = [] }
+            const merged = [...prev, ...refsIn.map((r) => ({ ...(typeof r === 'object' ? r : { memory_id: r }), at: String(at) }))]
+            const derived = deriveEvidence(db, claimRaw, merged)
+            const refsJson = JSON.stringify(derived.valid)
+            const activeFlag = 0 // 激活只由 maintain 判定（按当前有效引用重算），写入侧不置 1
             if (row) {
-              db.prepare('UPDATE self_claims SET evidence_count = evidence_count + 1, last_seen_at = ? WHERE id = ?')
-                .run(String(at), String(row.id))
+              db.prepare('UPDATE self_claims SET evidence_refs = ?, evidence_count = ?, last_seen_at = ? WHERE id = ?')
+                .run(refsJson, derived.count, String(at), String(row.id))
             } else {
-              db.prepare('INSERT INTO self_claims (id, text, evidence_count, first_seen_at, last_seen_at, weight, active) VALUES (?,?,1,?,?,0,0)')
-                .run(`sc_${crypto.randomUUID().slice(0, 12)}`, claimText, String(at), String(at))
+              db.prepare('INSERT INTO self_claims (id, text, evidence_refs, evidence_count, first_seen_at, last_seen_at, weight, active) VALUES (?,?,?,?,?,?,0,?)')
+                .run(`sc_${crypto.randomUUID().slice(0, 12)}`, claimKey, refsJson, derived.count, String(at), String(at), activeFlag)
             }
           }
         } catch { /* 声称链失败不阻断记忆写入 */ }
@@ -943,9 +946,14 @@ export function createApi(options = {}) {
       let claimsActivated = 0
       if (opts.activateClaims !== false) {
         try {
-          const rows = db.prepare('SELECT id, evidence_count, first_seen_at, last_seen_at, active FROM self_claims').all()
-          const upd = db.prepare('UPDATE self_claims SET active = ? WHERE id = ?')
+          const rows = db.prepare('SELECT id, text, evidence_refs, evidence_count, first_seen_at, last_seen_at, active FROM self_claims').all()
+          const upd = db.prepare('UPDATE self_claims SET active = ?, evidence_count = ? WHERE id = ?')
           for (const row of rows) {
+            // 裁决 R8-2：**不得**相信写入时算过的 evidence_count —— 记忆可能被删除/撤回，
+            // 激活判断前必须按"当前有效引用"重算（deriveEvidence 内含有效性 + 关联性两道校验）。
+            let refsNow = []
+            try { refsNow = JSON.parse(String(row.evidence_refs ?? '[]')) } catch { refsNow = [] }
+            const evidenceCountNow = deriveEvidence(db, String(row.text ?? ''), refsNow).count
             const first = Date.parse(String(row.first_seen_at ?? ''))
             const last = Date.parse(String(row.last_seen_at ?? ''))
             const spanDays = Number.isFinite(first) && Number.isFinite(last) ? (last - first) / 86400000 : 0
@@ -953,12 +961,13 @@ export function createApi(options = {}) {
             // 会让"跨度"瞬间满足 7 天。跨度上界与 epoch 哨兵都排除（判据作者实测 #6）。
             const stale = !Number.isFinite(first) || first <= 0 || String(row.first_seen_at ?? '').startsWith('1970-01-01')
             if (stale || spanDays > 365) { continue }
-            const verdict = selfClaimActivation({ evidenceCount: Number(row.evidence_count ?? 0), spanDays })
+            const verdict = selfClaimActivation({ evidenceCount: evidenceCountNow, spanDays })
             const nextActive = verdict.active === true ? 1 : 0
-            if (nextActive !== Number(row.active ?? 0)) {
-              upd.run(nextActive, String(row.id))
-              if (nextActive === 1) claimsActivated += 1
-            }
+            // 裁决 R8-2：「evidence_count 是**派生**，不是独立事实来源」——
+            // 所以 **每次 maintain 都要无条件回写**派生值（原实现只在 active 翻转时才写，
+            // 于是"删掉一条证据后计数仍是 3"，缓存与事实脱节；判据作者 T-9c 抓到的就是这个）。
+            upd.run(nextActive, evidenceCountNow, String(row.id))
+            if (nextActive === 1 && Number(row.active ?? 0) !== 1) claimsActivated += 1
           }
           push('self_claims', true, `activated=${claimsActivated}`)
         } catch (e2) { push('self_claims', false, String(e2.message)); degraded.push('self_claims') }

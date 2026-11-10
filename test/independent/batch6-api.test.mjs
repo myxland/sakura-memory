@@ -99,6 +99,8 @@ const UNDECIDED = [
   '【登记·docStatus: self_declared】§7.5 重建十步的**英文标识符**（`REBUILD_STEPS`）是实现命名，文档只有中文十步；判据不替它发明英文名，只要求：项数=10、互不相同、与 `rebuild` 出参同源（G-12a…d），并且中文名逐字等于文档（G-12e2，错一个字即红）——中文名才是裁决锚，英文名靠 G-12f 与之一一对应。',
   '计数类参数（topK / rrfK / graphHops / dailyQuota / maxItems / maxChars / *AfterDays / restoreMaxItems）的"必须整数"：文档给的是整数计数，未直说"非整数要拒" → 判据按"参与名额守恒的计数"要求拒非整数',
   '【登记·待裁决（OB 节发现，2026-11-10）】`memory.maintain` 的出参键集出现**两套口径**：文档 §9.1 第 14 行只给 10 键（`at, nowMs, checked, transitioned, embeddingsMissing, weakest, pack, steps, degraded, ok`）；实现 `API_CATALOG_META["memory.maintain"].output` 现在声明 **13 键**（多 `reinforced` / `outbox` / `outboxResult`），且这三键放在 `output`（=文档键集位）而**不是** `extraOutput`（本项目"文档外键必须走 extraOutput"的纪律）。同时判据侧 `I-<方法>` 循环用的是 `DOC_EXPECT[name]`（不含 maintain）→ 对第 14 个方法走的是"文档未定义键集"分支，只校验"声明=实际"，于是**"文档键集"这条线对 maintain 完全空转**。三选一：① 文档 §9.1 补这 3 键；② 实现把它们移到 `extraOutput`；③ 判据把 `DOC_EXPECT_AUTHORIZED` 接进 `I-` 循环（会立刻红）。OB-10b/c/g 只锁"出参真的带 outbox/outboxResult 且被显式声明"，不替你选。',
+  '【登记·docStatus: self_declared（T 节，2026-11-10）】**"ctx / meta / turn 三者都不给时间"落 `1970-01-01T00:00:00.000Z`**：文档 §9.1 只说"逻辑时刻由宿主给"，未规定"一个都不给"该怎么办；实现取 `?? new Date(0).toISOString()` 静默兜底。T-5 如实锁这个**自设口径**（写成绿、消息里标明"这是自设口径、非文档规定"），T-5c 另锁"epoch 证据不得骗过声称激活"（陈旧行守卫）。要不要改成抛 `VALIDATION_ERROR`（fail-closed）属裁决项：抛错的代价是"宿主没给时间"从静默降级变成整轮 encode 失败；不抛的代价是"1970 行"会永久留在库里。判据不替你选，两种都已被 T-5/T-5c 区分得开（变异 M4 实测：改成抛错 → 只 T-5 一条红）。',
+  '【登记·已知局限（T 节）】`encode` 判定"ctx 有没有给时间"用的是**哨兵比较**：`fromCtx !== "1970-01-01T00:00:00.000Z"` 才认 ctx 的值（`core/api.js` encode 的 `at`）。后果：调用方**显式**把 `ctx.now` 设成 epoch（=1970）时，会被当成"没给"，从而被 `meta.timestamp` 覆盖。这个口子在"不允许无声回落 epoch"的语义下是自洽的（显式 epoch 与缺省 epoch 无法区分本身就是实现选择），但它意味着「`ctx.now` 严格优先于 `meta.timestamp`」有一个例外。T-3 只锁"ctx 与 meta 都给**真实时刻**时的优先级"，不锁 epoch 这个特例 —— 若将来改成"显式给了就用哨兵之外的方式记录"，T-3 不需改。',
   '【登记·已知局限（OB 节）】§9.2 默认消费路径：`processOutbox` 对**没有 handler** 的类型是"记 `unhandled` + 直接标 `done`"（`events.js` 的 `typeof h !== "function"` 分支）。后果：`outboxStats()` 的 `done` **混计**了"真的投递成功"与"根本没人处理"，且 `unhandled` 只存在于**当次** `outboxResult` 里，事后（换一个进程再看库）无法区分。OB-11 只锁"不得静默丢弃（必须能在当次出参里归因）"；若要事后可查，应写 `last_error=no_handler` 或给一个独立状态。',
 ]
 
@@ -3593,6 +3595,415 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     check(CAT.MISMATCH, 'OB-11 没有 handler 的类型不得静默丢弃：当次 unhandled 必须列出该类型（可归因）',
       same(r.unhandled, ['intention.due']) && r.claimed === 1 && row?.status === 'done',
       `unhandled=${show(r.unhandled)} claimed=${show(r.claimed)} status=${show(row?.status)}`)
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 8.20 §6.6 / §9.1 逻辑时刻**来源**（T-1…T-6）
+// ════════════════════════════════════════════════════════════════════
+// 为什么单开一节（这是"形状全绿、功能全废"的典型样本，判据作者实测）：
+//   `memory.encode` 的逻辑时刻原本是 `const at = nowOf(ctx)`，而 `ctx` 是**第三个**参数。
+//   宿主只给 `meta.timestamp`（最常见形态）时 `nowOf(ctx)` 得到 1970-01-01 →
+//   所有"**按时间差**判定"的功能（习惯升格 30 天窗口、声称激活 ≥7 天、learn 观察期 7 天、
+//   outbox 退避 1s→2s→4s）**静默永不发生**；而键集/类型/是否在场这些**形状**断言全绿 ——
+//   因为"差值恒为 0"不改变任何键集。形状断言在结构上抓不到这一类失真。
+//
+// 本节的判法（沿用前 8 节纪律，不新增口径）：
+//   · 时间一律由夹具给（逻辑时钟 T_A / T_B），**不读墙钟**；
+//   · 优先做**差分**：同一份数据、只改时间参数 → 结果必须不同（断言常量只能证明"表里有数"）；
+//   · T-5 如实锁"未给时间 = epoch"的**当前自设口径**（文档 §9.1 未规定缺时刻行为），
+//     不许把它写成红，也不许把判据私拟的口径冒充文档；
+//   · 每条都配反向对照（该红时必须红）；变异验证在 %TEMP% 克隆里改 core 做过。
+//   · 断言 id 前缀 `T-`（与 batch5-assembly 的 `T-01` 不同文件、不冲突）。
+{
+  const T_APIFACT = API.factory?.value
+  const PERSONA_T = MODS.get('persona.js') || {}
+  const LEARN_T = MODS.get('learn.js') || {}
+  const CLAIMS_T = MODS.get('claims.js') || {}
+  check(CAT.SELF, 'T-0 判据自检：createApi 工厂 + persona.js + learn.js + claims.js（R8-2）都可用（T 节自建 db，不借 §4 的共享实例）',
+    typeof T_APIFACT === 'function' && typeof PERSONA_T.habitPromotion === 'function'
+    && typeof PERSONA_T.selfClaimActivation === 'function' && typeof LEARN_T.observeLearning === 'function'
+    && typeof CLAIMS_T.deriveEvidence === 'function' && typeof CLAIMS_T.relevanceOf === 'function',
+    `工厂=${API.factory ? `${API.factory.file}#${API.factory.name}` : '未找到'} persona.habitPromotion=${typeof PERSONA_T.habitPromotion} persona.selfClaimActivation=${typeof PERSONA_T.selfClaimActivation} learn.observeLearning=${typeof LEARN_T.observeLearning} claims.deriveEvidence=${typeof CLAIMS_T.deriveEvidence} claims.relevanceOf=${typeof CLAIMS_T.relevanceOf}`)
+
+  /** 造一个"只有 db"的 api 实例（各 T 块互不污染，也不污染 §4 定的共享实例） */
+  const tApi = (db) => T_APIFACT({ db })
+  /** 每块都套这层：夹具/工厂异常 → 该条红（不许静默跳过，纪律 21「无逃生舱」） */
+  const tBlock = (id, what, fn) => {
+    try { fn() } catch (e) { check(CAT.MISSING, `${id} ${what}：执行中断（异常即红，不跳过）`, false, String(e?.message ?? e)) }
+  }
+
+  const EPOCH = '1970-01-01T00:00:00.000Z'
+  const T_A = T0MS                 // 证据首次出现（2026-01-01）
+  const T_B = T0MS + 8 * DAY       // 证据最后一次出现（2026-01-09，跨 8 天）
+  const T_C = T0MS + 100 * DAY     // T-3 的"另一个不同时刻"
+  const CLAIM_TEXT = '我很有耐心'
+  /**
+   * 造一条与 claim **相关**的记忆：gist 里含 claim 的多数 CJK bigram
+   * （claim「我很有耐心」→ {我很, 很有, 有耐, 耐心}；这里命中 3/4 = 0.75 ≥ 0.5）。
+   * 为什么要"相关"：裁决 R8-2 之后证据必须过**关联性**校验才计入（见 core/claims.js）。
+   */
+  const seedRelevant = (db, id) => insertMemory(db, {
+    id, gist: '很有耐心地解释了三遍', detail: '耐心', created_at: iso(T_A), updated_at: iso(T_A),
+  })
+  /** 造一条与 claim **无关**的记忆（bigram 零命中 → relevanceOf.ratio = 0） */
+  const seedIrrelevant = (db, id) => insertMemory(db, {
+    id, gist: '今天喝了咖啡', detail: '还买了猫粮', created_at: iso(T_A), updated_at: iso(T_A),
+  })
+  /** 只统计 encode 真的写出来的记忆（夹具种下的 seed_* 不算） */
+  const ENCODED_ONLY = "id NOT LIKE 'seed_%'"
+  /** 同一句自我声称 + 同一份 turn：两次 encode 只差时间与证据引用 */
+  const claimTurn = (refs, over = {}) => ({
+    gist: CLAIM_TEXT, text: CLAIM_TEXT, selfClaim: CLAIM_TEXT, evidence: refs, ...over,
+  })
+  const spanOf = (row) => (Date.parse(String(row?.last_seen_at ?? '')) - Date.parse(String(row?.first_seen_at ?? ''))) / DAY
+  const refsOf = (row) => { try { return JSON.parse(String(row?.evidence_refs ?? '[]')) } catch { return [] } }
+
+  // ── T-1 时间来自 meta.timestamp（不是 ctx、不是墙钟）──────────────────────
+  // 同一句声称、同一份 turn，两次 encode 只差 `meta.timestamp`（T_A / T_B，相差 8 天）与
+  // 各自的证据引用：首见 / 末见必须各自等于**传进去的那两个值** —— 这是"差值可算"的唯一前提。
+  // 夹具口径（裁决 R8-2）：claim 只有在带上**有效且相关**的 memory 引用时才入账。
+  tBlock('T-1', '时间来自 meta.timestamp', () => {
+    const db = freshDb()
+    const api = tApi(db)
+    seedRelevant(db, 'seed_r0')
+    seedRelevant(db, 'seed_r1')
+    api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 't1a' }, {})
+    api['memory.encode'](claimTurn([{ memory_id: 'seed_r1' }]), { timestamp: iso(T_B), idempotency_key: 't1b' }, {})
+    const rows = db.prepare('SELECT * FROM self_claims').all()
+    const row = rows.length === 1 ? rows[0] : null
+    check(CAT.MISMATCH, 'T-1a 两次 encode（meta.timestamp 相差 8 天、各带 1 条有效相关引用）→ 同一句声称只占 1 行、evidence_count = 2',
+      rows.length === 1 && Number(row?.evidence_count) === 2, `self_claims=${show(rows)}`)
+    eq(CAT.MISMATCH, 'T-1b self_claims.first_seen_at = 第一次的 meta.timestamp（不是 epoch、不是墙钟）',
+      row?.first_seen_at, iso(T_A))
+    eq(CAT.MISMATCH, 'T-1c self_claims.last_seen_at = 第二次的 meta.timestamp（第二次真的推进了时间）',
+      row?.last_seen_at, iso(T_B))
+    check(CAT.MISMATCH, 'T-1d 首见 ≠ 末见，且两者都不是 1970（同一行内两个时刻必须能区分，否则跨度恒 0）',
+      row?.first_seen_at !== row?.last_seen_at && row?.first_seen_at !== EPOCH && row?.last_seen_at !== EPOCH,
+      `first=${show(row?.first_seen_at)} last=${show(row?.last_seen_at)}`)
+    eq(CAT.MISMATCH, 'T-1g evidence_refs 里两条引用都在（R8-2：引用可追溯，evidence_count 只是它的派生）',
+      refsOf(row).map((r) => String(r?.memory_id ?? '')).sort(), ['seed_r0', 'seed_r1'])
+  })
+
+  // ── T-1e 同一"时刻来源"的第二个落点：habit_events.at / habits.last_fire_at ──
+  // 习惯升格的输入就是 habit_events.at 那一列（persona.habitPromotion 按窗口过滤它），
+  // 所以这一列必须来自参数，否则"30 天内 ≥5 次"永远判不出来。
+  tBlock('T-1e', '习惯事件时间来自 meta.timestamp', () => {
+    const db = freshDb()
+    const api = tApi(db)
+    db.prepare('INSERT INTO habits (id, cue, routine, h, fire_count, created_at) VALUES (?,?,?,?,?,?)')
+      .run('hb_t1', '喂团子', '喂饭', 0.2, 0, T0)
+    // 两次 gist 不同 → 记忆 id 不同 → 两条 reinforce 事件（period_start='reinforce:<memId>' 唯一键不会拦掉第二条）
+    api['memory.encode']({ gist: '我每天喂团子', routine: '喂饭', valence: 0.9 }, { timestamp: iso(T_A), idempotency_key: 't1e_a' }, {})
+    api['memory.encode']({ gist: '我今天也喂团子', routine: '喂饭', valence: 0.9 }, { timestamp: iso(T_B), idempotency_key: 't1e_b' }, {})
+    const evs = db.prepare("SELECT at FROM habit_events WHERE habit_id = 'hb_t1' AND kind = 'reinforce' ORDER BY at").all().map((x) => String(x.at))
+    eq(CAT.MISMATCH, 'T-1e habit_events.at 恰好是传进去的两个 meta.timestamp（升格窗口的输入就是这一列）',
+      evs, [iso(T_A), iso(T_B)])
+    eq(CAT.MISMATCH, 'T-1f habits.last_fire_at = 最后一次的 meta.timestamp',
+      db.prepare("SELECT last_fire_at FROM habits WHERE id = 'hb_t1'").get()?.last_fire_at, iso(T_B))
+  })
+
+  // ── T-2 正向钉坑：只给 meta.timestamp、**不传 ctx** 时不得回落 1970 ────────
+  // 这是宿主最常见的调用形态（`encode(turn, meta)`），也是原缺陷的现场：
+  // 第三个参数缺省 → `nowOf({})` = epoch → 所有差值判定失能，而形状断言全绿。
+  tBlock('T-2', '只给 meta.timestamp 不传 ctx', () => {
+    const db = freshDb()
+    const api = tApi(db)
+    seedRelevant(db, 'seed_r0')
+    api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 't2' })   // ← 第三个实参**不传**
+    const created = db.prepare(`SELECT created_at FROM memories WHERE ${ENCODED_ONLY}`).all().map((x) => String(x.created_at))
+    const sc = db.prepare('SELECT first_seen_at, last_seen_at FROM self_claims').get()
+    eq(CAT.MISMATCH, 'T-2a memories.created_at = meta.timestamp（ctx 缺省 / 第三个实参不传）', created, [iso(T_A)])
+    check(CAT.MISMATCH, 'T-2b memories.created_at ≠ 1970-01-01 且恰等于传入值（"只给 meta.timestamp"不得回落 epoch）',
+      created.length === 1 && created[0] !== EPOCH && created[0] === iso(T_A), `created_at=${show(created[0])}`)
+    eq(CAT.MISMATCH, 'T-2c 声称的 first/last 同样 = meta.timestamp（同一表达式，两个落点一起核，别只核一个）',
+      [sc?.first_seen_at, sc?.last_seen_at], [iso(T_A), iso(T_A)])
+    const epochRows = Number(db.prepare(`SELECT COUNT(*) AS n FROM memories WHERE ${ENCODED_ONLY} AND created_at LIKE '1970-%'`).get()?.n ?? -1)
+    check(CAT.MISMATCH, 'T-2d 全库不得出现 1970 行（epoch 一漏进来，所有"按差值判定"的功能一起失能）',
+      epochRows === 0, `1970 行=${show(epochRows)}`)
+  })
+
+  // ── T-3 优先级：ctx.now 与 meta.timestamp 都给且不同 → 当前口径取 **ctx.now** ──
+  // 文档 §9.1 未给优先级 → 判据锁定"实现的当前口径"，并**双向**核：
+  //   ① ctx=新 / meta=旧 → 取 ctx；② ctx=旧 / meta=新 → 仍取 ctx。
+  // 只核 ① 的话，"永远取 meta"与"永远取 ctx"都能绿（纪律 3「单向漏洞」）。
+  // 若将来裁决改成"meta 优先"，这一条必须同步改口径（不许单边改实现）。
+  tBlock('T-3', 'ctx.now 与 meta.timestamp 的优先级', () => {
+    const one = (tag, ctxNow, metaTs) => {
+      const db = freshDb()
+      const api = tApi(db)
+      api['memory.encode']({ gist: `g_${tag}` }, { timestamp: metaTs, idempotency_key: `k_${tag}` }, { now: ctxNow })
+      const rows = db.prepare('SELECT created_at FROM memories').all().map((x) => String(x.created_at))
+      return rows
+    }
+    const c1 = one('p1', iso(T_C), iso(T_A))   // ctx 新 / meta 旧
+    const c2 = one('p2', iso(T_A), iso(T_C))   // ctx 旧 / meta 新
+    eq(CAT.MISMATCH, 'T-3a ① ctx.now=新、meta.timestamp=旧 → 落库取 ctx.now', c1, [iso(T_C)])
+    eq(CAT.MISMATCH, 'T-3b ② ctx.now=旧、meta.timestamp=新 → 仍取 ctx.now（与 ① 合起来才是"优先级"，单向能绿）',
+      c2, [iso(T_A)])
+    check(CAT.MISMATCH, 'T-3c 两侧都不得等于"输的那一方"的时间（否则 ①② 是同一个方向的假绿）',
+      c1[0] !== iso(T_A) && c2[0] !== iso(T_C), `①=${show(c1)} ②=${show(c2)}`)
+  })
+
+  // ── T-4 差值真的被算出来：跨 8 天 3 条证据 → maintain 激活；同日 3 条 → 不激活 ──
+  // 反差对照只改**跨度**（两条分支都是 evidence_count=3、都是 3 条有效相关引用），
+  // 所以它单独证明"跨度参与了判定"。夹具口径（R8-2）：3 条引用必须**不同**且**相关**才计到 3。
+  tBlock('T-4', '声称激活的跨度', () => {
+    const seed3 = (db) => { seedRelevant(db, 'seed_r0'); seedRelevant(db, 'seed_r1'); seedRelevant(db, 'seed_r2') }
+    const drive = (db, api, stamps) => {
+      stamps.forEach((ms, i) => api['memory.encode'](claimTurn([{ memory_id: `seed_r${i}` }]), { timestamp: iso(ms), idempotency_key: `c${i}_${ms}` }, {}))
+      return db.prepare('SELECT * FROM self_claims').get()
+    }
+    // ① 正：2 条同日 + 1 条跨 8 天 → 跨度 8，证据 3 → 激活
+    const dbA = freshDb()
+    const apiA = tApi(dbA)
+    seed3(dbA)
+    const rowA0 = drive(dbA, apiA, [T_A, T_A + 3600000, T_B])
+    const spanA = spanOf(rowA0)
+    check(CAT.MISMATCH, 'T-4a 跨 8 天 3 条证据：库里算出的跨度 (last−first)/86400000 ≈ 8（±0.01，不是 0、不是 NaN）',
+      Math.abs(spanA - 8) <= 0.01, `spanDays=${show(spanA)} row=${show(rowA0)}`)
+    const mA = apiA['memory.maintain'](T_B + 3600000, {})
+    const rowA1 = dbA.prepare('SELECT * FROM self_claims').get()
+    check(CAT.MISMATCH, 'T-4b maintain 的 claimsActivated = 1（跨度/条数真的进了判定，不是"接线了但不发生"）',
+      Number(mA?.data?.claimsActivated) === 1, `claimsActivated=${show(mA?.data?.claimsActivated)} steps=${show(mA?.data?.steps)}`)
+    check(CAT.MISMATCH, 'T-4c 库里 self_claims.active 回写为 1（计数与值必须一致，不能只有计数好看）',
+      Number(rowA1?.active) === 1, `active=${show(rowA1?.active)} row=${show(rowA1)}`)
+    check(CAT.MISMATCH, 'T-4d 计数守恒：claimsActivated === (激活后 active − 激活前 active)',
+      Number(mA?.data?.claimsActivated) === Number(rowA1?.active) - Number(rowA0?.active),
+      `claimsActivated=${show(mA?.data?.claimsActivated)} before=${show(rowA0?.active)} after=${show(rowA1?.active)}`)
+
+    // ② 反：3 条**同日**证据（跨度 ≈0.08 天）→ 不得激活
+    const dbB = freshDb()
+    const apiB = tApi(dbB)
+    seed3(dbB)
+    const rowB0 = drive(dbB, apiB, [T_A, T_A + 3600000, T_A + 7200000])
+    const spanB = spanOf(rowB0)
+    const mB = apiB['memory.maintain'](T_A + 3 * DAY, {})
+    const rowB1 = dbB.prepare('SELECT * FROM self_claims').get()
+    check(CAT.MISMATCH, 'T-4e 反向对照：同日 3 条（条数同样 =3，只差跨度）→ claimsActivated = 0',
+      Number(mB?.data?.claimsActivated) === 0 && Number(rowB1?.active) === 0,
+      `spanDays=${show(spanB)} claimsActivated=${show(mB?.data?.claimsActivated)} active=${show(rowB1?.active)} evidence=${show(rowB1?.evidence_count)}`)
+    check(CAT.MISMATCH, 'T-4f 两条分支的条数相同、跨度不同（差分的唯一变量是时间）',
+      Number(rowA0?.evidence_count) === Number(rowB0?.evidence_count) && spanA > spanB + 1,
+      `A：evidence=${show(rowA0?.evidence_count)} span=${show(spanA)} ｜ B：evidence=${show(rowB0?.evidence_count)} span=${show(spanB)}`)
+  })
+
+  // ── T-5 三者都不给时间时的口径：**未给时间 = epoch**（当前自设口径，如实锁，不写成红）──
+  // 文档 §9.1 只说"逻辑时刻由宿主给"，**未规定**"一个都不给"时该怎么办。
+  // 实现选的是 `?? new Date(0).toISOString()`（静默 epoch）。判据如实记录这一口径：
+  // 它违反"不得无声回落 epoch"的**精神**，但既然是自设且无文档依据，就不当红判 —— 登记见 UNDECIDED。
+  tBlock('T-5', 'ctx / meta / turn 都不给时间', () => {
+    const db = freshDb()
+    const api = tApi(db)
+    api['memory.encode']({ gist: '无时间的记忆' })
+    const created = db.prepare('SELECT created_at FROM memories').all().map((x) => String(x.created_at))
+    eq(CAT.MISMATCH, 'T-5 未给任何时间（ctx / meta / turn 都不给）→ 按**当前自设口径**落 1970-01-01T00:00:00.000Z',
+      created, [EPOCH])
+    check(CAT.SELF, 'T-5b 口径标注：这是**实现自设口径、非文档规定**（§9.1 未定义"缺时刻"），判据只锁"现在是这样"，不要求抛错也不判红',
+      created.length === 1 && created[0] === EPOCH,
+      `created_at=${show(created[0])} ｜ 来源：core/api.js encode 的 \`?? new Date(0).toISOString()\` 兜底`)
+
+    // T-5c 反向：epoch 证据**不得**骗过激活（maintain 的陈旧行守卫）
+    // 否则"没给时间"会被当成"跨了无穷多天"→ 3 条无时间证据直接激活，比回落 1970 更坏。
+    // 夹具：3 条**有效相关**引用 + 完全不给时间 → first/last 都落 epoch、条数真的 =3。
+    const db2 = freshDb()
+    const api2 = tApi(db2)
+    seedRelevant(db2, 'seed_r0')
+    seedRelevant(db2, 'seed_r1')
+    seedRelevant(db2, 'seed_r2')
+    api2['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]))
+    api2['memory.encode'](claimTurn([{ memory_id: 'seed_r1' }]))
+    api2['memory.encode'](claimTurn([{ memory_id: 'seed_r2' }]))
+    const epochRow = db2.prepare('SELECT * FROM self_claims').get()
+    const m2 = api2['memory.maintain'](T0MS + 30 * DAY, {})
+    const after = db2.prepare('SELECT active FROM self_claims').get()
+    check(CAT.MISMATCH, 'T-5c 3 条 epoch 证据（条数够 =3、跨度=0）→ 不得激活：claimsActivated=0 且 active=0',
+      Number(m2?.data?.claimsActivated) === 0 && Number(after?.active) === 0
+      && String(epochRow?.first_seen_at) === EPOCH && Number(epochRow?.evidence_count) === 3,
+      `first_seen_at=${show(epochRow?.first_seen_at)} evidence_count=${show(epochRow?.evidence_count)} claimsActivated=${show(m2?.data?.claimsActivated)} active=${show(after?.active)}`)
+  })
+
+  // ── T-6 覆盖清单自证：四类"按时间差判定"的功能，逐个做差分 ────────────────
+  // 每项都造"两个不同时刻的输入"，断言**结果不同**（不是断言常量）。
+  {
+    // T-6a/b 习惯升格（§6.5：30 天窗口内 ≥5 次独立 fire）
+    tBlock('T-6a', '习惯升格的时间输入', () => {
+      const fires = [0, 1, 2, 3, 4].map((d) => T_A + d * DAY)
+      const near = PERSONA_T.habitPromotion(fires, { nowMs: T_A + 5 * DAY })
+      const far = PERSONA_T.habitPromotion(fires, { nowMs: T_A + 60 * DAY })
+      check(CAT.MISMATCH, 'T-6a 同一组 5 次 fire、只改 nowMs（+5 天 vs +60 天）→ promote 必须不同（窗口外的 fire 不再计入）',
+        near?.promote === true && far?.promote === false, `near=${show(near)} far=${show(far)}`)
+      check(CAT.MISMATCH, 'T-6b 窗口内计数 = 5、窗口外 = 0（不是恒等于 fire 总数，差值真的参与判定）',
+        Number(near?.count) === 5 && Number(far?.count) === 0, `count：near=${show(near?.count)} far=${show(far?.count)}`)
+    })
+
+    // T-6c 声称激活（§6.6：≥3 条证据且跨度 ≥7 天）——单独把"跨度"这一维做差分
+    tBlock('T-6c', '声称激活的时间输入', () => {
+      const under = PERSONA_T.selfClaimActivation({ evidenceCount: 3, spanDays: 6.9 })
+      const over = PERSONA_T.selfClaimActivation({ evidenceCount: 3, spanDays: 7 })
+      check(CAT.MISMATCH, 'T-6c 条数相同（3）、只改跨度（6.9 vs 7.0 天）→ active 必须不同（含等号那一侧）',
+        under?.active === false && over?.active === true, `6.9=${show(under)} 7.0=${show(over)}`)
+      check(CAT.MISMATCH, 'T-6c2 反向：跨度够（7 天）但条数只有 2 → 不得激活（时间不是唯一条件，别把"跨度够"当全部）',
+        PERSONA_T.selfClaimActivation({ evidenceCount: 2, spanDays: 7 })?.active === false,
+        show(PERSONA_T.selfClaimActivation({ evidenceCount: 2, spanDays: 7 })))
+    })
+
+    // T-6d learn 观察期（§10：7 天内不许同类变更叠加；退化则回滚）
+    tBlock('T-6d', 'learn 观察期的时间输入', () => {
+      const db = freshDb()
+      db.prepare('INSERT INTO learnings (id, kind, payload, status, created_at, version, diff) VALUES (?,?,?,?,?,?,?)')
+        .run('L_t6', 'param_change', '{}', 'committed', iso(T_A), 1, '[]')
+      const early = LEARN_T.observeLearning(db, { learningId: 'L_t6', at: iso(T_A + 2 * DAY), before: {}, after: {} })
+      const late = LEARN_T.observeLearning(db, { learningId: 'L_t6', at: iso(T_A + 9 * DAY), before: {}, after: {} })
+      check(CAT.MISMATCH, 'T-6d 同一条 learnings 行（created_at 固定）、只改 at（+2 天 vs +9 天）→ 期内放行 / 期外关窗',
+        early?.ok === true && late?.ok === false && late?.reason === 'OBSERVATION_WINDOW_CLOSED',
+        `early=${show(early && { ok: early.ok, days: early.days })} late=${show(late)}`)
+      check(CAT.MISMATCH, 'T-6d2 观察期天数由 at − created_at 真的算出来（2 / 9，不是常量 0）',
+        Number(early?.days) === 2 && Number(late?.days) === 9, `days：early=${show(early?.days)} late=${show(late?.days)}`)
+    })
+
+    // T-6e/f/g outbox 退避（§9.2：1s→2s→4s→上限 5min，锚点是**当次 nowMs**）
+    tBlock('T-6e', 'outbox 退避的时间输入', () => {
+      const mk = () => { const db = freshDb(); const id = EV.emitOutbox(db, 'memory.encoded', { n: 1 }, T0); return { db, id } }
+      const runOnce = (db, nowMs) => EV.processOutbox(db, { nowMs, handlers: { 'memory.encoded': () => { throw new Error('boom') } } })
+      /** 连续 4 次失败，返回每次"next_attempt_at − 该次 nowMs"的偏移 */
+      const offsetsFrom = (base) => {
+        const { db, id } = mk()
+        const offs = []
+        let nowMs = base
+        for (let k = 0; k < 4; k += 1) {
+          runOnce(db, nowMs)
+          const nt = Date.parse(String(db.prepare('SELECT next_attempt_at FROM outbox WHERE id = ?').get(id)?.next_attempt_at ?? ''))
+          offs.push(nt - nowMs)
+          nowMs = nt
+        }
+        return offs
+      }
+      const N1 = T0MS + 40 * DAY
+      const N2 = T0MS + 177 * DAY           // 另一个"思考时刻"：同一条链，偏移必须一模一样
+      eq(CAT.MISMATCH, 'T-6e 连续 4 次失败：next_attempt_at 相对**当次 nowMs** 的偏移 = 1s/2s/4s/封顶 300000',
+        offsetsFrom(N1), [1000, 2000, 4000, 300000])
+      eq(CAT.MISMATCH, 'T-6f 把基准时刻整体挪 137 天，偏移逐项不变 → 锚点是入参 nowMs，不是墙钟',
+        offsetsFrom(N2), offsetsFrom(N1))
+
+      // T-6g 同一份数据、只改 nowMs：+999 未到期（认领 0）/ +1000 恰好到期（认领 1）
+      const { db, id } = mk()
+      runOnce(db, N1)
+      const earlyClaimed = Number(runOnce(db, N1 + 999)?.claimed)
+      const onTimeClaimed = Number(runOnce(db, N1 + 1000)?.claimed)
+      const row = db.prepare('SELECT attempts, next_attempt_at FROM outbox WHERE id = ?').get(id)
+      check(CAT.MISMATCH, 'T-6g 同一行、只改 nowMs：+999ms 未到期 → claimed=0；+1000ms 恰好到期 → claimed=1',
+        earlyClaimed === 0 && onTimeClaimed === 1, `claimed：+999=${show(earlyClaimed)} +1000=${show(onTimeClaimed)}`)
+      eq(CAT.MISMATCH, 'T-6h 第 2 次失败后的 next_attempt_at = 该次 nowMs + 2000ms（逐字比时间，不是"非空"）',
+        row?.next_attempt_at, iso(N1 + 1000 + 2000))
+    })
+  }
+
+  // ── T-7…T-10 证据的"有效性/关联性/派生计数"（裁决 R8-2，2026-11-10）──────────
+  // 裁决原文要点：`evidence_count = count(distinct **有效** memory_id)`，是**派生**而非事实来源；
+  // 重复只计一次；无关证据不得计入；引用指向不存在/已删除 → 不计入；
+  // **不得写入时算一次就永久相信**，激活时按当前有效引用重算；
+  // 且 **distinct 只证明来源不同，不能代替关联性**（两个独立验收条件）。
+  // 这一组是"差值可算"能成立的前提：count 一旦能被无关/重复引用灌水，
+  // T-4 的"≥3 条"就只是个数字游戏。
+  {
+    /** count 归一：没有行 = 0（"不建行"与"行内 count=0"都是合法口径） */
+    const countOf = (db) => { const r = db.prepare('SELECT evidence_count, active FROM self_claims').get(); return r ? Number(r.evidence_count) : 0 }
+    const activeOf = (db) => Number(db.prepare('SELECT active FROM self_claims').get()?.active ?? 0)
+
+    // T-7 无关证据不计入（3 条**不同** memory_id，但都与 claim 无关）
+    tBlock('T-7', '无关证据不计入', () => {
+      const db = freshDb()
+      const api = tApi(db)
+      seedIrrelevant(db, 'seed_i0'); seedIrrelevant(db, 'seed_i1'); seedIrrelevant(db, 'seed_i2')
+      // 时间故意跨 8 天：证明"拦下它的是关联性"，不是跨度
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_i0' }]), { timestamp: iso(T_A), idempotency_key: 'i0' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_i1' }]), { timestamp: iso(T_A + 3600000), idempotency_key: 'i1' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_i2' }]), { timestamp: iso(T_B), idempotency_key: 'i2' }, {})
+      const m = api['memory.maintain'](T_B + 3600000, {})
+      const row = db.prepare('SELECT first_seen_at, last_seen_at, evidence_count, active FROM self_claims').get()
+      const span = spanOf(row)
+      check(CAT.MISMATCH, 'T-7a 3 条**不同但无关**的引用 → evidence_count = 0（无关证据不得计入）',
+        countOf(db) === 0, `evidence_count=${show(countOf(db))} row=${show(row)}`)
+      check(CAT.MISMATCH, 'T-7b 跨度已经跨了 8 天、条数仍是 0 → maintain 不得激活（拦下它的是关联性，不是时间）',
+        Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0 && Math.abs(span - 8) <= 0.01,
+        `span=${show(span)} claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+    })
+
+    // T-8 重复引用只计一次（同一 memory_id 三次，跨 8 天）
+    tBlock('T-8', '重复引用只计一次', () => {
+      const db = freshDb()
+      const api = tApi(db)
+      seedRelevant(db, 'seed_r0')
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 'd0' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A + 3600000), idempotency_key: 'd1' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_B), idempotency_key: 'd2' }, {})
+      const m = api['memory.maintain'](T_B + 3600000, {})
+      check(CAT.MISMATCH, 'T-8a 同一 memory_id 三次（相关且有效）→ evidence_count = 1（distinct 去重）',
+        countOf(db) === 1, `evidence_count=${show(countOf(db))} refs=${show(db.prepare('SELECT evidence_refs FROM self_claims').get()?.evidence_refs)}`)
+      check(CAT.MISMATCH, 'T-8b 条数 1 < 3 → 跨度再够也不得激活（去重后的条数才是真条数）',
+        Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+        `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+    })
+
+    // T-9 删除后重算：**不得**因为历史 count=3 就激活
+    tBlock('T-9', '删除后按当前有效引用重算', () => {
+      const db = freshDb()
+      const api = tApi(db)
+      seedRelevant(db, 'seed_r0'); seedRelevant(db, 'seed_r1'); seedRelevant(db, 'seed_r2')
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 'e0' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r1' }]), { timestamp: iso(T_A + 3600000), idempotency_key: 'e1' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r2' }]), { timestamp: iso(T_B), idempotency_key: 'e2' }, {})
+      const before = countOf(db)
+      db.prepare("DELETE FROM memories WHERE id = 'seed_r2'").run()   // 证据失效（已删除）
+      const m = api['memory.maintain'](T_B + 3600000, {})
+      check(CAT.MISMATCH, 'T-9a 写入时 count=3（前提），删掉 1 条后 activate 判定不得等于 3',
+        before === 3 && Number(m?.data?.claimsActivated) === 0,
+        `写入时 count=${show(before)} claimsActivated=${show(m?.data?.claimsActivated)}`)
+      check(CAT.MISMATCH, 'T-9b 删证据后 active = 0：**不得**拿历史 count=3 当证据（裁决："不得写入时算一次就永久相信"）',
+        activeOf(db) === 0, `active=${show(activeOf(db))} claimsActivated=${show(m?.data?.claimsActivated)}`)
+      check(CAT.MISMATCH, 'T-9c 删证据后库里 evidence_count 刷新为 2（派生缓存必须跟着**当前**引用走）',
+        countOf(db) === 2, `evidence_count=${show(countOf(db))}（实现：maintain 只在 active 翻转时才回写 evidence_count）`)
+
+      // T-9d 反向对照（同一个缺口的另一侧）：先激活、再删证据 → 必须从 1 回落到 0
+      // 这一条目前是**绿**的，正好把 T-9c 的边界钉清楚：重算本身没问题，缺的是"没翻转就不回写"。
+      const db2 = freshDb()
+      const api2 = tApi(db2)
+      seedRelevant(db2, 'seed_r0'); seedRelevant(db2, 'seed_r1'); seedRelevant(db2, 'seed_r2')
+      api2['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 'f0' }, {})
+      api2['memory.encode'](claimTurn([{ memory_id: 'seed_r1' }]), { timestamp: iso(T_A + 3600000), idempotency_key: 'f1' }, {})
+      api2['memory.encode'](claimTurn([{ memory_id: 'seed_r2' }]), { timestamp: iso(T_B), idempotency_key: 'f2' }, {})
+      const m1 = api2['memory.maintain'](T_B + 3600000, {})
+      const up = activeOf(db2)
+      db2.prepare("DELETE FROM memories WHERE id = 'seed_r2'").run()
+      api2['memory.maintain'](T_B + 7200000, {})
+      check(CAT.MISMATCH, 'T-9d 先激活（active=1）→ 删掉 1 条证据 → 再 maintain 必须**回落** active=0、count=2',
+        Number(m1?.data?.claimsActivated) === 1 && up === 1 && activeOf(db2) === 0 && countOf(db2) === 2,
+        `第一次 claimsActivated=${show(m1?.data?.claimsActivated)} active=${show(up)} ｜ 删后 active=${show(activeOf(db2))} count=${show(countOf(db2))}`)
+    })
+
+    // T-10 关联性不能用去重代替：混合证据里只有**相关**的那条算数
+    // （与 T-7 互补：T-7 是"全无关 → 0"，T-10 是"1 相关 + 2 无关 → 恰好 1"）
+    tBlock('T-10', 'distinct ≠ 关联性', () => {
+      const db = freshDb()
+      const api = tApi(db)
+      seedRelevant(db, 'seed_r0'); seedIrrelevant(db, 'seed_i1'); seedIrrelevant(db, 'seed_i2')
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_r0' }]), { timestamp: iso(T_A), idempotency_key: 'g0' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_i1' }]), { timestamp: iso(T_A + 3600000), idempotency_key: 'g1' }, {})
+      api['memory.encode'](claimTurn([{ memory_id: 'seed_i2' }]), { timestamp: iso(T_B), idempotency_key: 'g2' }, {})
+      const m = api['memory.maintain'](T_B + 3600000, {})
+      check(CAT.MISMATCH, 'T-10a 1 条相关 + 2 条无关（3 个不同 memory_id）→ evidence_count = 1（无关的不凑数）',
+        countOf(db) === 1, `evidence_count=${show(countOf(db))} refs=${show(db.prepare('SELECT evidence_refs FROM self_claims').get()?.evidence_refs)}`)
+      check(CAT.MISMATCH, 'T-10b 条数 1 < 3 → 跨度 8 天也不得激活（"distinct 只证明来源不同，不能代替关联性"）',
+        Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+        `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+      // 关联性判据本身可复算：相关 0.75 / 无关 0，且都来自 claims.js 的唯一实现
+      const relOk = CLAIMS_T.relevanceOf(CLAIM_TEXT, '很有耐心地解释了三遍')
+      const relBad = CLAIMS_T.relevanceOf(CLAIM_TEXT, '今天喝了咖啡')
+      check(CAT.MISMATCH, 'T-10c 关联性可复算：相关文本 ratio ≥0.5 判定 ok、无关文本 ratio=0 判定不 ok（口径唯一来源 claims.js）',
+        relOk?.ok === true && Number(relOk?.ratio) >= 0.5 && relBad?.ok === false && Number(relBad?.ratio) === 0,
+        `相关=${show(relOk)} 无关=${show(relBad)}`)
+    })
   }
 }
 

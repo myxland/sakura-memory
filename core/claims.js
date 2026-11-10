@@ -1,0 +1,95 @@
+/**
+ * §6.6 自我声称的证据：**关联性校验 + 有效性校验 + 派生计数**（裁决 R8-2，2026-11-10）。
+ *
+ * 人类裁决要点（原文摘）：
+ *   · evidence_refs 存可追溯记忆引用（JSON 数组，元素至少含 memory_id）；
+ *   · evidence_count = count(distinct memory_id)，**派生**，不是独立事实来源；
+ *   · 重复引用去重；**无关证据不得计入**（必须过与 claim 的关联性校验）；
+ *   · 引用指向不存在/已删除/不可访问的记忆 → 不计入；
+ *   · 空/重复/无效/关联性不通过 → 都不能激活；
+ *   · **不得**写入时算一次就永久相信 —— 激活时按当前有效引用重算。
+ *   · distinct memory_id 只证明"来源不同"，**不能代替关联性**：两者是两个独立验收条件。
+ *
+ * 本模块只做纯计算与查询，不写库（写库在 api.js 的 encode/maintain 里）。
+ */
+
+/** 规范化：全角→半角、去标点/符号/空白、小写（与 claim 的文本规范化同一套口径） */
+export function normalizeText(s) {
+  return String(s ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[\s\p{P}\p{S}]/gu, '')
+    .toLowerCase()
+}
+
+/**
+ * 分词：CJK 用**二元组**（中文无空格，bigram 是最稳的确定性近似），
+ * 拉丁/数字用词块。返回去重后的 token 集合数组。
+ */
+export function tokensOf(text) {
+  const t = normalizeText(text)
+  const out = new Set()
+  // 连续 CJK 段 → bigram（长度 1 时用单字）
+  for (const seg of t.match(/[\u4e00-\u9fff]+/g) ?? []) {
+    if (seg.length === 1) out.add(seg)
+    for (let i = 0; i + 1 < seg.length; i += 1) out.add(seg.slice(i, i + 2))
+  }
+  // 拉丁/数字
+  for (const w of t.match(/[a-z0-9]+/g) ?? []) out.add(w)
+  return [...out]
+}
+
+/**
+ * 关联性判定（确定性、可复算）：claim 的 token 有多少比例出现在记忆文本里。
+ * 阈值 0.5：**claim 里过半的语义片段必须在证据里出现**，否则视为"无关证据"。
+ * 这不是语义相似度模型——它是"可复算的下界"，宁可严一点（判据作者要求"关联性不能用去重代替"）。
+ */
+export function relevanceOf(claimText, memoryText, { minRatio = 0.5 } = {}) {
+  const claim = tokensOf(claimText)
+  if (claim.length === 0) return { ok: false, ratio: 0, hit: [], need: 0 }
+  const mem = new Set(tokensOf(memoryText))
+  const hit = claim.filter((t) => mem.has(t))
+  const ratio = hit.length / claim.length
+  return { ok: ratio >= minRatio, ratio: Number(ratio.toFixed(4)), hit, need: claim.length }
+}
+
+/** 记忆是否"当前有效"（存在、未删除、未隔离、可访问） */
+export function refValidityOf(db, memoryId) {
+  try {
+    const row = db.prepare('SELECT id, status, gist, detail FROM memories WHERE id = ?').get(String(memoryId))
+    if (!row) return { ok: false, reason: 'MEMORY_NOT_FOUND' }
+    const status = String(row.status ?? '')
+    if (status === 'deleted' || status === 'forgotten' || status === 'tombstoned') {
+      return { ok: false, reason: `MEMORY_${status.toUpperCase()}` }
+    }
+    if (status === 'quarantined') return { ok: false, reason: 'MEMORY_QUARANTINED' }
+    return { ok: true, row }
+  } catch {
+    return { ok: false, reason: 'MEMORY_UNREADABLE' }
+  }
+}
+
+/**
+ * 按 refs **重算**有效证据（激活时用这个，不信任 evidence_count 历史值）。
+ * @returns {{ valid: object[], invalid: object[], distinctMemoryIds: string[], count: number }}
+ */
+export function deriveEvidence(db, claimText, refs = [], { minRatio = 0.5 } = {}) {
+  const list = Array.isArray(refs) ? refs : []
+  const valid = []
+  const invalid = []
+  const seen = new Set()
+  for (const r of list) {
+    const mid = String(r?.memory_id ?? r?.memoryId ?? r?.id ?? '')
+    if (!mid) { invalid.push({ memory_id: null, reason: 'EMPTY_REF' }); continue }
+    if (seen.has(mid)) { invalid.push({ memory_id: mid, reason: 'DUPLICATE_REF' }); continue }
+    const v = refValidityOf(db, mid)
+    if (!v.ok) { invalid.push({ memory_id: mid, reason: v.reason }); continue }
+    const rel = relevanceOf(claimText, `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`, { minRatio })
+    if (!rel.ok) {
+      invalid.push({ memory_id: mid, reason: 'IRRELEVANT_EVIDENCE', ratio: rel.ratio })
+      continue
+    }
+    seen.add(mid)
+    valid.push({ memory_id: mid, at: r?.at ?? null, relevance: rel.ratio })
+  }
+  return { valid, invalid, distinctMemoryIds: [...seen], count: seen.size }
+}

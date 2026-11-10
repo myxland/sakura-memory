@@ -454,6 +454,12 @@ CREATE TABLE IF NOT EXISTS habit_events (
 CREATE TABLE IF NOT EXISTS self_claims (
   id TEXT PRIMARY KEY,
   text TEXT NOT NULL,
+  -- 裁决 R8-2（2026-11-10，人类）：
+  --   · evidence_refs 存**可追溯的记忆引用**（JSON 数组，元素至少含 memory_id）；
+  --   · evidence_count **不再是独立事实来源**，而是 count(distinct 有效 memory_id) 的**派生缓存**，
+  --     激活判断时必须按"当前有效引用"重算，不得只信写入时算过的旧值；
+  --   · 无效引用（记忆不存在/已删除/不可访问）、重复引用、关联性不通过的引用，都不计入。
+  evidence_refs TEXT NOT NULL DEFAULT '[]',
   evidence_count INTEGER NOT NULL DEFAULT 0,
   first_seen_at TEXT,
   last_seen_at TEXT,
