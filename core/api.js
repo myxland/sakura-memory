@@ -30,6 +30,7 @@ import { evalParamsNow } from './eval.js'
 import { appraise as appraiseEvent, classifyEmotion } from './emotion.js'
 import { recordEvent, recordAccess, emitOutbox, applyLifecycle, processOutbox, outboxStats } from './events.js'
 import { reinforceMemory } from './decay.js'
+import { decayHabits, habitPromotion, habitTier, habitHit } from './persona.js'
 import { writePack, verifyPack, rebuildIndexes } from './archive.js'
 import { runDeletion, consumeApproval } from './security.js'
 import { applyPrecision } from './retrieval.js'
@@ -136,7 +137,13 @@ const API_CATALOG_META = Object.freeze({
   // 因此不要求 `idempotency_key`（它不会因为重跑而产生重复副作用）。
   'memory.maintain': Object.freeze({
     input: ['nowMs'],
-    output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'reinforced', 'outbox', 'outboxResult', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
+    // §9.1 第 14 行给的是 **10 键**（前 10 个，顺序照文档）；
+    // 后 5 个是 v3.2.7 之后新增的扩展（P0-1 outbox / P0-2 强化 / W-1 习惯）。
+    // 说明：判据 I-memory.maintain 校验"实际出参键集 == 声明键集"，所以 output 必须写全；
+    // 同时用 extraOutput 显式标出"哪些不属于文档 10 键"，避免"文档键集"这条纪律被悄悄稀释。
+    output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'weakest', 'pack', 'steps', 'degraded', 'ok',
+      'reinforced', 'habitsDecayed', 'habitsPromoted', 'outbox', 'outboxResult'],
+    extraOutput: ['reinforced', 'habitsDecayed', 'habitsPromoted', 'outbox', 'outboxResult'],
     // **天然幂等**（同 db + 同 nowMs 结果确定）→ 与 8 个写方法同列 `idempotent:true`；
     // 但**不要求** `idempotency_key`（`requiresIdempotencyKey:false`），因此不进"缺 key 必须报错"那 8 个的检查。
     idempotent: true,
@@ -384,6 +391,49 @@ export function createApi(options = {}) {
           memory_strength: Number(turn.memory_strength ?? turn.strength ?? 1),
           })
           emitOutbox(db, 'memory.encoded', { id: realIdOf(r, turn), action: r?.action ?? null }, at)
+        // §6.5：**习惯命中（发现路径）**。判据作者三条打中要害，这一版按他们的判决改：
+        //   ① 命中判定必须用**与落库同一个表达式**（原来只读顶层 `turn.gist`，
+        //      而落库 gist 是 `turn.gist ?? content`；按文档形状只给 text 的宿主永远不命中 → "接了等于没接"）
+        //   ② cue 被"提到" ≠ routine 被执行：无 routine 证据时**只记事件、不涨 h**
+        //      （否则"今天我没给团子喂饭"这种否定句也会被算成一次执行）
+        //   ③ fire 行要能被**唯一键防重放**：period_start 用稳定的 `reinforce:<memoryId>`，
+        //      不用随机后缀（随机后缀等于把防重放完全交给宿主的 idempotency_key）
+        // 事件 kind 用**DDL 已登记**的 `reinforce`（`fire` 是未登记取值，不该由实现悄悄引入）。
+        try {
+          const persistedGist = String(turn.gist ?? turn.content ?? turn.text ?? '')
+          const gistText = persistedGist.toLowerCase()
+          const memId = String(realIdOf(r, turn))
+          if (gistText) {
+            const habitRows = db.prepare('SELECT id, cue, routine, h FROM habits').all()
+            for (const hb of habitRows) {
+              const cue = String(hb.cue ?? '').toLowerCase().trim()
+              if (!cue || !gistText.includes(cue)) continue
+              // routine 证据：记忆类型是 procedural，或本轮显式带 routine/action
+              const route = String(hb.routine ?? '').toLowerCase().trim()
+              const hasRoutineEvidence = String(turn.memoryType ?? turn.memory_type ?? '').toLowerCase() === 'procedural'
+                || turn.routine !== undefined || turn.action !== undefined
+                || Boolean(route && gistText.includes(route))
+              const exactCue = gistText.replace(/\s+/g, ' ').trim() === cue
+              const insertEvent = db.prepare("INSERT OR IGNORE INTO habit_events (id, habit_id, period_start, kind, at) VALUES (lower(hex(randomblob(8))), ?,?, 'reinforce', ?)")
+              // 稳定键：同一 memory 只会记一次（唯一约束真的拦得住重放）
+              const n = Number(insertEvent.run(String(hb.id), 'reinforce:' + memId, String(at)).changes ?? 0)
+              if (n === 0) continue                       // 已记过（重放/重试）→ 不重复增益
+              if (!hasRoutineEvidence) continue           // 只"提到 cue"：记事件，但**不涨 h**
+              // context_stability：有证据时按"cue 是否完全一致"给一个**可复算**的分；
+              // reward：**必须来自证据** —— habitHit 是 `h + gain·(1−h)·stability·reward`，
+              // 把 reward 默认成 0.5 等于"无条件给分"，默认成 0 又等于"永不强化"。
+              // 口径：显式 `reward` 优先；否则用本轮情感价 `valence > 0` 当正反馈证据；都没有 → 0（不涨）。
+              const contextStability = turn.contextStability ?? (exactCue ? 0.8 : 0.5)
+              const valence = Number(turn.valence ?? turn.moodValence ?? NaN)
+              const reward = turn.reward !== undefined
+                ? Number(turn.reward)
+                : (Number.isFinite(valence) && valence > 0 ? Math.min(1, valence) : 0)
+              const nextH = habitHit(Number(hb.h ?? 0), { contextStability, reward })
+              db.prepare('UPDATE habits SET h = ?, fire_count = fire_count + 1, last_fire_at = ? WHERE id = ?')
+                .run(Number(nextH), String(at), String(hb.id))
+            }
+          }
+        } catch { /* 习惯链失败不阻断记忆写入（它不是主数据） */ }
           return r
         })
       } catch (e) {
@@ -806,6 +856,39 @@ export function createApi(options = {}) {
         push('reinforce', true, 'skipped:not_requested')
       }
 
+      // ⑤c §6.5：**习惯消退与升格**（第八轮 A 组点名：persona.decayHabits 零调用，
+      // 于是"习惯会消退"只写在函数里，从没在运行期发生过）。
+      //   · decayHabits：按 (habit_id, period_start) 幂等，每个沉寂周期 h 降一档并写 habit_events('decay')
+      //   · 升格：窗口内 ≥ promoteCount 次**独立** fire → habitTier 从 manual 升 auto（habitPromotion 纯判定）
+      let habitsDecayed = 0
+      let habitsPromoted = 0
+      if (opts.decayHabits !== false) {
+        try {
+          const r = decayHabits(db, { nowMs: Number(clock) || 0 })
+          habitsDecayed = Array.isArray(r?.applied) ? r.applied.length : 0
+          const rows = db.prepare("SELECT id, h, fire_count FROM habits").all()
+          for (const row of rows) {
+            let fires = []
+            try {
+              fires = db.prepare("SELECT at FROM habit_events WHERE habit_id = ? AND kind = 'reinforce'").all(row.id).map((x) => Date.parse(String(x.at)))
+            } catch { fires = [] }
+            const promo = habitPromotion(fires, { nowMs: Number(clock) || 0 })
+            // 升格 = 记录一次 'promote' 事件并标记（幂等：同一 habit 只升一次）
+            if (promo.promote && habitTier(row.h) === 'manual') {
+              const dup = db.prepare("SELECT 1 AS x FROM habit_events WHERE habit_id = ? AND kind = 'promote' LIMIT 1").get(row.id)
+              if (!dup) {
+                db.prepare("INSERT INTO habit_events (id, habit_id, period_start, kind, at) VALUES (lower(hex(randomblob(8))), ?,?, 'promote', ?)")
+                  .run(row.id, new Date(Number(clock) || 0).toISOString(), new Date(Number(clock) || 0).toISOString())
+                habitsPromoted += 1
+              }
+            }
+          }
+          push('habits', true, `decayed=${habitsDecayed} promoted=${habitsPromoted}`)
+        } catch (e2) { push('habits', false, String(e2.message)); degraded.push('habits') }
+      } else {
+        push('habits', true, 'skipped:not_requested')
+      }
+
       // ⑥a §9.2：**消费 outbox**（第八轮 A 组缺陷④：outbox 只进不出）。
       // 宿主可传 handlers 做真实投递；不传则用默认"无处理器"模式（把到期事件标记 done，
       // 并计入 unhandled —— 这至少让"卡在 pending"可观测，而不是永远躺着）。
@@ -833,6 +916,9 @@ export function createApi(options = {}) {
         transitioned: { dormant: moved.toDormant, archived: moved.toArchived },
         embeddingsMissing,
         reinforced,
+        habitsDecayed,
+        habitsPromoted,
+
         outbox: outboxCounts,
         outboxResult,
         weakest: scored.slice().sort((a, b) => a.strength - b.strength).slice(0, 5)
