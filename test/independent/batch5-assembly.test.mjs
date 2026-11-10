@@ -1,7 +1,8 @@
-﻿/**
+/**
  * 第 5 批判据（A 级 · 独立撰写）：§7.4 组装 11 步 + §7.3 CUT-P0..P5 裁剪 + §7.5 自检 10 项与写入熔断
  *
- * 唯一权威：`E:\WorkSpace\DshMemory\心智系统-总体设计-v3.2.6.md`（钉死 v3.2.6，不自动挑版本）
+ * 唯一权威：`E:\WorkSpace\PersonalMemory\心智系统-总体设计-v3.2.6.md`（钉死 v3.2.6，不自动挑版本）
+ * 定位走 `../_doc.mjs` 的 `loadPinnedDoc()`（仓库根 = `test/` 的上一级；`--doc=` 可显式覆盖）
  * 本文件**只写判据**，不实现、不修改 `next/core/` 下任何文件。
  *
  * ── 期望值从哪来（每条断言都带章节号；能不写死就不写死）──────────────────────
@@ -2212,13 +2213,28 @@ if (!A0.normal) {
         `§7.3「不注入」的直接证据：未注入项的内容不得出现在正文（泄漏：${fmt(leakedC)}）`)
     }
   }
+  // 不变性必须在**一次真实的写入型组装**两侧取样（旧写法两次取样之间什么都没发生 → 恒真）。
+  const fpOf = (d) => {
+    const count = (t) => { try { return Number(d.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n) } catch { return -1 } }
+    return {
+      rows: d.prepare('SELECT * FROM memories ORDER BY id').all().map((r) => JSON.stringify(r)).sort(),
+      other: ['memory_sources', 'memory_relations', 'access_log', 'persons', 'state_kv', 'goals', 'outbox', 'audit_logs']
+        .map((t) => `${t}:${count(t)}`).join(','),
+      snapshots: count('context_snapshots'),
+      items: count('context_snapshot_items'),
+    }
+  }
   const before = ids.map((id) => JSON.stringify(memRow(db, id)))
+  const fpBefore = fpOf(db)
+  // 立刻做一次写入型组装，让 N-02/N-06 的"前后"真的跨过一次写入
+  const r2 = await callAssemble(basePayload(db))
   const refs = refsOf(res)
   const notInj = refs.filter((x) => refInjected(x) === false).map(refId).filter(Boolean)
   const after = ids.map((id) => JSON.stringify(memRow(db, id)))
+  const fpAfter = fpOf(db)
   eq('N-02', after, before,
-    '§7.3 裁剪只影响本轮上下文：**本次夹具涉及的记忆行**（全列）必须逐字节不变'
-    + '（范围仅限这些行；全库不变性由 DB 写入审计判据负责，本条不声称覆盖全库）')
+    '§7.3 裁剪只影响本轮上下文：跨**一次真实组装**后，本次夹具涉及的记忆行（全列）必须逐字节不变'
+    + '（范围仅限这些行；全库不变性由 N-06 覆盖）')
   ok('N-03', notInj.every((id) => memRow(db, id) && memRow(db, id).status === 'active'),
     `§7.3「不注入 ≠ 删除正文」：本次未注入的条目必须仍是 active（违规：${fmt(notInj.filter((id) => !memRow(db, id) || memRow(db, id).status !== 'active'))}）`)
   ok('N-04', notInj.every((id) => {
@@ -2226,15 +2242,22 @@ if (!A0.normal) {
     return row && typeof row.detail === 'string' && row.detail.includes(`ZZT${String(id).replace(/^m/, '')}QT`)
   }), '§7.3 未注入条目的正文（detail）必须原样保留，"不注入"只是这轮不带出去')
 
-  // 对照：同一库再组装一次，注入集不得因"上次裁过"而变化
-  const r2 = await callAssemble(basePayload(db))
+  // 对照：同一库再组装一次（r2 已在上面执行，用于 N-02/N-06 的前后采样）
   if (r2.error) {
     ok('N-05', false, `重复组装抛错：${r2.error.message}`, 'impl')
   } else {
     eq('N-05', refsOf(r2.value).map((x) => `${refId(x)}:${refInjected(x)}`).sort(),
       refs.map((x) => `${refId(x)}:${refInjected(x)}`).sort(),
       '§7.3/§7.4 第二次组装必须与第一次给出同样的注入/不注入划分（裁剪不落地成状态）')
-    eq('N-06', memCount(db), ids.length, '§7.3 组装不得增删记忆行')
+    // N-06（P2）：全表行哈希集 + 其他表计数（改内容但不改行数也必须红）
+    eq('N-06', fpAfter.rows, fpBefore.rows,
+      '§7.3 组装不得改动任何记忆行（**全表**逐行 JSON 哈希集，按 id 排序后比较；改内容不改行数也会红）')
+    eq('N-06b', fpAfter.other, fpBefore.other,
+      '§7.3 组装只允许写快照两表：其余表（memory_sources/relations/access_log/persons/state_kv/goals/outbox/audit_logs）计数不得变')
+    ok('N-06c', fpAfter.snapshots === fpBefore.snapshots + 1
+      && fpAfter.items === fpBefore.items + DOC_LAYER_IDS.length,
+      `§7.4 唯一允许的写入是"一条快照 + ${DOC_LAYER_IDS.length} 条层明细"`
+      + `（实得 +${fpAfter.snapshots - fpBefore.snapshots} / +${fpAfter.items - fpBefore.items}）`)
   }
 }
 
@@ -2431,14 +2454,20 @@ if (!A0.normal) {
         }
       }
       // ── Z-08f（P-7）：无通道命中时的回落必须可解释（不得伪造排序变化）────────────
+      // 夹具刻意让 **id 字典序与"近的优先"相反**：
+      //   近的优先（§7.3）= m-new(day3) → a-mid(day2) → z-old(day1)
+      //   按 id 降序      = z-old → m-new → a-mid
+      // 这样"走错分支（恒当有命中→按 id 排）"与"正确回落"必然产出**不同**顺序。
+      // （旧夹具用 p/q/r，id 降序恰好与近的优先一致 ⇒ 变异 `anyChannelHit || true` 打不红。）
       {
         const db5 = seedIdentity(freshDb())
-        for (const [i, id] of ['p', 'q', 'r'].entries()) {
-          insertMemory(db5, {
-            id, gist: `${id} 无关词`, detail: '正文', importance: 0.5, strength: 1,
-            occurredAt: T0 + (i + 1) * DAY,
-          })
-        }
+        const mk5 = (id, day) => insertMemory(db5, {
+          id, gist: `${id} 无关词`, detail: '正文', importance: 0.5, strength: 1,
+          occurredAt: T0 + day * DAY,
+        })
+        mk5('z-old', 1)
+        mk5('a-mid', 2)
+        mk5('m-new', 3)
         const rE1 = await callAssemble(basePayload(db5, { query: '' }))
         const rE2 = await callAssemble(basePayload(db5, { query: '' }))
         db5.close()
@@ -2447,13 +2476,17 @@ if (!A0.normal) {
         } else {
           const refsE = refsOf(rE1.value)
           const chansAll = refsE.flatMap((x) => arr(pick(x, ['channels', 'matchedChannels'])))
+          const fusedAll = refsE.map((x) => Number(pick(x, ['fused', 'fusedScore']) ?? 0))
           const orderE = refsE.map(refId)
-          // 回落次序 = §7.3「记忆包：近的优先」（occurred_at 降序）→ 夹具 r(day3) > q(day2) > p(day1)
-          const expectedFallback = ['r', 'q', 'p']
-          ok('Z-08f', chansAll.length === 0 && JSON.stringify(orderE) === JSON.stringify(expectedFallback)
-            && JSON.stringify(refsOf(rE2.value).map(refId)) === JSON.stringify(orderE),
-            `P-7 空 query 不得伪造排序：应无通道命中（${fmt(chansAll)}），且回落次序必须等于`
-            + ` §7.3「近的优先」${fmt(expectedFallback)}（实得 ${fmt(orderE)}），两次运行一致`)
+          const expectedFallback = ['m-new', 'a-mid', 'z-old']   // §7.3「记忆包：近的优先」
+          ok('Z-08f', JSON.stringify(orderE) === JSON.stringify(expectedFallback),
+            `P-7 无通道命中的回落必须等于 §7.3「近的优先」${fmt(expectedFallback)}（实得 ${fmt(orderE)}）；`
+            + '注意 id 降序是 z-old→m-new→a-mid，与近的优先**相反**，走错分支必红')
+          ok('Z-08f2', chansAll.length === 0 && fusedAll.every((v) => v === 0),
+            `P-7 无命中时不得伪造通道贡献：channels 必须全空（实得 ${fmt([...new Set(chansAll)])}）、`
+            + `fused 必须全 0（实得 ${fmt(fusedAll)}）`)
+          ok('Z-08f3', JSON.stringify(refsOf(rE2.value).map(refId)) === JSON.stringify(orderE),
+            'P-7 对照：同一空 query 两次运行次序必须一致（回落本身要确定）')
         }
       }
     }
@@ -2615,10 +2648,11 @@ if (!requireSym('breaker', 'K-00', '写入熔断入口（createWriteBreaker 等�
     '§7.5「fail 触发写入熔断」必须落到显式声明（阈值/恢复条件），否则不可核对', 'contract')
   ok('K-02', Number.isInteger(breakerMax) && breakerMax >= 1,
     `§7.5 熔断阈值 N 文档**未给数**（§11 无此键；§9.2 的 maxAttempts=5 是 outbox 退避，不得混用）`
-    + `⇒ 实现必须显式声明 N（整数 ≥1）。实得 ${fmt(breakerMax)}`, 'doc')
+    + `⇒ 本条**只验证"实现显式声明了 N"**，不验证 N 的取值是否正确（裁决待 v3.2.7）。实得 ${fmt(breakerMax)}`, 'doc')
   ok('K-03', breakerRecovery !== undefined && breakerRecovery !== null
     && (typeof breakerRecovery === 'string' ? breakerRecovery.length > 0 : true),
-    '§7.5/§10.3 熔断的恢复条件文档未定义 ⇒ 实现必须显式声明（否则熔断等于永久停机）', 'doc')
+    '§7.5/§10.3 熔断的恢复条件文档未定义 ⇒ 本条**只验证"实现显式声明了恢复语义"**，'
+    + '不验证语义是否最优（进 v3.2.7 裁决）；由 K-12 验证"声明与行为一致"', 'doc')
 
   if (Number.isInteger(breakerMax) && breakerMax >= 1) {
     const mk = () => {
@@ -2674,10 +2708,25 @@ if (!requireSym('breaker', 'K-00', '写入熔断入口（createWriteBreaker 等�
     ok('K-07', rejected.error !== undefined,
       '§7.5 熔断期间写入口必须拒绝执行（不得"熔断了还继续写"）')
     const PUBLIC_CODES = (SYMS.get('PUBLIC_CODES') || {}).value
+    const REASON_CODES = (SYMS.get('REASON_CODES') || {}).value
     const code = rejected.error && (rejected.error.code || rejected.error.publicCode)
     ok('K-08', isObj(PUBLIC_CODES) && typeof code === 'string' && Object.hasOwn(PUBLIC_CODES, code),
       `§9.3 拒绝必须带 13 公共码之一（不得裸 Error/裸 reason_code；实得 ${fmt(code)}）`
       + '——文档未规定熔断该用哪一码，实现必须显式声明并在 §9.3 目录内', 'doc')
+    // K-08b（P2）：若带了 reason_code，必须映射回**同一个**公共码（§9.3「不允许孤立原因」）
+    {
+      const reason = rejected.error && (rejected.error.reason_code || rejected.error.reasonCode)
+      const mapped = isObj(REASON_CODES) && typeof reason === 'string' ? REASON_CODES[reason] : undefined
+      ok('K-08b', reason === undefined || (typeof reason === 'string' && mapped === code),
+        `§9.3 原因码必须映射回同一公共码（reason=${fmt(reason)} → ${fmt(mapped)}，code=${fmt(code)}）`, 'contract')
+      // §9.3 响应格式（code/reason_code/message/retryable/request_id）：当前实现只提供 code，
+      // 故本条**只验证已提供的字段**，并在消息里明说缺什么——不假装结构已合规。
+      const missing = ['reason_code', 'retryable', 'request_id'].filter((k) => rejected.error && rejected.error[k] === undefined)
+      ok('K-08c', typeof (rejected.error && rejected.error.message) === 'string'
+        && (rejected.error.message || '').length > 0,
+        `§9.3 错误对象至少要有可读 message（实得 ${fmt(rejected.error && rejected.error.message)}）；`
+        + `本条**未验证**的结构字段：${fmt(missing)}——实现未提供，属已知缺口，不声称已符合 §9.3 响应格式`, 'contract')
+    }
     // 读路径
     // ── K-09/K-10（P1 重写）──────────────────────────────────────────────
     // 原版：K-09 用 SQL 直读冒充"产品读 API 可用"；K-10 写 `!isFn(rankFn) || …`，`rank` 缺失时**自动通过**。
@@ -2944,7 +2993,13 @@ if (!FOUND.checkDecl) {
   ok('T-02', false, '同上', 'impl')
   ok('T-03', false, '同上', 'impl')
 } else {
-  const keys = arr(V_('checkDecl')).map(chKey).filter((k) => k.length >= 6)
+  // T-01~T-07 的证明等级（P2 修订）：静态扫描只作**辅助证据**——
+  //   它证明"字面量/符号出现在哪里"，不证明"运行时真的注册、真的调用、真的消费"。
+  //   运行时证据在 T-06c/T-06d（声明 ⇄ runSelfCheck ⇄ diagBoot 的 key 序列）。
+  //   T-01 不再要求 key 长度 ≥6（那只是扫描便利条件，会把合法短 key 误判）；
+  //   长度过滤只用于**扫描**，不参与判定。
+  const allKeys = arr(V_('checkDecl')).map(chKey)
+  const keys = allKeys.filter((k) => k.length >= 6)   // 仅扫描用（短 key 的裸文本扫描会误报）
   const files = walkFiles(REPO)
   const content = new Map()
   for (const f of files) {
@@ -2953,19 +3008,29 @@ if (!FOUND.checkDecl) {
   const quoted = (k) => [`'${k}'`, `"${k}"`, `\`${k}\``]
   const hitOf = (k) => files.filter((f) => quoted(k).some((q) => (content.get(f) || '').includes(q)))
 
-  ok('T-01', keys.length >= 6,
-    `§7.5 十项自检必须有可静态检索的稳定 key（实得 ${fmt(keys)}；少于 6 条过短，静态检索会误报）——`
-    + '文档未规定 key，实现必须显式声明', 'contract')
-  if (keys.length >= 6) {
+  ok('T-01', allKeys.length === DOC_CHECKS.length && allKeys.every((k) => k.length > 0)
+    && dupsOf(allKeys).length === 0,
+    `§7.5 清单项必须有稳定 key 且唯一（**长度不作硬约束**；实得 ${fmt(allKeys)}，重复 ${fmt(dupsOf(allKeys))}）`, 'contract')
+  if (keys.length > 0) {
     const hits = new Map(keys.map((k) => [k, hitOf(k)]))
     const emptyKeys = keys.filter((k) => hits.get(k).length === 0)
     ok('T-02', emptyKeys.length === 0,
-      `§12.6 #14 单一清单必须可检索：以下 key 在任何源文件里都找不到字面量 ${fmt(emptyKeys)}`)
-    const filesWithKeys = [...new Set([...hits.values()].flat())]
-    const multi = filesWithKeys.filter((f) => keys.filter((k) => hits.get(k).some((x) => x === f)).length >= 2)
-    ok('T-03', multi.length === 1,
-      `§12.6 #14「启动自检与 /api/diag/boot 共用同一份清单」：含 ≥2 个 key 的文件必须**恰好 1 个**（清单定义处）`
-      + `｜实得 ${multi.length} 个：${fmt(multi.map((f) => path.relative(REPO, f)))}`)
+      `§12.6 #14（**辅助证据**：只证明 key 字面量存在，不证明注册/消费）`
+      + `以下 key 在任何源文件里都找不到字面量 ${fmt(emptyKeys)}`)
+    // T-03（P2 修订）：旧判据"含 ≥2 个 key 的文件只能有一个"会误判**合法消费者**
+    // （消费者在数组/断言里引用多个 key 是正常的）。现在只对"**重新定义**"判红：
+    //   定义 = 对象字面量式的 `key: '<key>'`（清单项形状）；引用 = 裸字符串。
+    // 而且**按出现次数**判，不按文件数判——同一个文件里重抄一份同样是"第二份定义"。
+    const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const defCount = (txt, k) => (String(txt).match(new RegExp(`key:\\s*['"\`]${escRe(k)}['"\`]`, 'g')) || []).length
+    const perFileDefs = new Map(files.map((f) => [f, keys.reduce((a, k) => a + defCount(content.get(f) || '', k), 0)]))
+    const definers = [...perFileDefs].filter(([, n]) => n >= 2).map(([f]) => f)
+    const totalDefs = [...perFileDefs.values()].reduce((a, b) => a + b, 0)
+    ok('T-03', definers.length === 1 && totalDefs === keys.length,
+      '§12.6 #14 只允许**一处定义**清单（对象字面量式 `key: \'…\'`）；'
+      + `"引用多个 key"的合法消费者不得误红｜定义处 ${definers.length} 个：`
+      + `${fmt(definers.map((f) => path.relative(REPO, f)))}；定义出现次数 ${totalDefs}（应为 ${keys.length}，`
+      + '多出来的就是第二份定义，哪怕在同一个文件里）')
 
     // 诊断端点：提到 diag/boot 的文件分两类——
     //   · 注册/处理它的（必须引用同一入口，且不得自带第二份清单）
@@ -2978,26 +3043,27 @@ if (!FOUND.checkDecl) {
     const mentionsBoot = files.filter((f) => /api\/diag\/boot|diag\/boot/.test(content.get(f) || ''))
     const diagHandlers = mentionsBoot.filter((f) => isRoute(f))
     ok('T-04', diagHandlers.length >= 1,
-      `§12.6 #14 / R11「/api/diag/boot」：必须存在真正注册该端点的文件`
+      `§12.6 #14 / R11「/api/diag/boot」：必须存在注册该端点的文件（**启发式**：动词+字面路径，覆盖不全；`
+      + `以运行时证据为准）`
       + `（提到 diag/boot 的文件 ${mentionsBoot.length} 个：${fmt(mentionsBoot.map((f) => path.relative(REPO, f)))}；`
       + `其中像路由的 ${diagHandlers.length} 个）`)
     const diagRefsEntry = diagHandlers.filter((f) => entryNames.some((n) => (content.get(f) || '').includes(n)))
     eq('T-05', diagRefsEntry.map((f) => path.relative(REPO, f)).sort(),
       diagHandlers.map((f) => path.relative(REPO, f)).sort(),
-      '§12.6 #14 诊断端点必须调用同一个自检入口（不是自己再写一遍十项）')
+      '§12.6 #14 诊断端点必须引用同一个自检入口（**辅助证据**：文件里出现入口名 ≠ 真的调用；运行时见 T-06d）')
     const diagWithCopy = mentionsBoot.filter((f) => keys.filter((k) => hits.get(k).some((x) => x === f)).length >= 2)
     ok('T-06', diagWithCopy.length === 0,
       `§12.6 #14 反向：提到 diag/boot 的文件**不得**自带第二份清单（违规：${fmt(diagWithCopy.map((f) => path.relative(REPO, f)))}）`)
     // 「共用」的最低证据：入口符号至少出现在 2 个文件（定义处 + 至少一个消费者）
     const entryFiles = files.filter((f) => entryNames.some((n) => (content.get(f) || '').includes(n)))
     ok('T-07', entryFiles.length >= 2,
-      `§12.6 #14「共用」⇒ 入口必须被"别人"引用：入口符号出现的文件数 ≥2（定义 + 消费者）｜`
+      `§12.6 #14「共用」的**辅助**证据：入口符号出现在 ≥2 个文件（定义 + 消费者）；`
+      + `注意"符号出现两处"≠"真的调用"，运行时证据见 T-06d｜`
       + `实得 ${entryFiles.length}：${fmt(entryFiles.map((f) => path.relative(REPO, f)))}`)
 
-    // ── T-06b：静态"有没有清单"不够，必须是**同一份**（同一引用）──────────────
-    // 反例（v28 D5-12）：route-diag.js 自带第二份 SELF_CHECKS，内容一字不差，静态扫描看不出。
-    // 做法：把 core 里所有"看起来就是自检清单"的导出值收集起来（长度 = 10 且每项都有 level∈{fail,warn}），
-    // 要求**恰有一个不同引用**——内容相等不算，必须是同一个对象。
+    // ── T-06b（P2 修订）：「同一权威来源」而不是「同一对象引用」────────────────
+    // 对象引用相同只是其中一种实现方式；工厂从同一权威清单派生（新数组、同 key 序列）也应放行。
+    // 但"另立第二份规则集"（key 序列与声明不符）必须红——否则"共用"这件事就无从证明。
     const selfCheckish = []
     for (const { name: modName, mod } of MODS) {
       for (const [sym, val] of Object.entries(mod)) {
@@ -3007,11 +3073,12 @@ if (!FOUND.checkDecl) {
         if (looksLikeCheckList) selfCheckish.push({ modName, sym, value: val })
       }
     }
-    const distinctRefs = [...new Set(selfCheckish.map((x) => x.value))]
-    ok('T-06b', selfCheckish.length > 0 && distinctRefs.length === 1,
-      `§12.6 #14「共用同一份清单」必须是**同一引用**，不是"内容相同"：`
-      + `核心模块里的自检清单式导出共 ${selfCheckish.length} 个，去重后 ${distinctRefs.length} 个不同对象`
-      + (distinctRefs.length > 1 ? `（第二份来自：${fmt(selfCheckish.filter((x) => x.value !== distinctRefs[0]).map((x) => `${x.modName}.${x.sym}`))}）` : ''))
+    const offSource = selfCheckish.filter((x) => JSON.stringify(x.value.map(chKey)) !== JSON.stringify(allKeys))
+    ok('T-06b', selfCheckish.length > 0 && offSource.length === 0,
+      `§12.6 #14「共用同一份清单」= **同一权威来源**（key 序列与声明逐项一致即可；`
+      + `引用相同只是其中一种实现方式，工厂派生也放行）｜清单式导出 ${selfCheckish.length} 个，`
+      + `与声明不同源 ${offSource.length} 个`
+      + (offSource.length ? `（不同源：${fmt(offSource.map((x) => `${x.modName}.${x.sym}`))}）` : ''))
 
     // ── T-06c：运行时也必须同源（声明 ⇄ runSelfCheck ⇄ diagBoot 三条 key 序列逐项相等）──
     if (!has('selfCheck')) {
@@ -3031,8 +3098,10 @@ if (!FOUND.checkDecl) {
         } catch (e) { boot = { __err: e } }
         const bootChecks = arr(pick(boot, ['checks', 'items', 'selfCheck', 'results']))
         eq('T-06d', bootChecks.map(itemKey), rtKeys,
-          `§12.6 #14 运行时证据：诊断端点（diagBoot）返回的 key 序列必须与启动自检逐项相等`
-          + `（diagBoot 实得 ${fmt(boot && boot.__err ? String(boot.__err.message) : bootChecks.length)} 项）`)
+          `§12.6 #14 运行时证据：诊断**内部入口**（diagBoot）返回的 key 序列必须与启动自检逐项相等`
+          + `（diagBoot 实得 ${fmt(boot && boot.__err ? String(boot.__err.message) : bootChecks.length)} 项）`
+          + '⚠ HTTP 集成（`GET /api/diag/boot` 的状态码 / 鉴权 / JSON schema / 是否绕过统一入口）**未做、未验证**：'
+          + '本仓库没有 HTTP 服务器；本条只证明"内部入口同源"，不声称路由可用')
       } else {
         ok('T-06d', false,
           '§12.6 #14 文档要求"启动自检与 /api/diag/boot 共用同一份清单"，实现必须提供可调用的 ' 
