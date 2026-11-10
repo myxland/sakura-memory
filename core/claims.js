@@ -209,6 +209,42 @@ export function scopeCovers(claimScope, contextCategory) {
   return { bounded: true, covered: hit.length > 0 }
 }
 
+/** 把记忆正文切成事实片段（按中文/英文标点与换行） */
+export function fragmentsOf(text) {
+  return String(text ?? '').split(/[，。；、,;.!?！？\n]+/).map((s) => s.trim()).filter((s) => s.length > 0)
+}
+
+const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次)/
+
+/**
+ * 片段级事实关系（层 1 的一部分，**必须先于相似度区间**）：
+ *   · mixed：同一证据内同时存在支持片段（片段自身覆盖率 >= hi）与反向片段（含否定标记且涉及主张关键词）；
+ *   · contradiction：只有反向片段、且其中至少一条触及主张关键词；
+ *   · none：其余。
+ * 能力边界：这是**词面 + 否定词表**的规则层，不做语义推理；词表有限，识别不到按 none 处理（保守）。
+ */
+export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUND_EXPERIMENTAL } = {}) {
+  const claimTokens = new Set(tokensOf(claimText))
+  let support = 0
+  let dirConflict = 0
+  let negation = 0
+  for (const f of fragmentsOf(memText)) {
+    const r = relevanceOf(claimText, f).ratio
+    const d = directionRelation(claimText, f).verdict
+    const neg = NEG_MARKER_RE.test(f) && tokensOf(f).some((t) => claimTokens.has(t))
+    if (neg) negation += 1
+    if (d === 'conflict') { dirConflict += 1; continue }
+    if (r >= hi && !neg) support += 1
+  }
+  // ① 显式否定主张核心谓词 → 未解决矛盾（优先于 mixed：这是"明确矛盾"，不是"混合"）
+  if (negation > 0) return { verdict: 'contradiction', support, dirConflict, negation }
+  // ② 同一证据内既有支持片段、又有方向相反片段 → 混合证据
+  if (support > 0 && dirConflict > 0) return { verdict: 'mixed', support, dirConflict, negation }
+  // ③ 只有方向相反片段 → 交给上层（E-8：irrelevant + direction_conflict）
+  if (support === 0 && dirConflict > 0) return { verdict: 'conflict_only', support, dirConflict, negation }
+  return { verdict: 'none', support, dirConflict, negation }
+}
+
 /** 把 refValidityOf 的失败原因映射到 v2 状态 */
 function statusOfInvalidReason(reason) {
   const r = String(reason ?? '')
@@ -255,6 +291,15 @@ export function evaluateRef(db, claimText, memoryId, {
       return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.DIRECTION_MISSING, ratio: rel0.ratio, direction: 'missing', decision_model: 'three_state' }
     }
   }
+  // 层 1a：片段级事实关系（mixed / contradiction）—— 必须在相似度区间之前
+  const fr = fragmentRelation(claimText, memText, { hi })
+  if (fr.verdict === 'mixed') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.MIXED_EVIDENCE, ratio: null, fragments: fr, decision_model: 'three_state' }
+  }
+  if (fr.verdict === 'contradiction') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.UNRESOLVED_CONTRADICTION, ratio: null, fragments: fr, decision_model: 'three_state' }
+  }
+
   // 层 1b：作用域覆盖（有界主张）
   const sc = scopeCovers(claimScope, contextCategory)
   if (sc.bounded && !sc.covered) {
@@ -293,13 +338,14 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
   const nowAt = at ?? new Date().toISOString()
   const byId = new Map()
   const order = []
-  const pushRaw = (raw) => {
+  const pushRaw = (raw, fromExisting) => {
     const mid = String(raw?.memory_id ?? raw?.memoryId ?? raw?.id ?? '')
     if (!mid) return
-    if (!byId.has(mid)) { byId.set(mid, raw); order.push(mid) }
+    if (!byId.has(mid)) { byId.set(mid, raw); fromExistingById.set(mid, fromExisting); order.push(mid) }
   }
-  for (const r of Array.isArray(existing) ? existing : []) pushRaw(r)
-  for (const r of Array.isArray(incoming) ? incoming : []) pushRaw(r)
+  const fromExistingById = new Map()
+  for (const r of Array.isArray(existing) ? existing : []) pushRaw(r, true)
+  for (const r of Array.isArray(incoming) ? incoming : []) pushRaw(r, false)
 
   const refs = []
   const seenValid = new Set()
@@ -345,6 +391,15 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
       ratio: now.ratio,
       first_seen_at: firstSeenAt,
       last_checked_at: nowAt,
+      // 人类 §五：旧二态结果**不得伪装成三态输出** —— 缺字段的旧记录标 legacy_binary；
+      // 新写入/新重评标 three_state（历史仍保留在 status_history 里）
+      // 人类 §五：旧二态结果**不得伪装成三态输出**。
+      // 判定依据是**来源**，不是"raw 是否为空"：
+      //   · 来自 existing（历史记录）且缺 decision_model → legacy_binary
+      //   · 来自本次 incoming（新尝试）或历史里已带字段 → three_state
+      decision_model: (fromExistingById.get(mid) === true && raw.decision_model === undefined)
+        ? 'legacy_binary'
+        : 'three_state',
       status_history: history,
     })
     if (now.status === REF_STATUS.VALID) seenValid.add(mid)
