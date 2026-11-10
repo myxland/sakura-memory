@@ -2978,6 +2978,41 @@ const MUTANTS = [
     also: [{ file: "diag", find: "export { SELF_CHECKS, runSelfCheck }", replace: "const SELF_CHECKS = ASSEMBLY_CHECKS.map((c, i) => ({ ...c, key: 'x' + i }))\nexport { SELF_CHECKS, runSelfCheck }" }],
   },
 
+  // ══════════════════════════════════════════════════════════
+  // v17：攻"顺序"这一格——T-06e / T-06e2 / T-06e3 存在的理由
+  //   T-06b 是**序列**比较，但两端同源（声明与导出一起被改）时必然同时反 ⇒ 恒真。
+  //   T-06e 系列把一端锚到**文档 §7.5 表格的 # 顺序**，于是：
+  //     · 声明被换序 → T-06e 红（T-06b 仍绿，这就是"两端同源"的证据）
+  //     · 只反运行时 → T-06c 红（T-06e 仍绿，声明没动）
+  //     · no 对调（集合不变）→ 只有与"顺序"有关的断言能抓到
+  //   期望断数（批 5 的两个判据文件合计）：S5-01=2 / S5-02=2 / S5-03=3
+  // ══════════════════════════════════════════════════════════
+  {
+    id: 'S5-01', batch: 5, kind: 'impl', file: 'assembly',
+    what: '声明数组整体反转（等价 slice().reverse()）→ T-06e + T-06e3 红；**T-06b 应仍绿**（导出与声明同源、一起反）',
+    // 两处协同：① 把声明改名为内部常量 ② 在其后重新导出**反转后**的同名清单
+    // ⇒ 导出端（checkDecl/selfChecks/diagBoot…）与声明端看到的是同一个反转数组
+    find: 'export const SELF_CHECKS = Object.freeze([',
+    replace: 'const __SELF_DECL = Object.freeze([',
+    also: [{
+      file: 'assembly',
+      find: "  Object.freeze({ no: 10, key: 'outbox_no_dead', name: '事件 outbox 无死信', criterion: 'dead = 0', level: 'fail' }),\n])",
+      replace: "  Object.freeze({ no: 10, key: 'outbox_no_dead', name: '事件 outbox 无死信', criterion: 'dead = 0', level: 'fail' }),\n])\nexport const SELF_CHECKS = Object.freeze(__SELF_DECL.slice().reverse())",
+    }],
+  },
+  {
+    id: 'S5-02', batch: 5, kind: 'impl', file: 'assembly',
+    what: '只反运行时（runSelfCheck 里 SELF_CHECKS.slice().reverse().map）→ T-06c + T-06e3 红；**T-06e 应仍绿**（声明数组没动）',
+    find: '  const items = SELF_CHECKS.map((c) => ({',
+    replace: '  const items = SELF_CHECKS.slice().reverse().map((c) => ({',
+  },
+  {
+    id: 'S5-03', batch: 5, kind: 'impl', file: 'assembly',
+    what: '第 9 项与第 10 项的 no 对调（集合不变、只有顺序变）→ T-06e 红（预期还带出 T-06e3 / S-12）',
+    find: "  Object.freeze({ no: 9, key: 'no_bom', name: '编码无 BOM', criterion: '首字节无 EF BB BF', level: 'fail' }),\n  Object.freeze({ no: 10, key: 'outbox_no_dead', name: '事件 outbox 无死信', criterion: 'dead = 0', level: 'fail' }),",
+    replace: "  Object.freeze({ no: 10, key: 'no_bom', name: '编码无 BOM', criterion: '首字节无 EF BB BF', level: 'fail' }),\n  Object.freeze({ no: 9, key: 'outbox_no_dead', name: '事件 outbox 无死信', criterion: 'dead = 0', level: 'fail' }),",
+  },
+
 ]
 
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean)
@@ -3077,7 +3112,13 @@ function captureSnapshot() {
 
 function buildSandbox() {
   fs.mkdirSync(SB_PERSONA, { recursive: true })
-  fs.cpSync(REAL_NEXT, SB_NEXT, { recursive: true })
+  // 整仓复制（含设计文档：`_doc.mjs` 从**仓库根**读它），但排除依赖 / 版本库 / 归档池。
+  // 这三样都不是判据的输入：拷进去只会拖慢建沙箱（`.git` 每次重建都要整树重拷），
+  // 且 `.git` 里若存有旧版源码，会污染 batch5-assembly 的 T-03b「活动代码副本」静态扫描口径。
+  fs.cpSync(REAL_NEXT, SB_NEXT, {
+    recursive: true,
+    filter: (src) => !['node_modules', '.git', '_archive'].includes(path.basename(src)),
+  })
   fs.copyFileSync(REAL_DOC, SB_DOC)
   const need = [...Object.values(FILES), ...A_FILES, B_ENTRY]
   const missing = need.filter((p) => !fs.existsSync(p))
@@ -3143,10 +3184,29 @@ function parseTotal(s) {
   return null
 }
 
+/**
+ * 失败断言的 **id** 抽取（只用于报告"哪几条红了"，**不参与任何判定**）。
+ *   A 级两种排版：`✗ [cls] id msg`（batch2..9）与 `· [section] name`（core/persona-contract）；
+ *   批 5–9 的 id 形如 `段名/T-06e`，取最后一段。
+ * 为什么需要它：只报"失败 2 条"无法区分"声明被换序"与"运行时被换序"，
+ * 而这两个变异体的**结论恰好相反**（一个 T-06e 红 / 一个 T-06c 红）。
+ */
+function failedIdsOf(out) {
+  const ids = []
+  for (const line of String(out ?? '').split('\n')) {
+    const m = /^\s*(?:✗|✘|·)\s*\[[^\]]*\]\s*(\S+)/.exec(line)
+    if (!m) continue
+    const id = m[1].split('/').pop()
+    if (id && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
 /** A 级：两个契约文件逐个跑，累加断言数 */
 function runA(files = A_FILES) {
   let pass = 0, fail = 0
   const crashed = []
+  const fails = []
   let evidence = ''
   let failEvidence = ''
   for (const f of files) {
@@ -3155,6 +3215,10 @@ function runA(files = A_FILES) {
     const tot = parseTotal(r.out)
     if (!tot) { crashed.push(path.basename(f)); if (!evidence) evidence = clip(r.err || r.out.split('\n').slice(-3).join(' ')); continue }
     pass += tot.pass; fail += tot.fail
+    if (tot.fail > 0) {
+      const stem = path.basename(f, '.test.mjs')
+      for (const id of failedIdsOf(r.out)) fails.push(`${stem}:${id}`)
+    }
     // 证据优先取"真的有失败"的那份文件（避免用别的文件的尾巴当证据）
     const line = r.out.split('\n').find((l) => l.trim().startsWith('· ['))
     if (tot.fail > 0 && line && !failEvidence) failEvidence = `${path.basename(f)}: ${clip(line.trim())}`
@@ -3162,7 +3226,7 @@ function runA(files = A_FILES) {
       if (line) evidence = clip(line.trim())
     }
   }
-  return { pass, fail, crashed, evidence: failEvidence || evidence, timedOut: false, noSummary: false, status: fail ? 1 : 0 }
+  return { pass, fail, crashed, fails, evidence: failEvidence || evidence, timedOut: false, noSummary: false, status: fail ? 1 : 0 }
 }
 
 /** B 级：run-all.mjs（7 个实现者测试），只作附加信息 */
@@ -3349,12 +3413,14 @@ for (const [i, m] of SELECTED.entries()) {
   const aKilled = aReason !== null
   const bKilled = bReason !== null
   const verdict = aKilled && bKilled ? 'A+B' : aKilled ? 'A' : bKilled ? 'B-only' : 'BOTH-MISS'
-  results.push({ ...m, batch: m.batch || 1, verdict, aKilled, bKilled, aReason, bReason, aPass: a.pass, aFail: a.fail })
+  results.push({ ...m, batch: m.batch || 1, verdict, aKilled, bKilled, aReason, bReason, aPass: a.pass, aFail: a.fail, aFails: a.fails || [] })
 
   const mark = { 'A+B': 'A killed, B killed', A: 'A killed, B 漏', 'B-only': 'A 漏 ← 只骗过 A', 'BOTH-MISS': 'A 漏 + B 漏' }[verdict]
   console.log(`${tag} ${mark.padEnd(20)}｜ ${m.what}`)
   if (aReason) console.log(`         ↳ A：${aReason}`)
   else console.log(`         ↳ A：全绿（${a.pass} 通过）`)
+  // 红项清单（只是报告，不影响判定）：用来区分"哪一端被换序"
+  if (a.fails && a.fails.length) console.log(`         ↳ A 红项 ${a.fails.length} 条：${a.fails.join('  ')}`)
   if (!bKilled && !b.skipped) console.log('         ↳ B：全绿')
 }
 

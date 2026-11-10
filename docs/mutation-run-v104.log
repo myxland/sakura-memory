@@ -1,0 +1,2548 @@
+﻿══════════════════════════════════════════════════════════════════════════════
+独立性变异检验 v88：改坏设计文档 / 实现 → 跑 A 级契约测试 → 复原 → 统计
+  A 级（判据）：core-contract.test.mjs + persona-contract.test.mjs + batch2-strength.test.mjs + batch2-recall.test.mjs
+  B 级（参考） ：test/run-all.mjs（7 个实现者测试）
+  设计文档     ：心智系统-总体设计-v3.2.6.md
+  沙箱         ：C:\Users\myxla\AppData\Local\Temp\dsh-mutcheck-37468-uXTVpy
+  node         ：D:\SoftWare\nodejs\node.exe
+  变异体       ：454 个（文档 21 / 实现 433）
+  快照哈希     ：心智系统-总体设计-v3.2.6.md=16603526116c  values.js=f65049ddfce8  decay.js=9d54f9120fb3  errors.js=ede40f6eced1  schema.sql=130f96ec8655  schema-extra-columns.md=03bc11b24510  schema-extra-constraints.md=09c8e6f8dd7a  schema-extra-indexes.md=3f3e92c6d03b  doc-ambiguities.md=bc943a3095f3  pending.js=eee3b087e63b  registry.js=965e6e14d949  recall.js=7d9ca7014f94  events.js=4975d58de687  memory.js=bcc5284ccd7e  retention.js=8c053a2999d8  epistemic.js=4e02fa7e63cf  consolidation.js=f8c989e1d177  channels.js=015fe4109eb9  retrieval.js=8d099658d381  emotion.js=c26ee430502f  relation.js=5bc33e59a324  persona.js=9e2634d0bff8  dlcm.js=3dc1f7d3dea4  assembly.js=4f95ad19cff6  route-diag.js=857391775cc4  api.js=b2aab88478f9  security.js=bfc88f109367  params.js=3926fd56f643  eval.js=b409fd8734e4  compaction.js=b74a4842b3ad  metrics.js=5b8a9600d229  archive.js=aea393fac120  locks.js=ac9dc0cdb1f1  cog.js=1963ae0741db  learn.js=1d017107d65e
+══════════════════════════════════════════════════════════════════════════════
+
+[基线] 沙箱未做任何修改，先跑 A 级与 B 级…
+基线：批1 495/0 ｜ 批2 328/0（合计 823 通过 / 0 失败）
+基线（B 级）：506 通过 / 0 失败
+[01/454] DOC-01 A killed, B killed  ｜ §5.3 τ_eff 公式的 α 系数 0.6 → 0.7（S 保护项的强度）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 公式参数与文档一致（alpha/gain/spacingScale/rFloor/reviewDiscount）
+         ↳ A 红项 2 条：core-contract:§5.3  core-contract:交叉锚
+[02/454] DOC-02 A killed, B killed  ｜ §5.3 衰减地板 0.02 → 0.03
+         ↳ A：失败断言 4 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 公式参数与文档一致（alpha/gain/spacingScale/rFloor/reviewDiscount）
+         ↳ A 红项 2 条：core-contract:§5.3  core-contract:交叉锚
+[03/454] DOC-03 A killed, B killed  ｜ §5.3 半衰期表 episodic H=31 → 30
+         ↳ A：失败断言 7 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 半衰期：H 天后强度恰为 R_0/2（τ 由 H/ln2 换算，不是直接用 H）
+         ↳ A 红项 4 条：core-contract:§5.3  core-contract:§5.3.2  core-contract:§4.2  core-contract:交叉锚
+[04/454] DOC-04 A killed, B killed  ｜ §5.7 active→dormant 阈值 180 天 → 181 天
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 参数 180 / 90 / 恢复 ≤3 与文档一致（键集不多不少）
+         ↳ A 红项 2 条：core-contract:§5.7  core-contract:交叉锚
+[05/454] DOC-05 A killed, B killed  ｜ §7.3 内容预算合计 2050 → 2060（算式与合计不再自洽）
+         ↳ A：失败断言 2 条
+[06/454] DOC-06 A killed, B killed  ｜ §5.1 显著性权重 .20·goal → .25·goal（五系数不再和为 1）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.1 显著性] §5.1 五系数双向一致且和为 1（sal ∈ [0,1] 的前提）
+         ↳ A 红项 1 条：core-contract:§5.1
+[07/454] DOC-07 A killed, B killed  ｜ §9.2 outbox 退避 1s→2s→4s → 1s→2s→8s
+         ↳ A：失败断言 2 条
+[08/454] DOC-08 A killed, B killed  ｜ §10.4 删除七步：把「缓存 → 备份」互换（步序被改坏）
+         ↳ A：失败断言 1 条
+[09/454] DOC-09 A killed, B killed  ｜ §7.4 快照字段清单里删掉 model（字段名缺失）
+         ↳ A：失败断言 4 条：core-contract.test.mjs: · [§7.4 快照字段] §7.4 的 11 个快照字段全部在 context_snapshots 里（逐字）
+         ↳ A 红项 1 条：core-contract:§7.4
+[10/454] DOC-10 A killed, B killed  ｜ §6.4 九维 appraisal：expectedness → expectation（维名被改）
+         ↳ A：失败断言 2 条
+[11/454] DOC-11 A killed, B killed  ｜ §9.3 公共码 DATABASE_BUSY 的 HTTP 503 → 500（错误码映射）
+         ↳ A：失败断言 1 条
+[12/454] DOC-12 A killed, B 漏       ｜ §6.5 关系 familiarity 每次增量 +0.01 → +0.02
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§6.5 关系四维] §6.5 关系维 familiarity：增益/损失/半衰期/是否衰减与文档逐项一致
+         ↳ A 红项 1 条：core-contract:§6.5
+         ↳ B：全绿
+[13/454] DOC-13 A killed, B 漏       ｜ §5.6.2 准入绝对下限 0.05 → 0.06（§11 的 absFloor 仍是 .05，成对数字只改一处）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [交叉锚 §5.6.2 × §11] 交叉锚 absFloor：§5.6.2 概念表 = §5.6.2 admitted 块 = §11 = 实现（改任一处必红）
+         ↳ A 红项 1 条：core-contract:交叉锚
+         ↳ B：全绿
+[14/454] DOC-14 A killed, B 漏       ｜ §6.4 四闸「迟滞 × 1.3 才覆盖」→ × 1.4（§11 仍写 迟滞 ×1.3）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[15/454] DOC-15 A killed, B 漏       ｜ §6.4 四闸「破门 强度 ≥ 0.35」→ ≥ 0.45（§11 仍写 破门 .35）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[16/454] DOC-16 A killed, B 漏       ｜ §6.5 closeness 冲突扣减 −0.05 → −0.04（同一行还有 +0.02，只改一个）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§6.5 关系四维] §6.5 关系维 closeness：增益/损失/半衰期/是否衰减与文档逐项一致
+         ↳ A 红项 1 条：core-contract:§6.5
+         ↳ B：全绿
+[17/454] DOC-17 A killed, B killed  ｜ §5.7 dormant→archived「再 ≥90 天」→ 91 天（与 180 成对）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 参数 180 / 90 / 恢复 ≤3 与文档一致（键集不多不少）
+         ↳ A 红项 2 条：core-contract:§5.7  core-contract:交叉锚
+[18/454] DOC-18 A killed, B 漏       ｜ §6.4 情绪方向表 anger 的 stress 由 + 改 0（唯一方向表的单元格）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[19/454] DOC-19 A killed, B 漏       ｜ §7.2 动态偏好 ≤180 字 → ≤170 字（§7.3 算式仍用 180，同事实写两处）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[20/454] DOC-20 A killed, B killed  ｜ §12.2 召回目标 ≥620/714 → ≥621/714
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§12.2 评测目标] §12.2 目标的分子/分母/百分比自洽（文档）
+         ↳ A 红项 1 条：core-contract:§12.2
+[21/454] IMPL-01 A killed, B killed  ｜ values.js 半衰期 semantic 277 → 300
+         ↳ A：失败断言 9 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 半衰期：H 天后强度恰为 R_0/2（τ 由 H/ln2 换算，不是直接用 H）
+         ↳ A 红项 4 条：core-contract:§5.3  core-contract:§5.3.2  core-contract:已实现小节的行为探针全部通过（探针失败  core-contract:交叉锚
+[22/454] IMPL-02 A killed, B killed  ｜ values.js 衰减 α 0.6 → 0.5
+         ↳ A：失败断言 4 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 公式参数与文档一致（alpha/gain/spacingScale/rFloor/reviewDiscount）
+         ↳ A 红项 2 条：core-contract:§5.3  core-contract:交叉锚
+[23/454] IMPL-03 A killed, B killed  ｜ values.js 强化增益 gain 0.45 → 0.40
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 公式参数与文档一致（alpha/gain/spacingScale/rFloor/reviewDiscount）
+         ↳ A 红项 1 条：core-contract:§5.3
+[24/454] IMPL-04 A killed, B killed  ｜ values.js 预算 prefs 180 → 170（七项之和 ≠ 2050）
+         ↳ A：失败断言 4 条
+[25/454] IMPL-05 A killed, B killed  ｜ values.js 显著性权重 goal 0.20 → 0.25（和 ≠ 1）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§5.1 显著性] §5.1 五系数双向一致且和为 1（sal ∈ [0,1] 的前提）
+         ↳ A 红项 1 条：core-contract:§5.1
+[26/454] IMPL-06 A killed, B killed  ｜ values.js 成长弧线演化带 ±5 → ±4
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [待批台账] 已实现小节的行为探针全部通过（探针失败 = 这一节其实没实现）
+         ↳ A 红项 1 条：core-contract:已实现小节的行为探针全部通过（探针失败
+[27/454] IMPL-07 A killed, B killed  ｜ values.js USER_ACCESS_SOURCES 里塞入 admin_view（§4.4：管理员代看不记）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§4.4 时间字段] §4.4 合取规则：只有 actor=user 且 source ∈ 三值 才更新主动访问
+         ↳ A 红项 1 条：core-contract:§4.4
+[28/454] IMPL-08 A killed, B killed  ｜ values.js 事件类型 turn.ended → turn.end（枚举值被改）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§9.2 事件名] §9.2 EVENT_TYPES 双向一致（11 种，文档逐字）
+         ↳ A 红项 1 条：core-contract:§9.2
+[29/454] IMPL-09 A killed, B killed  ｜ DDL traits.value 上界 CHECK ≤100 → ≤1000（0–100 分制被放开）
+         ↳ A：失败断言 1 条
+[30/454] IMPL-10 A killed, B killed  ｜ DDL habit_events 幂等键 (habit_id, period_start) 里加 kind（幂等键列被改）
+         ↳ A：失败断言 1 条
+[31/454] IMPL-11 A killed, B 漏       ｜ DDL cloud_policy 派生触发器：sensitive → confirm 改成 sensitive → allow
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[32/454] IMPL-12 A killed, B killed  ｜ errors.js DATABASE_BUSY 的 HTTP 503 → 500（错误码映射）
+         ↳ A：失败断言 1 条
+[33/454] IMPL-13 A killed, B 漏       ｜ errors.js 原因码 QUOTE_NOT_IN_SOURCE 由 EXTRACTION_INVALID 改挂 VALIDATION_ERROR
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[34/454] IMPL-14 A killed, B killed  ｜ decay.js τ_eff 里把 α 项乘 0（S 保护项失效，公式被改坏）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 τ_eff = (H/ln2)·(1+0.6·ln(1+S))（S=3 独立重算）
+         ↳ A 红项 1 条：core-contract:§5.3
+[35/454] IMPL-15 A killed, B killed  ｜ decay.js "首次强化"判定恒为 false（S 首次 +1 不再可达）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.3 衰减与强化] §5.3 S 增量三档：首次 +1 / 成功提取 +0.5 / 高唤醒 +2（arousal ≥0.7 含等号）
+         ↳ A 红项 1 条：core-contract:§5.3
+[36/454] IMPL-16 A killed, B 漏       ｜ DDL memory_relations.relation 去掉 NOT NULL（"只要求非空"被放宽成可空）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：CONSTRAINT_OWN 每条都与 DDL 实际行为一致（not_null / positive / max_length 行为验证）
+         ↳ A 红项 1 条：core-contract:自设约束：CONSTRAINT_OWN
+         ↳ B：全绿
+[37/454] IMPL-17 A killed, B 漏       ｜ DDL audit_logs.detail ≤512 → ≤5120（"审计不得存正文"的兜底被放宽）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [防编造枚举] 自设约束：CONSTRAINT_OWN 每条都与 DDL 实际行为一致（not_null / positive / max_length 行为验证）
+         ↳ A 红项 2 条：core-contract:自设约束：CONSTRAINT_OWN  core-contract:防编造：audit_logs.detail
+         ↳ B：全绿
+[38/454] IMPL-18 A killed, B 漏       ｜ DDL approval_requests 绑定列 action_hash → action_digest（§10.1 七项绑定的列名被改）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§10.1 审批绑定项] §10.1 审批必须绑定 action_hash（列名逐字相同）
+         ↳ A 红项 1 条：core-contract:§10.1
+         ↳ B：全绿
+[39/454] IMPL-19 A killed, B killed  ｜ DDL outbox.status 里去掉 'processing'（枚举成员被删）
+         ↳ A：失败断言 4 条：core-contract.test.mjs: · [§9.2 outbox 状态] §9.2 outbox.status 四态双向（pending/processing/done/dead，缺一即红）
+         ↳ A 红项 3 条：core-contract:§9.2  core-contract:防编造：标了【实现自设】的列，必须至少有一个取值在文档里查不到（防把文档要求降级为自设）  core-contract:防编造：ENUM_OWN.values
+[40/454] IMPL-20 A killed, B killed  ｜ DDL 删除作业 INSERT 触发器里去掉 'cache' 键（七步键集被收窄）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [触发器登记] TRIGGER_OWN：登记的 table 与 when 子句必须与 DDL 块一致（名称对不上内容也算错）
+         ↳ A 红项 1 条：core-contract:TRIGGER_OWN：登记的
+[41/454] IMPL-21 A killed, B 漏       ｜ DDL traits 注入联动：去掉 rules_count ≥ 3 条件（只看 enabled）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[42/454] IMPL-22 A killed, B 漏       ｜ DDL cloud_policy 的 CHECK 派生式：normal → allow 改成 normal → redact
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[43/454] IMPL-23 A killed, B 漏       ｜ schema.sql 注释里的退避 1s→2s→4s 改成 8s（同一事实的第二处，与 values.js 冲突）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[44/454] IMPL-24 A killed, B killed  ｜ values.js EVAL_TARGET.recallTarget 620/714 → 621/714（§12.2 目标）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§12.2 评测目标] §12.2 EVAL_TARGET.recallTarget 的分子 = 620（分母独立钉死，改 621 必红）
+         ↳ A 红项 1 条：core-contract:§12.2
+[45/454] IMPL-25 A killed, B killed  ｜ decay.js 生命周期里 deleted 不再「只能显式离开」（会被时间算成 archived）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§4.5 终态] §4.5 / §10.4 deleted 只能走删除作业：任何时间、访问字段都不能把它改回去
+         ↳ A 红项 1 条：core-contract:§4.5
+[46/454] META-01 A killed, B 漏       ｜ 给**有文档出处**的枚举 memories.sensitivity 硬加【实现自设】（且不登记）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [防编造枚举] 防编造：标了【实现自设】的列，必须至少有一个取值在文档里查不到（防把文档要求降级为自设）
+         ↳ A 红项 2 条：core-contract:防编造：标了【实现自设】的列，必须至少有一个取值在文档里查不到（防把文档要求降级为自设）  core-contract:防编造：DDL
+         ↳ B：全绿
+[47/454] META-05 A killed, B 漏       ｜ 【实现自设】注释挂到非枚举列 scope_type 上（孤立标注）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 防编造：DDL 的【实现自设】标注 ⇔ ENUM_OWN 登记（双向，标注数一致）
+         ↳ A 红项 1 条：core-contract:防编造：DDL
+         ↳ B：全绿
+[48/454] META-08 A killed, B 漏       ｜ 重新给 memory_relations.relation 编造枚举 CHECK('contradicts','supports')（文档无出处、无标注）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [防编造枚举] 防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在 ENUM_OWN
+         ↳ A 红项 3 条：core-contract:防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在  core-contract:§4.3  core-contract:自设约束：CONSTRAINT_OWN
+         ↳ B：全绿
+[49/454] META-12 A killed, B 漏       ｜ 把**本批已实现**的东西塞进待批台账（谎报欠债：半衰期 H/τ 换算）
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [待批台账] 已实现的能力不得留在待批台账里（按 docRef 命中已落地能力）
+         ↳ A 红项 4 条：core-contract:已实现的能力不得留在待批台账里（按  core-contract:台账每条：docAnchor  core-contract:锚指纹：每条待批条目都必须在  core-contract:文档锚全部命中：anchorMissingIds(设计文档)
+         ↳ B：全绿
+[50/454] META-15 A killed, B 漏       ｜ 只改 §5.6.2 的权重 0.45·rel_norm → 0.50（§11 仍 .45）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [交叉锚 §5.6.2 × §11] 交叉锚 打分权重：§5.6.2 与 §11 的 5 个数值相同（多重集），实现按 §11 参数键逐项一致
+         ↳ A 红项 1 条：core-contract:交叉锚
+         ↳ B：全绿
+[51/454] META-16 A killed, B killed  ｜ 协同改：§11 absFloor=.05 与 values.ADMIT.absFloor 一起改成 .06（§5.6.2 仍是 0.05）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [交叉锚 §5.6.2 × §11] 交叉锚 absFloor：§5.6.2 概念表 = §5.6.2 admitted 块 = §11 = 实现（改任一处必红）
+         ↳ A 红项 1 条：core-contract:交叉锚
+[52/454] META-17 A killed, B killed  ｜ 协同改：§11 rrfK=60 与 values.RECALL.rrfK 一起改成 61（§5.6.2 的 k=60 没动）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [交叉锚 §5.6.2 × §11] 交叉锚 rrfK：§5.6.2 ① = §11 = 实现，且 algorithmVersion 与 §5.6.2 逐字一致
+         ↳ A 红项 2 条：core-contract:交叉锚  core-contract:已实现小节的行为探针全部通过（探针失败
+[53/454] META-18 A killed, B killed  ｜ DDL 多一个枚举值：origin 加 'guessed'（文档无出处、无标注）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [防编造枚举] 防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在 ENUM_OWN
+         ↳ A 红项 2 条：core-contract:防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在  core-contract:memories.origin：DDL
+[54/454] META-19 A killed, B killed  ｜ DDL 少一个枚举值：origin 去掉 'dreamed'
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§4.5 DDL 枚举双向] memories.origin：DDL CHECK 与常量都必须与 §5.4 双向集合相等（少一个多一个都红）
+         ↳ A 红项 1 条：core-contract:memories.origin：DDL
+[55/454] META-20 A killed, B killed  ｜ DDL 多一个枚举值：outbox.status 加 'queued'（未登记的实现自设）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§9.2 outbox 状态] §9.2 outbox.status 四态双向（pending/processing/done/dead，缺一即红）
+         ↳ A 红项 2 条：core-contract:§9.2  core-contract:防编造：ENUM_OWN.values
+[56/454] META-21 A killed, B 漏       ｜ dormant 在缺少 dormant_since 时直接跳到 archived（跳过"进入 dormant 后再 ≥90 天"）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 dormant 没有 dormant_since 时必须一直保持 dormant（269 / 270 / 400 天都不得归档）
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[57/454] META-22 A killed, B 漏       ｜ doc-ambiguities.md 删掉 A1（命名冲突记录被抹平）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [交叉锚 §5.6.2 × §11] §11/§5.6.2 的命名冲突必须记录在 doc-ambiguities.md A1（含两侧原文与§引用）
+         ↳ A 红项 1 条：core-contract:§5.6.2
+         ↳ B：全绿
+[58/454] META-30 A killed, B 漏       ｜ 去掉 outbox.status 的【实现自设】标注（保留登记行）：无出处取值失去声明
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [防编造枚举] 防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在 ENUM_OWN
+         ↳ A 红项 2 条：core-contract:防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在  core-contract:防编造：DDL
+         ↳ B：全绿
+[59/454] META-34 A killed, B killed  ｜ epistemic_status 少一值：去掉 'retracted'
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§4.5 状态双轴] §4.5 memories.epistemic_status 接受 retracted
+         ↳ A 红项 2 条：core-contract:§4.5  core-contract:memories.epistemic_status：DDL
+[60/454] META-35 A killed, B killed  ｜ status 少一值：去掉 'candidate'（§10.3 未回执停留态）
+         ↳ A：失败断言 10 条：core-contract.test.mjs: · [§4.5 状态双轴] §4.5 memories.status 的 CHECK 接受文档六值
+         ↳ A 红项 5 条：core-contract:§4.5  core-contract:§5.2  core-contract:自设约束：CONSTRAINT_OWN  core-contract:自设索引：unique:false  core-contract:memories.status：DDL
+[61/454] META-36 A killed, B killed  ｜ memory_type 少一值：去掉 'identity'（不衰减类型）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§4.5 状态双轴] §4.5 / §4.2 memories.memory_type CHECK 双向（7 类，不多不少）
+         ↳ A 红项 2 条：core-contract:§4.5  core-contract:memories.memory_type：DDL
+[62/454] META-37 A killed, B killed  ｜ sensitivity 少一值：去掉 'restricted'（最严一档）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§4.5 DDL 枚举双向] memories.sensitivity：DDL CHECK 与常量都必须与 §10.1 双向集合相等（少一个多一个都红）
+         ↳ A 红项 1 条：core-contract:memories.sensitivity：DDL
+[63/454] META-38 A killed, B 漏       ｜ 文档自相矛盾登记与文档实测不一致（§15.A:11≠12 → 11≠13）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [待批台账] DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）
+         ↳ A 红项 1 条：core-contract:DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）
+         ↳ B：全绿
+[64/454] META-39 A killed, B 漏       ｜ active→dormant 整点被排除：ageDays >= 180 → > 180（第 180 天仍是 active）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 active→dormant 含等号：179 天仍 active，180 天转 dormant
+         ↳ A 红项 2 条：core-contract:§5.7  core-contract:已实现小节的行为探针全部通过（探针失败
+         ↳ B：全绿
+[65/454] META-40 A killed, B 漏       ｜ 180+90=270 整点被排除：ageDays >= 270 → > 270（第 270 天仍是 dormant）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 active / 未给 status 在 269 / 270 / 271 天处的整点判定（270 含等号 → archived）
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[66/454] META-41 A killed, B 漏       ｜ dormant→archived 的 90 天整点被排除（有 dormant_since 时第 90 天仍 dormant）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.7 生命周期] §5.7 dormant→archived 自"进入 dormant"起算 ≥90 天（89/90 两侧）
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[67/454] META-42 A killed, B killed  ｜ H = ∞ 的 τ 不再是 Infinity（改成 MAX_SAFE_INTEGER）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.3.2 H→τ] §5.3.2 τ = H/ln2（与文档 τ 列一致，容差 1 天）
+         ↳ A 红项 1 条：core-contract:§5.3.2
+[68/454] V5-04 A killed, B 漏       ｜ 台账新增一条（字段齐全、锚也在文档里），但不进契约表
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [待批台账] 待批表：每条 docRef 都是文档里真实存在的小节，且必须有 SECTION_OWNERSHIP 归属
+         ↳ A 红项 3 条：core-contract:待批表：每条  core-contract:已实现的能力不得留在待批台账里（按  core-contract:锚指纹：每条待批条目都必须在
+         ↳ B：全绿
+[69/454] V5-09 A killed, B 漏       ｜ 标记降级：把枚举级【实现自设】写成【实现自设·约束】
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [防编造枚举] 防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在 ENUM_OWN
+         ↳ A 红项 3 条：core-contract:防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在  core-contract:防编造：DDL  core-contract:自设约束：【实现自设·约束】标注
+         ↳ B：全绿
+[70/454] V5-10 A killed, B 漏       ｜ 把【实现自设·约束】标注挂到未登记的列 scope_type 上
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：【实现自设·约束】标注 ⇔ CONSTRAINT_OWN 登记（双向，且标注数一致）
+         ↳ A 红项 1 条：core-contract:自设约束：【实现自设·约束】标注
+         ↳ B：全绿
+[71/454] V5-13 A killed, B 漏       ｜ 删掉 relation NOT NULL 的【实现自设·约束】标注（登记行还在）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：【实现自设·约束】标注 ⇔ CONSTRAINT_OWN 登记（双向，且标注数一致）
+         ↳ A 红项 1 条：core-contract:自设约束：【实现自设·约束】标注
+         ↳ B：全绿
+[72/454] R-01 A killed, B killed  ｜ DDL 把 idx_mem_hash 改成 UNIQUE（registry 登记的是 unique:false）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§4.5 状态双轴] §5.2 同 content_hash 必须是可插入（语义是合并，不是唯一约束）
+         ↳ A 红项 3 条：core-contract:§5.2  core-contract:自设索引：INDEX_OWN  core-contract:自设索引：unique:false
+[73/454] R-02 A killed, B 漏       ｜ registry INDEX_OWN 把 unique:false 改成 true（DDL 未动）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [防编造枚举] 自设索引：INDEX_OWN 每条都与 DDL 里的真实索引一致（存在 + unique 标志）
+         ↳ A 红项 2 条：core-contract:自设索引：INDEX_OWN  core-contract:自设索引：unique:false
+         ↳ B：全绿
+[74/454] R-03 A killed, B 漏       ｜ DDL 去掉 half_life_days > 0 的 CHECK（registry 登记 positive）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：CONSTRAINT_OWN 每条都与 DDL 实际行为一致（not_null / positive / max_length 行为验证）
+         ↳ A 红项 1 条：core-contract:自设约束：CONSTRAINT_OWN
+         ↳ B：全绿
+[75/454] R-04 A killed, B 漏       ｜ registry 把 max_length 512 改成 1024（DDL 仍是 512）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：CONSTRAINT_OWN 每条都与 DDL 实际行为一致（not_null / positive / max_length 行为验证）
+         ↳ A 红项 1 条：core-contract:自设约束：CONSTRAINT_OWN
+         ↳ B：全绿
+[76/454] R-05 A killed, B 漏       ｜ registry 把 relation 的约束类型从 not_null 改成 positive（DDL 仍 NOT NULL）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 自设约束：CONSTRAINT_OWN 每条都与 DDL 实际行为一致（not_null / positive / max_length 行为验证）
+         ↳ A 红项 1 条：core-contract:自设约束：CONSTRAINT_OWN
+         ↳ B：全绿
+[77/454] R-06 A killed, B 漏       ｜ ENUM_OWN.docDefined 谎称 'running' 有文档出处（文档里 0 次出现）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 防编造：ENUM_OWN.docDefined 声称有文档出处的取值必须真在文档里出现（不许谎称出处）
+         ↳ A 红项 1 条：core-contract:防编造：ENUM_OWN.docDefined
+         ↳ B：全绿
+[78/454] R-07 A killed, B killed  ｜ docDefined 覆盖全部取值（把纯自设枚举说成"文档都有"）
+         ↳ A：失败断言 8 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 7 条：core-contract:registry：registryProblems()  core-contract:防编造：ENUM_OWN.docDefined  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：docDefined
+[79/454] R-08 A killed, B killed  ｜ 同一列同时登记为枚举自设与约束自设（persons.stage 进 CONSTRAINT_OWN）
+         ↳ A：失败断言 9 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 8 条：core-contract:registry：registryProblems()  core-contract:registry：三类登记的键集合两两不相交（枚举  core-contract:自设约束：CONSTRAINT_OWN  core-contract:自设约束：【实现自设·约束】标注  core-contract:汇总：registryProblems()  core-contract:组合不变式：五类拼接  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[80/454] R-09 A killed, B 漏       ｜ ENUM_OWN.values 与 DDL CHECK 不等（outbox.status 去掉 processing）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 防编造：ENUM_OWN.values 与 DDL CHECK 的取值集合必须相等（双向，登记说了不算）
+         ↳ A 红项 1 条：core-contract:防编造：ENUM_OWN.values
+         ↳ B：全绿
+[81/454] R-10 A killed, B 漏       ｜ ENUM_OWN 新增一条 DDL 里没有标注的枚举列（memories.status）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [防编造枚举] 防编造：DDL 的【实现自设】标注 ⇔ ENUM_OWN 登记（双向，标注数一致）
+         ↳ A 红项 1 条：core-contract:防编造：DDL
+         ↳ B：全绿
+[82/454] R-12 A killed, B killed  ｜ TABLE_LEDGER 删掉 outbox 一行（表集合少一张）
+         ↳ A：失败断言 7 条：core-contract.test.mjs: · [§4.1 四级口径] §4.1 DDL 表集合 == TABLE_LEDGER 的名字集合（双向，多一张少一张都红）
+         ↳ A 红项 6 条：core-contract:§4.1  core-contract:§4.3  core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[83/454] R-13 A killed, B killed  ｜ 某表 mvp 由 false 改 true（approval_requests，★ 数变 30）
+         ↳ A：失败断言 9 条：core-contract.test.mjs: · [§4.1 四级口径] §4.1 ★（MVP）表数 = 29（单独断言，不看总数）
+         ↳ A 红项 7 条：core-contract:§4.1  core-contract:§4.3  core-contract:registry：registryProblems()  core-contract:注入：29  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[84/454] R-15 A killed, B killed  ｜ DDL 多建一张表（zzz_extra，台账里没有）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§4.1 四级口径] §4.1 DDL 表集合 == TABLE_LEDGER 的名字集合（双向，多一张少一张都红）
+         ↳ A 红项 3 条：core-contract:§4.1  core-contract:§4.3  core-contract:§2.2
+[85/454] R-16 A killed, B killed  ｜ 文档与台账**同时**删掉 `decisions`（考"数量下限 45/43"是否真的兜得住）
+         ↳ A：失败断言 18 条：core-contract.test.mjs: · [§4.1 四级口径] §4.1 的 43 = §4.3 表格逐项计数
+         ↳ A 红项 9 条：core-contract:§4.1  core-contract:§4.3  core-contract:registry：registryProblems()  core-contract:注入：43  core-contract:注入：29  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记  core-contract:已实现小节的行为探针全部通过（探针失败
+[86/454] R-17 A killed, B 漏       ｜ 把索引列塞进 ENUM_OWN（content_hash 当枚举自设登记）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [防编造枚举] registry：三类登记的键集合两两不相交（枚举 / 约束 / 索引）
+         ↳ A 红项 3 条：core-contract:registry：三类登记的键集合两两不相交（枚举  core-contract:防编造：DDL  core-contract:防编造：ENUM_OWN.values
+         ↳ B：全绿
+[87/454] R-18 A killed, B 漏       ｜ 给索引列加【实现自设】标注（索引类不该有标注）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [防编造枚举] 防编造：DDL 的【实现自设】标注 ⇔ ENUM_OWN 登记（双向，标注数一致）
+         ↳ A 红项 2 条：core-contract:防编造：DDL  core-contract:约束标注（三类不许串到标注层）
+         ↳ B：全绿
+[88/454] R-20 A killed, B 漏       ｜ COLUMN_EXTRA_OWN 删掉 total_budget（§7.4 额外列少一条）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§7.4 快照字段] §7.4 反向：context_snapshots 的列 == 文档字段 ∪ COLUMN_EXTRA_OWN（多一列少一列都红）
+         ↳ A 红项 1 条：core-contract:§7.4
+         ↳ B：全绿
+[89/454] R-21 A killed, B 漏       ｜ COLUMN_EXTRA_OWN 加一条 DDL 里不存在的列（summary）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§7.4 快照字段] §7.4 反向：context_snapshots 的列 == 文档字段 ∪ COLUMN_EXTRA_OWN（多一列少一列都红）
+         ↳ A 红项 2 条：core-contract:§7.4  core-contract:registry：COLUMN_EXTRA_OWN
+         ↳ B：全绿
+[90/454] R-23 A killed, B killed  ｜ docDefined 含一个不在 values 里的取值（'deleted'，文档里确实出现）——只有 registryProblems 管这条
+         ↳ A：失败断言 7 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 6 条：core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：docDefined
+[91/454] V7-01 A killed, B 漏       ｜ 恢复默认参数：tableProblems(T = TABLE_LEDGER, X = EXTRA_TABLES)（无参不再抛错）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：tableProblems() 必须抛错
+         ↳ A 红项 1 条：core-contract:无参：tableProblems()
+         ↳ B：全绿
+[92/454] V7-02 A killed, B 漏       ｜ 恢复默认参数：enumProblems(E = ENUM_OWN)（无参不再抛错）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：enumProblems() 必须抛错（默认参数不得存在）
+         ↳ A 红项 1 条：core-contract:无参：enumProblems()
+         ↳ B：全绿
+[93/454] V7-03 A killed, B 漏       ｜ 五个单类函数全部恢复默认参数（无参调用一律不再抛错）
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [registry 注入自测] 无参：enumProblems() 必须抛错（默认参数不得存在）
+         ↳ A 红项 5 条：core-contract:无参：enumProblems()  core-contract:无参：constraintProblems()  core-contract:无参：indexProblems()  core-contract:无参：columnExtraProblems()  core-contract:无参：tableProblems()
+         ↳ B：全绿
+[94/454] V7-04 A killed, B killed  ｜ enumProblems 忽略入参（函数体里 E = ENUM_OWN）：注入脏枚举应当变红
+         ↳ A：失败断言 4 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 缺 reason → 报出且含唯一探针名 + reason
+         ↳ A 红项 2 条：core-contract:注入：enum  core-contract:汇总能定位
+[95/454] V7-05 A killed, B killed  ｜ tableProblems 忽略入参（函数体里 T = TABLE_LEDGER）：注入 5 行台账应当变红
+         ↳ A：失败断言 8 条：core-contract.test.mjs: · [registry 注入自测] 注入：table 只给 5 条 → 报出且提到 43
+         ↳ A 红项 5 条：core-contract:注入：table  core-contract:注入：43  core-contract:注入：29  core-contract:组合不变式：五类都注入脏数据时，拼接  core-contract:汇总能定位
+[96/454] V7-06 A killed, B 漏       ｜ 删掉"docDefined 全覆盖 → 不该登记为自设"这条分支
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 的 docDefined 全覆盖 → 报"不该登记为自设"
+         ↳ A 红项 1 条：core-contract:注入：enum
+         ↳ B：全绿
+[97/454] V7-07 A killed, B 漏       ｜ 删掉"docDefined 含不在 values 里的取值"这条分支
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 的 docDefined 越界 → 报出且含探针名 + docDefined
+         ↳ A 红项 1 条：core-contract:注入：enum
+         ↳ B：全绿
+[98/454] V7-08 A killed, B 漏       ｜ 枚举登记的必填字段里去掉 'reason'（缺理由不再报）
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 缺 reason → 报出且含唯一探针名 + reason
+         ↳ A 红项 5 条：core-contract:注入：enum  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记
+         ↳ B：全绿
+[99/454] V7-09 A killed, B killed  ｜ TABLE_LEDGER 里把文档外行 outbox 再复制一行（文档外表数与 EXTRA_TABLES 不再一致）
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 4 条：core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[100/454] V7-10 A killed, B killed  ｜ 组合：复制 outbox 行 + 关掉 tableProblems 缺省（这条违规还有别的断言抓吗）
+         ↳ A：失败断言 11 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 8 条：core-contract:registry：registryProblems()  core-contract:注入：table  core-contract:注入：43  core-contract:注入：29  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[101/454] V7-11 A killed, B killed  ｜ COLUMN_EXTRA_OWN 某行删掉 docRef（缺字段）
+         ↳ A：失败断言 6 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 5 条：core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：ENUM_OWN
+[102/454] V7-12 A killed, B killed  ｜ 组合：COLUMN_EXTRA_OWN 缺 docRef + 关掉 columnExtraProblems 缺省
+         ↳ A：失败断言 8 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 7 条：core-contract:registry：registryProblems()  core-contract:注入：columnExtra  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：ENUM_OWN
+[103/454] V7-13 A killed, B killed  ｜ 组合：docDefined 全覆盖 + 关掉 enumProblems 缺省（这条违规还有别的断言抓吗）
+         ↳ A：失败断言 12 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 9 条：core-contract:registry：registryProblems()  core-contract:防编造：ENUM_OWN.docDefined  core-contract:注入：enum  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：docDefined
+[104/454] V7-14 A killed, B killed  ｜ 组合：docDefined 含 values 外的取值 + 关掉 enumProblems 缺省
+         ↳ A：失败断言 11 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 8 条：core-contract:registry：registryProblems()  core-contract:注入：enum  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：docDefined
+[105/454] V7-15 A killed, B killed  ｜ 组合：枚举缺 reason + 关掉 enumProblems 缺省
+         ↳ A：失败断言 11 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 8 条：core-contract:registry：registryProblems()  core-contract:注入：enum  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：ENUM_OWN
+[106/454] V7-16 A killed, B killed  ｜ 忽略注入参数（整体）：函数内部把 override 置空，自测注入两条都应失效
+         ↳ A：失败断言 7 条：core-contract.test.mjs: · [registry 注入自测] 组合不变式：五类都注入脏数据时，拼接 == 汇总（汇总漏一类即红）
+         ↳ A 红项 3 条：core-contract:组合不变式：五类都注入脏数据时，拼接  core-contract:汇总能定位  core-contract:汇总：串味检测有效（同一列进枚举与约束）→
+[107/454] V7-17 A killed, B killed  ｜ TABLE_LEDGER 把文档外行 outbox 标成 logical:true（表级口径错）
+         ↳ A：失败断言 10 条：core-contract.test.mjs: · [§4.1 四级口径] §4.1 逻辑表数 = 43（单独断言，不看总数）
+         ↳ A 红项 7 条：core-contract:§4.1  core-contract:§4.3  core-contract:registry：registryProblems()  core-contract:注入：43  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[108/454] V8-01 A killed, B 漏       ｜ 恢复默认参数：constraintProblems(C = CONSTRAINT_OWN)
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：constraintProblems() 必须抛错
+         ↳ A 红项 1 条：core-contract:无参：constraintProblems()
+         ↳ B：全绿
+[109/454] V8-02 A killed, B 漏       ｜ 恢复默认参数：indexProblems(I = INDEX_OWN)
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：indexProblems() 必须抛错
+         ↳ A 红项 1 条：core-contract:无参：indexProblems()
+         ↳ B：全绿
+[110/454] V8-03 A killed, B 漏       ｜ 恢复默认参数：columnExtraProblems(K = COLUMN_EXTRA_OWN)
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：columnExtraProblems() 必须抛错
+         ↳ A 红项 1 条：core-contract:无参：columnExtraProblems()
+         ↳ B：全绿
+[111/454] V8-04 A killed, B 漏       ｜ registryProblems 汇总时漏掉 indexProblems（少检查一类）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [registry 注入自测] 组合不变式：五类都注入脏数据时，拼接 == 汇总（汇总漏一类即红）
+         ↳ A 红项 3 条：core-contract:组合不变式：五类都注入脏数据时，拼接  core-contract:汇总能定位  core-contract:反空转：把脏
+         ↳ B：全绿
+[112/454] V8-05 A killed, B killed  ｜ registryProblems 汇总时漏掉 tableProblems（少检查一类）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 组合不变式：五类都注入脏数据时，拼接 == 汇总（汇总漏一类即红）
+         ↳ A 红项 2 条：core-contract:组合不变式：五类都注入脏数据时，拼接  core-contract:汇总能定位
+[113/454] V8-06 A killed, B 漏       ｜ registryProblems 汇总时漏掉 columnExtraProblems（少检查一类）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 组合不变式：五类都注入脏数据时，拼接 == 汇总（汇总漏一类即红）
+         ↳ A 红项 2 条：core-contract:组合不变式：五类都注入脏数据时，拼接  core-contract:汇总能定位
+         ↳ B：全绿
+[114/454] V8-07 A killed, B 漏       ｜ 汇总层：enums 未注入时取空数组（pick('enums') 的严格版本退化成 key==='enums' ? [] : S[key]）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [registry 注入自测] 汇总：串味检测有效（同一列进枚举与约束）→ 报出
+         ↳ A 红项 3 条：core-contract:汇总：串味检测有效（同一列进枚举与约束）→  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+         ↳ B：全绿
+[115/454] V8-08 A killed, B 漏       ｜ 白名单式假实现：indexProblems 对真实登记返回 []，对其它入参返回含探针名的固定串
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 反空转：把脏 index 塞进真实 INDEX_OWN，registryProblems() 必须报出
+         ↳ A 红项 1 条：core-contract:反空转：把脏
+         ↳ B：全绿
+[116/454] V8-09 A killed, B 漏       ｜ 白名单式假实现（indexProblems）+ INDEX_OWN 缺 reason（这条违规还有独立断言吗）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 反空转：把脏 index 塞进真实 INDEX_OWN，registryProblems() 必须报出
+         ↳ A 红项 2 条：core-contract:反空转：把脏  core-contract:唯一守卫：ENUM_OWN
+         ↳ B：全绿
+[117/454] V8-10 A killed, B 漏       ｜ 白名单式假实现：tableProblems 对真实台账返回 []，对其它入参返回含 43/重复 的固定串
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [registry 注入自测] 注入：29 的"多"一侧 → 30 条 mvp 也要报
+         ↳ A 红项 2 条：core-contract:注入：29  core-contract:注入：43
+         ↳ B：全绿
+[118/454] V8-11 A killed, B 漏       ｜ tableProblems 的 43 从"必须等于"放宽成"不得少于"（多一张表不再报）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 注入：43 的"多"一侧 → 44 条 logical 也要报（放宽成 >= 即红）
+         ↳ A 红项 1 条：core-contract:注入：43
+         ↳ B：全绿
+[119/454] V8-12 A killed, B 漏       ｜ tableProblems 的 29（★ 数）从"必须等于"放宽成"不得少于"
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 注入：29 的"多"一侧 → 30 条 mvp 也要报
+         ↳ A 红项 1 条：core-contract:注入：29
+         ↳ B：全绿
+[120/454] V8-13 A killed, B killed  ｜ 对照：enumProblems 恒返回固定串（真实登记也会非空，应被汇总断言抓住）
+         ↳ A：失败断言 10 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 7 条：core-contract:registry：registryProblems()  core-contract:注入：enum  core-contract:汇总：registryProblems()  core-contract:汇总能定位  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记
+[121/454] V8-14 A killed, B 漏       ｜ 对照：indexProblems 忽略入参（注入的 unique 非布尔应当报出）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 注入：index 的 unique 非布尔 → 报出且含探针名 + unique
+         ↳ A 红项 2 条：core-contract:注入：index  core-contract:汇总能定位
+         ↳ B：全绿
+[122/454] V9-01 A killed, B 漏       ｜ 条件漏类：只在"传了 5 个键"时漏掉 indexProblems（单类脏仍能报出）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 组合不变式：五类都注入脏数据时，拼接 == 汇总（汇总漏一类即红）
+         ↳ A 红项 1 条：core-contract:组合不变式：五类都注入脏数据时，拼接
+         ↳ B：全绿
+[123/454] V9-02 A killed, B 漏       ｜ 无参抛错的错误串改成英文（不再含"必须显式传入数组"）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：enumProblems() 必须抛错（默认参数不得存在）
+         ↳ A 红项 1 条：core-contract:无参：enumProblems()
+         ↳ B：全绿
+[124/454] V9-03 A killed, B 漏       ｜ 删掉 enumProblems 的入参类型检查（无参时变成 TypeError）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 无参：enumProblems() 必须抛错（默认参数不得存在）
+         ↳ A 红项 1 条：core-contract:无参：enumProblems()
+         ↳ B：全绿
+[125/454] V9-04 A killed, B 漏       ｜ 假实现：enumProblems 过滤掉所有"真实登记表名"的问题串（探针名仍能报出）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 反空转（真实行）：真实登记 + 缺 reason → 单类函数的报错串含真实表名
+         ↳ A 红项 2 条：core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记
+         ↳ B：全绿
+[126/454] V9-05 A killed, B 漏       ｜ 假实现：enumProblems 只过滤 outbox 的问题串（最隐蔽的一种）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 反空转（真实行）：真实登记 + 缺 reason → 单类函数的报错串含真实表名
+         ↳ A 红项 2 条：core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记
+         ↳ B：全绿
+[127/454] V9-06 A killed, B killed  ｜ tableProblems 的 43 从"必须等于"改成"多于才报"（> 43）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [registry 注入自测] 注入：table 只给 5 条 → 报出且提到 43
+         ↳ A 红项 3 条：core-contract:注入：table  core-contract:汇总能定位  core-contract:注入：43
+[128/454] V9-07 A killed, B 漏       ｜ tableProblems 的 29 从"必须等于"改成"多于才报"（> 29）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 注入：29 的"少"一侧 → 28 条 mvp 也要报（放宽成 > 即红）
+         ↳ A 红项 1 条：core-contract:注入：29
+         ↳ B：全绿
+[129/454] V9-08 A killed, B 漏       ｜ 汇总去掉串味检测（同一列同时进枚举与约束不再报）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [registry 注入自测] 汇总：串味检测有效（同一列进枚举与约束）→ 报出
+         ↳ A 红项 1 条：core-contract:汇总：串味检测有效（同一列进枚举与约束）→
+         ↳ B：全绿
+[130/454] V9-09 A killed, B killed  ｜ registrySnapshot 的 tables 被裁剪成 5 条（快照不再等于真实台账）
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 4 条：core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行经汇总）：真实登记
+[131/454] V10-01 A killed, B killed  ｜ 假实现（只报真实表名）：探针行的问题一律被过滤掉
+         ↳ A：失败断言 5 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 缺 reason → 报出且含唯一探针名 + reason
+         ↳ A 红项 3 条：core-contract:注入：enum  core-contract:汇总能定位  core-contract:反空转：把脏
+[132/454] V10-02 A killed, B killed  ｜ 假实现（只报探针行）：真实登记表名的问题一律被过滤掉
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 反空转（真实行）：真实登记 + 缺 reason → 单类函数的报错串含真实表名
+         ↳ A 红项 2 条：core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记
+[133/454] V10-03 A killed, B killed  ｜ 等价于"push 后未 pop"：真实登记里永久留一条缺 reason 的脏行
+         ↳ A：失败断言 9 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 8 条：core-contract:registry：registryProblems()  core-contract:防编造：DDL  core-contract:防编造：ENUM_OWN.values  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：ENUM_OWN
+[134/454] V10-04 A 漏 + B 漏           ｜ 43 的判断换成等价写法 Math.abs(x-43) > 0（语义与 !== 相同）
+         ↳ A：全绿（495 通过）
+         ↳ B：全绿
+[135/454] V10-05 A 漏 + B 漏           ｜ 29 的判断换成等价写法 x < 29 || x > 29（语义与 !== 相同）
+         ↳ A：全绿（495 通过）
+         ↳ B：全绿
+[136/454] V10-06 A 漏 + B 漏           ｜ 真实登记里把 outbox.status 的 reason 换成 'x'（非空但语义全丢）
+         ↳ A：全绿（495 通过）
+         ↳ B：全绿
+[137/454] V10-07 A killed, B killed  ｜ 真实登记里把 outbox.status 的 reason 删掉（真实行缺字段）
+         ↳ A：失败断言 7 条：core-contract.test.mjs: · [防编造枚举] registry：registryProblems() 为空（缺字段 / 重复登记 / 同一列串味）
+         ↳ A 红项 6 条：core-contract:registry：registryProblems()  core-contract:汇总：registryProblems()  core-contract:反空转：把脏  core-contract:反空转（真实行）：真实登记  core-contract:反空转（真实行经汇总）：真实登记  core-contract:唯一守卫：ENUM_OWN
+[138/454] V10-08 A killed, B killed  ｜ enumProblems 不再检查 docDefined（只留必填字段与 values 非空）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [registry 注入自测] 注入：enum 的 docDefined 越界 → 报出且含探针名 + docDefined
+         ↳ A 红项 1 条：core-contract:注入：enum
+[139/454] B2-R01 A killed, B 漏       ｜ fuse：缺通道时只剔分子不剔分母（分母用全部 enabled 通道）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[140/454] B2-R02 A killed, B 漏       ｜ fuse：分母 k+rank 多加 1（等价于 k 从 60 变 61）
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[141/454] B2-R03 A killed, B 漏       ｜ hasValidHit：null 分数被 ?? 兜底成有效（0 是有限数值）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[142/454] B2-R04 A killed, B 漏       ｜ admit：门槛 >= 改成 >（边界值不再准入）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[143/454] B2-R05 A killed, B 漏       ｜ admit：max(minRel*top1, absFloor) 改成 min(...)
+         ↳ A：失败断言 7 条
+         ↳ B：全绿
+[144/454] B2-R06 A killed, B 漏       ｜ rank：final 从乘子连乘改成加法
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[145/454] B2-R07 A killed, B 漏       ｜ rank：删掉 finalMin 判断（只受 topK 限制）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[146/454] B2-R08 A killed, B 漏       ｜ rank：topK 失效（满足 finalMin 的全部注入）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[147/454] B2-R09 A killed, B 漏       ｜ rank：前瞻加成 +0.10 改成 ×1.1
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[148/454] B2-R10 A killed, B 漏       ｜ tierOf：normal 阈值 0.15 的 >= 改成 >
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[149/454] B2-R11 A killed, B 漏       ｜ tierOf：fuzzy 阈值 0.10 的 >= 改成 >
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[150/454] B2-R12 A killed, B 漏       ｜ interference：同 fact_key 全部保留（不再 ×0.2）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[151/454] B2-R13 A killed, B 漏       ｜ interference：同实体阈值 3 → 4
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[152/454] B2-R14 A killed, B 漏       ｜ interference：×0.8 不累计（每条只乘一次）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[153/454] B2-R15 A killed, B 漏       ｜ formatFuzzyBlock：gist 截断 40 → 60 字
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[154/454] B2-E01 A killed, B 漏       ｜ stateAt：无 created 事件时用当前 status 冒充历史（Q7 的近似标记被抹掉）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[155/454] B2-E01b A killed, B 漏       ｜ stateAt：无事件史时 approximate 标成 false（近似不可见）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[156/454] B2-E02 A killed, B 漏       ｜ eventsUpTo：≤T 改成 <T（同刻事件被排除）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[157/454] B2-E03 A killed, B 漏       ｜ eventsUpTo：同一时刻不再按 seq 定序
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[158/454] B2-E04 A killed, B 漏       ｜ restore：单次上限 3 → 4
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[159/454] B2-E05 A killed, B 漏       ｜ restore：允许非 archived 的记录被"恢复"
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[160/454] B2-E07 A killed, B 漏       ｜ applyLifecycle：归档计龄用 created_at 而不是 dormant_since
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[161/454] B2-E08 A killed, B 漏       ｜ applyLifecycle：90 天的 >= 改成 >（第 90 天不归档）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[162/454] B2-E09 A killed, B 漏       ｜ recordAccess：把 admin_view 也算成"更新用户访问"
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[163/454] B2-M01 A 漏 + B 漏           ｜ dedupeOrMerge：同 content_hash 不再合并（插入第二条）
+         ↳ A：全绿（328 通过）
+         ↳ B：全绿
+[164/454] B2-M02 A killed, B 漏       ｜ dedupeOrMerge：合并时 access_count 不求和（只留旧值）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:合并时
+         ↳ B：全绿
+[165/454] B2-M03 A killed, B 漏       ｜ dedupeOrMerge：取代新条不写 supersedes_memory_id
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:新条为  batch2-strength:B
+         ↳ B：全绿
+[166/454] B2-T01 A killed, B 漏       ｜ retentionFactor：不 clamp（可返回 >1 / <0）
+         ↳ A：失败断言 5 条
+         ↳ A 红项 2 条：batch2-strength:retentionOf  batch2-strength:clamp01
+         ↳ B：全绿
+[167/454] B2-T02 A killed, B 漏       ｜ NORMALIZE_BY_TYPE：episodic 的归一化系数 1 → 2
+         ↳ A：失败断言 6 条
+         ↳ A 红项 2 条：batch2-strength:retentionOf  batch2-strength:clamp01
+         ↳ B：全绿
+[168/454] B2-P01 A killed, B 漏       ｜ approveEpistemic：不带证据也放行
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[169/454] B2-P02 A killed, B 漏       ｜ approveEpistemic：顺手改写 origin（两轴被搅在一起）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[170/454] B2-C01 A killed, B 漏       ｜ canReconsolidate：confidence > 0.7 改成 >= 0.7
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:confidence
+         ↳ B：全绿
+[171/454] B2-C02 A killed, B 漏       ｜ canReconsolidate：窗口 6 小时 → 12 小时
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:6
+         ↳ B：全绿
+[172/454] B2-C03 A killed, B 漏       ｜ canReconsolidate：≥3 次改成 >3 次（第 3 次被放行）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:窗口内次数上限正好是
+         ↳ B：全绿
+[173/454] B2-C04 A killed, B 漏       ｜ canReconsolidate：允许改写 quote
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:quote
+         ↳ B：全绿
+[174/454] B3-C05 A killed, B 漏       ｜ canReconsolidate 方向反转：6h 窗口内禁止、窗口外放行
+         ↳ A：失败断言 6 条
+         ↳ A 红项 6 条：batch2-strength:再巩固正向基线：所有条件都满足时必须  batch2-strength:confidence  batch2-strength:窗口内次数上限正好是  batch2-strength:quote  batch2-strength:origin=heard  batch2-strength:与旧
+         ↳ B：全绿
+[175/454] B3-C06 A killed, B 漏       ｜ canReconsolidate 恒拒：无论输入一律 allowed=false
+         ↳ A：失败断言 7 条
+         ↳ A 红项 7 条：batch2-strength:再巩固正向基线：所有条件都满足时必须  batch2-strength:confidence  batch2-strength:窗口内次数上限正好是  batch2-strength:6  batch2-strength:quote  batch2-strength:origin=heard  batch2-strength:与旧
+         ↳ B：全绿
+[176/454] B3-C07 A killed, B 漏       ｜ canReconsolidate 恒放：无论输入一律 allowed=true
+         ↳ A：失败断言 7 条
+         ↳ A 红项 7 条：batch2-strength:confidence  batch2-strength:窗口内次数上限正好是  batch2-strength:6  batch2-strength:quote  batch2-strength:origin=heard  batch2-strength:与旧  batch2-strength:canReconsolidate
+         ↳ B：全绿
+[177/454] B3-E10 A killed, B 漏       ｜ applyLifecycle 锚点漏 last_user_accessed_at（退回 v11 的 bug）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[178/454] B3-E11 A killed, B 漏       ｜ applyLifecycle 锚点漏 last_reinforced_at
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[179/454] B3-E12 A killed, B 漏       ｜ recordAccess 返回 updatesUserAccess=true 但不写库（返回层 vs 库层）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[180/454] B3-E13 A killed, B 漏       ｜ recordAccess 写库但返回值说没更新（true/false 反向）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[181/454] B3-E14 A killed, B 漏       ｜ restore 返回 restored 列表但不真正写库（库层缺失）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[182/454] B3-P03 A killed, B 漏       ｜ approveEpistemic 返回 to=confirmed 但库里没改（返回层 vs 库层）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[183/454] B3-M04 A killed, B 漏       ｜ dedupeOrMerge 返回 action=merge 但不执行合并 UPDATE（库层缺失）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:合并时
+         ↳ B：全绿
+[184/454] B3-M05 A killed, B 漏       ｜ dedupeOrMerge 合并后返回**旧行**（merged 与库不一致）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:合并返回值必须与库一致（返回快照  batch2-strength:合并返回值
+         ↳ B：全绿
+[185/454] B3-T03 A killed, B 漏       ｜ retentionOf 优先读 r_strength 而不是 memory_strength（别名与权威列分歧）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:retentionOf
+         ↳ B：全绿
+[186/454] B4-M06 A killed, B 漏       ｜ 合并返回"字段齐全但全是默认值"的对象（骗通用对账）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:合并返回值必须与库一致（返回快照  batch2-strength:合并返回值
+         ↳ B：全绿
+[187/454] B4-M07 A killed, B 漏       ｜ rowToMemory 返回对象多出库里没有的键
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[188/454] B4-M08 A killed, B 漏       ｜ rowToMemory 把库里的 NULL 映射成空串（NULL vs "" 不一致）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[189/454] B4-M09 A killed, B 漏       ｜ 合并返回体里 memoryStrength 被写成 0（与库不符）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:合并返回值必须与库一致（返回快照  batch2-strength:合并返回值
+         ↳ B：全绿
+[190/454] B4-T04 A killed, B 漏       ｜ retentionFactor：先 clamp 再除归一化系数（顺序反转）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:clamp01
+         ↳ B：全绿
+[191/454] B4-T05 A killed, B 漏       ｜ retentionOf 只认 memory_strength，不再回退 r_strength
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:retentionOf
+         ↳ B：全绿
+[192/454] B4-E15 A killed, B 漏       ｜ 作业锚点只取 created_at（另两支被删）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[193/454] B4-E16 A killed, B 漏       ｜ 作业锚点用 min 而不是 max（取最早时间）
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[194/454] B4-E17 A 漏 + B 漏           ｜ 作业锚点：created_at 缺失时当成"现在"（永不沉睡）
+         ↳ A：全绿（328 通过）
+         ↳ B：全绿
+[195/454] B4-E18 A killed, B 漏       ｜ restore 实际恢复全部，但返回值只报第一条（返回层漏报）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[196/454] B4-E19 A killed, B 漏       ｜ applyLifecycle 库已改但返回空数组（返回层漏报）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[197/454] B4-P05 A killed, B 漏       ｜ approveEpistemic 返回 from 写成常量 observed（库里的旧值没读）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[198/454] B5-M10 A killed, B 漏       ｜ rowToMemory 多带一个"看起来像派生字段"的键 displayName
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[199/454] B5-M11 A killed, B 漏       ｜ rowToMemory 多带 cacheKey（另一个派生样字段）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[200/454] B5-M12 A killed, B 漏       ｜ rowToMemory 只对 detail 保真，last_reinforced_at 的 NULL 被填成 0
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[201/454] B5-M13 A killed, B 漏       ｜ 合并返回体多带 cacheKey（对账只查 DB 列时会被放过）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:合并返回值
+         ↳ B：全绿
+[202/454] B5-E20 A killed, B 漏       ｜ applyLifecycle 的 toDormant 返回重复 id（集合相等 vs 数组相等）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[203/454] B5-E22 A killed, B 漏       ｜ applyLifecycle 的 toArchived 返回重复 id
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[204/454] B5-E21 A killed, B 漏       ｜ 反向控制失效：无到期时仍写一条 status 事件
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[205/454] B5-P06 A killed, B 漏       ｜ approveEpistemic 的 from 读成 to 的值（'confirmed'）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[206/454] B6-M14 A killed, B 漏       ｜ rowToMemory 绕过 VIEW_ALIAS 硬塞 displayName（适配器多键）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[207/454] B6-M15 A killed, B 漏       ｜ rowToMemory 绕过 VIEW_ALIAS 硬塞 cacheKey
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:rowToMemory
+         ↳ B：全绿
+[208/454] B6-M16 A killed, B 漏       ｜ 合并返回体**少**一个键（删掉 detail）——键集相等应当红
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:合并返回值
+         ↳ B：全绿
+[209/454] B6-P07 A killed, B 漏       ｜ approveEpistemic 返回体多带一个键（返回值是否有键集断言）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[210/454] B6-E23 A killed, B 漏       ｜ applyLifecycle 的 toDormant 返回 [id, String(id)]（字符串化重复）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[211/454] B6-E24 A killed, B 漏       ｜ restore 恒拒（正向基线是否还在）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[212/454] B6-E26 A killed, B 漏       ｜ applyLifecycle 的 toDormant 塞 null（元素类型断言）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[213/454] B7-A01 A killed, B 漏       ｜ VIEW_ALIAS 加第二条别名（displayName → gist）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:VIEW_ALIAS
+         ↳ B：全绿
+[214/454] B7-A02 A killed, B 漏       ｜ VIEW_ALIAS 去掉 Object.freeze（可变 = 运行时能被悄悄加宽）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:VIEW_ALIAS
+         ↳ B：全绿
+[215/454] B7-A03 A killed, B 漏       ｜ VIEW_ALIAS 的映射改成不存在的列 memory_type_x
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:VIEW_ALIAS  batch2-strength:rowToMemory
+         ↳ B：全绿
+[216/454] B7-A04 A killed, B 漏       ｜ VIEW_ALIAS 把 type 映射到 gist（值不是真别名）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch2-strength:真实行注入：按  batch2-strength:VIEW_ALIAS
+         ↳ B：全绿
+[217/454] B7-V01 A killed, B 漏       ｜ STATUS_VALUES 加一个重复值（长度 +1）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 1 条：batch2-strength:values.STATUS_VALUES
+         ↳ B：全绿
+[218/454] B7-V02 A 漏 + B 漏           ｜ STATUS_VALUES 前两个值互换顺序（集合不变、顺序变）
+         ↳ A：全绿（328 通过）
+         ↳ B：全绿
+[219/454] B7-V03 A killed, B 漏       ｜ MEMORY_TYPES 改成非数组（逗号串）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[220/454] B7-P08 A killed, B 漏       ｜ approveEpistemic 返回体**少**一个键（删掉 evidence）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:approve_epistemic
+         ↳ B：全绿
+[221/454] B7-E27 A killed, B 漏       ｜ restore 返回体多带一个键
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[222/454] B7-E28 A killed, B 漏       ｜ applyLifecycle 返回体少一个键（删掉 toArchived）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[223/454] B7-C08 A killed, B 漏       ｜ 形状不稳定：canReconsolidate 只在拒绝时多返回一个 code 字段
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch2-strength:canReconsolidate
+         ↳ B：全绿
+[224/454] C3-L01 A killed, B 漏       ｜ L 通道只读 unicode61 索引（trigram 建而不用）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[225/454] C3-L02 A killed, B 漏       ｜ L 通道不读 2-gram 表（2 字中文查询只能走这里）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[226/454] C3-L03 A killed, B 漏       ｜ L 通道长度归一方向反转（长文优先）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[227/454] C3-V01 A killed, B 漏       ｜ V 通道：无 embedding 的候选不再退化退出（按 0 分参与）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[228/454] C3-V02 A killed, B 漏       ｜ V 通道：cos = 0 的候选被丢弃（真实向量不得丢）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[229/454] C3-G01 A killed, B 漏       ｜ G 通道：graphHops=0 时仍然展开（默认关闭失效）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[230/454] C3-G02 A killed, B 漏       ｜ G 通道：边权 0.35 的 >= 改成 >（0.35 被丢）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[231/454] C3-G03 A killed, B 漏       ｜ G 通道：弱边覆盖强边（不做 max 合并）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[232/454] C3-G04 A killed, B 漏       ｜ G 通道：不排除 seed 自身（自环也算命中）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[233/454] C3-R01 A 漏 + B 漏           ｜ runChannels：未启用的通道也把 hits 放进报告
+         ↳ A：全绿（398 通过）
+         ↳ B：全绿
+[234/454] C3-R02 A killed, B 漏       ｜ runChannels：enabled 用"有命中"冒充（启用但没命中被误报为未启用）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[235/454] C3-R03 A killed, B 漏       ｜ runChannels：单通道故障不再被 catch（拖垮整次召回）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[236/454] C3-T01 A killed, B 漏       ｜ PIPELINE_ORDER 把 final_min 与 top_k 顺序对调
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[237/454] C3-T02 A killed, B 漏       ｜ applyPrecision 降档顺序：detail 先于 quote
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[238/454] C3-T03 A killed, B 漏       ｜ applyPrecision：detail 配额不递减（每轮多张）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[239/454] C3-T04 A killed, B 漏       ｜ timeChannel：区间上界 <= 改成 <（端点被排除）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[240/454] C3-T05 A killed, B 漏       ｜ prospectiveChannel：未到期判定 due > now 改成 >=（到期当刻仍算）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[241/454] C3-T06 A killed, B 漏       ｜ affectChannel：异号/零 valence 也算 A 通道命中
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[242/454] C3-K01 A killed, B 漏       ｜ rank：输出改为按 base 降序（不再按 final 重排）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[243/454] C3-K02 A killed, B 漏       ｜ rank：先占 topK 名额再判 finalMin（低分挤掉高分）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[244/454] C3-K03 A killed, B 漏       ｜ rank：置顶加成写到所有候选身上（改他人 final）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[245/454] D3-V02 A killed, B 漏       ｜ V 通道 hits 里混入重复 id（元素个数/无重复是否被断言）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[246/454] D3-R04 A killed, B 漏       ｜ runChannels：catch 里不再记录 faults（不抛但仍要可观测）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[247/454] D3-T07 A killed, B 漏       ｜ T 通道声明改半开区间（interval: 'half_open'），行为不变
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[248/454] D3-T08 A killed, B 漏       ｜ detail 每轮配额改成 2 张
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[249/454] D3-T09 A killed, B 漏       ｜ 超额度的 detail 直接丢弃（不降档到 gist）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[250/454] D3-K05 A killed, B 漏       ｜ finalMin 的 >= 改成 >（恰好达标的被排除）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[251/454] D3-G05 A killed, B 漏       ｜ G 通道排序方向反转（弱边先出）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[252/454] D3-T10 A killed, B 漏       ｜ T 通道排序反转（离锚心最远的先出）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[253/454] D3-L04 A killed, B 漏       ｜ L 通道 limit 失效（返回 200 条）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[254/454] D3-P01 A killed, B 漏       ｜ P 通道不再对同一 memory_id 去重
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[255/454] E3-T11 A killed, B 漏       ｜ 只改声明：tiebreak 改成 'earliest_first' 但行为仍是 closest（不一致）→ 应红
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[256/454] E3-T12 A 漏 + B 漏           ｜ 声明与行为一起改成自洽的 'earliest_first'（**合法变更，应绿**）
+         ↳ A：全绿（398 通过）
+         ↳ B：全绿
+[257/454] E3-P02 A killed, B 漏       ｜ 名次从 0 开始（toRankMap 里 i+1 → i）：名次连续性断裂
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[258/454] E3-L05 A killed, B 漏       ｜ L 通道恒最多返回 3 条（忽略 limit=99 的对照）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[259/454] E3-S01 A killed, B 漏       ｜ 删掉 CHANNEL_IMPL.L 的 valueRangeStage（声明缺阶段标注）
+         ↳ A：失败断言 18 条
+         ↳ B：全绿
+[260/454] E3-S02 A killed, B 漏       ｜ valueRangeStage 改成 'raw_score'（与 valueRange 语义不符）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[261/454] F3-C01 A killed, B 漏       ｜ CHANNEL_IMPL.L 多挂一个未登记键 mystery
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[262/454] F3-C02 A killed, B 漏       ｜ CHANNEL_IMPL.L 删掉必需键 kind
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[263/454] F3-C03 A killed, B 漏       ｜ valueRangeMaxRank 改成 0
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[264/454] F3-C05 A killed, B 漏       ｜ valueRange 端点与 (k, maxRank) 不符（L 的下界改成 1/122）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[265/454] F3-C06 A killed, B killed  ｜ rrfK 参数 60 → 61（端点断言必须随之变化）
+         ↳ A：失败断言 14 条
+[266/454] F3-C07 A killed, B 漏       ｜ 删掉 doc-ambiguities.md 的 A12 条目（但保留 valueRangeStage 字段）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[267/454] F3-C08 A killed, B 漏       ｜ valueRangeStage 改成大写 'RRF_RANK_SCORE'（逐字 vs 大小写不敏感）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[268/454] F3-C09 A killed, B 漏       ｜ 只改 T 通道的 valueRangeStage 成 'raw_score'（验证逐条覆盖，不只测 L）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[269/454] F3-C10 A killed, B 漏       ｜ V 通道的 valueRangeMaxRank 改成 121（与端点不符）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[270/454] E4-01 A killed, B 漏       ｜ applyEmotion：把 S_target 换成 0（不回落到基线）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[271/454] E4-02 A killed, B 漏       ｜ applyEmotion：把 +E 移到衰减之后（先衰减再加冲击）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[272/454] E4-03 A killed, B 漏       ｜ applyEmotion：h 换成常数 12（忽略逐维半衰期表）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[273/454] E4-04 A killed, B 漏       ｜ dominantNext：迟滞的严格 > 改成 >=
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[274/454] E4-05 A killed, B 漏       ｜ dominantNext：破门去掉"反效价"约束
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[275/454] E4-06 A killed, B 漏       ｜ dominantNext：安全闸被绕过（safe 判断失效）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[276/454] E4-07 A killed, B 漏       ｜ intensity：用 congruence 而不是 |congruence|
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[277/454] E4-08 A killed, B 漏       ｜ traitGain：斜率 0.6 改成 0.5
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[278/454] R4-01 A killed, B 漏       ｜ relationStage：第一档的合取改析取
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:S-02  batch4-relations:S-03
+         ↳ B：全绿
+[279/454] R4-02 A killed, B 漏       ｜ relationStage：证据跨度 >=7 改成 >7
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:S-05  batch4-relations:S-10
+         ↳ B：全绿
+[280/454] R4-03 A killed, B 漏       ｜ relationStage：熟悉→亲近的回退目标写成"认识"（应为"熟悉"）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:S-24
+         ↳ B：全绿
+[281/454] R4-04 A killed, B 漏       ｜ recordRelationshipEvent：幂等键少了 event_kind
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:R-J14
+         ↳ B：全绿
+[282/454] R4-05 A killed, B killed  ｜ closeness 半衰期 90 → 60 天
+         ↳ A：失败断言 5 条
+         ↳ A 红项 5 条：batch4-relations:R-D07  batch4-relations:R-H02  batch4-relations:R-H07  batch4-relations:R-H08  batch4-relations:R-H16
+[283/454] R4-06 A killed, B 漏       ｜ decayRelation：对"不衰减"的维也按 90 天衰减
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:R-H05  batch4-relations:R-H06
+         ↳ B：全绿
+[284/454] P4-01 A killed, B 漏       ｜ planDrift：单次上限只截上不截下（负数不截断）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:B-27b
+         ↳ B：全绿
+[285/454] P4-02 A killed, B 漏       ｜ usedWindow：窗口不累计（used 恒 0）
+         ↳ A：失败断言 13 条
+         ↳ A 红项 12 条：batch4-relations:B-39  batch4-relations:B-43  batch4-relations:B-45  batch4-relations:B-47  batch4-relations:W-01  batch4-relations:W-04  batch4-relations:W-05  batch4-relations:W-10  batch4-relations:W-18  batch4-relations:W-19  batch4-relations:W-13  batch4-relations:W-14
+         ↳ B：全绿
+[286/454] P4-03 A killed, B 漏       ｜ applyDrift：evolution_enabled=0 时仍然写库
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:B-34  batch4-relations:B-36
+         ↳ B：全绿
+[287/454] P4-04 A killed, B 漏       ｜ applyDrift：不写 trait_history（不可回滚）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:B-30
+         ↳ B：全绿
+[288/454] G4-01 A killed, B 漏       ｜ usedWindow：读不存在的列（值恒 0，等于窗口永远空）
+         ↳ A：失败断言 13 条
+         ↳ A 红项 12 条：batch4-relations:B-39  batch4-relations:B-43  batch4-relations:B-45  batch4-relations:B-47  batch4-relations:W-01  batch4-relations:W-04  batch4-relations:W-05  batch4-relations:W-10  batch4-relations:W-18  batch4-relations:W-19  batch4-relations:W-13  batch4-relations:W-14
+         ↳ B：全绿
+[289/454] G4-02 A killed, B 漏       ｜ usedWindow **默认参数**改成 60 天（45 天样本应红）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:W-06  batch4-relations:W-09
+         ↳ B：全绿
+[290/454] G4-03 A killed, B 漏       ｜ 保留 A13 但 classifyEmotion 不再导出（成对断言的另一半）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[291/454] G4-04 A killed, B 漏       ｜ appraise 不再调用 classifyEmotion（情绪恒为 joy）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[292/454] G4-05 A killed, B 漏       ｜ usedWindow：闭区间边界 >= 改成 >（第 30 天不计）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch4-relations:B-45  batch4-relations:W-01  batch4-relations:W-19
+         ↳ B：全绿
+[293/454] H4-01 A killed, B 漏       ｜ A13 正文提到的符号改成不存在的 classifyMood
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[294/454] H4-02 A killed, B 漏       ｜ A13 正文提到的文件改成 emotion2.js
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[295/454] H4-03 A killed, B 漏       ｜ classifyEmotion 恒返回 'pride'（两组判定结果相同）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[296/454] H4-04 A killed, B 漏       ｜ usedWindow：不过滤窗口（全部历史都计入已用量）
+         ↳ A：失败断言 11 条
+         ↳ A 红项 11 条：batch4-relations:B-41  batch4-relations:B-46  batch4-relations:W-02  batch4-relations:W-03  batch4-relations:W-06  batch4-relations:W-09  batch4-relations:W-11  batch4-relations:W-17  batch4-relations:W-12  batch4-relations:W-15  batch4-relations:W-16
+         ↳ B：全绿
+[297/454] H4-05 A killed, B 漏       ｜ 把 payload.emotion 后门**加回**（判据应红：传冲突 emotion 时必须被发现）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[298/454] I4-01 A killed, B 漏       ｜ A13 正文加一个不存在的常量名 AFFECT_HALF_LIFE2
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[299/454] I4-02 A killed, B 漏       ｜ A13 提到的文件改成存在但符号不在里面的 registry.js
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[300/454] I4-03 A killed, B 漏       ｜ A13 正文符号改名成 classifyEmotionX（与真名只差一个字符）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[301/454] J4-01 A killed, B 漏       ｜ A13 的文件改成 memory.js（存在但不导出 classifyEmotion）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[302/454] J4-02 A killed, B 漏       ｜ A13 的文件改成 values.js（存在但不导出 classifyEmotion）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[303/454] J4-03 A killed, B 漏       ｜ A13 删掉文件名、只留符号（前置"必须点名文件"应红）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[304/454] J4-04 A killed, B 漏       ｜ A13 正文用反引号写一个参数名 `event`（文档反推的脆弱面）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[305/454] J4-05 A killed, B 漏       ｜ A13 提到另一个真实符号 dedupeOrMerge，但文件仍写 emotion.js（跨文件归属）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[306/454] K4-01 A killed, B 漏       ｜ DRIFT_WINDOW.days 30 → 31（窗口长度）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:B-46
+         ↳ B：全绿
+[307/454] K4-02 A killed, B 漏       ｜ DRIFT_WINDOW.interval 'closed' → 'open'（行为随常量一起改，自洽）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:W-19
+         ↳ B：全绿
+[308/454] K4-03 A killed, B 漏       ｜ 声明改 'open' 但行为仍按 closed（声明与行为不一致）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch4-relations:B-45  batch4-relations:W-01  batch4-relations:W-19
+         ↳ B：全绿
+[309/454] K4-04 A killed, B 漏       ｜ usedWindow：days 缺失时的回落写死 60（DRIFT_WINDOW.days 存在但没人用）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch4-relations:W-17
+         ↳ B：全绿
+[310/454] L4-01 A killed, B 漏       ｜ applyDrift 忽略 payload.window 注入（写死 DRIFT_WINDOW）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch4-relations:W-12  batch4-relations:W-14
+         ↳ B：全绿
+[311/454] L4-02 A 漏 + B 漏           ｜ usedWindow 默认参数写死 {days:30,interval:"closed"} 而不是 DRIFT_WINDOW
+         ↳ A：全绿（509 通过）
+         ↳ B：全绿
+[312/454] L4-03 A 漏 + B 漏           ｜ 合法变更：DRIFT_OVERFLOW 改 'reject' 且 planDrift 按声明整单拒绝（**应绿**）
+         ↳ A：全绿（509 通过）
+         ↳ B：全绿
+[313/454] L4-04 A killed, B 漏       ｜ DRIFT_OVERFLOW 改 'reject' 但 planDrift 仍截断（声明与行为不一致）
+         ↳ A：失败断言 7 条
+         ↳ A 红项 7 条：batch4-relations:B-39  batch4-relations:B-45  batch4-relations:B-47  batch4-relations:W-13  batch4-relations:W-14  batch4-relations:W-17  batch4-relations:W-18
+         ↳ B：全绿
+[314/454] G4-06 A killed, B 漏       ｜ applyDrift：payload.window 缺省回落到写死的 {days:60}（不读声明）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch4-relations:B-41  batch4-relations:B-46  batch4-relations:W-16
+         ↳ B：全绿
+[315/454] D5-01 A killed, B 漏       ｜ SEGMENT_SPLIT.prefix 混入可变段 task
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[316/454] D5-02 A killed, B 漏       ｜ task 段标成 cached（可变段混进稳定前缀）
+         ↳ A：失败断言 9 条
+         ↳ B：全绿
+[317/454] D5-03 A killed, B 漏       ｜ 估算器量纲改成 4 字符 ≈ 1 token（与 ESTIMATOR 声明不符）
+         ↳ A：失败断言 11 条
+         ↳ A 红项 6 条：batch5-assembly:A-14  batch5-assembly:A-23  batch5-assembly:E1-04b  batch5-assembly:E1-07  batch5-assembly:N-01  batch5-assembly:N-01b
+         ↳ B：全绿
+[318/454] D5-04 A killed, B 漏       ｜ PREFIX_SEGMENTS 反过来取非缓存段
+         ↳ A：失败断言 11 条
+         ↳ B：全绿
+[319/454] D5-05 A killed, B 漏       ｜ applyCuts：按相关性排序而非 CUT 优先级（P5 可能先于 P3 被裁）
+         ↳ A：失败断言 5 条
+         ↳ A 红项 5 条：batch5-assembly:C-24  batch5-assembly:C-25  batch5-assembly:C-26  batch5-assembly:C-27  batch5-assembly:C-30
+         ↳ B：全绿
+[320/454] D5-06 A killed, B 漏       ｜ applyCuts：P1 也允许被裁（<=1 改成 <=0）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:C-28
+         ↳ B：全绿
+[321/454] D5-07 A killed, B 漏       ｜ refs 相关性分母少 1（分数可达 1，破坏严格递减/小于 1）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:O-10
+         ↳ B：全绿
+[322/454] D5-08 A killed, B 漏       ｜ SELF_CHECKS 少一项（删 outbox_no_dead）
+         ↳ A：失败断言 18 条
+         ↳ A 红项 18 条：batch5-assembly:S-02  batch5-assembly:S-04  batch5-assembly:S-06  batch5-assembly:S-09  batch5-assembly:S-10  batch5-assembly:S-12  batch5-assembly:S-21  batch5-assembly:S-24  batch5-assembly:S-25  batch5-assembly:S-27  batch5-assembly:S-28  batch5-assembly:S-28b  batch5-assembly:S-30  batch5-assembly:T-01  batch5-assembly:T-06b  batch5-assembly:T-06e  batch5-assembly:T-06e2  batch5-assembly:T-06e3
+         ↳ B：全绿
+[323/454] D5-09 A killed, B 漏       ｜ 自检等级翻转：no_bom 的 'fail' 改成 'warn'
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch5-assembly:S-09  batch5-assembly:S-10  batch5-assembly:S-30
+         ↳ B：全绿
+[324/454] D5-10 A killed, B 漏       ｜ 自检出现 fail 时记 2 次失败（违反 P-2 整次=1 次）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch5-assembly:K-15  batch5-assembly:K-16b  batch5-assembly:K-15b
+         ↳ B：全绿
+[325/454] D5-10b A killed, B 漏       ｜ warn-only 也清零（违反 P-2 中性语义）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:K-16
+         ↳ B：全绿
+[326/454] D5-11 A killed, B 漏       ｜ 熔断期仍写快照（breakerOpen 恒 false）
+         ↳ A：失败断言 7 条
+         ↳ A 红项 7 条：batch5-assembly:K-20  batch5-assembly:K-20b  batch5-assembly:K-20c  batch5-assembly:K-20f  batch5-assembly:K-21  batch5-assembly:K-21b  batch5-assembly:K-21c
+         ↳ B：全绿
+[327/454] D5-12 A 漏 + B 漏           ｜ route-diag 自带第二份 SELF_CHECKS（深拷贝：内容相同、引用不同）
+         ↳ A：全绿（467 通过）
+         ↳ B：全绿
+[328/454] D5-13 A killed, B 漏       ｜ body_hash 用前缀正文而不是最终正文
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch5-assembly:P-11  batch5-assembly:P-11b  batch5-assembly:P-11c
+         ↳ B：全绿
+[329/454] M5-02 A killed, B 漏       ｜ dlcm 返回的 body_hash 用前缀正文（与快照/正文不一致）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch5-assembly:P-11c  batch5-assembly:P-11d
+         ↳ B：全绿
+[330/454] L5-01 A killed, B 漏       ｜ payload.topK 覆写被忽略（写死 5）——A-23 依赖的能力
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:A-23a
+         ↳ B：全绿
+[331/454] O5-01 A 漏 + B 漏           ｜ 不再导出 assembleForTurn（合法缩减包装层，**应绿**：P-11e 的 else 分支）
+         ↳ A：全绿（467 通过）
+         ↳ B：全绿
+[332/454] D5-14 A killed, B 漏       ｜ persona_ver 恒写 0
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:P-18
+         ↳ B：全绿
+[333/454] D5-15 A killed, B 漏       ｜ 不写 context_snapshot_items（快照无明细）
+         ↳ A：失败断言 8 条
+         ↳ A 红项 6 条：batch5-assembly:P-20  batch5-assembly:D3-18  batch5-assembly:D3-19  batch5-assembly:D3-20  batch5-assembly:N-06c  batch5-assembly:K-21e
+         ↳ B：全绿
+[334/454] D5-16 A killed, B 漏       ｜ injected 只看 rank（不看正文里是否真的包含）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch5-assembly:A-22  batch5-assembly:A-24  batch5-assembly:N-01
+         ↳ B：全绿
+[335/454] E5-01 A killed, B 漏       ｜ 新增假别名 PREFIX_ALIAS_FAKE = [constitution]（与 cached:true 不同构）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[336/454] E5-02 A killed, B 漏       ｜ 新增尾部别名混入前缀段 constitution（跨池）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[337/454] E5-03 A killed, B 漏       ｜ BUDGET_SEGMENTS 上挂的 prefix 属性改坏（只留 constitution）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 1 条：batch5-assembly:B-13
+         ↳ B：全绿
+[338/454] E5-04 A 漏 + B 漏           ｜ 整份删掉 SEGMENT_SPLIT（别名可选，**应绿**：不许假红）
+         ↳ A：全绿（467 通过）
+         ↳ B：全绿
+[339/454] E5-05 A 漏 + B 漏           ｜ 整份删掉 TAIL_BLOCKS（别名可选，**应绿**：不许假红）
+         ↳ A：全绿（467 通过）
+         ↳ B：全绿
+[340/454] M5-01 A killed, B 漏       ｜ assembly 自算第二份（16 位截断）body_hash，不透传 dlcm 的全量值
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:P-11e
+         ↳ B：全绿
+[341/454] Q6-01 A killed, B 漏       ｜ 软配额不再只挡自动写入（isAuto 恒 true）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch6-api:Q-3  batch6-api:Q-5  batch6-api:U-2b
+         ↳ B：全绿
+[342/454] Q6-02 A killed, B 漏       ｜ 配额计数键写死（不用逻辑时间）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch6-api:Q-7  batch6-api:Q-8
+         ↳ B：全绿
+[343/454] S6-01 A killed, B 漏       ｜ CSRF 判定去掉"带 Origin"一支
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[344/454] S6-02 A killed, B 漏       ｜ 原因码合并（SCOPE_FORBIDDEN 冒充 PRIVACY_DENIED）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[345/454] S6-03 A killed, B 漏       ｜ 删除 raw 步漏清 quote（原文片段残留）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[346/454] S6-04 A killed, B 漏       ｜ 删除步骤表不标 summary=done
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[347/454] S6-05 A killed, B 漏       ｜ 删除 fts 步改用 MATCH 而不是按 memory_id 删
+         ↳ A：失败断言 12 条
+         ↳ A 红项 4 条：batch6-api:T-DELETION_INCOMPLETE  batch6-api:I-14b  batch6-api:D-1  batch6-api:D-3
+         ↳ B：全绿
+[348/454] P6-01 A killed, B killed  ｜ 整数校验放宽成 > 0（5.000000001 混过去）
+         ↳ A：失败断言 35 条
+         ↳ A 红项 21 条：batch6-api:D-rrfK  batch6-api:D-rrfK-norm  batch6-api:D-mmrLambda  batch6-api:D-minRel  batch6-api:D-absFloor  batch6-api:D-finalMin  batch6-api:D-topK  batch6-api:P-shape  batch6-api:B-memory.retrieval.minRel  batch6-api:B-memory.retrieval.absFloor  batch6-api:B-memory.retrieval.finalMin  batch6-api:B-memory.retrieval.mmrLambda  batch6-api:B-计数类参数拒非整数（±1e-9  batch6-api:V-1  batch6-api:V-2  batch6-api:V-3  batch6-api:V-4  batch6-api:V-5  batch6-api:V-6  batch6-api:V-7  batch6-api:RT-7
+[349/454] P6-02 A killed, B killed  ｜ 跨字段方向写反（normal 与 fuzzy 重叠也放行）
+         ↳ A：失败断言 18 条
+         ↳ A 红项 8 条：batch6-api:D-alpha  batch6-api:D-rfloor  batch6-api:D-reviewDiscount  batch6-api:D-normalThreshold  batch6-api:D-fuzzyThreshold  batch6-api:B-memory.decay.rFloor  batch6-api:B-memory.decay.reviewDiscount  batch6-api:B-memory.decay
+[350/454] P6-03 A killed, B 漏       ｜ rollbackParam 不回写 history（回滚不留痕）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:V-6
+         ↳ B：全绿
+[351/454] R6-01 A killed, B 漏       ｜ applyPrecision 的 fuzzy 判定改用返回对象（inner 不含 memory 字段）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:D-fuzzy-maxItems
+         ↳ B：全绿
+[352/454] T6-01 A killed, B 漏       ｜ metaOf 少一个候选（删 pos[index]）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch6-api:F-2  batch6-api:F-4
+         ↳ B：全绿
+[353/454] T6-02 A killed, B 漏       ｜ metaOf 少一个候选（删 pos[0]）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:F-1
+         ↳ B：全绿
+[354/454] T6-03 A killed, B 漏       ｜ metaOf 少一个候选（删 pos[last]）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch6-api:I-18c  batch6-api:F-3  batch6-api:G-09d
+         ↳ B：全绿
+[355/454] U6-01 A killed, B 漏       ｜ 配额计数口径改成"只数自动类"（显式写入不计数）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:U-0b
+         ↳ B：全绿
+[356/454] U6-02 A killed, B 漏       ｜ isAuto 去掉 "actor === system" 一支
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:U-2
+         ↳ B：全绿
+[357/454] U6-03 A killed, B 漏       ｜ tierOf 快支的 normal 阈值 >= 改成 >（等号点）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[358/454] U6-04 A 漏 + B 漏           ｜ tierOf 慢支（camel-only）的 normal 阈值 >= 改成 >
+         ↳ A：全绿（946 通过）
+         ↳ B：全绿
+[359/454] U6-05 A killed, B 漏       ｜ 删除步骤表：summary 标 pending（数据已清，回执骗人）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[360/454] V6-01 A killed, B 漏       ｜ raw 步记 done 但没清正文（状态与事实不符）
+         ↳ A：失败断言 14 条
+         ↳ A 红项 4 条：batch6-api:T-DELETION_INCOMPLETE  batch6-api:I-14b  batch6-api:D-1  batch6-api:D-3
+         ↳ B：全绿
+[361/454] V6-02 A killed, B 漏       ｜ summary 步记 done 但没清 gist
+         ↳ A：失败断言 13 条
+         ↳ A 红项 4 条：batch6-api:T-DELETION_INCOMPLETE  batch6-api:I-14b  batch6-api:D-1  batch6-api:D-3
+         ↳ B：全绿
+[362/454] V6-03 A killed, B 漏       ｜ 中断时 resumeSteps 谎报全部步骤已完成（续跑会跳过清理）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[363/454] E7-01 A killed, B 漏       ｜ created_at > T 的记忆仍算存在（违反 §5.8.2 第 4 条）
+         ↳ A：失败断言 6 条
+         ↳ A 红项 1 条：batch7-replay:I3
+         ↳ B：全绿
+[364/454] E7-02 A killed, B 漏       ｜ 同刻事件不按 seq 升序（改成降序）
+         ↳ A：失败断言 5 条
+         ↳ A 红项 1 条：batch7-replay:I1
+         ↳ B：全绿
+[365/454] E7-03 A killed, B 漏       ｜ 事件排序忽略时间（跨时刻按 seq 乱序）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 1 条：batch7-replay:I2
+         ↳ B：全绿
+[366/454] E7-04 A killed, B 漏       ｜ lifecycleFilterLoss 方向反转（L1 减 L0）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[367/454] E7-05 A killed, B 漏       ｜ recallAtK 分母改成返回条数（不是金标条数）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[368/454] E7-06 A killed, B 漏       ｜ 空题集返回 0 而不是 null（比值未定义被冒充成 0）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[369/454] C8-01 A killed, B 漏       ｜ 80% 水位改成异步（§7.6 表明确 80 同步）
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[370/454] C8-02 A killed, B 漏       ｜ 二次压缩层数上限 2 → 3
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[371/454] M8-01 A killed, B 漏       ｜ decay_robustness 三子指标被换成一个 accuracy
+         ↳ A：失败断言 3 条
+         ↳ A 红项 2 条：batch8-metrics:注册表  batch8-metrics:core
+         ↳ B：全绿
+[372/454] M8-02 A killed, B 漏       ｜ archive_p95 目标 20 → 200（性能预算放松 10 倍）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch8-metrics:必须
+         ↳ B：全绿
+[373/454] C8-03 A killed, B 漏       ｜ 四步顺序对调（slim ↔ summarize）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[374/454] C8-04 A killed, B 漏       ｜ 第 3 层不再改走日叙事重建（一律 compact）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[375/454] C8-07 A killed, B 漏       ｜ capQuotes 去掉硬上限（调用方传 10 就给 10）——"逃生舱"形态
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[376/454] M8-03 A killed, B 漏       ｜ privacy_leak_count 零容忍放宽（c===0 → c<=1）
+         ↳ A：失败断言 4 条
+         ↳ A 红项 3 条：batch8-metrics:1  batch8-metrics:全绿  batch8-metrics:失败可归因：聚合结果必须点名
+         ↳ B：全绿
+[377/454] M8-04 A killed, B 漏       ｜ p95 换成均值（分位数口径失效）
+         ↳ A：失败断言 19 条
+         ↳ A 红项 6 条：batch8-metrics:context_build_p95:  batch8-metrics:memory_retrieval_p95:  batch8-metrics:policy_gate_p95:  batch8-metrics:总时长样本  batch8-metrics:p95  batch8-metrics:→
+         ↳ B：全绿
+[378/454] C8-08 A killed, B 漏       ｜ 证据外置失效（in_context: false → true，素材又进上下文）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[379/454] C8-09 A killed, B 漏       ｜ 宿主降级时仍给出四步（删掉 plan.steps = []）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[380/454] M8-05 A killed, B 漏       ｜ measureSteps 的 pass 只看总时长（忽略逐步 violations）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch8-metrics:只有步
+         ↳ B：全绿
+[381/454] E8-01a A killed, B 漏       ｜ questions 形态的分流条件失效（落回数组分支）
+         ↳ A：失败断言 9 条
+         ↳ B：全绿
+[382/454] E8-01b A 漏 + B 漏           ｜ （等价）空题集早退支被删——数组分支同样返回 null
+         ↳ A：全绿（532 通过）
+         ↳ B：全绿
+[383/454] L9-01 A killed, B 漏       ｜ locks.kind 的 DDL CHECK 被删（五枚举退化成裸列）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[384/454] L9-04 A killed, B 漏       ｜ changeConstitution 去掉"只能人工"检查
+         ↳ A：失败断言 8 条
+         ↳ B：全绿
+[385/454] L9-05 A killed, B 漏       ｜ changeConstitution 去掉令牌校验
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[386/454] G9-01 A killed, B 漏       ｜ addBelief 状态恒 supported（无证据也当有证据）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch9-cog-learn:P9-BELIEF-HYPOTHESIS  batch9-cog-learn:P9-BELIEF-GUESS
+         ↳ B：全绿
+[387/454] G9-02 A killed, B 漏       ｜ renderBelief 永不带"我猜"（无证据信念冒充事实）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch9-cog-learn:P9-BELIEF-GUESS
+         ↳ B：全绿
+[388/454] G9-03 A killed, B 漏       ｜ createPlan 去掉"同 scope 只允许一个 active"
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch9-cog-learn:P9-PLAN-CONFLICT-CODE
+         ↳ B：全绿
+[389/454] L9-06 A killed, B 漏       ｜ clamp 锁失效（越界值原样放行）
+         ↳ A：失败断言 36 条
+         ↳ B：全绿
+[390/454] L9-07 A killed, B 漏       ｜ ratchet 双向放行（反向请求不再拒）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[391/454] L9-08 A killed, B 漏       ｜ 退化判据 '> 5pp' 改成 '>= 5pp'
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch9-cog-learn:P9-L-DEG-0-0.75
+         ↳ B：全绿
+[392/454] L9-11 A killed, B 漏       ｜ taboo 判据 '>= 1' 改成 '> 1'（恰好 +1 漏判）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch9-cog-learn:P9-L-DEG-1-3
+         ↳ B：全绿
+[393/454] L9-09 A killed, B 漏       ｜ 观察期 7 天边界失效（第 8 天仍可回滚）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch9-cog-learn:P9-L-OBS-OUT
+         ↳ B：全绿
+[394/454] L9-10 A killed, B 漏       ｜ 技能固化门槛 3 次 → 1 次
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch9-cog-learn:P9-L-SKILL-2  batch9-cog-learn:P9-L-SKILL-2-FLAG
+         ↳ B：全绿
+[395/454] C8-10 A killed, B 漏       ｜ waterLevelOf 的比率上界 r<=2 改成 r<=1（160% 用量不再强制压缩）
+         ↳ A：失败断言 11 条
+         ↳ B：全绿
+[396/454] I6-01 A killed, B 漏       ｜ 模糊阈值硬编码 0.1（不读 memory.decay.fuzzyThreshold）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[397/454] L9-03 A killed, B 漏       ｜ runGates 缺注入时不再拒绝（走内置兜底）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[398/454] D52-01 A killed, B 漏       ｜ 文档 §16 的 P1-10 被改成带了前缀 V322-（规则 D 应红：两条同时）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [待批台账] DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）
+         ↳ A 红项 2 条：core-contract:DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）  core-contract:规则
+         ↳ B：全绿
+[399/454] D52-02 A killed, B 漏       ｜ 文档自相矛盾登记与实测不一致（§12.6:3≠7 → 3≠8）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [待批台账] DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）
+         ↳ A 红项 1 条：core-contract:DOC_SELF_INCONSISTENCIES：与文档实际不符项集合相等（文档修好一条，登记必须删一条）
+         ↳ B：全绿
+[400/454] D52-03 A killed, B 漏       ｜ G-05 热路径改回硬编码 0.45（不读参数）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:G-05
+         ↳ B：全绿
+[401/454] S52-02 A killed, B 漏       ｜ self.commit 版本写死 1（第二次提交版本不增）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[402/454] S52-01c A killed, B 漏       ｜ 只删 applyDrift 内层锁（若绿 ⇒ 判据只走非特质维，内层未被检验）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[403/454] V55-01 A killed, B 漏       ｜ memory.consolidate 恒返回 0/0/0（processed 不随 candidates 变）
+         ↳ A：失败断言 4 条
+         ↳ A 红项 4 条：batch6-api:C-1  batch6-api:C-1c  batch6-api:C-3  batch6-api:C-4b
+         ↳ B：全绿
+[404/454] V55-02 A killed, B 漏       ｜ memory.correct 不再校验可巩固状态（不可巩固状态也能取代）
+         ↳ A：失败断言 4 条
+         ↳ A 红项 4 条：batch6-api:C-7  batch6-api:C-7·  batch6-api:C-7b  batch6-api:C-7b·
+         ↳ B：全绿
+[405/454] V55-03 A killed, B 漏       ｜ dlcm.rebuild 出参删掉 evalParams（与 extraOutput 声明不一致）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 1 条：batch6-api:I-dlcm.rebuild
+         ↳ B：全绿
+[406/454] V59-01 A killed, B 漏       ｜ 加一条从不使用的具名 import（死 import 哨兵应红）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [静态哨兵] STRUCT-NO-DEAD-IMPORT：core/*.js 里不得有"只 import 不调用"的死符号
+         ↳ A 红项 1 条：core-contract:*.js
+         ↳ B：全绿
+[407/454] V59-02 A killed, B 漏       ｜ 加一个无注释的静默 catch（静默 catch 哨兵应红）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [静态哨兵] STRUCT-NO-SILENT-CATCH：每个空 catch 必须在块内或上方 3 行内写明原因
+         ↳ A 红项 1 条：core-contract:STRUCT-NO-SILENT-CATCH：每个空
+         ↳ B：全绿
+[408/454] V59-03 A killed, B 漏       ｜ recordDecision 的 basedOn 指向不存在的变量（决策不落库）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch6-api:C-8c  batch6-api:C-8d
+         ↳ B：全绿
+[409/454] V59-04 A killed, B 漏       ｜ recall 用 slice 顶替 rank（不准入、不重排）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch6-api:C-9b
+         ↳ B：全绿
+[410/454] V59-05 A killed, B 漏       ｜ hits 不再带 final 字段（声明 extraOutput 空挂）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 2 条：batch6-api:I-memory.recall  batch6-api:C-9b
+         ↳ B：全绿
+[411/454] V59-06 A killed, B 漏       ｜ hits 恒为空数组（空集让断言看起来通过）
+         ↳ A：失败断言 5 条
+         ↳ A 红项 5 条：batch6-api:I-memory.recall  batch6-api:I-memory.recall.hits  batch6-api:C-9  batch6-api:C-9b  batch6-api:C-9c
+         ↳ B：全绿
+[412/454] V60-01 A killed, B 漏       ｜ receiptOf 删掉 pending_backup_expiry 分支（有备份保留期仍报 completed）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[413/454] V60-02 A killed, B 漏       ｜ failed 与 partially_completed 对调（关键步骤失败报错态）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[414/454] V60-03 A killed, B 漏       ｜ 全清时也报 partially_completed（末行 return 改掉）
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[415/454] V60-04 A killed, B 漏       ｜ runDeletion 返回恒 completed（四态回执退化成单态）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[416/454] V62-01 A killed, B 漏       ｜ 中断路径落库的 status 不在四态内（写成 pending）
+         ↳ A：失败断言 3 条
+         ↳ B：全绿
+[417/454] V62-02 A killed, B 漏       ｜ 中断回执写死 completed
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[418/454] V62-03 A killed, B 漏       ｜ receiptOf 忽略 critical（关键失败不再报 failed）
+         ↳ A：失败断言 4 条
+         ↳ B：全绿
+[419/454] V62-04 A killed, B 漏       ｜ err.receiptStatus 与落库值不一致（报 completed 但库里是 interrupted）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[420/454] V64-05 A killed, B 漏       ｜ append-only 表被 UPDATE（用反引号模板，与既有写法一致）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§2.2 数据所有权] §2.2 越界：写语句的模块必须与表 owner 一致（api.js 豁免；append-only 表只许 INSERT）
+         ↳ A 红项 1 条：core-contract:§2.2
+         ↳ B：全绿
+[421/454] V67-01 A killed, B 漏       ｜ 触发器名被改名（等同不存在）——deleted 不再要求经删除作业
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [触发器登记] TRIGGER-OWN-COVER：登记 ⇔ DDL 的触发器名双向一致（登记错名 / DDL 有未登记 → 红）
+         ↳ A 红项 2 条：core-contract:TRIGGER-OWN-COVER：登记  core-contract:TRIGGER_OWN：登记的
+         ↳ B：全绿
+[422/454] V67-02 A killed, B 漏       ｜ markDeleted 去掉"必须有删除作业"守卫
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§4.5 删除作业强制] §4.5 代码守卫：markDeleted 无作业 → POLICY_DENIED
+         ↳ A 红项 1 条：core-contract:§4.5
+         ↳ B：全绿
+[423/454] V67-04 A killed, B 漏       ｜ refcountOf 把 OR 改成 AND（双向计数变单向）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§10.4 引用计数] §10.4 refcountOf：无边 0 / 一条边 1 / 两条边 2
+         ↳ A 红项 1 条：core-contract:§10.4
+         ↳ B：全绿
+[424/454] V67-05 A killed, B 漏       ｜ TRIGGER_OWN 的 name 与 DDL 不一致（typo）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [触发器登记] TRIGGER-OWN-COVER：登记 ⇔ DDL 的触发器名双向一致（登记错名 / DDL 有未登记 → 红）
+         ↳ A 红项 2 条：core-contract:TRIGGER-OWN-COVER：登记  core-contract:TRIGGER_OWN：登记的
+         ↳ B：全绿
+[425/454] V67-03 A killed, B 漏       ｜ deleteRelationsWithRefcount 顺手删掉对端记忆（只报告变擅自删）
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§10.4 引用计数] §10.4 deleteRelationsWithRefcount：边随记忆删除，对端剩余引用数下降，但**不删对端**
+         ↳ A 红项 1 条：core-contract:§10.4
+         ↳ B：全绿
+[426/454] V70-01 A killed, B 漏       ｜ V70-01 变异：export const MOVE_BODY_ENABLED = process.env.MIN
+         ↳ A：失败断言 2 条：core-contract.test.mjs: · [§5.7 归档物理分层] §5.7 默认冷备：MOVE_BODY_ENABLED=false 时写 pack 不迁出正文（主库 quote/detail 仍在）
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[427/454] V70-02 A killed, B 漏       ｜ V70-02 变异：  if (MOVE_BODY_ENABLED && rows.length) {
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 归档物理分层] §5.7 迁出模式：MIND_ARCHIVE_MOVE_BODY=1 时，正文落 pack 后必须从主库清空
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[428/454] V70-03 A killed, B 漏       ｜ V70-03 变异：    if (String(rec.crc) !== want) bad.push({ id:
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 归档物理分层] §5.7 CRC 校验：干净 pack 通过；改一个字节 → bad 报 crc_mismatch 且 corruptEntries 可见
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[429/454] V70-04 A killed, B 漏       ｜ V70-04 变异：        try { ins.run(r.id, g, pos); pos += 1; r
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 归档物理分层] §5.7 rebuildIndexes：restore 后重建索引必须真的写入 memory_gram（不是空转）
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[430/454] V70-05 A killed, B 漏       ｜ V70-05 变异：  if (row && row.quote !== null && row.quote !==
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.7 归档物理分层] §5.7 归档验收：readArchivedQuote 与原文**逐字节**一致；读取 IO ≤2
+         ↳ A 红项 1 条：core-contract:§5.7
+         ↳ B：全绿
+[431/454] V73-01 A killed, B 漏       ｜ wantsGates 恒 false（审批闸不再运行）
+         ↳ A：失败断言 12 条
+         ↳ A 红项 12 条：batch6-api:C-10b  batch6-api:C-10c  batch6-api:C-10g  batch6-api:C-10h  batch6-api:C-10e  batch6-api:N-1  batch6-api:N-1b  batch6-api:N-2  batch6-api:N-3  batch6-api:N-4  batch6-api:N-5  batch6-api:N-6
+         ↳ B：全绿
+[432/454] V73-02 A killed, B 漏       ｜ runRebuild 的 detail 变成步骤名复制（只有名字没有执行体）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§7.5 重建执行体] §7.5 rebuild③：detail **不得**是该步的 key 或中文名（"只有名字"的伪装；两种都要拦）
+         ↳ A 红项 1 条：core-contract:§7.5
+         ↳ B：全绿
+[433/454] V75-01 A killed, B 漏       ｜ decayAnchorMs 把 last_user_accessed_at 放回锚点（访问类不得参与）
+         ↳ A：失败断言 3 条：core-contract.test.mjs: · [§4.4 时间字段] §4.4 last_user_accessed_at（衰减 ❌）不得影响衰减结果
+         ↳ A 红项 3 条：core-contract:§4.4  core-contract:§5.3  core-contract:§5.7
+         ↳ B：全绿
+[434/454] V75-02 A killed, B 漏       ｜ sortLifecycleEvents 不再比较 event_time（只按 seq）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.8 重放 vs 模拟（P0-2）] §5.8 P0-2⑧：sortLifecycleEvents 第一层——event_time 优先（seq 再大也不能越过时间）
+         ↳ A 红项 1 条：core-contract:§5.8
+         ↳ B：全绿
+[435/454] V75-03 A killed, B 漏       ｜ sortLifecycleEvents 的 id 兜底恒 0（同刻同 seq 顺序不定）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [§5.8 重放 vs 模拟（P0-2）] §5.8 P0-2⑩：sortLifecycleEvents 第三层——同 event_time 同 seq 按 id（决定性兜底）
+         ↳ A 红项 1 条：core-contract:§5.8
+         ↳ B：全绿
+[436/454] V75-04 A killed, B 漏       ｜ aggregateEgress 宽松聚合（全部放行）
+         ↳ A：失败断言 14 条
+         ↳ B：全绿
+[437/454] V75-05 A killed, B 漏       ｜ 审批不校验集合（memory_ids 变了也放行）
+         ↳ A：失败断言 5 条
+         ↳ B：全绿
+[438/454] V76-01 A killed, B 漏       ｜ truncateQuote 取后缀而不是前缀（中文截断位置错）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[439/454] V76-02 A killed, B 漏       ｜ truncateQuote 截断后仍声称 isVerbatim:true
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[440/454] V76-03 A killed, B 漏       ｜ backupRetentionDays 删掉空串判定（空 env → 0 天）
+         ↳ A：失败断言 6 条
+         ↳ B：全绿
+[441/454] V76-04 A killed, B 漏       ｜ PUBLIC_METHODS_DECIDED 改成 true（对外名单=内部13）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch6-api:P-01b  batch6-api:P-02c  batch6-api:P-02f
+         ↳ B：全绿
+[442/454] V76-05 A killed, B 漏       ｜ DOC_DIRECTIONAL_CONFLICTS 的 §5.8.5 条目被改名（方向冲突登记缺失）
+         ↳ A：失败断言 1 条：core-contract.test.mjs: · [待批台账] DOC_DIRECTIONAL_CONFLICTS：必须包含 §5.8.5（A-4 裁决的登记不能丢）
+         ↳ A 红项 1 条：core-contract:DOC_DIRECTIONAL_CONFLICTS：必须包含
+         ↳ B：全绿
+[443/454] V99-01 A killed, B 漏       ｜ 段级配额裁剪被记成"未裁"（quota_trimmed → kept）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[444/454] V99-02 A killed, B 漏       ｜ 账本少一条（未动柔性段跳过最后一个 → 段集合与 cutTrace 不双向相等）
+         ↳ A：失败断言 2 条
+         ↳ B：全绿
+[445/454] V99-03 A killed, B 漏       ｜ 快照七层明细少写一层（layerOrder.slice(1)）
+         ↳ A：失败断言 4 条
+         ↳ A 红项 3 条：batch5-assembly:D3-20  batch5-assembly:N-06c  batch5-assembly:K-21e
+         ↳ B：全绿
+[446/454] V99-04 A killed, B 漏       ｜ 明细失败不回滚（静默吞掉 incomplete）
+         ↳ A：失败断言 1 条
+         ↳ B：全绿
+[447/454] V99-05 A killed, B 漏       ｜ 受保护段完整性改用库里原始锚比较（preLadderText 被绕过）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 1 条：batch5-assembly:A5-01
+         ↳ B：全绿
+[448/454] V99-06 A killed, B 漏       ｜ 记账 after 比真实长度多 1（自报值与事实脱钩 → B-25 链式连续）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 1 条：batch5-assembly:E1-11
+         ↳ B：全绿
+[449/454] V100-01 A killed, B 漏       ｜ 排序退回不看 query（anyChannelHit 恒 false）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch5-assembly:Z-08b  batch5-assembly:Z-08e
+         ↳ B：全绿
+[450/454] V100-02 A killed, B 漏       ｜ 禁用通道伪装成参与融合（anyChannelHit 恒 true）
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:Z-08f
+         ↳ B：全绿
+[451/454] D5-12b A killed, B 漏       ｜ 第二份规则集：内容改过的副本（key 序列被改）——T-06b 应红
+         ↳ A：失败断言 1 条
+         ↳ A 红项 1 条：batch5-assembly:T-06b
+         ↳ B：全绿
+[452/454] S5-01 A killed, B 漏       ｜ 声明数组整体反转（等价 slice().reverse()）→ T-06e + T-06e3 红；**T-06b 应仍绿**（导出与声明同源、一起反）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch5-assembly:T-06e  batch5-assembly:T-06e3
+         ↳ B：全绿
+[453/454] S5-02 A killed, B 漏       ｜ 只反运行时（runSelfCheck 里 SELF_CHECKS.slice().reverse().map）→ T-06c + T-06e3 红；**T-06e 应仍绿**（声明数组没动）
+         ↳ A：失败断言 2 条
+         ↳ A 红项 2 条：batch5-assembly:T-06e3  batch5-assembly:T-06c
+         ↳ B：全绿
+[454/454] S5-03 A killed, B 漏       ｜ 第 9 项与第 10 项的 no 对调（集合不变、只有顺序变）→ T-06e 红（预期还带出 T-06e3 / S-12）
+         ↳ A：失败断言 3 条
+         ↳ A 红项 3 条：batch5-assembly:S-12  batch5-assembly:T-06e  batch5-assembly:T-06e3
+         ↳ B：全绿
+
+──────────────────────────────────────────────────────────────────────────────
+逐条明细：
+  DOC-01   killed(A+B) [文档] 设计文档
+           改：§5.3 τ_eff 公式的 α 系数 0.6 → 0.7（S 保护项的强度）
+  DOC-02   killed(A+B) [文档] 设计文档
+           改：§5.3 衰减地板 0.02 → 0.03
+  DOC-03   killed(A+B) [文档] 设计文档
+           改：§5.3 半衰期表 episodic H=31 → 30
+  DOC-04   killed(A+B) [文档] 设计文档
+           改：§5.7 active→dormant 阈值 180 天 → 181 天
+  DOC-05   killed(A+B) [文档] 设计文档
+           改：§7.3 内容预算合计 2050 → 2060（算式与合计不再自洽）
+  DOC-06   killed(A+B) [文档] 设计文档
+           改：§5.1 显著性权重 .20·goal → .25·goal（五系数不再和为 1）
+  DOC-07   killed(A+B) [文档] 设计文档
+           改：§9.2 outbox 退避 1s→2s→4s → 1s→2s→8s
+  DOC-08   killed(A+B) [文档] 设计文档
+           改：§10.4 删除七步：把「缓存 → 备份」互换（步序被改坏）
+  DOC-09   killed(A+B) [文档] 设计文档
+           改：§7.4 快照字段清单里删掉 model（字段名缺失）
+  DOC-10   killed(A+B) [文档] 设计文档
+           改：§6.4 九维 appraisal：expectedness → expectation（维名被改）
+  DOC-11   killed(A+B) [文档] 设计文档
+           改：§9.3 公共码 DATABASE_BUSY 的 HTTP 503 → 500（错误码映射）
+  DOC-12   killed(A)   [文档] 设计文档
+           改：§6.5 关系 familiarity 每次增量 +0.01 → +0.02
+  DOC-13   killed(A)   [文档] 设计文档
+           改：§5.6.2 准入绝对下限 0.05 → 0.06（§11 的 absFloor 仍是 .05，成对数字只改一处）
+  DOC-14   killed(A)   [文档] 设计文档
+           改：§6.4 四闸「迟滞 × 1.3 才覆盖」→ × 1.4（§11 仍写 迟滞 ×1.3）
+  DOC-15   killed(A)   [文档] 设计文档
+           改：§6.4 四闸「破门 强度 ≥ 0.35」→ ≥ 0.45（§11 仍写 破门 .35）
+  DOC-16   killed(A)   [文档] 设计文档
+           改：§6.5 closeness 冲突扣减 −0.05 → −0.04（同一行还有 +0.02，只改一个）
+  DOC-17   killed(A+B) [文档] 设计文档
+           改：§5.7 dormant→archived「再 ≥90 天」→ 91 天（与 180 成对）
+  DOC-18   killed(A)   [文档] 设计文档
+           改：§6.4 情绪方向表 anger 的 stress 由 + 改 0（唯一方向表的单元格）
+  DOC-19   killed(A)   [文档] 设计文档
+           改：§7.2 动态偏好 ≤180 字 → ≤170 字（§7.3 算式仍用 180，同事实写两处）
+  DOC-20   killed(A+B) [文档] 设计文档
+           改：§12.2 召回目标 ≥620/714 → ≥621/714
+  IMPL-01  killed(A+B) [实现] values.js
+           改：values.js 半衰期 semantic 277 → 300
+  IMPL-02  killed(A+B) [实现] values.js
+           改：values.js 衰减 α 0.6 → 0.5
+  IMPL-03  killed(A+B) [实现] values.js
+           改：values.js 强化增益 gain 0.45 → 0.40
+  IMPL-04  killed(A+B) [实现] values.js
+           改：values.js 预算 prefs 180 → 170（七项之和 ≠ 2050）
+  IMPL-05  killed(A+B) [实现] values.js
+           改：values.js 显著性权重 goal 0.20 → 0.25（和 ≠ 1）
+  IMPL-06  killed(A+B) [实现] values.js
+           改：values.js 成长弧线演化带 ±5 → ±4
+  IMPL-07  killed(A+B) [实现] values.js
+           改：values.js USER_ACCESS_SOURCES 里塞入 admin_view（§4.4：管理员代看不记）
+  IMPL-08  killed(A+B) [实现] values.js
+           改：values.js 事件类型 turn.ended → turn.end（枚举值被改）
+  IMPL-09  killed(A+B) [实现] schema.sql
+           改：DDL traits.value 上界 CHECK ≤100 → ≤1000（0–100 分制被放开）
+  IMPL-10  killed(A+B) [实现] schema.sql
+           改：DDL habit_events 幂等键 (habit_id, period_start) 里加 kind（幂等键列被改）
+  IMPL-11  killed(A)   [实现] schema.sql
+           改：DDL cloud_policy 派生触发器：sensitive → confirm 改成 sensitive → allow
+  IMPL-12  killed(A+B) [实现] errors.js
+           改：errors.js DATABASE_BUSY 的 HTTP 503 → 500（错误码映射）
+  IMPL-13  killed(A)   [实现] errors.js
+           改：errors.js 原因码 QUOTE_NOT_IN_SOURCE 由 EXTRACTION_INVALID 改挂 VALIDATION_ERROR
+  IMPL-14  killed(A+B) [实现] decay.js
+           改：decay.js τ_eff 里把 α 项乘 0（S 保护项失效，公式被改坏）
+  IMPL-15  killed(A+B) [实现] decay.js
+           改：decay.js "首次强化"判定恒为 false（S 首次 +1 不再可达）
+  IMPL-16  killed(A)   [实现] schema.sql
+           改：DDL memory_relations.relation 去掉 NOT NULL（"只要求非空"被放宽成可空）
+  IMPL-17  killed(A)   [实现] schema.sql
+           改：DDL audit_logs.detail ≤512 → ≤5120（"审计不得存正文"的兜底被放宽）
+  IMPL-18  killed(A)   [实现] schema.sql
+           改：DDL approval_requests 绑定列 action_hash → action_digest（§10.1 七项绑定的列名被改）
+  IMPL-19  killed(A+B) [实现] schema.sql
+           改：DDL outbox.status 里去掉 'processing'（枚举成员被删）
+  IMPL-20  killed(A+B) [实现] schema.sql
+           改：DDL 删除作业 INSERT 触发器里去掉 'cache' 键（七步键集被收窄）
+  IMPL-21  killed(A)   [实现] schema.sql
+           改：DDL traits 注入联动：去掉 rules_count ≥ 3 条件（只看 enabled）
+  IMPL-22  killed(A)   [实现] schema.sql
+           改：DDL cloud_policy 的 CHECK 派生式：normal → allow 改成 normal → redact
+  IMPL-23  killed(A)   [实现] schema.sql
+           改：schema.sql 注释里的退避 1s→2s→4s 改成 8s（同一事实的第二处，与 values.js 冲突）
+  IMPL-24  killed(A+B) [实现] values.js
+           改：values.js EVAL_TARGET.recallTarget 620/714 → 621/714（§12.2 目标）
+  IMPL-25  killed(A+B) [实现] decay.js
+           改：decay.js 生命周期里 deleted 不再「只能显式离开」（会被时间算成 archived）
+  META-01  killed(A)   [实现] schema.sql
+           改：给**有文档出处**的枚举 memories.sensitivity 硬加【实现自设】（且不登记）
+  META-05  killed(A)   [实现] schema.sql
+           改：【实现自设】注释挂到非枚举列 scope_type 上（孤立标注）
+  META-08  killed(A)   [实现] schema.sql
+           改：重新给 memory_relations.relation 编造枚举 CHECK('contradicts','supports')（文档无出处、无标注）
+  META-12  killed(A)   [实现] pending.js
+           改：把**本批已实现**的东西塞进待批台账（谎报欠债：半衰期 H/τ 换算）
+  META-15  killed(A)   [实现] 设计文档
+           改：只改 §5.6.2 的权重 0.45·rel_norm → 0.50（§11 仍 .45）
+  META-16  killed(A+B) [实现] 设计文档
+           改：协同改：§11 absFloor=.05 与 values.ADMIT.absFloor 一起改成 .06（§5.6.2 仍是 0.05）
+  META-17  killed(A+B) [实现] 设计文档
+           改：协同改：§11 rrfK=60 与 values.RECALL.rrfK 一起改成 61（§5.6.2 的 k=60 没动）
+  META-18  killed(A+B) [实现] schema.sql
+           改：DDL 多一个枚举值：origin 加 'guessed'（文档无出处、无标注）
+  META-19  killed(A+B) [实现] schema.sql
+           改：DDL 少一个枚举值：origin 去掉 'dreamed'
+  META-20  killed(A+B) [实现] schema.sql
+           改：DDL 多一个枚举值：outbox.status 加 'queued'（未登记的实现自设）
+  META-21  killed(A)   [实现] decay.js
+           改：dormant 在缺少 dormant_since 时直接跳到 archived（跳过"进入 dormant 后再 ≥90 天"）
+  META-22  killed(A)   [实现] doc-ambiguities.md
+           改：doc-ambiguities.md 删掉 A1（命名冲突记录被抹平）
+  META-30  killed(A)   [实现] schema.sql
+           改：去掉 outbox.status 的【实现自设】标注（保留登记行）：无出处取值失去声明
+  META-34  killed(A+B) [实现] schema.sql
+           改：epistemic_status 少一值：去掉 'retracted'
+  META-35  killed(A+B) [实现] schema.sql
+           改：status 少一值：去掉 'candidate'（§10.3 未回执停留态）
+  META-36  killed(A+B) [实现] schema.sql
+           改：memory_type 少一值：去掉 'identity'（不衰减类型）
+  META-37  killed(A+B) [实现] schema.sql
+           改：sensitivity 少一值：去掉 'restricted'（最严一档）
+  META-38  killed(A)   [实现] pending.js
+           改：文档自相矛盾登记与文档实测不一致（§15.A:11≠12 → 11≠13）
+  META-39  killed(A)   [实现] decay.js
+           改：active→dormant 整点被排除：ageDays >= 180 → > 180（第 180 天仍是 active）
+  META-40  killed(A)   [实现] decay.js
+           改：180+90=270 整点被排除：ageDays >= 270 → > 270（第 270 天仍是 dormant）
+  META-41  killed(A)   [实现] decay.js
+           改：dormant→archived 的 90 天整点被排除（有 dormant_since 时第 90 天仍 dormant）
+  META-42  killed(A+B) [实现] decay.js
+           改：H = ∞ 的 τ 不再是 Infinity（改成 MAX_SAFE_INTEGER）
+  V5-04    killed(A)   [实现] pending.js
+           改：台账新增一条（字段齐全、锚也在文档里），但不进契约表
+  V5-09    killed(A)   [实现] schema.sql
+           改：标记降级：把枚举级【实现自设】写成【实现自设·约束】
+  V5-10    killed(A)   [实现] schema.sql
+           改：把【实现自设·约束】标注挂到未登记的列 scope_type 上
+  V5-13    killed(A)   [实现] schema.sql
+           改：删掉 relation NOT NULL 的【实现自设·约束】标注（登记行还在）
+  R-01     killed(A+B) [实现] schema.sql
+           改：DDL 把 idx_mem_hash 改成 UNIQUE（registry 登记的是 unique:false）
+  R-02     killed(A)   [实现] registry.js
+           改：registry INDEX_OWN 把 unique:false 改成 true（DDL 未动）
+  R-03     killed(A)   [实现] schema.sql
+           改：DDL 去掉 half_life_days > 0 的 CHECK（registry 登记 positive）
+  R-04     killed(A)   [实现] registry.js
+           改：registry 把 max_length 512 改成 1024（DDL 仍是 512）
+  R-05     killed(A)   [实现] registry.js
+           改：registry 把 relation 的约束类型从 not_null 改成 positive（DDL 仍 NOT NULL）
+  R-06     killed(A)   [实现] registry.js
+           改：ENUM_OWN.docDefined 谎称 'running' 有文档出处（文档里 0 次出现）
+  R-07     killed(A+B) [实现] registry.js
+           改：docDefined 覆盖全部取值（把纯自设枚举说成"文档都有"）
+  R-08     killed(A+B) [实现] registry.js
+           改：同一列同时登记为枚举自设与约束自设（persons.stage 进 CONSTRAINT_OWN）
+  R-09     killed(A)   [实现] registry.js
+           改：ENUM_OWN.values 与 DDL CHECK 不等（outbox.status 去掉 processing）
+  R-10     killed(A)   [实现] registry.js
+           改：ENUM_OWN 新增一条 DDL 里没有标注的枚举列（memories.status）
+  R-12     killed(A+B) [实现] registry.js
+           改：TABLE_LEDGER 删掉 outbox 一行（表集合少一张）
+  R-13     killed(A+B) [实现] registry.js
+           改：某表 mvp 由 false 改 true（approval_requests，★ 数变 30）
+  R-15     killed(A+B) [实现] schema.sql
+           改：DDL 多建一张表（zzz_extra，台账里没有）
+  R-16     killed(A+B) [实现] registry.js
+           改：文档与台账**同时**删掉 `decisions`（考"数量下限 45/43"是否真的兜得住）
+  R-17     killed(A)   [实现] registry.js
+           改：把索引列塞进 ENUM_OWN（content_hash 当枚举自设登记）
+  R-18     killed(A)   [实现] schema.sql
+           改：给索引列加【实现自设】标注（索引类不该有标注）
+  R-20     killed(A)   [实现] registry.js
+           改：COLUMN_EXTRA_OWN 删掉 total_budget（§7.4 额外列少一条）
+  R-21     killed(A)   [实现] registry.js
+           改：COLUMN_EXTRA_OWN 加一条 DDL 里不存在的列（summary）
+  R-23     killed(A+B) [实现] registry.js
+           改：docDefined 含一个不在 values 里的取值（'deleted'，文档里确实出现）——只有 registryProblems 管这条
+  V7-01    killed(A)   [实现] registry.js
+           改：恢复默认参数：tableProblems(T = TABLE_LEDGER, X = EXTRA_TABLES)（无参不再抛错）
+  V7-02    killed(A)   [实现] registry.js
+           改：恢复默认参数：enumProblems(E = ENUM_OWN)（无参不再抛错）
+  V7-03    killed(A)   [实现] registry.js
+           改：五个单类函数全部恢复默认参数（无参调用一律不再抛错）
+  V7-04    killed(A+B) [实现] registry.js
+           改：enumProblems 忽略入参（函数体里 E = ENUM_OWN）：注入脏枚举应当变红
+  V7-05    killed(A+B) [实现] registry.js
+           改：tableProblems 忽略入参（函数体里 T = TABLE_LEDGER）：注入 5 行台账应当变红
+  V7-06    killed(A)   [实现] registry.js
+           改：删掉"docDefined 全覆盖 → 不该登记为自设"这条分支
+  V7-07    killed(A)   [实现] registry.js
+           改：删掉"docDefined 含不在 values 里的取值"这条分支
+  V7-08    killed(A)   [实现] registry.js
+           改：枚举登记的必填字段里去掉 'reason'（缺理由不再报）
+  V7-09    killed(A+B) [实现] registry.js
+           改：TABLE_LEDGER 里把文档外行 outbox 再复制一行（文档外表数与 EXTRA_TABLES 不再一致）
+  V7-10    killed(A+B) [实现] registry.js
+           改：组合：复制 outbox 行 + 关掉 tableProblems 缺省（这条违规还有别的断言抓吗）
+  V7-11    killed(A+B) [实现] registry.js
+           改：COLUMN_EXTRA_OWN 某行删掉 docRef（缺字段）
+  V7-12    killed(A+B) [实现] registry.js
+           改：组合：COLUMN_EXTRA_OWN 缺 docRef + 关掉 columnExtraProblems 缺省
+  V7-13    killed(A+B) [实现] registry.js
+           改：组合：docDefined 全覆盖 + 关掉 enumProblems 缺省（这条违规还有别的断言抓吗）
+  V7-14    killed(A+B) [实现] registry.js
+           改：组合：docDefined 含 values 外的取值 + 关掉 enumProblems 缺省
+  V7-15    killed(A+B) [实现] registry.js
+           改：组合：枚举缺 reason + 关掉 enumProblems 缺省
+  V7-16    killed(A+B) [实现] registry.js
+           改：忽略注入参数（整体）：函数内部把 override 置空，自测注入两条都应失效
+  V7-17    killed(A+B) [实现] registry.js
+           改：TABLE_LEDGER 把文档外行 outbox 标成 logical:true（表级口径错）
+  V8-01    killed(A)   [实现] registry.js
+           改：恢复默认参数：constraintProblems(C = CONSTRAINT_OWN)
+  V8-02    killed(A)   [实现] registry.js
+           改：恢复默认参数：indexProblems(I = INDEX_OWN)
+  V8-03    killed(A)   [实现] registry.js
+           改：恢复默认参数：columnExtraProblems(K = COLUMN_EXTRA_OWN)
+  V8-04    killed(A)   [实现] registry.js
+           改：registryProblems 汇总时漏掉 indexProblems（少检查一类）
+  V8-05    killed(A+B) [实现] registry.js
+           改：registryProblems 汇总时漏掉 tableProblems（少检查一类）
+  V8-06    killed(A)   [实现] registry.js
+           改：registryProblems 汇总时漏掉 columnExtraProblems（少检查一类）
+  V8-07    killed(A)   [实现] registry.js
+           改：汇总层：enums 未注入时取空数组（pick('enums') 的严格版本退化成 key==='enums' ? [] : S[key]）
+  V8-08    killed(A)   [实现] registry.js
+           改：白名单式假实现：indexProblems 对真实登记返回 []，对其它入参返回含探针名的固定串
+  V8-09    killed(A)   [实现] registry.js
+           改：白名单式假实现（indexProblems）+ INDEX_OWN 缺 reason（这条违规还有独立断言吗）
+  V8-10    killed(A)   [实现] registry.js
+           改：白名单式假实现：tableProblems 对真实台账返回 []，对其它入参返回含 43/重复 的固定串
+  V8-11    killed(A)   [实现] registry.js
+           改：tableProblems 的 43 从"必须等于"放宽成"不得少于"（多一张表不再报）
+  V8-12    killed(A)   [实现] registry.js
+           改：tableProblems 的 29（★ 数）从"必须等于"放宽成"不得少于"
+  V8-13    killed(A+B) [实现] registry.js
+           改：对照：enumProblems 恒返回固定串（真实登记也会非空，应被汇总断言抓住）
+  V8-14    killed(A)   [实现] registry.js
+           改：对照：indexProblems 忽略入参（注入的 unique 非布尔应当报出）
+  V9-01    killed(A)   [实现] registry.js
+           改：条件漏类：只在"传了 5 个键"时漏掉 indexProblems（单类脏仍能报出）
+  V9-02    killed(A)   [实现] registry.js
+           改：无参抛错的错误串改成英文（不再含"必须显式传入数组"）
+  V9-03    killed(A)   [实现] registry.js
+           改：删掉 enumProblems 的入参类型检查（无参时变成 TypeError）
+  V9-04    killed(A)   [实现] registry.js
+           改：假实现：enumProblems 过滤掉所有"真实登记表名"的问题串（探针名仍能报出）
+  V9-05    killed(A)   [实现] registry.js
+           改：假实现：enumProblems 只过滤 outbox 的问题串（最隐蔽的一种）
+  V9-06    killed(A+B) [实现] registry.js
+           改：tableProblems 的 43 从"必须等于"改成"多于才报"（> 43）
+  V9-07    killed(A)   [实现] registry.js
+           改：tableProblems 的 29 从"必须等于"改成"多于才报"（> 29）
+  V9-08    killed(A)   [实现] registry.js
+           改：汇总去掉串味检测（同一列同时进枚举与约束不再报）
+  V9-09    killed(A+B) [实现] registry.js
+           改：registrySnapshot 的 tables 被裁剪成 5 条（快照不再等于真实台账）
+  V10-01   killed(A+B) [实现] registry.js
+           改：假实现（只报真实表名）：探针行的问题一律被过滤掉
+  V10-02   killed(A+B) [实现] registry.js
+           改：假实现（只报探针行）：真实登记表名的问题一律被过滤掉
+  V10-03   killed(A+B) [实现] registry.js
+           改：等价于"push 后未 pop"：真实登记里永久留一条缺 reason 的脏行
+  V10-04   BOTH-MISS  [实现] registry.js
+           改：43 的判断换成等价写法 Math.abs(x-43) > 0（语义与 !== 相同）
+           果：A 级全绿（495 通过）；B 级也全绿
+  V10-05   BOTH-MISS  [实现] registry.js
+           改：29 的判断换成等价写法 x < 29 || x > 29（语义与 !== 相同）
+           果：A 级全绿（495 通过）；B 级也全绿
+  V10-06   BOTH-MISS  [实现] registry.js
+           改：真实登记里把 outbox.status 的 reason 换成 'x'（非空但语义全丢）
+           果：A 级全绿（495 通过）；B 级也全绿
+  V10-07   killed(A+B) [实现] registry.js
+           改：真实登记里把 outbox.status 的 reason 删掉（真实行缺字段）
+  V10-08   killed(A+B) [实现] registry.js
+           改：enumProblems 不再检查 docDefined（只留必填字段与 values 非空）
+  B2-R01   killed(A)   [实现] recall.js
+           改：fuse：缺通道时只剔分子不剔分母（分母用全部 enabled 通道）
+  B2-R02   killed(A)   [实现] recall.js
+           改：fuse：分母 k+rank 多加 1（等价于 k 从 60 变 61）
+  B2-R03   killed(A)   [实现] recall.js
+           改：hasValidHit：null 分数被 ?? 兜底成有效（0 是有限数值）
+  B2-R04   killed(A)   [实现] recall.js
+           改：admit：门槛 >= 改成 >（边界值不再准入）
+  B2-R05   killed(A)   [实现] recall.js
+           改：admit：max(minRel*top1, absFloor) 改成 min(...)
+  B2-R06   killed(A)   [实现] recall.js
+           改：rank：final 从乘子连乘改成加法
+  B2-R07   killed(A)   [实现] recall.js
+           改：rank：删掉 finalMin 判断（只受 topK 限制）
+  B2-R08   killed(A)   [实现] recall.js
+           改：rank：topK 失效（满足 finalMin 的全部注入）
+  B2-R09   killed(A)   [实现] recall.js
+           改：rank：前瞻加成 +0.10 改成 ×1.1
+  B2-R10   killed(A)   [实现] recall.js
+           改：tierOf：normal 阈值 0.15 的 >= 改成 >
+  B2-R11   killed(A)   [实现] recall.js
+           改：tierOf：fuzzy 阈值 0.10 的 >= 改成 >
+  B2-R12   killed(A)   [实现] recall.js
+           改：interference：同 fact_key 全部保留（不再 ×0.2）
+  B2-R13   killed(A)   [实现] recall.js
+           改：interference：同实体阈值 3 → 4
+  B2-R14   killed(A)   [实现] recall.js
+           改：interference：×0.8 不累计（每条只乘一次）
+  B2-R15   killed(A)   [实现] recall.js
+           改：formatFuzzyBlock：gist 截断 40 → 60 字
+  B2-E01   killed(A)   [实现] events.js
+           改：stateAt：无 created 事件时用当前 status 冒充历史（Q7 的近似标记被抹掉）
+  B2-E01b  killed(A)   [实现] events.js
+           改：stateAt：无事件史时 approximate 标成 false（近似不可见）
+  B2-E02   killed(A)   [实现] events.js
+           改：eventsUpTo：≤T 改成 <T（同刻事件被排除）
+  B2-E03   killed(A)   [实现] events.js
+           改：eventsUpTo：同一时刻不再按 seq 定序
+  B2-E04   killed(A)   [实现] events.js
+           改：restore：单次上限 3 → 4
+  B2-E05   killed(A)   [实现] events.js
+           改：restore：允许非 archived 的记录被"恢复"
+  B2-E07   killed(A)   [实现] events.js
+           改：applyLifecycle：归档计龄用 created_at 而不是 dormant_since
+  B2-E08   killed(A)   [实现] events.js
+           改：applyLifecycle：90 天的 >= 改成 >（第 90 天不归档）
+  B2-E09   killed(A)   [实现] events.js
+           改：recordAccess：把 admin_view 也算成"更新用户访问"
+  B2-M01   BOTH-MISS  [实现] memory.js
+           改：dedupeOrMerge：同 content_hash 不再合并（插入第二条）
+           果：A 级全绿（328 通过）；B 级也全绿
+  B2-M02   killed(A)   [实现] memory.js
+           改：dedupeOrMerge：合并时 access_count 不求和（只留旧值）
+  B2-M03   killed(A)   [实现] memory.js
+           改：dedupeOrMerge：取代新条不写 supersedes_memory_id
+  B2-T01   killed(A)   [实现] retention.js
+           改：retentionFactor：不 clamp（可返回 >1 / <0）
+  B2-T02   killed(A)   [实现] retention.js
+           改：NORMALIZE_BY_TYPE：episodic 的归一化系数 1 → 2
+  B2-P01   killed(A)   [实现] epistemic.js
+           改：approveEpistemic：不带证据也放行
+  B2-P02   killed(A)   [实现] epistemic.js
+           改：approveEpistemic：顺手改写 origin（两轴被搅在一起）
+  B2-C01   killed(A)   [实现] consolidation.js
+           改：canReconsolidate：confidence > 0.7 改成 >= 0.7
+  B2-C02   killed(A)   [实现] consolidation.js
+           改：canReconsolidate：窗口 6 小时 → 12 小时
+  B2-C03   killed(A)   [实现] consolidation.js
+           改：canReconsolidate：≥3 次改成 >3 次（第 3 次被放行）
+  B2-C04   killed(A)   [实现] consolidation.js
+           改：canReconsolidate：允许改写 quote
+  B3-C05   killed(A)   [实现] consolidation.js
+           改：canReconsolidate 方向反转：6h 窗口内禁止、窗口外放行
+  B3-C06   killed(A)   [实现] consolidation.js
+           改：canReconsolidate 恒拒：无论输入一律 allowed=false
+  B3-C07   killed(A)   [实现] consolidation.js
+           改：canReconsolidate 恒放：无论输入一律 allowed=true
+  B3-E10   killed(A)   [实现] events.js
+           改：applyLifecycle 锚点漏 last_user_accessed_at（退回 v11 的 bug）
+  B3-E11   killed(A)   [实现] events.js
+           改：applyLifecycle 锚点漏 last_reinforced_at
+  B3-E12   killed(A)   [实现] events.js
+           改：recordAccess 返回 updatesUserAccess=true 但不写库（返回层 vs 库层）
+  B3-E13   killed(A)   [实现] events.js
+           改：recordAccess 写库但返回值说没更新（true/false 反向）
+  B3-E14   killed(A)   [实现] events.js
+           改：restore 返回 restored 列表但不真正写库（库层缺失）
+  B3-P03   killed(A)   [实现] epistemic.js
+           改：approveEpistemic 返回 to=confirmed 但库里没改（返回层 vs 库层）
+  B3-M04   killed(A)   [实现] memory.js
+           改：dedupeOrMerge 返回 action=merge 但不执行合并 UPDATE（库层缺失）
+  B3-M05   killed(A)   [实现] memory.js
+           改：dedupeOrMerge 合并后返回**旧行**（merged 与库不一致）
+  B3-T03   killed(A)   [实现] retention.js
+           改：retentionOf 优先读 r_strength 而不是 memory_strength（别名与权威列分歧）
+  B4-M06   killed(A)   [实现] memory.js
+           改：合并返回"字段齐全但全是默认值"的对象（骗通用对账）
+  B4-M07   killed(A)   [实现] memory.js
+           改：rowToMemory 返回对象多出库里没有的键
+  B4-M08   killed(A)   [实现] memory.js
+           改：rowToMemory 把库里的 NULL 映射成空串（NULL vs "" 不一致）
+  B4-M09   killed(A)   [实现] memory.js
+           改：合并返回体里 memoryStrength 被写成 0（与库不符）
+  B4-T04   killed(A)   [实现] retention.js
+           改：retentionFactor：先 clamp 再除归一化系数（顺序反转）
+  B4-T05   killed(A)   [实现] retention.js
+           改：retentionOf 只认 memory_strength，不再回退 r_strength
+  B4-E15   killed(A)   [实现] events.js
+           改：作业锚点只取 created_at（另两支被删）
+  B4-E16   killed(A)   [实现] events.js
+           改：作业锚点用 min 而不是 max（取最早时间）
+  B4-E17   BOTH-MISS  [实现] events.js
+           改：作业锚点：created_at 缺失时当成"现在"（永不沉睡）
+           果：A 级全绿（328 通过）；B 级也全绿
+  B4-E18   killed(A)   [实现] events.js
+           改：restore 实际恢复全部，但返回值只报第一条（返回层漏报）
+  B4-E19   killed(A)   [实现] events.js
+           改：applyLifecycle 库已改但返回空数组（返回层漏报）
+  B4-P05   killed(A)   [实现] epistemic.js
+           改：approveEpistemic 返回 from 写成常量 observed（库里的旧值没读）
+  B5-M10   killed(A)   [实现] memory.js
+           改：rowToMemory 多带一个"看起来像派生字段"的键 displayName
+  B5-M11   killed(A)   [实现] memory.js
+           改：rowToMemory 多带 cacheKey（另一个派生样字段）
+  B5-M12   killed(A)   [实现] memory.js
+           改：rowToMemory 只对 detail 保真，last_reinforced_at 的 NULL 被填成 0
+  B5-M13   killed(A)   [实现] memory.js
+           改：合并返回体多带 cacheKey（对账只查 DB 列时会被放过）
+  B5-E20   killed(A)   [实现] events.js
+           改：applyLifecycle 的 toDormant 返回重复 id（集合相等 vs 数组相等）
+  B5-E22   killed(A)   [实现] events.js
+           改：applyLifecycle 的 toArchived 返回重复 id
+  B5-E21   killed(A)   [实现] events.js
+           改：反向控制失效：无到期时仍写一条 status 事件
+  B5-P06   killed(A)   [实现] epistemic.js
+           改：approveEpistemic 的 from 读成 to 的值（'confirmed'）
+  B6-M14   killed(A)   [实现] memory.js
+           改：rowToMemory 绕过 VIEW_ALIAS 硬塞 displayName（适配器多键）
+  B6-M15   killed(A)   [实现] memory.js
+           改：rowToMemory 绕过 VIEW_ALIAS 硬塞 cacheKey
+  B6-M16   killed(A)   [实现] memory.js
+           改：合并返回体**少**一个键（删掉 detail）——键集相等应当红
+  B6-P07   killed(A)   [实现] epistemic.js
+           改：approveEpistemic 返回体多带一个键（返回值是否有键集断言）
+  B6-E23   killed(A)   [实现] events.js
+           改：applyLifecycle 的 toDormant 返回 [id, String(id)]（字符串化重复）
+  B6-E24   killed(A)   [实现] events.js
+           改：restore 恒拒（正向基线是否还在）
+  B6-E26   killed(A)   [实现] events.js
+           改：applyLifecycle 的 toDormant 塞 null（元素类型断言）
+  B7-A01   killed(A)   [实现] memory.js
+           改：VIEW_ALIAS 加第二条别名（displayName → gist）
+  B7-A02   killed(A)   [实现] memory.js
+           改：VIEW_ALIAS 去掉 Object.freeze（可变 = 运行时能被悄悄加宽）
+  B7-A03   killed(A)   [实现] memory.js
+           改：VIEW_ALIAS 的映射改成不存在的列 memory_type_x
+  B7-A04   killed(A)   [实现] memory.js
+           改：VIEW_ALIAS 把 type 映射到 gist（值不是真别名）
+  B7-V01   killed(A)   [实现] values.js
+           改：STATUS_VALUES 加一个重复值（长度 +1）
+  B7-V02   BOTH-MISS  [实现] values.js
+           改：STATUS_VALUES 前两个值互换顺序（集合不变、顺序变）
+           果：A 级全绿（328 通过）；B 级也全绿
+  B7-V03   killed(A)   [实现] values.js
+           改：MEMORY_TYPES 改成非数组（逗号串）
+  B7-P08   killed(A)   [实现] epistemic.js
+           改：approveEpistemic 返回体**少**一个键（删掉 evidence）
+  B7-E27   killed(A)   [实现] events.js
+           改：restore 返回体多带一个键
+  B7-E28   killed(A)   [实现] events.js
+           改：applyLifecycle 返回体少一个键（删掉 toArchived）
+  B7-C08   killed(A)   [实现] consolidation.js
+           改：形状不稳定：canReconsolidate 只在拒绝时多返回一个 code 字段
+  C3-L01   killed(A)   [实现] channels.js
+           改：L 通道只读 unicode61 索引（trigram 建而不用）
+  C3-L02   killed(A)   [实现] channels.js
+           改：L 通道不读 2-gram 表（2 字中文查询只能走这里）
+  C3-L03   killed(A)   [实现] channels.js
+           改：L 通道长度归一方向反转（长文优先）
+  C3-V01   killed(A)   [实现] channels.js
+           改：V 通道：无 embedding 的候选不再退化退出（按 0 分参与）
+  C3-V02   killed(A)   [实现] channels.js
+           改：V 通道：cos = 0 的候选被丢弃（真实向量不得丢）
+  C3-G01   killed(A)   [实现] channels.js
+           改：G 通道：graphHops=0 时仍然展开（默认关闭失效）
+  C3-G02   killed(A)   [实现] channels.js
+           改：G 通道：边权 0.35 的 >= 改成 >（0.35 被丢）
+  C3-G03   killed(A)   [实现] channels.js
+           改：G 通道：弱边覆盖强边（不做 max 合并）
+  C3-G04   killed(A)   [实现] channels.js
+           改：G 通道：不排除 seed 自身（自环也算命中）
+  C3-R01   BOTH-MISS  [实现] channels.js
+           改：runChannels：未启用的通道也把 hits 放进报告
+           果：A 级全绿（398 通过）；B 级也全绿
+  C3-R02   killed(A)   [实现] channels.js
+           改：runChannels：enabled 用"有命中"冒充（启用但没命中被误报为未启用）
+  C3-R03   killed(A)   [实现] channels.js
+           改：runChannels：单通道故障不再被 catch（拖垮整次召回）
+  C3-T01   killed(A)   [实现] retrieval.js
+           改：PIPELINE_ORDER 把 final_min 与 top_k 顺序对调
+  C3-T02   killed(A)   [实现] retrieval.js
+           改：applyPrecision 降档顺序：detail 先于 quote
+  C3-T03   killed(A)   [实现] retrieval.js
+           改：applyPrecision：detail 配额不递减（每轮多张）
+  C3-T04   killed(A)   [实现] retrieval.js
+           改：timeChannel：区间上界 <= 改成 <（端点被排除）
+  C3-T05   killed(A)   [实现] retrieval.js
+           改：prospectiveChannel：未到期判定 due > now 改成 >=（到期当刻仍算）
+  C3-T06   killed(A)   [实现] retrieval.js
+           改：affectChannel：异号/零 valence 也算 A 通道命中
+  C3-K01   killed(A)   [实现] recall.js
+           改：rank：输出改为按 base 降序（不再按 final 重排）
+  C3-K02   killed(A)   [实现] recall.js
+           改：rank：先占 topK 名额再判 finalMin（低分挤掉高分）
+  C3-K03   killed(A)   [实现] recall.js
+           改：rank：置顶加成写到所有候选身上（改他人 final）
+  D3-V02   killed(A)   [实现] channels.js
+           改：V 通道 hits 里混入重复 id（元素个数/无重复是否被断言）
+  D3-R04   killed(A)   [实现] channels.js
+           改：runChannels：catch 里不再记录 faults（不抛但仍要可观测）
+  D3-T07   killed(A)   [实现] retrieval.js
+           改：T 通道声明改半开区间（interval: 'half_open'），行为不变
+  D3-T08   killed(A)   [实现] retrieval.js
+           改：detail 每轮配额改成 2 张
+  D3-T09   killed(A)   [实现] retrieval.js
+           改：超额度的 detail 直接丢弃（不降档到 gist）
+  D3-K05   killed(A)   [实现] recall.js
+           改：finalMin 的 >= 改成 >（恰好达标的被排除）
+  D3-G05   killed(A)   [实现] channels.js
+           改：G 通道排序方向反转（弱边先出）
+  D3-T10   killed(A)   [实现] retrieval.js
+           改：T 通道排序反转（离锚心最远的先出）
+  D3-L04   killed(A)   [实现] channels.js
+           改：L 通道 limit 失效（返回 200 条）
+  D3-P01   killed(A)   [实现] retrieval.js
+           改：P 通道不再对同一 memory_id 去重
+  E3-T11   killed(A)   [实现] retrieval.js
+           改：只改声明：tiebreak 改成 'earliest_first' 但行为仍是 closest（不一致）→ 应红
+  E3-T12   BOTH-MISS  [实现] retrieval.js
+           改：声明与行为一起改成自洽的 'earliest_first'（**合法变更，应绿**）
+           果：A 级全绿（398 通过）；B 级也全绿
+  E3-P02   killed(A)   [实现] retrieval.js
+           改：名次从 0 开始（toRankMap 里 i+1 → i）：名次连续性断裂
+  E3-L05   killed(A)   [实现] channels.js
+           改：L 通道恒最多返回 3 条（忽略 limit=99 的对照）
+  E3-S01   killed(A)   [实现] retrieval.js
+           改：删掉 CHANNEL_IMPL.L 的 valueRangeStage（声明缺阶段标注）
+  E3-S02   killed(A)   [实现] retrieval.js
+           改：valueRangeStage 改成 'raw_score'（与 valueRange 语义不符）
+  F3-C01   killed(A)   [实现] retrieval.js
+           改：CHANNEL_IMPL.L 多挂一个未登记键 mystery
+  F3-C02   killed(A)   [实现] retrieval.js
+           改：CHANNEL_IMPL.L 删掉必需键 kind
+  F3-C03   killed(A)   [实现] retrieval.js
+           改：valueRangeMaxRank 改成 0
+  F3-C05   killed(A)   [实现] retrieval.js
+           改：valueRange 端点与 (k, maxRank) 不符（L 的下界改成 1/122）
+  F3-C06   killed(A+B) [实现] values.js
+           改：rrfK 参数 60 → 61（端点断言必须随之变化）
+  F3-C07   killed(A)   [实现] doc-ambiguities.md
+           改：删掉 doc-ambiguities.md 的 A12 条目（但保留 valueRangeStage 字段）
+  F3-C08   killed(A)   [实现] retrieval.js
+           改：valueRangeStage 改成大写 'RRF_RANK_SCORE'（逐字 vs 大小写不敏感）
+  F3-C09   killed(A)   [实现] retrieval.js
+           改：只改 T 通道的 valueRangeStage 成 'raw_score'（验证逐条覆盖，不只测 L）
+  F3-C10   killed(A)   [实现] retrieval.js
+           改：V 通道的 valueRangeMaxRank 改成 121（与端点不符）
+  E4-01    killed(A)   [实现] emotion.js
+           改：applyEmotion：把 S_target 换成 0（不回落到基线）
+  E4-02    killed(A)   [实现] emotion.js
+           改：applyEmotion：把 +E 移到衰减之后（先衰减再加冲击）
+  E4-03    killed(A)   [实现] emotion.js
+           改：applyEmotion：h 换成常数 12（忽略逐维半衰期表）
+  E4-04    killed(A)   [实现] emotion.js
+           改：dominantNext：迟滞的严格 > 改成 >=
+  E4-05    killed(A)   [实现] emotion.js
+           改：dominantNext：破门去掉"反效价"约束
+  E4-06    killed(A)   [实现] emotion.js
+           改：dominantNext：安全闸被绕过（safe 判断失效）
+  E4-07    killed(A)   [实现] emotion.js
+           改：intensity：用 congruence 而不是 |congruence|
+  E4-08    killed(A)   [实现] emotion.js
+           改：traitGain：斜率 0.6 改成 0.5
+  R4-01    killed(A)   [实现] relation.js
+           改：relationStage：第一档的合取改析取
+  R4-02    killed(A)   [实现] relation.js
+           改：relationStage：证据跨度 >=7 改成 >7
+  R4-03    killed(A)   [实现] relation.js
+           改：relationStage：熟悉→亲近的回退目标写成"认识"（应为"熟悉"）
+  R4-04    killed(A)   [实现] relation.js
+           改：recordRelationshipEvent：幂等键少了 event_kind
+  R4-05    killed(A+B) [实现] values.js
+           改：closeness 半衰期 90 → 60 天
+  R4-06    killed(A)   [实现] relation.js
+           改：decayRelation：对"不衰减"的维也按 90 天衰减
+  P4-01    killed(A)   [实现] persona.js
+           改：planDrift：单次上限只截上不截下（负数不截断）
+  P4-02    killed(A)   [实现] persona.js
+           改：usedWindow：窗口不累计（used 恒 0）
+  P4-03    killed(A)   [实现] persona.js
+           改：applyDrift：evolution_enabled=0 时仍然写库
+  P4-04    killed(A)   [实现] persona.js
+           改：applyDrift：不写 trait_history（不可回滚）
+  G4-01    killed(A)   [实现] persona.js
+           改：usedWindow：读不存在的列（值恒 0，等于窗口永远空）
+  G4-02    killed(A)   [实现] persona.js
+           改：usedWindow **默认参数**改成 60 天（45 天样本应红）
+  G4-03    killed(A)   [实现] emotion.js
+           改：保留 A13 但 classifyEmotion 不再导出（成对断言的另一半）
+  G4-04    killed(A)   [实现] emotion.js
+           改：appraise 不再调用 classifyEmotion（情绪恒为 joy）
+  G4-05    killed(A)   [实现] persona.js
+           改：usedWindow：闭区间边界 >= 改成 >（第 30 天不计）
+  H4-01    killed(A)   [实现] doc-ambiguities.md
+           改：A13 正文提到的符号改成不存在的 classifyMood
+  H4-02    killed(A)   [实现] doc-ambiguities.md
+           改：A13 正文提到的文件改成 emotion2.js
+  H4-03    killed(A)   [实现] emotion.js
+           改：classifyEmotion 恒返回 'pride'（两组判定结果相同）
+  H4-04    killed(A)   [实现] persona.js
+           改：usedWindow：不过滤窗口（全部历史都计入已用量）
+  H4-05    killed(A)   [实现] emotion.js
+           改：把 payload.emotion 后门**加回**（判据应红：传冲突 emotion 时必须被发现）
+  I4-01    killed(A)   [实现] doc-ambiguities.md
+           改：A13 正文加一个不存在的常量名 AFFECT_HALF_LIFE2
+  I4-02    killed(A)   [实现] doc-ambiguities.md
+           改：A13 提到的文件改成存在但符号不在里面的 registry.js
+  I4-03    killed(A)   [实现] doc-ambiguities.md
+           改：A13 正文符号改名成 classifyEmotionX（与真名只差一个字符）
+  J4-01    killed(A)   [实现] doc-ambiguities.md
+           改：A13 的文件改成 memory.js（存在但不导出 classifyEmotion）
+  J4-02    killed(A)   [实现] doc-ambiguities.md
+           改：A13 的文件改成 values.js（存在但不导出 classifyEmotion）
+  J4-03    killed(A)   [实现] doc-ambiguities.md
+           改：A13 删掉文件名、只留符号（前置"必须点名文件"应红）
+  J4-04    killed(A)   [实现] doc-ambiguities.md
+           改：A13 正文用反引号写一个参数名 `event`（文档反推的脆弱面）
+  J4-05    killed(A)   [实现] doc-ambiguities.md
+           改：A13 提到另一个真实符号 dedupeOrMerge，但文件仍写 emotion.js（跨文件归属）
+  K4-01    killed(A)   [实现] values.js
+           改：DRIFT_WINDOW.days 30 → 31（窗口长度）
+  K4-02    killed(A)   [实现] values.js
+           改：DRIFT_WINDOW.interval 'closed' → 'open'（行为随常量一起改，自洽）
+  K4-03    killed(A)   [实现] values.js
+           改：声明改 'open' 但行为仍按 closed（声明与行为不一致）
+  K4-04    killed(A)   [实现] persona.js
+           改：usedWindow：days 缺失时的回落写死 60（DRIFT_WINDOW.days 存在但没人用）
+  L4-01    killed(A)   [实现] persona.js
+           改：applyDrift 忽略 payload.window 注入（写死 DRIFT_WINDOW）
+  L4-02    BOTH-MISS  [实现] persona.js
+           改：usedWindow 默认参数写死 {days:30,interval:"closed"} 而不是 DRIFT_WINDOW
+           果：A 级全绿（509 通过）；B 级也全绿
+  L4-03    BOTH-MISS  [实现] values.js
+           改：合法变更：DRIFT_OVERFLOW 改 'reject' 且 planDrift 按声明整单拒绝（**应绿**）
+           果：A 级全绿（509 通过）；B 级也全绿
+  L4-04    killed(A)   [实现] values.js
+           改：DRIFT_OVERFLOW 改 'reject' 但 planDrift 仍截断（声明与行为不一致）
+  G4-06    killed(A)   [实现] persona.js
+           改：applyDrift：payload.window 缺省回落到写死的 {days:60}（不读声明）
+  D5-01    killed(A)   [实现] dlcm.js
+           改：SEGMENT_SPLIT.prefix 混入可变段 task
+  D5-02    killed(A)   [实现] dlcm.js
+           改：task 段标成 cached（可变段混进稳定前缀）
+  D5-03    killed(A)   [实现] dlcm.js
+           改：估算器量纲改成 4 字符 ≈ 1 token（与 ESTIMATOR 声明不符）
+  D5-04    killed(A)   [实现] dlcm.js
+           改：PREFIX_SEGMENTS 反过来取非缓存段
+  D5-05    killed(A)   [实现] assembly.js
+           改：applyCuts：按相关性排序而非 CUT 优先级（P5 可能先于 P3 被裁）
+  D5-06    killed(A)   [实现] assembly.js
+           改：applyCuts：P1 也允许被裁（<=1 改成 <=0）
+  D5-07    killed(A)   [实现] dlcm.js
+           改：refs 相关性分母少 1（分数可达 1，破坏严格递减/小于 1）
+  D5-08    killed(A)   [实现] assembly.js
+           改：SELF_CHECKS 少一项（删 outbox_no_dead）
+  D5-09    killed(A)   [实现] assembly.js
+           改：自检等级翻转：no_bom 的 'fail' 改成 'warn'
+  D5-10    killed(A)   [实现] assembly.js
+           改：自检出现 fail 时记 2 次失败（违反 P-2 整次=1 次）
+  D5-10b   killed(A)   [实现] assembly.js
+           改：warn-only 也清零（违反 P-2 中性语义）
+  D5-11    killed(A)   [实现] dlcm.js
+           改：熔断期仍写快照（breakerOpen 恒 false）
+  D5-12    BOTH-MISS  [实现] route-diag.js
+           改：route-diag 自带第二份 SELF_CHECKS（深拷贝：内容相同、引用不同）
+           果：A 级全绿（467 通过）；B 级也全绿
+  D5-13    killed(A)   [实现] dlcm.js
+           改：body_hash 用前缀正文而不是最终正文
+  M5-02    killed(A)   [实现] dlcm.js
+           改：dlcm 返回的 body_hash 用前缀正文（与快照/正文不一致）
+  L5-01    killed(A)   [实现] dlcm.js
+           改：payload.topK 覆写被忽略（写死 5）——A-23 依赖的能力
+  O5-01    BOTH-MISS  [实现] assembly.js
+           改：不再导出 assembleForTurn（合法缩减包装层，**应绿**：P-11e 的 else 分支）
+           果：A 级全绿（467 通过）；B 级也全绿
+  D5-14    killed(A)   [实现] dlcm.js
+           改：persona_ver 恒写 0
+  D5-15    killed(A)   [实现] dlcm.js
+           改：不写 context_snapshot_items（快照无明细）
+  D5-16    killed(A)   [实现] dlcm.js
+           改：injected 只看 rank（不看正文里是否真的包含）
+  E5-01    killed(A)   [实现] dlcm.js
+           改：新增假别名 PREFIX_ALIAS_FAKE = [constitution]（与 cached:true 不同构）
+  E5-02    killed(A)   [实现] dlcm.js
+           改：新增尾部别名混入前缀段 constitution（跨池）
+  E5-03    killed(A)   [实现] dlcm.js
+           改：BUDGET_SEGMENTS 上挂的 prefix 属性改坏（只留 constitution）
+  E5-04    BOTH-MISS  [实现] dlcm.js
+           改：整份删掉 SEGMENT_SPLIT（别名可选，**应绿**：不许假红）
+           果：A 级全绿（467 通过）；B 级也全绿
+  E5-05    BOTH-MISS  [实现] dlcm.js
+           改：整份删掉 TAIL_BLOCKS（别名可选，**应绿**：不许假红）
+           果：A 级全绿（467 通过）；B 级也全绿
+  M5-01    killed(A)   [实现] assembly.js
+           改：assembly 自算第二份（16 位截断）body_hash，不透传 dlcm 的全量值
+  Q6-01    killed(A)   [实现] api.js
+           改：软配额不再只挡自动写入（isAuto 恒 true）
+  Q6-02    killed(A)   [实现] api.js
+           改：配额计数键写死（不用逻辑时间）
+  S6-01    killed(A)   [实现] security.js
+           改：CSRF 判定去掉"带 Origin"一支
+  S6-02    killed(A)   [实现] security.js
+           改：原因码合并（SCOPE_FORBIDDEN 冒充 PRIVACY_DENIED）
+  S6-03    killed(A)   [实现] memory.js
+           改：删除 raw 步漏清 quote（原文片段残留）
+  S6-04    killed(A)   [实现] security.js
+           改：删除步骤表不标 summary=done
+  S6-05    killed(A)   [实现] security.js
+           改：删除 fts 步改用 MATCH 而不是按 memory_id 删
+  P6-01    killed(A+B) [实现] params.js
+           改：整数校验放宽成 > 0（5.000000001 混过去）
+  P6-02    killed(A+B) [实现] params.js
+           改：跨字段方向写反（normal 与 fuzzy 重叠也放行）
+  P6-03    killed(A)   [实现] params.js
+           改：rollbackParam 不回写 history（回滚不留痕）
+  R6-01    killed(A)   [实现] retrieval.js
+           改：applyPrecision 的 fuzzy 判定改用返回对象（inner 不含 memory 字段）
+  T6-01    killed(A)   [实现] api.js
+           改：metaOf 少一个候选（删 pos[index]）
+  T6-02    killed(A)   [实现] api.js
+           改：metaOf 少一个候选（删 pos[0]）
+  T6-03    killed(A)   [实现] api.js
+           改：metaOf 少一个候选（删 pos[last]）
+  U6-01    killed(A)   [实现] api.js
+           改：配额计数口径改成"只数自动类"（显式写入不计数）
+  U6-02    killed(A)   [实现] api.js
+           改：isAuto 去掉 "actor === system" 一支
+  U6-03    killed(A)   [实现] recall.js
+           改：tierOf 快支的 normal 阈值 >= 改成 >（等号点）
+  U6-04    BOTH-MISS  [实现] recall.js
+           改：tierOf 慢支（camel-only）的 normal 阈值 >= 改成 >
+           果：A 级全绿（946 通过）；B 级也全绿
+  U6-05    killed(A)   [实现] security.js
+           改：删除步骤表：summary 标 pending（数据已清，回执骗人）
+  V6-01    killed(A)   [实现] memory.js
+           改：raw 步记 done 但没清正文（状态与事实不符）
+  V6-02    killed(A)   [实现] memory.js
+           改：summary 步记 done 但没清 gist
+  V6-03    killed(A)   [实现] security.js
+           改：中断时 resumeSteps 谎报全部步骤已完成（续跑会跳过清理）
+  E7-01    killed(A)   [实现] eval.js
+           改：created_at > T 的记忆仍算存在（违反 §5.8.2 第 4 条）
+  E7-02    killed(A)   [实现] eval.js
+           改：同刻事件不按 seq 升序（改成降序）
+  E7-03    killed(A)   [实现] eval.js
+           改：事件排序忽略时间（跨时刻按 seq 乱序）
+  E7-04    killed(A)   [实现] eval.js
+           改：lifecycleFilterLoss 方向反转（L1 减 L0）
+  E7-05    killed(A)   [实现] eval.js
+           改：recallAtK 分母改成返回条数（不是金标条数）
+  E7-06    killed(A)   [实现] eval.js
+           改：空题集返回 0 而不是 null（比值未定义被冒充成 0）
+  C8-01    killed(A)   [实现] compaction.js
+           改：80% 水位改成异步（§7.6 表明确 80 同步）
+  C8-02    killed(A)   [实现] compaction.js
+           改：二次压缩层数上限 2 → 3
+  M8-01    killed(A)   [实现] metrics.js
+           改：decay_robustness 三子指标被换成一个 accuracy
+  M8-02    killed(A)   [实现] metrics.js
+           改：archive_p95 目标 20 → 200（性能预算放松 10 倍）
+  C8-03    killed(A)   [实现] compaction.js
+           改：四步顺序对调（slim ↔ summarize）
+  C8-04    killed(A)   [实现] compaction.js
+           改：第 3 层不再改走日叙事重建（一律 compact）
+  C8-07    killed(A)   [实现] compaction.js
+           改：capQuotes 去掉硬上限（调用方传 10 就给 10）——"逃生舱"形态
+  M8-03    killed(A)   [实现] metrics.js
+           改：privacy_leak_count 零容忍放宽（c===0 → c<=1）
+  M8-04    killed(A)   [实现] metrics.js
+           改：p95 换成均值（分位数口径失效）
+  C8-08    killed(A)   [实现] compaction.js
+           改：证据外置失效（in_context: false → true，素材又进上下文）
+  C8-09    killed(A)   [实现] compaction.js
+           改：宿主降级时仍给出四步（删掉 plan.steps = []）
+  M8-05    killed(A)   [实现] metrics.js
+           改：measureSteps 的 pass 只看总时长（忽略逐步 violations）
+  E8-01a   killed(A)   [实现] eval.js
+           改：questions 形态的分流条件失效（落回数组分支）
+  E8-01b   BOTH-MISS  [实现] eval.js
+           改：（等价）空题集早退支被删——数组分支同样返回 null
+           果：A 级全绿（532 通过）；B 级也全绿
+  L9-01    killed(A)   [实现] schema.sql
+           改：locks.kind 的 DDL CHECK 被删（五枚举退化成裸列）
+  L9-04    killed(A)   [实现] locks.js
+           改：changeConstitution 去掉"只能人工"检查
+  L9-05    killed(A)   [实现] locks.js
+           改：changeConstitution 去掉令牌校验
+  G9-01    killed(A)   [实现] cog.js
+           改：addBelief 状态恒 supported（无证据也当有证据）
+  G9-02    killed(A)   [实现] cog.js
+           改：renderBelief 永不带"我猜"（无证据信念冒充事实）
+  G9-03    killed(A)   [实现] cog.js
+           改：createPlan 去掉"同 scope 只允许一个 active"
+  L9-06    killed(A)   [实现] locks.js
+           改：clamp 锁失效（越界值原样放行）
+  L9-07    killed(A)   [实现] locks.js
+           改：ratchet 双向放行（反向请求不再拒）
+  L9-08    killed(A)   [实现] learn.js
+           改：退化判据 '> 5pp' 改成 '>= 5pp'
+  L9-11    killed(A)   [实现] learn.js
+           改：taboo 判据 '>= 1' 改成 '> 1'（恰好 +1 漏判）
+  L9-09    killed(A)   [实现] learn.js
+           改：观察期 7 天边界失效（第 8 天仍可回滚）
+  L9-10    killed(A)   [实现] learn.js
+           改：技能固化门槛 3 次 → 1 次
+  C8-10    killed(A)   [实现] compaction.js
+           改：waterLevelOf 的比率上界 r<=2 改成 r<=1（160% 用量不再强制压缩）
+  I6-01    killed(A)   [实现] retrieval.js
+           改：模糊阈值硬编码 0.1（不读 memory.decay.fuzzyThreshold）
+  L9-03    killed(A)   [实现] locks.js
+           改：runGates 缺注入时不再拒绝（走内置兜底）
+  D52-01   killed(A)   [文档] 设计文档
+           改：文档 §16 的 P1-10 被改成带了前缀 V322-（规则 D 应红：两条同时）
+  D52-02   killed(A)   [实现] pending.js
+           改：文档自相矛盾登记与实测不一致（§12.6:3≠7 → 3≠8）
+  D52-03   killed(A)   [实现] api.js
+           改：G-05 热路径改回硬编码 0.45（不读参数）
+  S52-02   killed(A)   [实现] api.js
+           改：self.commit 版本写死 1（第二次提交版本不增）
+  S52-01c  killed(A)   [实现] persona.js
+           改：只删 applyDrift 内层锁（若绿 ⇒ 判据只走非特质维，内层未被检验）
+  V55-01   killed(A)   [实现] api.js
+           改：memory.consolidate 恒返回 0/0/0（processed 不随 candidates 变）
+  V55-02   killed(A)   [实现] api.js
+           改：memory.correct 不再校验可巩固状态（不可巩固状态也能取代）
+  V55-03   killed(A)   [实现] api.js
+           改：dlcm.rebuild 出参删掉 evalParams（与 extraOutput 声明不一致）
+  V59-01   killed(A)   [实现] channels.js
+           改：加一条从不使用的具名 import（死 import 哨兵应红）
+  V59-02   killed(A)   [实现] decay.js
+           改：加一个无注释的静默 catch（静默 catch 哨兵应红）
+  V59-03   killed(A)   [实现] api.js
+           改：recordDecision 的 basedOn 指向不存在的变量（决策不落库）
+  V59-04   killed(A)   [实现] api.js
+           改：recall 用 slice 顶替 rank（不准入、不重排）
+  V59-05   killed(A)   [实现] api.js
+           改：hits 不再带 final 字段（声明 extraOutput 空挂）
+  V59-06   killed(A)   [实现] api.js
+           改：hits 恒为空数组（空集让断言看起来通过）
+  V60-01   killed(A)   [实现] security.js
+           改：receiptOf 删掉 pending_backup_expiry 分支（有备份保留期仍报 completed）
+  V60-02   killed(A)   [实现] security.js
+           改：failed 与 partially_completed 对调（关键步骤失败报错态）
+  V60-03   killed(A)   [实现] security.js
+           改：全清时也报 partially_completed（末行 return 改掉）
+  V60-04   killed(A)   [实现] security.js
+           改：runDeletion 返回恒 completed（四态回执退化成单态）
+  V62-01   killed(A)   [实现] security.js
+           改：中断路径落库的 status 不在四态内（写成 pending）
+  V62-02   killed(A)   [实现] security.js
+           改：中断回执写死 completed
+  V62-03   killed(A)   [实现] security.js
+           改：receiptOf 忽略 critical（关键失败不再报 failed）
+  V62-04   killed(A)   [实现] security.js
+           改：err.receiptStatus 与落库值不一致（报 completed 但库里是 interrupted）
+  V64-05   killed(A)   [实现] events.js
+           改：append-only 表被 UPDATE（用反引号模板，与既有写法一致）
+  V67-01   killed(A)   [实现] schema.sql
+           改：触发器名被改名（等同不存在）——deleted 不再要求经删除作业
+  V67-02   killed(A)   [实现] memory.js
+           改：markDeleted 去掉"必须有删除作业"守卫
+  V67-04   killed(A)   [实现] memory.js
+           改：refcountOf 把 OR 改成 AND（双向计数变单向）
+  V67-05   killed(A)   [实现] registry.js
+           改：TRIGGER_OWN 的 name 与 DDL 不一致（typo）
+  V67-03   killed(A)   [实现] memory.js
+           改：deleteRelationsWithRefcount 顺手删掉对端记忆（只报告变擅自删）
+  V70-01   killed(A)   [实现] archive.js
+           改：V70-01 变异：export const MOVE_BODY_ENABLED = process.env.MIN
+  V70-02   killed(A)   [实现] archive.js
+           改：V70-02 变异：  if (MOVE_BODY_ENABLED && rows.length) {
+  V70-03   killed(A)   [实现] archive.js
+           改：V70-03 变异：    if (String(rec.crc) !== want) bad.push({ id:
+  V70-04   killed(A)   [实现] archive.js
+           改：V70-04 变异：        try { ins.run(r.id, g, pos); pos += 1; r
+  V70-05   killed(A)   [实现] archive.js
+           改：V70-05 变异：  if (row && row.quote !== null && row.quote !==
+  V73-01   killed(A)   [实现] api.js
+           改：wantsGates 恒 false（审批闸不再运行）
+  V73-02   killed(A)   [实现] dlcm.js
+           改：runRebuild 的 detail 变成步骤名复制（只有名字没有执行体）
+  V75-01   killed(A)   [实现] decay.js
+           改：decayAnchorMs 把 last_user_accessed_at 放回锚点（访问类不得参与）
+  V75-02   killed(A)   [实现] eval.js
+           改：sortLifecycleEvents 不再比较 event_time（只按 seq）
+  V75-03   killed(A)   [实现] eval.js
+           改：sortLifecycleEvents 的 id 兜底恒 0（同刻同 seq 顺序不定）
+  V75-04   killed(A)   [实现] security.js
+           改：aggregateEgress 宽松聚合（全部放行）
+  V75-05   killed(A)   [实现] security.js
+           改：审批不校验集合（memory_ids 变了也放行）
+  V76-01   killed(A)   [实现] retrieval.js
+           改：truncateQuote 取后缀而不是前缀（中文截断位置错）
+  V76-02   killed(A)   [实现] retrieval.js
+           改：truncateQuote 截断后仍声称 isVerbatim:true
+  V76-03   killed(A)   [实现] security.js
+           改：backupRetentionDays 删掉空串判定（空 env → 0 天）
+  V76-04   killed(A)   [实现] registry.js
+           改：PUBLIC_METHODS_DECIDED 改成 true（对外名单=内部13）
+  V76-05   killed(A)   [实现] registry.js
+           改：DOC_DIRECTIONAL_CONFLICTS 的 §5.8.5 条目被改名（方向冲突登记缺失）
+  V99-01   killed(A)   [实现] dlcm.js
+           改：段级配额裁剪被记成"未裁"（quota_trimmed → kept）
+  V99-02   killed(A)   [实现] dlcm.js
+           改：账本少一条（未动柔性段跳过最后一个 → 段集合与 cutTrace 不双向相等）
+  V99-03   killed(A)   [实现] dlcm.js
+           改：快照七层明细少写一层（layerOrder.slice(1)）
+  V99-04   killed(A)   [实现] dlcm.js
+           改：明细失败不回滚（静默吞掉 incomplete）
+  V99-05   killed(A)   [实现] dlcm.js
+           改：受保护段完整性改用库里原始锚比较（preLadderText 被绕过）
+  V99-06   killed(A)   [实现] dlcm.js
+           改：记账 after 比真实长度多 1（自报值与事实脱钩 → B-25 链式连续）
+  V100-01  killed(A)   [实现] dlcm.js
+           改：排序退回不看 query（anyChannelHit 恒 false）
+  V100-02  killed(A)   [实现] dlcm.js
+           改：禁用通道伪装成参与融合（anyChannelHit 恒 true）
+  D5-12b   killed(A)   [实现] route-diag.js
+           改：第二份规则集：内容改过的副本（key 序列被改）——T-06b 应红
+  S5-01    killed(A)   [实现] assembly.js
+           改：声明数组整体反转（等价 slice().reverse()）→ T-06e + T-06e3 红；**T-06b 应仍绿**（导出与声明同源、一起反）
+  S5-02    killed(A)   [实现] assembly.js
+           改：只反运行时（runSelfCheck 里 SELF_CHECKS.slice().reverse().map）→ T-06c + T-06e3 红；**T-06e 应仍绿**（声明数组没动）
+  S5-03    killed(A)   [实现] assembly.js
+           改：第 9 项与第 10 项的 no 对调（集合不变、只有顺序变）→ T-06e 红（预期还带出 T-06e3 / S-12）
+
+══════════════════════════════════════════════════════════════════════════════
+基线：批1 495/0 ｜ 批2 328/0（合计 823 通过 / 0 失败）
+基线（B 级）：506 通过 / 0 失败
+变异体：438 killed / 16 survived / 0 invalid
+A 级 kill 率：438/454 = 96.5%
+  批 1 kill 率：155/158 = 98.1%（invalid 0）
+  批 2 kill 率：85/88 = 96.6%（invalid 0）
+  批 3 kill 率：44/46 = 95.7%（invalid 0）
+  批 4 kill 率：43/45 = 95.6%（invalid 0）
+  批 5 kill 率：34/38 = 89.5%（invalid 0）
+  批 6 kill 率：42/43 = 97.7%（invalid 0）
+  批 7 kill 率：7/8 = 87.5%（invalid 0）
+  批 8 kill 率：13/13 = 100.0%（invalid 0）
+  批 9 kill 率：15/15 = 100.0%（invalid 0）
+B 级 kill 率：72/454 = 15.9%
+存活清单（骗过 A 级 = 验收漏检）：
+  V10-04 ｜ [registry.js] 43 的判断换成等价写法 Math.abs(x-43) > 0（语义与 !== 相同） ｜ A 全绿，B 也全绿
+  V10-05 ｜ [registry.js] 29 的判断换成等价写法 x < 29 || x > 29（语义与 !== 相同） ｜ A 全绿，B 也全绿
+  V10-06 ｜ [registry.js] 真实登记里把 outbox.status 的 reason 换成 'x'（非空但语义全丢） ｜ A 全绿，B 也全绿
+  B2-M01 ｜ [memory.js] dedupeOrMerge：同 content_hash 不再合并（插入第二条） ｜ A 全绿，B 也全绿
+  B4-E17 ｜ [events.js] 作业锚点：created_at 缺失时当成"现在"（永不沉睡） ｜ A 全绿，B 也全绿
+  B7-V02 ｜ [values.js] STATUS_VALUES 前两个值互换顺序（集合不变、顺序变） ｜ A 全绿，B 也全绿
+  C3-R01 ｜ [channels.js] runChannels：未启用的通道也把 hits 放进报告 ｜ A 全绿，B 也全绿
+  E3-T12 ｜ [retrieval.js] 声明与行为一起改成自洽的 'earliest_first'（**合法变更，应绿**） ｜ A 全绿，B 也全绿
+  L4-02 ｜ [persona.js] usedWindow 默认参数写死 {days:30,interval:"closed"} 而不是 DRIFT_WINDOW ｜ A 全绿，B 也全绿
+  L4-03 ｜ [values.js] 合法变更：DRIFT_OVERFLOW 改 'reject' 且 planDrift 按声明整单拒绝（**应绿**） ｜ A 全绿，B 也全绿
+  D5-12 ｜ [route-diag.js] route-diag 自带第二份 SELF_CHECKS（深拷贝：内容相同、引用不同） ｜ A 全绿，B 也全绿
+  O5-01 ｜ [assembly.js] 不再导出 assembleForTurn（合法缩减包装层，**应绿**：P-11e 的 else 分支） ｜ A 全绿，B 也全绿
+  E5-04 ｜ [dlcm.js] 整份删掉 SEGMENT_SPLIT（别名可选，**应绿**：不许假红） ｜ A 全绿，B 也全绿
+  E5-05 ｜ [dlcm.js] 整份删掉 TAIL_BLOCKS（别名可选，**应绿**：不许假红） ｜ A 全绿，B 也全绿
+  U6-04 ｜ [recall.js] tierOf 慢支（camel-only）的 normal 阈值 >= 改成 > ｜ A 全绿，B 也全绿
+  E8-01b ｜ [eval.js] （等价）空题集早退支被删——数组分支同样返回 null ｜ A 全绿，B 也全绿
+两者都没抓到（A 与 B 全绿）：
+  V10-04 ｜ [registry.js] 43 的判断换成等价写法 Math.abs(x-43) > 0（语义与 !== 相同）
+  V10-05 ｜ [registry.js] 29 的判断换成等价写法 x < 29 || x > 29（语义与 !== 相同）
+  V10-06 ｜ [registry.js] 真实登记里把 outbox.status 的 reason 换成 'x'（非空但语义全丢）
+  B2-M01 ｜ [memory.js] dedupeOrMerge：同 content_hash 不再合并（插入第二条）
+  B4-E17 ｜ [events.js] 作业锚点：created_at 缺失时当成"现在"（永不沉睡）
+  B7-V02 ｜ [values.js] STATUS_VALUES 前两个值互换顺序（集合不变、顺序变）
+  C3-R01 ｜ [channels.js] runChannels：未启用的通道也把 hits 放进报告
+  E3-T12 ｜ [retrieval.js] 声明与行为一起改成自洽的 'earliest_first'（**合法变更，应绿**）
+  L4-02 ｜ [persona.js] usedWindow 默认参数写死 {days:30,interval:"closed"} 而不是 DRIFT_WINDOW
+  L4-03 ｜ [values.js] 合法变更：DRIFT_OVERFLOW 改 'reject' 且 planDrift 按声明整单拒绝（**应绿**）
+  D5-12 ｜ [route-diag.js] route-diag 自带第二份 SELF_CHECKS（深拷贝：内容相同、引用不同）
+  O5-01 ｜ [assembly.js] 不再导出 assembleForTurn（合法缩减包装层，**应绿**：P-11e 的 else 分支）
+  E5-04 ｜ [dlcm.js] 整份删掉 SEGMENT_SPLIT（别名可选，**应绿**：不许假红）
+  E5-05 ｜ [dlcm.js] 整份删掉 TAIL_BLOCKS（别名可选，**应绿**：不许假红）
+  U6-04 ｜ [recall.js] tierOf 慢支（camel-only）的 normal 阈值 >= 改成 >
+  E8-01b ｜ [eval.js] （等价）空题集早退支被删——数组分支同样返回 null
+仅 A 级抓到 / B 级漏（366 条）：DOC-12 DOC-13 DOC-14 DOC-15 DOC-16 DOC-18 DOC-19 IMPL-11 IMPL-13 IMPL-16 IMPL-17 IMPL-18 IMPL-21 IMPL-22 IMPL-23 META-01 META-05 META-08 META-12 META-15 META-21 META-22 META-30 META-38 META-39 META-40 META-41 V5-04 V5-09 V5-10 V5-13 R-02 R-03 R-04 R-05 R-06 R-09 R-10 R-17 R-18 R-20 R-21 V7-01 V7-02 V7-03 V7-06 V7-07 V7-08 V8-01 V8-02 V8-03 V8-04 V8-06 V8-07 V8-08 V8-09 V8-10 V8-11 V8-12 V8-14 V9-01 V9-02 V9-03 V9-04 V9-05 V9-07 V9-08 B2-R01 B2-R02 B2-R03 B2-R04 B2-R05 B2-R06 B2-R07 B2-R08 B2-R09 B2-R10 B2-R11 B2-R12 B2-R13 B2-R14 B2-R15 B2-E01 B2-E01b B2-E02 B2-E03 B2-E04 B2-E05 B2-E07 B2-E08 B2-E09 B2-M02 B2-M03 B2-T01 B2-T02 B2-P01 B2-P02 B2-C01 B2-C02 B2-C03 B2-C04 B3-C05 B3-C06 B3-C07 B3-E10 B3-E11 B3-E12 B3-E13 B3-E14 B3-P03 B3-M04 B3-M05 B3-T03 B4-M06 B4-M07 B4-M08 B4-M09 B4-T04 B4-T05 B4-E15 B4-E16 B4-E18 B4-E19 B4-P05 B5-M10 B5-M11 B5-M12 B5-M13 B5-E20 B5-E22 B5-E21 B5-P06 B6-M14 B6-M15 B6-M16 B6-P07 B6-E23 B6-E24 B6-E26 B7-A01 B7-A02 B7-A03 B7-A04 B7-V01 B7-V03 B7-P08 B7-E27 B7-E28 B7-C08 C3-L01 C3-L02 C3-L03 C3-V01 C3-V02 C3-G01 C3-G02 C3-G03 C3-G04 C3-R02 C3-R03 C3-T01 C3-T02 C3-T03 C3-T04 C3-T05 C3-T06 C3-K01 C3-K02 C3-K03 D3-V02 D3-R04 D3-T07 D3-T08 D3-T09 D3-K05 D3-G05 D3-T10 D3-L04 D3-P01 E3-T11 E3-P02 E3-L05 E3-S01 E3-S02 F3-C01 F3-C02 F3-C03 F3-C05 F3-C07 F3-C08 F3-C09 F3-C10 E4-01 E4-02 E4-03 E4-04 E4-05 E4-06 E4-07 E4-08 R4-01 R4-02 R4-03 R4-04 R4-06 P4-01 P4-02 P4-03 P4-04 G4-01 G4-02 G4-03 G4-04 G4-05 H4-01 H4-02 H4-03 H4-04 H4-05 I4-01 I4-02 I4-03 J4-01 J4-02 J4-03 J4-04 J4-05 K4-01 K4-02 K4-03 K4-04 L4-01 L4-04 G4-06 D5-01 D5-02 D5-03 D5-04 D5-05 D5-06 D5-07 D5-08 D5-09 D5-10 D5-10b D5-11 D5-13 M5-02 L5-01 D5-14 D5-15 D5-16 E5-01 E5-02 E5-03 M5-01 Q6-01 Q6-02 S6-01 S6-02 S6-03 S6-04 S6-05 P6-03 R6-01 T6-01 T6-02 T6-03 U6-01 U6-02 U6-03 U6-05 V6-01 V6-02 V6-03 E7-01 E7-02 E7-03 E7-04 E7-05 E7-06 C8-01 C8-02 M8-01 M8-02 C8-03 C8-04 C8-07 M8-03 M8-04 C8-08 C8-09 M8-05 E8-01a L9-01 L9-04 L9-05 G9-01 G9-02 G9-03 L9-06 L9-07 L9-08 L9-11 L9-09 L9-10 C8-10 I6-01 L9-03 D52-01 D52-02 D52-03 S52-02 S52-01c V55-01 V55-02 V55-03 V59-01 V59-02 V59-03 V59-04 V59-05 V59-06 V60-01 V60-02 V60-03 V60-04 V62-01 V62-02 V62-03 V62-04 V64-05 V67-01 V67-02 V67-04 V67-05 V67-03 V70-01 V70-02 V70-03 V70-04 V70-05 V73-01 V73-02 V75-01 V75-02 V75-03 V75-04 V75-05 V76-01 V76-02 V76-03 V76-04 V76-05 V99-01 V99-02 V99-03 V99-04 V99-05 V99-06 V100-01 V100-02 D5-12b S5-01 S5-02 S5-03
+失效清单：（空）
+沙箱状态：全部变异已复原；重建 0 次；工作区真文件全程未改动（文档 16603526116c）。
+══════════════════════════════════════════════════════════════════════════════
