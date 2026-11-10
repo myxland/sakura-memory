@@ -103,7 +103,8 @@ const UNDECIDED = [
   '【登记·已知局限（T 节）】`encode` 判定"ctx 有没有给时间"用的是**哨兵比较**：`fromCtx !== "1970-01-01T00:00:00.000Z"` 才认 ctx 的值（`core/api.js` encode 的 `at`）。后果：调用方**显式**把 `ctx.now` 设成 epoch（=1970）时，会被当成"没给"，从而被 `meta.timestamp` 覆盖。这个口子在"不允许无声回落 epoch"的语义下是自洽的（显式 epoch 与缺省 epoch 无法区分本身就是实现选择），但它意味着「`ctx.now` 严格优先于 `meta.timestamp`」有一个例外。T-3 只锁"ctx 与 meta 都给**真实时刻**时的优先级"，不锁 epoch 这个特例 —— 若将来改成"显式给了就用哨兵之外的方式记录"，T-3 不需改。',
   '【登记·已知不一致（T 节，2026-11-10）】`claims.refValidityOf` 声明"四态无效"（deleted / forgotten / tombstoned / quarantined），但 `schema.sql` 的 `memories.status` CHECK 只允许 `candidate / active / dormant / superseded / archived / deleted` 六值 → **后三态当前不可由 schema 产生**（那三个分支是防御性死分支；被拒的候选进 `quarantine` 表，不会变成 status=quarantined 的记忆）。T-12a 用 `PRAGMA ignore_check_constraints` 绕过 CHECK 锁"实现声明的契约"，T-12d 如实登记这一不一致。两条出路：① `status` CHECK 补上这三值（若将来真有这些生命周期）；② `refValidityOf` 收窄到 `deleted` 并注明其余为预留。',
   '【登记·已知局限（OB 节）】§9.2 默认消费路径：`processOutbox` 对**没有 handler** 的类型是"记 `unhandled` + 直接标 `done`"（`events.js` 的 `typeof h !== "function"` 分支）。后果：`outboxStats()` 的 `done` **混计**了"真的投递成功"与"根本没人处理"，且 `unhandled` 只存在于**当次** `outboxResult` 里，事后（换一个进程再看库）无法区分。OB-11 只锁"不得静默丢弃（必须能在当次出参里归因）"；若要事后可查，应写 `last_error=no_handler` 或给一个独立状态。',
-  '【登记·已知局限（T 节 / T-11 按 R8-4 重写时发现，2026-11-10）】`encode` 只把 `deriveEvidence` 的 **valid 侧**写进 `self_claims.evidence_refs`（`JSON.stringify(derived.valid)`）→ 被拒的引用**不入库**。后果两处：① 事后无法从库里审计"这条引用为什么没算"（invalid 侧只活在当次调用的返回值里；REL-1c / REL-3d 必须重新算一遍才能看到 reason）；② 一条"写入当时无效（已删除 / 不可读 / 尚未成为有效记忆）、之后被恢复"的引用**永久丢失**，除非调用方重新提供它。两条出路：① invalid 侧另存（如 `evidence_rejects` 列或 `audit_logs`）；② 保持现状，但在文档里写明"引用一旦被拒即不可自动恢复"。REL-1d 只锁"被拒的不入库"这一**当前口径**，不替你在两条里选。',
+  '【已关闭·裁决 R8-8 方案 2（2026-11-10）】本条原为"已知局限"：`encode` 只把 `deriveEvidence` 的 **valid 侧**写进 `self_claims.evidence_refs`，于是 ① 事后无法从库里审计"这条引用为什么没算"；② 一条"写入当时无效（已删除 / 不可读）、之后被恢复"的引用**永久丢失**。**人类裁决选了"存全部引用尝试"（方案 2），缺口已关闭**：`evidence_refs` 现为引用尝试记录（status / reason / first_seen_at / last_checked_at / status_history），`count(distinct memory_id) WHERE status=\'valid\'`，历史只能追加不得抹除。新语义由 EV2-0…EV2-7 锁住（恢复后重评 → EV2-3、恢复后仍须过关联性 → EV2-4、历史不覆盖旧原因 → EV2-6、重跑幂等 → EV2-7）。**不要再按旧口径（"被拒的不入库""引用摘掉就没了"）写断言**。',
+  '【登记·待裁决（T 节 / R8-8 落地点，2026-11-10）】`memory.maintain` 里 `refreshRefs(..., { at: String(meta.timestamp ?? meta.at ?? \"\") || null })` 取的是 **meta.timestamp**，不是已经解析好的位置参数 `nowMs`（`clock`）。宿主只给位置参数（`maintain(nowMs, opts)`，§9.1 的常见形态）时 `at` 为 null → `refreshRefs` 回落 `new Date().toISOString()` → 引用记录 `last_checked_at` 落**墙钟**。实测：`maintain(Date.parse(\"2026-03-01T00:00:00Z\"), {})` → `last_checked_at = 2026-11-10T13:27:58.750Z`（跑测试当天），而非 2026-03-01；只有传 `{timestamp}` 时才等于逻辑时刻。这与"禁止读墙钟"的口径冲突（`first_seen_at` 仍来自 encode 的 meta.timestamp，所以**只**影响 `last_checked_at` 一列）。修法二选一：`{ at }`（直接用 `new Date(clock).toISOString()`）或 `meta.timestamp ?? at`。判据侧 EV2-7 用显式 `{timestamp}` 把这一列固定住，**没有**把当前墙钟行为写成断言（等裁决）。',
 ]
 
 function show(v) {
@@ -4074,6 +4075,25 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
           invalid: (dv?.invalid ?? []).map((x) => `${String(x.memory_id)}:${String(x.reason)}`),
         }
       }
+      // ── 裁决 R8-8（方案 2）之后的自述记录读法 ──────────────────────────────────
+      // evidence_refs 现在是**引用尝试记录**（每条带 status / reason / first_seen_at / last_checked_at /
+      // status_history），不再是"有效证据集合"。下面几个读法同时服务 REL（计数）与 EV2（记录语义）。
+      const byIdOf = (refs) => new Map((Array.isArray(refs) ? refs : []).map((r) => [String(r?.memory_id ?? ''), r]))
+      const statusOf = (refs, id) => String(byIdOf(refs).get(String(id))?.status ?? '')
+      const reasonOf = (refs, id) => byIdOf(refs).get(String(id))?.reason ?? null
+      const historyOf = (refs, id) => (byIdOf(refs).get(String(id))?.status_history ?? [])
+      /** maintain 带**确定性时刻**（第 3 个实参给 meta.timestamp）：不读墙钟，重跑才可逐字节比较 */
+      const maintainAt = (api, ms) => api['memory.maintain'](ms, {}, { timestamp: iso(ms) })
+      /**
+       * 走**正门**把记忆标成 deleted：schema 触发器 `trg_memories_deleted_requires_job`
+       * 要求先有 deletion_jobs 行（绕过删除作业直接置 deleted 即 bug）。
+       * 判据自己也走这道门 —— 否则测的是"绕过门"，不是"记忆被删除后的重评"。
+       */
+      const deleteViaJob = (db, id, at = iso(T_A)) => {
+        db.prepare('INSERT INTO deletion_jobs (id, target_id, status, steps_json, created_at) VALUES (?,?,?,?,?)')
+          .run(`dj_${id}`, String(id), 'completed', '{}', String(at))
+        db.prepare("UPDATE memories SET status = 'deleted' WHERE id = ?").run(String(id))
+      }
 
       // REL-1 无关证据**不计入**（3 条不同 id，全部与 claim 无关，跨度故意跨 8 天）
       tBlock('REL-1', '无关证据不计入（端到端）', () => {
@@ -4098,9 +4118,9 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
           why.count === 0 && why.valid.length === 0 && why.invalid.length === 3
           && why.invalid.every((s) => s.endsWith(':IRRELEVANT_EVIDENCE')),
           `count=${show(why.count)} valid=${show(why.valid)} invalid=${show(why.invalid)}`)
-        check(CAT.MISMATCH, 'REL-1d 被拒的引用**不入库**：self_claims.evidence_refs 一条都不含（写入侧只存通过校验的引用，不是"存进去但不算"）',
-          same(refsOf(row), []) && IDS.every((id) => !String(row?.evidence_refs ?? '').includes(id)),
-          `evidence_refs=${show(row?.evidence_refs)}`)
+        check(CAT.MISMATCH, 'REL-1d 被拒的引用**必须被保留**（裁决 R8-8：evidence_refs 是"引用尝试记录"，不是"有效证据集合"）：3 条都在库里、逐条 status = irrelevant 且带 reason = IRRELEVANT_EVIDENCE —— 保留 ≠ 计入',
+          refsOf(row).length === 3 && IDS.every((id) => statusOf(refsOf(row), id) === 'irrelevant' && String(reasonOf(refsOf(row), id)) === 'IRRELEVANT_EVIDENCE'),
+          `refs=${show(refsOf(row).map((r) => `${r.memory_id}:${r.status}/${r.reason}`))}`)
         check(CAT.SELF, 'REL-1e 前提自检（否则 REL-1a 可能是"根本没走到证据入账"的假绿）：self_claims 行存在、last_seen_at = 最后一次 encode 的时刻',
           Boolean(row) && String(row?.last_seen_at) === iso(T_B), `row=${show(row)}`)
       })
@@ -4153,8 +4173,12 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         const m = api['memory.maintain'](T_B + 3600000, {})
         check(CAT.MISMATCH, 'REL-3a 1 条相关 + 2 条无关（3 个不同 id）→ evidence_count = 1（无关的那两条不凑数）',
           Number(row?.evidence_count) === 1, `evidence_count=${show(row?.evidence_count)}`)
-        check(CAT.MISMATCH, 'REL-3b 库里 evidence_refs 只留下相关的那一条（不是"三条都留着、只是不数"）',
-          same(refsOf(row).map((r) => String(r?.memory_id ?? '')), ['seed_r0']), `evidence_refs=${show(row?.evidence_refs)}`)
+        check(CAT.MISMATCH, 'REL-3b 库里 3 条引用尝试**都保留**（R8-8）：相关那条 status = valid，两条无关的 status = irrelevant —— 但 evidence_count 仍只数 valid',
+          refsOf(row).length === 3
+          && statusOf(refsOf(row), 'seed_r0') === 'valid'
+          && statusOf(refsOf(row), 'seed_i1') === 'irrelevant' && statusOf(refsOf(row), 'seed_i2') === 'irrelevant'
+          && Number(row?.evidence_count) === 1,
+          `refs=${show(refsOf(row).map((r) => `${r.memory_id}:${r.status}`))} evidence_count=${show(row?.evidence_count)}`)
         check(CAT.MISMATCH, 'REL-3c 条数 1 < 3 → 跨度 8 天也不得激活（claimsActivated = 0、active = 0）',
           Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
           `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
@@ -4199,8 +4223,9 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         // ④ 诊断精度（**故意不是 count 断言**：count 本来就不受影响）——
         //    重复判定必须**先于**有效性判定与关联性判定，否则"这条其实是重复提交"的信息会被
         //    两条同类原因吞掉（旧行为实测：同一无关 id 写两遍 → invalid 两条 IRRELEVANT_EVIDENCE）。
-        //    为什么只能在返回值上测：被拒引用**不入库**（见 UNDECIDED 登记），库里看不到 invalid 侧原因，
-        //    端到端观测不到"原因的顺序"，所以这一条只锁诊断顺序。
+        //    为什么只能在返回值上测：写入侧 `refreshRefs` 按 memory_id **合并成一条记录**
+        //    （裁决 R8-8：一条 memory_id 一条尝试记录 + 历史），所以"同一批里重复出现两次"这件事
+        //    在库里看不到，只能在 deriveEvidence 的返回值上观测原因的顺序。
         const db4 = freshDb()
         insertMemory(db4, { id: 'seed_delx', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
         insertMemory(db4, { id: 'seed_irrx', gist: '今天喝了咖啡', detail: '还买了猫粮', created_at: iso(T_A), updated_at: iso(T_A) })
@@ -4342,14 +4367,237 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         const activateSide = Number(claimRowOf(db2)?.evidence_count)
         check(CAT.MISMATCH, 'REL-7e 端到端：写侧（原始 claim 文本）算出的 evidence_count === 激活侧（规范化后的 claim 文本）重算的 evidence_count（同一条引用在两侧不得翻案）',
           writeSide === activateSide, `写侧=${show(writeSide)} 激活侧=${show(activateSide)}`)
-        // REL-7f 静态同源：api.js 必须从 claims.js 引入并**真的调用** deriveEvidence，且不得自写第二份关联性实现
+        // REL-7f 静态同源：生产路径已改为 `refreshRefs`（裁决 R8-8 方案 2）——
+        //   · api.js 必须从 claims.js 引入并**真的调用** refreshRefs（写侧 encode + 激活侧 maintain 两处）；
+        //   · api.js 内不得出现第二份关联性实现（无 minRatio / tokensOf）；
+        //   · 注：`deriveEvidence` 现在**只作诊断/判据用途**，api.js 里不再调用它 —— 判据**不**要求它在生产调用。
         const apiSrc = fs.readFileSync(path.join(CORE, 'api.js'), 'utf8')
-        const importsFromClaims = /import\s*\{[^}]*deriveEvidence[^}]*\}\s*from\s*['"]\.\/claims\.js['"]/.test(apiSrc)
-        const callSites = (apiSrc.match(/deriveEvidence\s*\(/g) ?? []).length
+        const importsRefresh = /import\s*\{[^}]*refreshRefs[^}]*\}\s*from\s*['"]\.\/claims\.js['"]/.test(apiSrc)
+        const refreshSites = (apiSrc.match(/refreshRefs\s*\(/g) ?? []).length
         const secondImpl = /minRatio|\btokensOf\s*\(/.test(apiSrc)
-        check(CAT.MISMATCH, 'REL-7f 静态同源：api.js 从 claims.js 引入 deriveEvidence 且在**写侧 + 激活侧两处**真的调用，api.js 内没有第二份关联性实现（无 minRatio / tokensOf）',
-          importsFromClaims && callSites >= 2 && !secondImpl,
-          `import=${show(importsFromClaims)} 调用处=${show(callSites)} 第二份实现痕迹=${show(secondImpl)}`)
+        check(CAT.MISMATCH, 'REL-7f 静态同源：api.js 从 claims.js 引入 refreshRefs 且在**写侧 + 激活侧两处**真的调用，api.js 内没有第二份关联性实现（无 minRatio / tokensOf）；不要求 deriveEvidence 在生产调用（它只作诊断口径）',
+          importsRefresh && refreshSites >= 2 && !secondImpl,
+          `import=${show(importsRefresh)} 调用处=${show(refreshSites)} 第二份实现痕迹=${show(secondImpl)}`)
+        // REL-7g 生产口径（evaluateRef）与诊断口径（deriveEvidence）与 relevanceOf **三者同源**。
+        // R8-8 之后生产路径改走 refreshRefs→evaluateRef，而 deriveEvidence 仍作为诊断口径保留 →
+        // "两份实现各说各话"的风险又回来了，必须逐样本钉住三者一致。
+        const tri = CASES.map((id) => {
+          const ev = CLAIMS_T.evaluateRef(db, CLAIM_TEXT, id)
+          const dv = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: id }])
+          const direct = CLAIMS_T.relevanceOf(CLAIM_TEXT, memTextOf(db, id))
+          return { id, eval: String(ev?.status ?? ''), inValid: (dv?.valid ?? []).length === 1, ok: direct?.ok === true }
+        })
+        check(CAT.MISMATCH, 'REL-7g 三者同源：evaluateRef.status === "valid" ⟺ deriveEvidence 放进 valid 侧 ⟺ relevanceOf.ok === true（逐样本，4 个样本覆盖 valid/irrelevant）',
+          tri.every((x) => (x.eval === 'valid') === x.inValid && x.inValid === x.ok), show(tri))
+      })
+
+      // ── 裁决 R8-8（方案 2）：`evidence_refs` = **引用尝试记录**（EV2-0…EV2-7）─────────────
+      // 人类裁决要点：
+      //   · evidence_refs **不只是有效证据集合**，而是 self_claim 的**引用尝试记录**——
+      //     记忆被删除时若直接丢弃引用，恢复后系统不知道曾引用过、maintain 无法重评、也无法审计"当初为什么没计入"；
+      //   · 每条至少含 memory_id / status / reason / first_seen_at / last_checked_at / status_history；
+      //   · 状态至少覆盖 valid（计入）/ irrelevant / boundary / unavailable（已删或不可访问）/ invalid（引用本身无效）；
+      //   · 计数规则：`evidence_count = count(distinct memory_id) WHERE status='valid'`，
+      //     它数的是**当前有效证据数量**，**不是引用尝试总数**；
+      //   · 历史状态是**审计依据**，不得被普通 maintain 或清理操作抹除。
+      // 每条都走端到端：memory.encode(evidence=[{memory_id}]) → 库内 evidence_refs / evidence_count → memory.maintain。
+      tBlock('EV2-0', '引用尝试记录的状态集与最小字段', () => {
+        const REF = CLAIMS_T.REF_STATUS
+        const need = ['valid', 'irrelevant', 'boundary', 'unavailable', 'invalid']
+        const vals = REF && typeof REF === 'object' ? Object.values(REF).map(String) : []
+        check(CAT.MISSING, 'EV2-0a REF_STATUS 必须显式声明且覆盖 5 类状态（valid / irrelevant / boundary / unavailable / invalid）',
+          need.every((s) => vals.includes(s)), `REF_STATUS=${show(REF)}`)
+        const db = freshDb()
+        const api = tApi(db)
+        seedRelevant(db, 'seed_r0')
+        encRefs(api, ['seed_r0'], T_A, 'ev20')
+        const rec = refsOf(claimRowOf(db))[0] ?? {}
+        const KEYS = ['memory_id', 'status', 'reason', 'first_seen_at', 'last_checked_at', 'status_history']
+        const missing = KEYS.filter((k) => !(k in rec))
+        check(CAT.MISMATCH, 'EV2-0b 每条记录至少含 memory_id / status / reason / first_seen_at / last_checked_at / status_history（可审计的最小字段集）',
+          missing.length === 0 && Array.isArray(rec.status_history), `缺字段=${show(missing)} record=${show(rec)}`)
+      })
+
+      // EV2-1 **无效引用被保留，但不计数**（引用本身无效：记忆不存在）
+      tBlock('EV2-1', '无效引用被保留但不计数', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        encRefs(api, ['seed_nope'], T_A, 'ev21')
+        const m = maintainAt(api, T_A + 8 * DAY)
+        const row = claimRowOf(db)
+        const refs = refsOf(row)
+        check(CAT.MISMATCH, 'EV2-1a 引用一条**不存在**的记忆 → 该引用必须被**保留**在 evidence_refs（1 条），不是被丢掉',
+          refs.length === 1 && String(refs[0]?.memory_id) === 'seed_nope', `refs=${show(refs)}`)
+        check(CAT.MISMATCH, 'EV2-1b 保留的记录带 status = "invalid" 且 reason = MEMORY_NOT_FOUND（引用本身无效）',
+          statusOf(refs, 'seed_nope') === 'invalid' && String(reasonOf(refs, 'seed_nope')) === 'MEMORY_NOT_FOUND',
+          `status=${show(statusOf(refs, 'seed_nope'))} reason=${show(reasonOf(refs, 'seed_nope'))}`)
+        check(CAT.MISMATCH, 'EV2-1c count 只数 valid → evidence_count = 0（引用尝试 1 条，有效证据 0 条）；不激活',
+          Number(row?.evidence_count) === 0 && Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `evidence_count=${show(row?.evidence_count)} claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+        check(CAT.MISMATCH, 'EV2-1d 跑完 maintain 后这条 invalid 记录**仍然在**（普通 maintain 不得抹除引用尝试记录）',
+          refsOf(claimRowOf(db)).length === 1 && statusOf(refsOf(claimRowOf(db)), 'seed_nope') === 'invalid',
+          `refs=${show(refsOf(claimRowOf(db)).map((r) => `${r.memory_id}:${r.status}/${r.reason}`))}`)
+      })
+
+      // EV2-2 **已删除记忆的引用被保留，且记录拒绝原因**
+      tBlock('EV2-2', '已删除记忆的引用被保留且记录原因', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        // 内容与 claim **相关**：若它有效就会被计入 → 拦下它的是"已删除"，不是关联性
+        insertMemory(db, { id: 'seed_del', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        encRefs(api, ['seed_del'], T_A, 'ev22')
+        const m = maintainAt(api, T_B)
+        const row = claimRowOf(db)
+        const refs = refsOf(row)
+        check(CAT.MISMATCH, 'EV2-2a 引用一条**已删除**记忆 → 记录被保留（1 条）；内容再相关也不得计入（evidence_count = 0）',
+          refs.length === 1 && String(refs[0]?.memory_id) === 'seed_del' && Number(row?.evidence_count) === 0,
+          `refs=${show(refs.map((r) => `${r.memory_id}:${r.status}`))} evidence_count=${show(row?.evidence_count)}`)
+        check(CAT.MISMATCH, 'EV2-2b status = "unavailable" 且 reason 非空（MEMORY_DELETED）—— 拒绝原因必须写进记录',
+          statusOf(refs, 'seed_del') === 'unavailable' && String(reasonOf(refs, 'seed_del')).length > 0
+          && String(reasonOf(refs, 'seed_del')) === 'MEMORY_DELETED',
+          `status=${show(statusOf(refs, 'seed_del'))} reason=${show(reasonOf(refs, 'seed_del'))}`)
+        check(CAT.MISMATCH, 'EV2-2c 已删除记忆不得让声称激活（跨度 8 天、claimsActivated = 0、active = 0）',
+          Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))} span=${show(spanOf(row))}`)
+      })
+
+      // EV2-3 **恢复记忆后重新评估**（不是永久保持拒绝）
+      tBlock('EV2-3', '恢复记忆后重新评估', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        insertMemory(db, { id: 'seed_back', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        encRefs(api, ['seed_back'], T_A, 'ev23')
+        const seq = []
+        seq.push(statusOf(refsOf(claimRowOf(db)), 'seed_back'))
+        maintainAt(api, T_A + DAY)
+        const beforeRow = claimRowOf(db)
+        seq.push(statusOf(refsOf(beforeRow), 'seed_back'))
+        db.prepare("UPDATE memories SET status = 'active' WHERE id = 'seed_back'").run()
+        maintainAt(api, T_A + 8 * DAY)
+        const afterRow = claimRowOf(db)
+        seq.push(statusOf(refsOf(afterRow), 'seed_back'))
+        check(CAT.MISMATCH, 'EV2-3a 恢复前：status = "unavailable"、evidence_count = 0（拦下它的是"已删除"）',
+          statusOf(refsOf(beforeRow), 'seed_back') === 'unavailable' && Number(beforeRow?.evidence_count) === 0,
+          `status=${show(statusOf(refsOf(beforeRow), 'seed_back'))} evidence_count=${show(beforeRow?.evidence_count)}`)
+        check(CAT.MISMATCH, 'EV2-3b 把记忆恢复成 active 再 maintain → 该引用重评为 status = "valid"、reason = null、evidence_count = 1（不是永久拒绝）',
+          statusOf(refsOf(afterRow), 'seed_back') === 'valid' && reasonOf(refsOf(afterRow), 'seed_back') === null
+          && Number(afterRow?.evidence_count) === 1,
+          `status=${show(statusOf(refsOf(afterRow), 'seed_back'))} reason=${show(reasonOf(refsOf(afterRow), 'seed_back'))} evidence_count=${show(afterRow?.evidence_count)}`)
+        // 反向：再删一次（走删除作业这道正门）→ 必须回落到 unavailable（重评是"每次按当前事实"，不是单向升级）
+        deleteViaJob(db, 'seed_back', iso(T_A + 9 * DAY))
+        maintainAt(api, T_A + 9 * DAY)
+        const backRow = claimRowOf(db)
+        seq.push(statusOf(refsOf(backRow), 'seed_back'))
+        check(CAT.MISMATCH, 'EV2-3c 再删一次 → 又回 "unavailable"、evidence_count 回 0（重评每次按当前事实，不是一次性单向翻转）',
+          statusOf(refsOf(backRow), 'seed_back') === 'unavailable' && Number(backRow?.evidence_count) === 0,
+          `status=${show(statusOf(refsOf(backRow), 'seed_back'))} evidence_count=${show(backRow?.evidence_count)}`)
+        check(CAT.SELF, 'EV2-3d 前提自检：同一条引用真的经历了 4 次重评（unavailable → unavailable → valid → unavailable），不是"读同一个值"',
+          same(seq, ['unavailable', 'unavailable', 'valid', 'unavailable']), `状态序列=${show(seq)}`)
+      })
+
+      // EV2-4 **恢复后仍须满足关联性才计数**（"恢复" ≠ "自动计入"）
+      tBlock('EV2-4', '恢复后仍须过关联性才计数', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        insertMemory(db, { id: 'seed_b_rel', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        insertMemory(db, { id: 'seed_b_irr', gist: '今天喝了咖啡', detail: '还买了猫粮', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        encRefs(api, ['seed_b_rel'], T_A, 'ev24a')
+        encRefs(api, ['seed_b_irr'], T_A + 3600000, 'ev24b')
+        maintainAt(api, T_A + DAY)
+        const before = refsOf(claimRowOf(db))
+        db.exec("UPDATE memories SET status = 'active' WHERE id IN ('seed_b_rel','seed_b_irr')")
+        maintainAt(api, T_A + 8 * DAY)
+        const row = claimRowOf(db)
+        const after = refsOf(row)
+        check(CAT.MISMATCH, 'EV2-4a 恢复前两条都是 "unavailable"（前提：拦下它们的是"已删除"）',
+          statusOf(before, 'seed_b_rel') === 'unavailable' && statusOf(before, 'seed_b_irr') === 'unavailable',
+          `恢复前=${show(before.map((r) => `${r.memory_id}:${r.status}`))}`)
+        check(CAT.MISMATCH, 'EV2-4b 恢复后：**相关**那条 → "valid"，**恢复后仍无关**那条 → "irrelevant"（不是"一恢复就 valid"）',
+          statusOf(after, 'seed_b_rel') === 'valid' && statusOf(after, 'seed_b_irr') === 'irrelevant',
+          `恢复后=${show(after.map((r) => `${r.memory_id}:${r.status}`))}`)
+        check(CAT.MISMATCH, 'EV2-4c evidence_count = 1（2 条引用尝试、1 条有效证据：count 不是尝试总数）',
+          Number(row?.evidence_count) === 1, `evidence_count=${show(row?.evidence_count)}`)
+        check(CAT.SELF, 'EV2-4d 无关那条的原因仍是 IRRELEVANT_EVIDENCE（"恢复"不等于"计入"，原因要写清楚）',
+          String(reasonOf(after, 'seed_b_irr')) === 'IRRELEVANT_EVIDENCE', `reason=${show(reasonOf(after, 'seed_b_irr'))}`)
+      })
+
+      // EV2-5 **重复 memory_id 不重复计数**（同一 id 多状态多历史，count 只 1）
+      tBlock('EV2-5', '重复 memory_id 不重复计数', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        seedRelevant(db, 'seed_same')
+        seedIrrelevant(db, 'seed_i9')
+        encRefs(api, ['seed_same', 'seed_same', 'seed_same'], T_A, 'ev25a')   // 同一 turn 写 3 遍
+        encRefs(api, ['seed_same', 'seed_i9'], T_A + 3600000, 'ev25b')         // 再来一次 + 另一条不同的无关 id
+        const r1 = claimRowOf(db)
+        const refs1 = refsOf(r1)
+        check(CAT.MISMATCH, 'EV2-5a 同一 memory_id 写 3 遍 + 再 encode 一次 → evidence_refs 里 seed_same **只有 1 条**记录（记录按 memory_id 去重；总记录数 = 2，另一条是不同 id）',
+          refs1.length === 2 && refs1.filter((r) => String(r?.memory_id) === 'seed_same').length === 1,
+          `记录=${show(refs1.map((r) => `${r.memory_id}:${r.status}`))}`)
+        check(CAT.MISMATCH, 'EV2-5b count = 1 —— 4 次引用尝试、2 条不同 id、其中只有 1 条 status=valid：既不是"引用条数(4)"，也不是"不同 id 数(2)"',
+          Number(r1?.evidence_count) === 1, `evidence_count=${show(r1?.evidence_count)}`)
+        // 让 seed_same 经历 valid → unavailable → valid：历史变长，记录数仍 2、count 从 0 回到 1
+        deleteViaJob(db, 'seed_same', iso(T_A + 4 * DAY))
+        maintainAt(api, T_A + 4 * DAY)
+        const countDel = Number(claimRowOf(db)?.evidence_count)
+        db.prepare("UPDATE memories SET status = 'active' WHERE id = 'seed_same'").run()
+        maintainAt(api, T_A + 8 * DAY)
+        const r3 = claimRowOf(db)
+        const refs3 = refsOf(r3)
+        check(CAT.MISMATCH, 'EV2-5c seed_same 经历 valid→unavailable→valid：**记录仍 2 条**、它的 status_history 变长（≥3 条）、count 删除时 0 / 恢复后 1',
+          refs3.length === 2 && historyOf(refs3, 'seed_same').length >= 3 && countDel === 0 && Number(r3?.evidence_count) === 1,
+          `记录数=${show(refs3.length)} history=${show(historyOf(refs3, 'seed_same').map((h) => h.status))} 删除时 count=${show(countDel)} 恢复后 count=${show(r3?.evidence_count)}`)
+      })
+
+      // EV2-6 **状态变化保留历史**（逐条追加；旧原因不得被覆盖）
+      tBlock('EV2-6', '状态变化保留历史且不覆盖旧原因', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        insertMemory(db, { id: 'seed_hist', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        encRefs(api, ['seed_hist'], T_A, 'ev26')
+        maintainAt(api, T_A + DAY)
+        const hDel = historyOf(refsOf(claimRowOf(db)), 'seed_hist')
+        db.prepare("UPDATE memories SET status = 'active' WHERE id = 'seed_hist'").run()
+        maintainAt(api, T_A + 8 * DAY)
+        const href = historyOf(refsOf(claimRowOf(db)), 'seed_hist')
+        const seq = href.map((h) => String(h?.status))
+        const unavailableEntry = href.find((h) => String(h?.status) === 'unavailable')
+        check(CAT.MISMATCH, 'EV2-6a 状态历史**逐条追加**：删除时含 "unavailable"，恢复后含 "valid"，且 "unavailable" 那条仍在（顺序在前）',
+          seq.includes('unavailable') && seq.includes('valid') && seq.indexOf('unavailable') < seq.indexOf('valid'),
+          `状态序列=${show(seq)}`)
+        check(CAT.MISMATCH, 'EV2-6b 旧原因**不得被覆盖**：那条 unavailable 历史项现在仍带 reason = MEMORY_DELETED',
+          String(unavailableEntry?.reason ?? '') === 'MEMORY_DELETED', `unavailable 条目=${show(unavailableEntry)}`)
+        check(CAT.MISMATCH, 'EV2-6c 历史只增不减：恢复后的历史长度 **严格大于** 删除时的长度（追加，不是重写整段历史）',
+          href.length > hDel.length, `删除时长度=${show(hDel.length)} 恢复后长度=${show(href.length)}`)
+        check(CAT.SELF, 'EV2-6d 每条历史项都带 status 与 at（可审计的最小字段，不能是裸字符串）',
+          href.length > 0 && href.every((h) => typeof h?.status === 'string' && h?.at !== undefined && h?.at !== null),
+          `history=${show(href)}`)
+      })
+
+      // EV2-7 **重复执行 maintain 的确定性与幂等性**
+      tBlock('EV2-7', '重复 maintain 的确定性与幂等性', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        seedRelevant(db, 'seed_r0')
+        seedIrrelevant(db, 'seed_i2')
+        encRefs(api, ['seed_r0'], T_A, 'ev27a')
+        encRefs(api, ['seed_i2'], T_A + 3600000, 'ev27b')
+        const T1 = T_A + 8 * DAY
+        maintainAt(api, T1)
+        const first = String(claimRowOf(db)?.evidence_refs)
+        const count1 = Number(claimRowOf(db)?.evidence_count)
+        maintainAt(api, T1)                                  // 同一时刻再来一次
+        const second = String(claimRowOf(db)?.evidence_refs)
+        const count2 = Number(claimRowOf(db)?.evidence_count)
+        check(CAT.MISMATCH, 'EV2-7a 同一时刻连续两次 maintain → evidence_refs **逐字节相同**、evidence_count 相同（确定性）',
+          first === second && count1 === count2, `count ${show(count1)}→${show(count2)} ｜ 逐字节相同=${show(first === second)}`)
+        const lenBefore = refsOf(claimRowOf(db)).map((r) => (r.status_history ?? []).length)
+        maintainAt(api, T1 + 3600000)                        // 更晚的时刻，状态没变
+        const row3 = claimRowOf(db)
+        const lenAfter = refsOf(row3).map((r) => (r.status_history ?? []).length)
+        check(CAT.MISMATCH, 'EV2-7b 换一个更晚时刻再 maintain、状态未变 → 每条引用的 status_history 长度**不变**、evidence_count 不变（幂等：重跑不追加）',
+          same(lenAfter, lenBefore) && Number(row3?.evidence_count) === count2,
+          `history 长度 ${show(lenBefore)} → ${show(lenAfter)} ｜ count=${show(row3?.evidence_count)}`)
       })
 
       // EXP-1 **实验参数回归**（⚠️ EXPERIMENTAL：非文档规定、不计入正式设计符合性）

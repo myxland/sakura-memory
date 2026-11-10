@@ -120,3 +120,104 @@ export function deriveEvidence(db, claimText, refs = [], { minRatio = RELEVANCE_
   }
   return { valid, invalid, distinctMemoryIds: [...seen], count: seen.size }
 }
+/**
+ * 裁决 R8-8（2026-11-10，方案 2）：`evidence_refs` **不再只是"有效证据集合"**，
+ * 而是**引用尝试记录**：每次尝试都留存，带状态、原因、首次/最近检查时间与**状态历史**。
+ *
+ * 理由（人类原文）：记忆被删除时若直接丢弃引用 → 恢复后系统不知道曾引用过、maintain 无法重评、
+ * 也无法审计"当初为什么没计入"。仅存有效引用牺牲了**可恢复性**与**可审计性**。
+ *
+ * 状态表（是否计入 evidence_count 见最后一项）：
+ *   valid       引用有效且关联性通过       → **计入**
+ *   irrelevant  记忆存在但关联性不通过     → 不计入
+ *   boundary    关联性不确定               → 不计入
+ *   unavailable 记忆已删除或暂不可访问     → 不计入
+ *   invalid     引用本身无效（不存在/空）   → 不计入
+ *
+ * 计数规则：count(distinct memory_id) WHERE status === 'valid'。
+ * 历史约束：状态变化**只能追加** status_history，**不得覆盖**原来的拒绝原因；
+ *           重复 maintain 且状态未变时**不追加**历史（幂等）。
+ */
+export const REF_STATUS = Object.freeze({
+  VALID: 'valid', IRRELEVANT: 'irrelevant', BOUNDARY: 'boundary', UNAVAILABLE: 'unavailable', INVALID: 'invalid',
+})
+
+/** 把 refValidityOf 的失败原因映射到 v2 状态 */
+function statusOfInvalidReason(reason) {
+  const r = String(reason ?? '')
+  if (r === 'MEMORY_NOT_FOUND' || r === 'EMPTY_REF' || r === 'MEMORY_UNREADABLE') return REF_STATUS.INVALID
+  return REF_STATUS.UNAVAILABLE // deleted / forgotten / tombstoned / quarantined / superseded / candidate
+}
+
+/**
+ * 重新评估**单条**引用尝试的当前状态（纯读，不写库）。
+ * @returns {{ memory_id:string, status:string, reason:string|null, ratio:number|null }}
+ */
+export function evaluateRef(db, claimText, memoryId, { minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
+  const mid = String(memoryId ?? '')
+  if (!mid) return { memory_id: null, status: REF_STATUS.INVALID, reason: 'EMPTY_REF', ratio: null }
+  const v = refValidityOf(db, mid)
+  if (!v.ok) return { memory_id: mid, status: statusOfInvalidReason(v.reason), reason: v.reason, ratio: null }
+  const rel = relevanceOf(claimText, `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`, { minRatio })
+  if (!rel.ok) return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: rel.ratio }
+  return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: rel.ratio }
+}
+
+/**
+ * 把"新尝试的引用"合并进"已有尝试记录"，并**按当前事实重评全部引用**（方案 2 的核心）。
+ *
+ * - 同 memory_id：保留 first_seen_at（首次尝试时间），更新 last_checked_at；
+ * - 状态**变化**时追加 status_history；状态未变**不追加**（幂等）；
+ * - 旧格式（v1：只有 {memory_id, at, relevance}）自动升级：补 status/reason/history（起点头记 'legacy'）；
+ * - 返回 { refs, count }，count = status === 'valid' 的**不同** memory_id 数。
+ */
+export function refreshRefs(db, claimText, existing = [], incoming = [], { at = null, minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
+  const nowAt = at ?? new Date().toISOString()
+  const byId = new Map()
+  const order = []
+  const pushRaw = (raw) => {
+    const mid = String(raw?.memory_id ?? raw?.memoryId ?? raw?.id ?? '')
+    if (!mid) return
+    if (!byId.has(mid)) { byId.set(mid, raw); order.push(mid) }
+  }
+  for (const r of Array.isArray(existing) ? existing : []) pushRaw(r)
+  for (const r of Array.isArray(incoming) ? incoming : []) pushRaw(r)
+
+  const refs = []
+  const seenValid = new Set()
+  for (const mid of order) {
+    const raw = byId.get(mid) ?? {}
+    const prevStatus = raw.status ?? null
+    const prevReason = raw.reason ?? null
+    const firstSeenAt = raw.first_seen_at ?? raw.at ?? nowAt
+    const history = Array.isArray(raw.status_history) ? [...raw.status_history] : []
+    // v1 旧格式没有 status → 记一条 legacy 起点，保证"原来的拒绝原因"不丢
+    if (prevStatus === null && history.length === 0) {
+      history.push({ status: 'legacy', reason: raw.reason ?? null, at: raw.at ?? firstSeenAt })
+    }
+    const now = evaluateRef(db, claimText, mid, { minRatio })
+    const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
+    if (changed) history.push({ status: now.status, reason: now.reason ?? null, at: nowAt })
+    refs.push({
+      memory_id: mid,
+      status: now.status,
+      reason: now.reason ?? null,
+      ratio: now.ratio,
+      first_seen_at: firstSeenAt,
+      last_checked_at: nowAt,
+      status_history: history,
+    })
+    if (now.status === REF_STATUS.VALID) seenValid.add(mid)
+  }
+  return { refs, count: seenValid.size }
+}
+
+/** 从已存的 refs 记录里取出"当前计入"的记忆 id（供告警/诊断用） */
+export function validIdsOf(refs = []) {
+  const out = new Set()
+  for (const r of Array.isArray(refs) ? refs : []) {
+    if (String(r?.status ?? '') === REF_STATUS.VALID) out.add(String(r.memory_id))
+  }
+  return [...out]
+}
+

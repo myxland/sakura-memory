@@ -549,6 +549,12 @@ export const RESERVED_EXPORTS = Object.freeze({
   'registry.js:API_TIERS': 'Q4 裁决登记：13 个方法的三档公开边界（口径常量，供宿主与判据读）',
   'registry.js:API_TIER_STATUS': 'Q4 裁决的三态（decided / implementation pending / verification pending），供状态台账读',
   'api.js:WRITE_METHODS': '口径清单：有副作用的方法（8 个带 key + H-10 的 maintain），供宿主/判据核对权限与审计面',
+  // 裁决 R8-8（方案 2）：evidence_refs 引用尝试记录（状态机 + 历史 + 恢复重评）
+  'claims.js:REF_STATUS': '引用尝试的状态枚举（valid 计入 / irrelevant·boundary·unavailable·invalid 不计）',
+  'claims.js:evaluateRef': '按当前事实重评单条引用尝试（有效性 + 关联性 → 状态）',
+  'claims.js:refreshRefs': '合并新旧尝试 + 按当前事实重评全部引用；状态变化只追加历史（幂等），旧格式自动升级',
+  'claims.js:validIdsOf': '从 refs 记录取当前计入的记忆 id（诊断/告警用）',
+  'claims.js:deriveEvidence': '判据/诊断用的纯计算版本（返回 valid/invalid/count）；生产写侧与激活侧走 refreshRefs',
   // 裁决 R8-5：0.5 是**实验参数**，不是正式阈值
   'claims.js:RELEVANCE_MIN_RATIO_EXPERIMENTAL': '关联性判定的**实验默认值** 0.5（裁决 R8-5：不得作为正式验收依据，待标注样本校准）',
   // R8-2（裁决 2026-11-10）：声称证据的关联性/有效性校验与派生计数

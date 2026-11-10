@@ -6,7 +6,7 @@ import { recordRelationshipEvent, applyRelationEvent } from './relation.js'
 import { applyDrift } from './persona.js'
 import { recordStumble, solidifySkill } from './learn.js'
 import { runOuterGates, EVIDENCE_GATE } from './locks.js'
-import { normalizeText, deriveEvidence } from './claims.js'
+import { normalizeText, refreshRefs } from './claims.js'
 import { runGates, DEFAULT_GATES, lockOfDim, TRAIT_DIMS } from './locks.js'
 import { passesGate as decayPassesGate, strengthAtT, lifecycleState } from './decay.js'
 /**
@@ -488,9 +488,12 @@ export function createApi(options = {}) {
             // 合并新旧引用（按 memory_id 去重），再按"当前有效引用"重算
             let prev = []
             try { prev = JSON.parse(String(row?.evidence_refs ?? '[]')) } catch { prev = [] }
-            const merged = [...prev, ...refsIn.map((r) => ({ ...(typeof r === 'object' ? r : { memory_id: r }), at: String(at) }))]
-            const derived = deriveEvidence(db, claimRaw, merged)
-            const refsJson = JSON.stringify(derived.valid)
+            // 裁决 R8-8（方案 2）：**保留全部引用尝试**（有效/无关/不可用/无效），带状态、原因与历史；
+            // count 仍只数 status==='valid' 的不同 memory_id。
+            const incoming = refsIn.map((r) => (typeof r === 'object' ? { ...r } : { memory_id: r }))
+            const refreshed = refreshRefs(db, claimRaw, prev, incoming, { at: String(at) })
+            const refsJson = JSON.stringify(refreshed.refs)
+            const derived = { count: refreshed.count }
             const activeFlag = 0 // 激活只由 maintain 判定（按当前有效引用重算），写入侧不置 1
             if (row) {
               db.prepare('UPDATE self_claims SET evidence_refs = ?, evidence_count = ?, last_seen_at = ? WHERE id = ?')
@@ -952,13 +955,19 @@ export function createApi(options = {}) {
       if (opts.activateClaims !== false) {
         try {
           const rows = db.prepare('SELECT id, text, evidence_refs, evidence_count, first_seen_at, last_seen_at, active FROM self_claims').all()
-          const upd = db.prepare('UPDATE self_claims SET active = ?, evidence_count = ? WHERE id = ?')
+          const upd = db.prepare('UPDATE self_claims SET active = ?, evidence_count = ?, evidence_refs = ? WHERE id = ?')
           for (const row of rows) {
             // 裁决 R8-2：**不得**相信写入时算过的 evidence_count —— 记忆可能被删除/撤回，
-            // 激活判断前必须按"当前有效引用"重算（deriveEvidence 内含有效性 + 关联性两道校验）。
+            // 激活判断前必须按"当前有效引用"重算（refreshRefs 内含有效性 + 关联性两道校验，并重评已存引用）
             let refsNow = []
             try { refsNow = JSON.parse(String(row.evidence_refs ?? '[]')) } catch { refsNow = [] }
-            const evidenceCountNow = deriveEvidence(db, String(row.text ?? ''), refsNow).count
+            // R8-8：每次 maintain 都**按当前事实重评全部引用**（记忆恢复 → unavailable 可回到 valid），
+            // 状态变化只**追加**历史、不覆盖旧原因；状态不变则不追加（幂等）。
+            // ⚠️ 检查时刻必须来自**已解析的逻辑时刻**（rawMs：位置参数 → meta.nowMs → ctx.nowMs → meta.timestamp），
+            // 不是 meta.timestamp —— 否则宿主只给位置参数时 last_checked_at 会落到**墙钟**（判据作者实测）。
+            const refsCheckedAt = Number.isFinite(Number(rawMs)) ? new Date(Number(rawMs)).toISOString() : null
+            const refreshedNow = refreshRefs(db, String(row.text ?? ''), refsNow, [], { at: refsCheckedAt })
+            const evidenceCountNow = refreshedNow.count
             const first = Date.parse(String(row.first_seen_at ?? ''))
             const last = Date.parse(String(row.last_seen_at ?? ''))
             const spanDays = Number.isFinite(first) && Number.isFinite(last) ? (last - first) / 86400000 : 0
@@ -971,7 +980,7 @@ export function createApi(options = {}) {
             // 裁决 R8-2：「evidence_count 是**派生**，不是独立事实来源」——
             // 所以 **每次 maintain 都要无条件回写**派生值（原实现只在 active 翻转时才写，
             // 于是"删掉一条证据后计数仍是 3"，缓存与事实脱节；判据作者 T-9c 抓到的就是这个）。
-            upd.run(nextActive, evidenceCountNow, String(row.id))
+            upd.run(nextActive, evidenceCountNow, JSON.stringify(refreshedNow.refs), String(row.id))
             if (nextActive === 1 && Number(row.active ?? 0) !== 1) claimsActivated += 1
           }
           push('self_claims', true, `activated=${claimsActivated}`)
