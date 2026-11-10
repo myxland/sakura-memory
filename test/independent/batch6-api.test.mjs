@@ -103,6 +103,7 @@ const UNDECIDED = [
   '【登记·已知局限（T 节）】`encode` 判定"ctx 有没有给时间"用的是**哨兵比较**：`fromCtx !== "1970-01-01T00:00:00.000Z"` 才认 ctx 的值（`core/api.js` encode 的 `at`）。后果：调用方**显式**把 `ctx.now` 设成 epoch（=1970）时，会被当成"没给"，从而被 `meta.timestamp` 覆盖。这个口子在"不允许无声回落 epoch"的语义下是自洽的（显式 epoch 与缺省 epoch 无法区分本身就是实现选择），但它意味着「`ctx.now` 严格优先于 `meta.timestamp`」有一个例外。T-3 只锁"ctx 与 meta 都给**真实时刻**时的优先级"，不锁 epoch 这个特例 —— 若将来改成"显式给了就用哨兵之外的方式记录"，T-3 不需改。',
   '【登记·已知不一致（T 节，2026-11-10）】`claims.refValidityOf` 声明"四态无效"（deleted / forgotten / tombstoned / quarantined），但 `schema.sql` 的 `memories.status` CHECK 只允许 `candidate / active / dormant / superseded / archived / deleted` 六值 → **后三态当前不可由 schema 产生**（那三个分支是防御性死分支；被拒的候选进 `quarantine` 表，不会变成 status=quarantined 的记忆）。T-12a 用 `PRAGMA ignore_check_constraints` 绕过 CHECK 锁"实现声明的契约"，T-12d 如实登记这一不一致。两条出路：① `status` CHECK 补上这三值（若将来真有这些生命周期）；② `refValidityOf` 收窄到 `deleted` 并注明其余为预留。',
   '【登记·已知局限（OB 节）】§9.2 默认消费路径：`processOutbox` 对**没有 handler** 的类型是"记 `unhandled` + 直接标 `done`"（`events.js` 的 `typeof h !== "function"` 分支）。后果：`outboxStats()` 的 `done` **混计**了"真的投递成功"与"根本没人处理"，且 `unhandled` 只存在于**当次** `outboxResult` 里，事后（换一个进程再看库）无法区分。OB-11 只锁"不得静默丢弃（必须能在当次出参里归因）"；若要事后可查，应写 `last_error=no_handler` 或给一个独立状态。',
+  '【登记·已知局限（T 节 / T-11 按 R8-4 重写时发现，2026-11-10）】`encode` 只把 `deriveEvidence` 的 **valid 侧**写进 `self_claims.evidence_refs`（`JSON.stringify(derived.valid)`）→ 被拒的引用**不入库**。后果两处：① 事后无法从库里审计"这条引用为什么没算"（invalid 侧只活在当次调用的返回值里；REL-1c / REL-3d 必须重新算一遍才能看到 reason）；② 一条"写入当时无效（已删除 / 不可读 / 尚未成为有效记忆）、之后被恢复"的引用**永久丢失**，除非调用方重新提供它。两条出路：① invalid 侧另存（如 `evidence_rejects` 列或 `audit_logs`）；② 保持现状，但在文档里写明"引用一旦被拒即不可自动恢复"。REL-1d 只锁"被拒的不入库"这一**当前口径**，不替你在两条里选。',
 ]
 
 function show(v) {
@@ -3916,13 +3917,21 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     })
   }
 
-  // ── T-7…T-10 证据的"有效性/关联性/派生计数"（裁决 R8-2，2026-11-10）──────────
+  // ── T-7…T-11 证据的"有效性/关联性/派生计数"（裁决 R8-2，2026-11-10）──────────
   // 裁决原文要点：`evidence_count = count(distinct **有效** memory_id)`，是**派生**而非事实来源；
   // 重复只计一次；无关证据不得计入；引用指向不存在/已删除 → 不计入；
   // **不得写入时算一次就永久相信**，激活时按当前有效引用重算；
   // 且 **distinct 只证明来源不同，不能代替关联性**（两个独立验收条件）。
   // 这一组是"差值可算"能成立的前提：count 一旦能被无关/重复引用灌水，
   // T-4 的"≥3 条"就只是个数字游戏。
+  //
+  // 【T-11 已按裁决 R8-4（2026-11-10）整体重写】旧 T-11 是"ratio 恰好 0.5 通过 / 0.49 不通过"的
+  // **阈值边界**形态——那把实验参数当成了正式设计命题。人类裁决：`minRatio = 0.5` **是实验参数、
+  // 不是正式阈值、不得作为正式验收依据**，T-11 必须改成验证「关联性约束**确实生效**」。
+  // 现形态 = REL-1…REL-7（正式设计符合性）+ EXP-1（实验参数回归，明确标注 EXPERIMENTAL）。
+  // 且每条都要求**端到端**证据：`memory.encode(evidence=[{memory_id}])` → 库内 `self_claims.evidence_count`
+  // → `memory.maintain` → `self_claims.active`；只断言 `relevanceOf()` 的返回值被视为**不成立**
+  // （会漏掉"函数通过、但激活路径根本没用它的结果"的假通过）。
   {
     /** count 归一：没有行 = 0（"不建行"与"行内 count=0"都是合法口径） */
     const countOf = (db) => { const r = db.prepare('SELECT evidence_count, active FROM self_claims').get(); return r ? Number(r.evidence_count) : 0 }
@@ -4022,24 +4031,321 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         `相关=${show(relOk)} 无关=${show(relBad)}`)
     })
 
-    // T-11 关联性阈值的边界（含等号）：minRatio = 0.5 是**自设**阈值，不是文档数字
-    // 为什么必须钉边界：0.5 一旦被"顺手改成 >"，"正好过半"的证据会静默失格；
-    // 而它又没有文档出处（§6.6 只说"关联性校验"，没给比例）→ 判据既锁边界也标注来源。
-    tBlock('T-11', '关联性阈值边界', () => {
-      // claim「我很有耐心」→ 4 个 bigram：我很 / 很有 / 有耐 / 耐心
-      const half = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很很有')      // 命中 2/4 = 0.5（正好一半）
-      const quarter = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很')        // 命中 1/4 = 0.25
-      const strict = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很很有', { minRatio: 0.5001 })
-      check(CAT.MISMATCH, 'T-11a 边界含等号：ratio 恰好 0.5（2/4）→ ok = true（阈值比较是 >=，不是 >）',
-        Number(half?.ratio) === 0.5 && half?.ok === true, `ratio=${show(half?.ratio)} ok=${show(half?.ok)}`)
-      check(CAT.MISMATCH, 'T-11b 边界另一侧：ratio 0.25（1/4）→ ok = false（"过半"不是"有一点就算"）',
-        Number(quarter?.ratio) === 0.25 && quarter?.ok === false, `ratio=${show(quarter?.ratio)} ok=${show(quarter?.ok)}`)
-      check(CAT.MISMATCH, 'T-11c 严格小于不通过：同一个 ratio=0.5 的文本，minRatio 抬到 0.5001 → ok = false',
-        Number(strict?.ratio) === 0.5 && strict?.ok === false, `ratio=${show(strict?.ratio)} ok=${show(strict?.ok)}`)
-      check(CAT.MISMATCH, 'T-11d 默认阈值（不传 minRatio）就是 0.5 → 0.5 过 / 0.25 不过（口径标注：minRatio=0.5 是**实现自设阈值**、非文档规定，§6.6 未给比例；判据只锁"边界含等号 + 可复算"）',
-        half?.ok === true && quarter?.ok === false,
-        `默认阈值实测：0.5 → ${show(half?.ok)}，0.25 → ${show(quarter?.ok)} ｜ 来源：core/claims.js relevanceOf 的默认参数 { minRatio = 0.5 }`)
-    })
+    // ── T-11 关联性约束**确实生效**（裁决 R8-4，2026-11-10：人类裁决重写 T-11）──────────────
+    // 裁决原文要点（R8-4）：
+    //   · `minRatio = 0.5` 是判据作者自设的**经验值**，**不得**作为正式验收依据；
+    //   · 正式口径 =「关联性**必须通过**，但第一版不规定未经验证的固定数值阈值」；
+    //   · **证据数量阈值（count(distinct memory_id) ≥ 3）与关联性阈值是两种不同规则，不得互相替代**。
+    // 因此旧 T-11 的「ratio 恰好 0.5 过 / 0.49 不过」**整块删除**（那是把实验参数当设计规定），改成：
+    //   REL-1 无关不计入（端到端）        REL-2 相关照常计入（正向对照，防"一律拒绝即安全"）
+    //   REL-3 1 相关 + 2 无关 → 1         REL-4 同一 memory_id 重复只计一次
+    //   REL-5 无效 / 已删 / 不可访问不计入 REL-6 数量 ≠ 关联性（三条都无关 vs 三条都相关）
+    //   REL-7 relevanceOf 与 deriveEvidence **同源**（结论 + 比值 + 旋钮 + 调用点文本口径 + 静态单源）
+    //   EXP-1 0.5 = **实验参数回归**（EXPERIMENTAL：非文档规定、不计入设计符合性）
+    // 每条都要求**端到端**证据链：memory.encode(evidence=[{memory_id}]) → 库内 self_claims.evidence_count
+    //   → memory.maintain → self_claims.active。理由：只测 relevanceOf() 的返回值，会漏掉
+    //   "关联性函数自己通过、但激活路径根本没用它的结果"这种**假通过**。
+    //   本节的鉴别力已由反向验证钉住（%TEMP% 克隆里改 core）：M1 去掉关联性校验 → REL-1/REL-3/REL-6 红；
+    //   M2 deriveEvidence 一律 return {count:0} → REL-2 红；M3 算出关联性但丢掉不用 → REL-1/REL-6 红。
+    {
+      /** 唯一驱动入口：一次 encode 带 n 条引用（引用就是 turn 里的 evidence） */
+      const encRefs = (api, ids, ms, key) => api['memory.encode'](
+        claimTurn(ids.map((id) => ({ memory_id: id }))), { timestamp: iso(ms), idempotency_key: key }, {})
+      const claimRowOf = (db) => db.prepare('SELECT * FROM self_claims').get()
+      /** 与 deriveEvidence 完全相同的记忆文本拼法（gist + '\n' + detail），供 REL-7 直接比对 */
+      const memTextOf = (db, id) => {
+        const r = db.prepare('SELECT gist, detail FROM memories WHERE id = ?').get(String(id))
+        return r ? `${r.gist ?? ''}\n${r.detail ?? ''}` : ''
+      }
+      /** 把同一串 id 直接喂 deriveEvidence，读"为什么没算"（invalid 侧原因） */
+      const classify = (db, ids, opts) => {
+        const dv = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, ids.map((id) => ({ memory_id: id })), opts)
+        return {
+          count: Number(dv?.count),
+          valid: (dv?.valid ?? []).map((x) => String(x.memory_id)),
+          invalid: (dv?.invalid ?? []).map((x) => `${String(x.memory_id)}:${String(x.reason)}`),
+        }
+      }
+
+      // REL-1 无关证据**不计入**（3 条不同 id，全部与 claim 无关，跨度故意跨 8 天）
+      tBlock('REL-1', '无关证据不计入（端到端）', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        const IDS = ['seed_i0', 'seed_i1', 'seed_i2']
+        for (const id of IDS) seedIrrelevant(db, id)
+        // 时间跨 8 天：拦下它的只能是**关联性**，不是跨度（跨度上界 365 天，8 天完全合法）
+        encRefs(api, ['seed_i0'], T_A, 'rel1_0')
+        encRefs(api, ['seed_i1'], T_A + 3600000, 'rel1_1')
+        encRefs(api, ['seed_i2'], T_B, 'rel1_2')
+        const row = claimRowOf(db)
+        const m = api['memory.maintain'](T_B + 3600000, {})
+        const why = classify(db, IDS)
+        check(CAT.MISMATCH, 'REL-1a 3 条**不同** memory_id、全部与 claim 无关 → 库里 self_claims.evidence_count = 0（无关证据不得计入）',
+          Number(row?.evidence_count) === 0,
+          `evidence_count=${show(row?.evidence_count)} evidence_refs=${show(row?.evidence_refs)}`)
+        check(CAT.MISMATCH, 'REL-1b 再跑 maintain（此时跨度已 8 天；若按 distinct 条数计 ≥3 也已"达标"）→ claimsActivated = 0 且库里 active = 0',
+          Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))} spanDays=${show(spanOf(row))}`)
+        check(CAT.MISMATCH, 'REL-1c 这三条**确实被拒绝**、不是"没算"：deriveEvidence 把它们全放进 invalid 侧、reason = IRRELEVANT_EVIDENCE',
+          why.count === 0 && why.valid.length === 0 && why.invalid.length === 3
+          && why.invalid.every((s) => s.endsWith(':IRRELEVANT_EVIDENCE')),
+          `count=${show(why.count)} valid=${show(why.valid)} invalid=${show(why.invalid)}`)
+        check(CAT.MISMATCH, 'REL-1d 被拒的引用**不入库**：self_claims.evidence_refs 一条都不含（写入侧只存通过校验的引用，不是"存进去但不算"）',
+          same(refsOf(row), []) && IDS.every((id) => !String(row?.evidence_refs ?? '').includes(id)),
+          `evidence_refs=${show(row?.evidence_refs)}`)
+        check(CAT.SELF, 'REL-1e 前提自检（否则 REL-1a 可能是"根本没走到证据入账"的假绿）：self_claims 行存在、last_seen_at = 最后一次 encode 的时刻',
+          Boolean(row) && String(row?.last_seen_at) === iso(T_B), `row=${show(row)}`)
+      })
+
+      // REL-2 相关证据**正常计入**（正向对照：防止"一律拒绝证据"被当成安全）
+      tBlock('REL-2', '相关证据正常计入（正向对照）', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        const IDS = ['seed_r0', 'seed_r1', 'seed_r2']
+        for (const id of IDS) seedRelevant(db, id)
+        encRefs(api, ['seed_r0'], T_A, 'rel2_0')
+        encRefs(api, ['seed_r1'], T_A + 3600000, 'rel2_1')
+        encRefs(api, ['seed_r2'], T_B, 'rel2_2')
+        const row = claimRowOf(db)
+        const why = classify(db, IDS)
+        const m = api['memory.maintain'](T_B + 3600000, {})
+        const after = claimRowOf(db)
+        check(CAT.MISMATCH, 'REL-2a 3 条**不同且相关**的有效引用 → evidence_count = 3（不是 0：不许用"一律拒绝证据"假装安全）',
+          Number(row?.evidence_count) === 3, `evidence_count=${show(row?.evidence_count)} refs=${show(refsOf(row))}`)
+        check(CAT.MISMATCH, 'REL-2b 三条都在 valid 侧（invalid 侧 0 条），各自带可复算的 relevance 比值',
+          why.count === 3 && why.valid.length === 3 && why.invalid.length === 0,
+          `count=${show(why.count)} valid=${show(why.valid)} invalid=${show(why.invalid)}`)
+        check(CAT.MISMATCH, 'REL-2c 跨 8 天 → maintain 后 claimsActivated = 1、库里 active = 1（"计入"必须一路走到激活）',
+          Number(m?.data?.claimsActivated) === 1 && activeOf(db) === 1,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(after?.active)}`)
+        // REL-2d 非恒真差分：同样的 3 次 encode、同样的跨度，只把第 3 条换成无关 → 2，且不激活
+        const db2 = freshDb()
+        const api2 = tApi(db2)
+        seedRelevant(db2, 'seed_r0'); seedRelevant(db2, 'seed_r1'); seedIrrelevant(db2, 'seed_i2')
+        encRefs(api2, ['seed_r0'], T_A, 'rel2d_0')
+        encRefs(api2, ['seed_r1'], T_A + 3600000, 'rel2d_1')
+        encRefs(api2, ['seed_i2'], T_B, 'rel2d_2')
+        const r2 = claimRowOf(db2)
+        const m2 = api2['memory.maintain'](T_B + 3600000, {})
+        check(CAT.MISMATCH, 'REL-2d 差分（证明 REL-2a 的 3 不是常量）：同样 3 次 encode / 同样跨度，只把第 3 条换成无关 → evidence_count = 2、active = 0',
+          Number(r2?.evidence_count) === 2 && activeOf(db2) === 0 && Number(m2?.data?.claimsActivated) === 0,
+          `evidence_count=${show(r2?.evidence_count)} active=${show(activeOf(db2))} claimsActivated=${show(m2?.data?.claimsActivated)}`)
+      })
+
+      // REL-3 混合：1 条相关 + 2 条无关（3 个不同 id）→ 恰好 1
+      tBlock('REL-3', '混合：1 相关 + 2 无关', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        seedRelevant(db, 'seed_r0'); seedIrrelevant(db, 'seed_i1'); seedIrrelevant(db, 'seed_i2')
+        encRefs(api, ['seed_r0'], T_A, 'rel3_0')
+        encRefs(api, ['seed_i1'], T_A + 3600000, 'rel3_1')
+        encRefs(api, ['seed_i2'], T_B, 'rel3_2')
+        const row = claimRowOf(db)
+        const why = classify(db, ['seed_r0', 'seed_i1', 'seed_i2'])
+        const m = api['memory.maintain'](T_B + 3600000, {})
+        check(CAT.MISMATCH, 'REL-3a 1 条相关 + 2 条无关（3 个不同 id）→ evidence_count = 1（无关的那两条不凑数）',
+          Number(row?.evidence_count) === 1, `evidence_count=${show(row?.evidence_count)}`)
+        check(CAT.MISMATCH, 'REL-3b 库里 evidence_refs 只留下相关的那一条（不是"三条都留着、只是不数"）',
+          same(refsOf(row).map((r) => String(r?.memory_id ?? '')), ['seed_r0']), `evidence_refs=${show(row?.evidence_refs)}`)
+        check(CAT.MISMATCH, 'REL-3c 条数 1 < 3 → 跨度 8 天也不得激活（claimsActivated = 0、active = 0）',
+          Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+        check(CAT.MISMATCH, 'REL-3d 分类同源：valid = [seed_r0]、invalid = 两条 IRRELEVANT_EVIDENCE',
+          same(why.valid, ['seed_r0']) && why.invalid.length === 2 && why.invalid.every((s) => s.endsWith(':IRRELEVANT_EVIDENCE')),
+          `valid=${show(why.valid)} invalid=${show(why.invalid)}`)
+      })
+
+      // REL-4 同一个 memory_id 重复引用**只计一次**
+      tBlock('REL-4', '重复引用只计一次', () => {
+        // ① 跨 3 次 encode（T_A / +1h / T_B，跨度 8 天）
+        const db = freshDb()
+        const api = tApi(db)
+        seedRelevant(db, 'seed_r0')
+        encRefs(api, ['seed_r0'], T_A, 'rel4_0')
+        encRefs(api, ['seed_r0'], T_A + 3600000, 'rel4_1')
+        encRefs(api, ['seed_r0'], T_B, 'rel4_2')
+        const row = claimRowOf(db)
+        const m = api['memory.maintain'](T_B + 3600000, {})
+        check(CAT.MISMATCH, 'REL-4a 同一 memory_id 在 3 次 encode 里各引一次（相关且有效）→ evidence_count = 1',
+          Number(row?.evidence_count) === 1, `evidence_count=${show(row?.evidence_count)} refs=${show(refsOf(row))}`)
+        check(CAT.MISMATCH, 'REL-4b 重复引用在库里只留 1 条（去重发生在写入侧，不是靠"读取时再算一遍"）',
+          refsOf(row).length === 1 && String(refsOf(row)[0]?.memory_id) === 'seed_r0', `refs=${show(refsOf(row))}`)
+        check(CAT.MISMATCH, 'REL-4c 条数 1 < 3 → 跨度 8 天也不得激活（去重后的条数才是真条数）',
+          Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+        // ② 同一个 turn 里把同一 id 写 3 遍
+        const db2 = freshDb()
+        const api2 = tApi(db2)
+        seedRelevant(db2, 'seed_r0')
+        encRefs(api2, ['seed_r0', 'seed_r0', 'seed_r0'], T_A, 'rel4_turn')
+        check(CAT.MISMATCH, 'REL-4d 同一个 turn 里把同一 id 写 3 遍 → evidence_count 仍 = 1（去重不依赖"分几次 encode"）',
+          Number(claimRowOf(db2)?.evidence_count) === 1,
+          `evidence_count=${show(claimRowOf(db2)?.evidence_count)} refs=${show(refsOf(claimRowOf(db2)))}`)
+        // ③ 去重不得"过度"：2 条不同且相关 → 2（否则 REL-4a 的 1 可能只是"永远只算 1 条"）
+        const db3 = freshDb()
+        const api3 = tApi(db3)
+        seedRelevant(db3, 'seed_r0'); seedRelevant(db3, 'seed_r1')
+        encRefs(api3, ['seed_r0', 'seed_r1'], T_A, 'rel4_two')
+        check(CAT.MISMATCH, 'REL-4e 反向对照：2 条**不同**且相关的引用 → evidence_count = 2（去重不能把不同来源也合成一条）',
+          Number(claimRowOf(db3)?.evidence_count) === 2, `evidence_count=${show(claimRowOf(db3)?.evidence_count)}`)
+      })
+
+      // REL-5 无效 / 已删除 / 不可访问的记忆引用**不计入**
+      tBlock('REL-5', '无效 / 已删除 / 不可访问引用不计入', () => {
+        const db = freshDb()
+        const api = tApi(db)
+        // 被拒的三条记忆**内容都与 claim 相关**（若有效就会被计入）→ 拦下它们的是有效性，不是关联性
+        insertMemory(db, { id: 'seed_del', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        insertMemory(db, { id: 'seed_sup', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'superseded', created_at: iso(T_A), updated_at: iso(T_A) })
+        encRefs(api, ['seed_不存在'], T_A, 'rel5_missing')            // ① 库里没有这一行
+        encRefs(api, ['seed_del'], T_A + 3600000, 'rel5_deleted')     // ② 已删除
+        encRefs(api, ['seed_sup'], T_B, 'rel5_superseded')            // ③ 已被取代（旧事实不得当证据）
+        const row = claimRowOf(db)
+        const why = classify(db, ['seed_不存在', 'seed_del', 'seed_sup'])
+        const m = api['memory.maintain'](T_B + 3600000, {})
+        check(CAT.MISMATCH, 'REL-5a 不存在 / deleted / superseded 三条引用（内容都相关、distinct = 3、跨度 8 天）→ evidence_count = 0',
+          Number(row?.evidence_count) === 0, `evidence_count=${show(row?.evidence_count)} refs=${show(refsOf(row))}`)
+        check(CAT.MISMATCH, 'REL-5b 逐条原因：MEMORY_NOT_FOUND / MEMORY_DELETED / MEMORY_SUPERSEDED（不是笼统的"没算"）',
+          same(why.invalid, ['seed_不存在:MEMORY_NOT_FOUND', 'seed_del:MEMORY_DELETED', 'seed_sup:MEMORY_SUPERSEDED']),
+          `invalid=${show(why.invalid)}`)
+        check(CAT.MISMATCH, 'REL-5c 跨度 8 天、三条 distinct → 仍不激活（无效引用不能凑条数）',
+          Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
+          `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
+        // ④ 反向对照：同样内容、status='active' → 计入（被拦的是状态/存在性，不是内容）
+        insertMemory(db, { id: 'seed_ok', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'active', created_at: iso(T_A), updated_at: iso(T_A) })
+        const okWhy = classify(db, ['seed_ok'])
+        check(CAT.MISMATCH, 'REL-5d 反向对照：同内容但 status = active → valid 侧 1 条、count = 1（拦下三条的是状态，不是文本）',
+          okWhy.count === 1 && same(okWhy.valid, ['seed_ok']), `count=${show(okWhy.count)} valid=${show(okWhy.valid)}`)
+        // ⑤ 不可访问：库读不出来 → MEMORY_UNREADABLE，且不计入
+        const brokenDb = { prepare() { throw new Error('memory store unreadable') } }
+        const v = CLAIMS_T.refValidityOf(brokenDb, 'seed_any')
+        const dv = CLAIMS_T.deriveEvidence(brokenDb, CLAIM_TEXT, [{ memory_id: 'seed_any' }])
+        check(CAT.MISMATCH, 'REL-5e 引用**不可访问**（prepare 抛错）→ ok = false、reason = MEMORY_UNREADABLE、deriveEvidence 不计入',
+          v?.ok === false && v?.reason === 'MEMORY_UNREADABLE' && Number(dv?.count) === 0,
+          `refValidityOf=${show(v)} count=${show(dv?.count)} invalid=${show(dv?.invalid)}`)
+      })
+
+      // REL-6 **数量 ≠ 关联性**：两条分支的数量条件完全相同，唯一差别是关联性
+      tBlock('REL-6', '数量达标不能替代关联性通过', () => {
+        // 对照口径（防"两条都是 0 也算过"）：纯判定在 evidenceCount=3 / span=8 时**会**激活
+        const gate = PERSONA_T.selfClaimActivation({ evidenceCount: 3, spanDays: 8 })
+        // A 分支：3 条不同 id、**都无关**、跨度 8 天
+        const A = freshDb(); const aApi = tApi(A)
+        const IDS_A = ['seed_i0', 'seed_i1', 'seed_i2']
+        for (const id of IDS_A) seedIrrelevant(A, id)
+        encRefs(aApi, ['seed_i0'], T_A, 'rel6a_0')
+        encRefs(aApi, ['seed_i1'], T_A + 3600000, 'rel6a_1')
+        encRefs(aApi, ['seed_i2'], T_B, 'rel6a_2')
+        const rowA = claimRowOf(A)
+        const mA = aApi['memory.maintain'](T_B + 3600000, {})
+        // B 分支：3 条不同 id、**都相关**、跨度 8 天
+        const B = freshDb(); const bApi = tApi(B)
+        const IDS_B = ['seed_r0', 'seed_r1', 'seed_r2']
+        for (const id of IDS_B) seedRelevant(B, id)
+        encRefs(bApi, ['seed_r0'], T_A, 'rel6b_0')
+        encRefs(bApi, ['seed_r1'], T_A + 3600000, 'rel6b_1')
+        encRefs(bApi, ['seed_r2'], T_B, 'rel6b_2')
+        const rowB = claimRowOf(B)
+        const mB = bApi['memory.maintain'](T_B + 3600000, {})
+        check(CAT.MISMATCH, 'REL-6a 两条分支的"不同 memory_id 条数"与跨度**完全相同**（数量条件一样），唯一差别是关联性',
+          new Set(IDS_A).size === 3 && new Set(IDS_B).size === 3
+          && Math.abs(spanOf(rowA) - 8) <= 0.01 && Math.abs(spanOf(rowB) - 8) <= 0.01,
+          `A：distinct=${show(new Set(IDS_A).size)} span=${show(spanOf(rowA))} ｜ B：distinct=${show(new Set(IDS_B).size)} span=${show(spanOf(rowB))}`)
+        check(CAT.MISMATCH, 'REL-6b A（3 条不同 id、都无关）→ evidence_count = 0 且 active = 0：**数量达标不能替代关联性**',
+          Number(rowA?.evidence_count) === 0 && activeOf(A) === 0 && Number(mA?.data?.claimsActivated) === 0,
+          `evidence_count=${show(rowA?.evidence_count)} claimsActivated=${show(mA?.data?.claimsActivated)} active=${show(activeOf(A))}`)
+        check(CAT.MISMATCH, 'REL-6c B（3 条不同 id、都相关）→ evidence_count = 3 且 active = 1：同样的数量条件，关联性通过就能激活',
+          Number(rowB?.evidence_count) === 3 && activeOf(B) === 1 && Number(mB?.data?.claimsActivated) === 1,
+          `evidence_count=${show(rowB?.evidence_count)} claimsActivated=${show(mB?.data?.claimsActivated)} active=${show(activeOf(B))}`)
+        check(CAT.SELF, 'REL-6d 对照口径：selfClaimActivation({evidenceCount:3, spanDays:8}).active = true —— 若把 distinct 条数当关联性结论，A 分支就会被误激活（所以 REL-6b 不是"本来就激活不了"）',
+          gate?.active === true, `gate=${show(gate)}`)
+      })
+
+      // REL-7 `relevanceOf` 与 `deriveEvidence` **同源**（防"两份实现各说各话"）
+      tBlock('REL-7', 'relevanceOf 与 deriveEvidence 同源', () => {
+        const db = freshDb()
+        insertMemory(db, { id: 'seed_rel', gist: '很有耐心地解释了三遍', detail: '耐心', created_at: iso(T_A), updated_at: iso(T_A) })
+        insertMemory(db, { id: 'seed_irr', gist: '今天喝了咖啡', detail: '还买了猫粮', created_at: iso(T_A), updated_at: iso(T_A) })
+        insertMemory(db, { id: 'seed_part', gist: '我很', detail: '', created_at: iso(T_A), updated_at: iso(T_A) })
+        // seed_split：**只**看 gist 是无关的、加上 detail 才相关 → 专门钉"deriveEvidence 与 relevanceOf 喂的是同一段文本"
+        // （若实现只把 gist 喂给 relevanceOf，这条就会分叉：ratio 0 / 不通过 vs 判据这边 0.75 / 通过）
+        insertMemory(db, { id: 'seed_split', gist: '今天喝了咖啡', detail: '很有耐心地解释了三遍', created_at: iso(T_A), updated_at: iso(T_A) })
+        const CASES = ['seed_rel', 'seed_irr', 'seed_part', 'seed_split']
+        const rows = CASES.map((id) => {
+          const direct = CLAIMS_T.relevanceOf(CLAIM_TEXT, memTextOf(db, id))   // 若实现自己有另一套拼法，这里就分叉
+          const dv = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: id }])
+          const hitV = (dv?.valid ?? []).find((x) => String(x.memory_id) === id)
+          const hitI = (dv?.invalid ?? []).find((x) => String(x.memory_id) === id)
+          return {
+            id,
+            ok: direct?.ok,
+            ratio: Number(direct?.ratio),
+            inValid: Boolean(hitV),
+            viaRatio: hitV ? Number(hitV.relevance) : Number(hitI?.ratio),
+            reason: hitI?.reason,
+          }
+        })
+        check(CAT.MISMATCH, 'REL-7a 逐样本：(relevanceOf.ok === true) ⟺ (deriveEvidence 放进 valid 侧)，且两边算出的比值逐项相等',
+          rows.every((r) => Boolean(r.ok) === r.inValid && Math.abs(r.ratio - r.viaRatio) <= 1e-9),
+          show(rows))
+        check(CAT.SELF, 'REL-7b 样本覆盖两侧（既有 ok=true 也有 ok=false，比值不全相同）—— 否则"一致"是空的',
+          rows.some((r) => r.ok === true) && rows.some((r) => r.ok === false)
+          && new Set(rows.map((r) => r.ratio)).size >= 2,
+          show(rows.map((r) => `${r.id}:${r.ok}/${r.ratio}`)))
+        // REL-7c 同一个旋钮：minRatio 显式拧到低位 → 两个函数的结论必须**同步**改变（不是各自写死）
+        const defA = CLAIMS_T.relevanceOf(CLAIM_TEXT, memTextOf(db, 'seed_part'))
+        const defB = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_part' }])
+        const lowA = CLAIMS_T.relevanceOf(CLAIM_TEXT, memTextOf(db, 'seed_part'), { minRatio: 0.1 })
+        const lowB = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_part' }], { minRatio: 0.1 })
+        check(CAT.MISMATCH, 'REL-7c 同一个 (claim, memory)：默认口径下 relevanceOf 不通过 ⟺ deriveEvidence 不计入；把阈值旋钮显式拧到 0.1 后两者**同步**转为通过/计入（0.1 只是探针值，不是设计阈值）',
+          defA?.ok === false && Number(defB?.count) === 0 && lowA?.ok === true && Number(lowB?.count) === 1,
+          `默认：relevanceOf.ok=${show(defA?.ok)} count=${show(defB?.count)} ｜ 0.1：relevanceOf.ok=${show(lowA?.ok)} count=${show(lowB?.count)}`)
+        // REL-7d 两个调用点的文本口径：encode 传**原始** claim、maintain 传**规范化后**的 claim
+        const rawClaim = '我很，有耐心'
+        check(CAT.SELF, 'REL-7d 前提：tokensOf 内部先规范化 → 原始文本与规范化文本给出同一 token 集（这是"两个调用点不可能分叉"的机制）',
+          same(CLAIMS_T.tokensOf(rawClaim), CLAIMS_T.tokensOf(CLAIMS_T.normalizeText(rawClaim))),
+          `原始=${show(CLAIMS_T.tokensOf(rawClaim))} 规范化=${show(CLAIMS_T.tokensOf(CLAIMS_T.normalizeText(rawClaim)))}`)
+        const db2 = freshDb()
+        const api2 = tApi(db2)
+        insertMemory(db2, { id: 'seed_border', gist: '我很很有', detail: '', created_at: iso(T_A), updated_at: iso(T_A) })
+        api2['memory.encode']({ gist: rawClaim, text: rawClaim, selfClaim: rawClaim, evidence: [{ memory_id: 'seed_border' }] }, { timestamp: iso(T_A), idempotency_key: 'rel7d' }, {})
+        const writeSide = Number(claimRowOf(db2)?.evidence_count)
+        api2['memory.maintain'](T_A + 8 * DAY, {})
+        const activateSide = Number(claimRowOf(db2)?.evidence_count)
+        check(CAT.MISMATCH, 'REL-7e 端到端：写侧（原始 claim 文本）算出的 evidence_count === 激活侧（规范化后的 claim 文本）重算的 evidence_count（同一条引用在两侧不得翻案）',
+          writeSide === activateSide, `写侧=${show(writeSide)} 激活侧=${show(activateSide)}`)
+        // REL-7f 静态同源：api.js 必须从 claims.js 引入并**真的调用** deriveEvidence，且不得自写第二份关联性实现
+        const apiSrc = fs.readFileSync(path.join(CORE, 'api.js'), 'utf8')
+        const importsFromClaims = /import\s*\{[^}]*deriveEvidence[^}]*\}\s*from\s*['"]\.\/claims\.js['"]/.test(apiSrc)
+        const callSites = (apiSrc.match(/deriveEvidence\s*\(/g) ?? []).length
+        const secondImpl = /minRatio|\btokensOf\s*\(/.test(apiSrc)
+        check(CAT.MISMATCH, 'REL-7f 静态同源：api.js 从 claims.js 引入 deriveEvidence 且在**写侧 + 激活侧两处**真的调用，api.js 内没有第二份关联性实现（无 minRatio / tokensOf）',
+          importsFromClaims && callSites >= 2 && !secondImpl,
+          `import=${show(importsFromClaims)} 调用处=${show(callSites)} 第二份实现痕迹=${show(secondImpl)}`)
+      })
+
+      // EXP-1 **实验参数回归**（⚠️ EXPERIMENTAL：非文档规定、不计入正式设计符合性）
+      tBlock('EXP-1', '实验参数回归（EXPERIMENTAL）', () => {
+        const EXP = CLAIMS_T.RELEVANCE_MIN_RATIO_EXPERIMENTAL
+        const TAG = '⚠️ EXP-1 EXPERIMENTAL｜实验参数回归：0.5 是**实验参数、非文档规定、不计入设计符合性**（裁决 R8-4：0.5 是自设经验值，不得作为正式验收依据；正式口径只要求"关联性必须通过"，第一版不规定固定数值阈值）'
+        check(CAT.MISMATCH, `${TAG}：RELEVANCE_MIN_RATIO_EXPERIMENTAL = 0.5（只锁"实验值没被顺手改掉"，不是设计规定）`,
+          Number(EXP) === 0.5, `实测=${show(EXP)}`)
+        const TEXTS = ['我很很有', '我很', '很有耐心地解释了三遍', '今天喝了咖啡']
+        const pairs = TEXTS.map((t) => ({ t, def: CLAIMS_T.relevanceOf(CLAIM_TEXT, t), exp: CLAIMS_T.relevanceOf(CLAIM_TEXT, t, { minRatio: EXP }) }))
+        check(CAT.MISMATCH, `${TAG}：relevanceOf 的**默认** minRatio 就是该常量（不传 ⟺ 显式传它，逐样本 ok 与 ratio 全等）`,
+          pairs.every((p) => p.def?.ok === p.exp?.ok && Number(p.def?.ratio) === Number(p.exp?.ratio)),
+          show(pairs.map((p) => `${p.t}:${p.def?.ok}/${p.def?.ratio}`)))
+        const db = freshDb()
+        insertMemory(db, { id: 'seed_rel', gist: '很有耐心地解释了三遍', detail: '耐心' })
+        insertMemory(db, { id: 'seed_part', gist: '我很很有', detail: '' })
+        insertMemory(db, { id: 'seed_irr', gist: '今天喝了咖啡', detail: '还买了猫粮' })
+        const refs = ['seed_rel', 'seed_part', 'seed_irr'].map((id) => ({ memory_id: id }))
+        const cDef = Number(CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, refs)?.count)
+        const cExp = Number(CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, refs, { minRatio: EXP })?.count)
+        check(CAT.MISMATCH, `${TAG}：deriveEvidence 的默认 minRatio 也是该常量（默认 count ⟺ 显式传它 count）`,
+          cDef === cExp, `默认=${show(cDef)} 显式=${show(cExp)}`)
+      })
+    }
 
     // T-12 引用有效性：deleted / forgotten / tombstoned / quarantined **四态都算无效**
     // 实现里是四个字符串并列；判据逐态点名，删掉其中任何一个都会红（否则"已删除的证据"能继续凑数）。
