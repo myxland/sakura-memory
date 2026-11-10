@@ -65,10 +65,22 @@ import { RESERVED_TABLES, DOC_DIRECTIONAL_CONFLICTS, ENUM_OWN, CONSTRAINT_OWN, I
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
-const DOC_PATH = [
-  path.resolve(HERE, '..', '..', '..', '..', '心智系统-总体设计-v3.2.6.md'),
-  'E:\\WorkSpace\\DshMemory\\心智系统-总体设计-v3.2.6.md',
-].find((p) => fs.existsSync(p))
+/**
+ * 设计文档定位（工程迁到新仓 `PersonalMemory` 后修订）。
+ * ① **仓库根优先**：`test/independent/` 的上两级 = 仓库根，文档就在根上；
+ * ② `--doc=` 可显式覆盖（换基准时用，命令行留痕）；
+ * ③ **不做"向上逐级找 .git"**：那会把仓库根变成运行时变量，上层若有另一个 `.git` 会静默换锚；
+ * ④ 兜底保留旧工作区路径**只是为了不让人"临时跑不了"**，但它一旦被用到，
+ *    下面的「锚必须在本仓库内」断言会**红**——即"能用"和"合规"分开。
+ */
+const REPO_ROOT = path.resolve(HERE, '..', '..')
+const DOC_ARG = process.argv.find((a) => a.startsWith('--doc='))
+const DOC_CANDIDATES = [
+  ...(DOC_ARG ? [path.resolve(DOC_ARG.slice('--doc='.length))] : []),
+  path.join(REPO_ROOT, '心智系统-总体设计-v3.2.6.md'),
+  'E:\\WorkSpace\\DshMemory\\心智系统-总体设计-v3.2.6.md', // 旧工作区（冻结副本），仅兜底
+]
+const DOC_PATH = DOC_CANDIDATES.find((p) => fs.existsSync(p))
 
 const DAY = 86400000
 const NOW = Date.parse('2026-11-09T04:00:00.000Z') // 固定"现在"，让所有时间断言可复现
@@ -119,6 +131,17 @@ function hardFail(msg) {
 }
 if (!DOC_PATH) hardFail('找不到设计文档 心智系统-总体设计-v3.2.6.md')
 const DOC = fs.readFileSync(DOC_PATH, 'utf8')
+{
+  /* 锚自检（第一件事）：默认路径必须落在**本仓库**内 —— 旧工作区那份是冻结副本，
+     一旦被判据悄悄读走，所有"文档实测"都变成在另一份文档上做的（静默换锚）。 */
+  t('判据自检·锚：默认设计文档必须位于本仓库根（不得落到旧工作区/别的仓库；--doc= 显式覆盖除外）', () => {
+    if (DOC_ARG) { ok(true, ''); return }
+    const rel = path.relative(REPO_ROOT, DOC_PATH)
+    ok(!rel.startsWith('..') && !path.isAbsolute(rel),
+      `设计文档落在仓库外：${DOC_PATH}（仓库根=${REPO_ROOT}）—— 静默换锚，请修路径或显式 --doc=`)
+    eq(path.basename(DOC_PATH), '心智系统-总体设计-v3.2.6.md', '钉死版本的文件名')
+  })
+}
 const SQL = fs.readFileSync(path.join(CORE, 'schema.sql'), 'utf8')
 const DECAY_SRC = fs.readFileSync(path.join(CORE, 'decay.js'), 'utf8')
 
