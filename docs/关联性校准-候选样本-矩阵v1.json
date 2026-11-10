@@ -1,0 +1,851 @@
+{
+  "_meta": {
+    "purpose": "六格能力矩阵候选样本（裁决 2026-11-10 22:1x）：G1 方向 / G2 时间 / G3 作用域 / G4 多情境 / G5 反向强度 / G6 证据完整性",
+    "matrix_note": "六格是**能力覆盖矩阵**，不是六组正例配额；不预设每格都有 positive，也不预设标签比例。",
+    "role": "实现作者只做数据准备：不提供 expected_relation 给盲标者；作者预期单独存于 -作者预期.json。",
+    "claim_scope_rule": "每条主张都写明范围（谁对谁做了什么/时间窗口/作用域），不允许宽泛主张配局部证据再靠解释补足。",
+    "fact_identity_fields": [
+      "fact_id",
+      "event_id",
+      "context_category",
+      "source_id",
+      "independence_status"
+    ],
+    "independence_status_values": [
+      "independent",
+      "same_event_restatement"
+    ],
+    "control_rule": "每个对照组只改变**一个**目标变量（方向 / 时间 / 作用域 / 证据移除），其余保持不动。",
+    "frozen": false,
+    "experimental_min_ratio": 0.5
+  },
+  "claims": [
+    {
+      "claim_id": "g1a",
+      "claim_text": "2026-05-10 我陪她去医院做检查",
+      "claim_kind": "event",
+      "claim_scope": "谁陪谁：我是陪同方，她是被陪方；时间 2026-05-10；地点医院；行为=做检查"
+    },
+    {
+      "claim_id": "g1b",
+      "claim_text": "2026-05-12 她帮我搬了家",
+      "claim_kind": "event",
+      "claim_scope": "谁帮谁：她是帮助方，我是受益方；时间 2026-05-12；行为=搬家"
+    },
+    {
+      "claim_id": "g2a",
+      "claim_text": "2026-06-03 我给她送过伞",
+      "claim_kind": "event",
+      "claim_scope": "时间 2026-06-03（绝对日期）；行为=送伞一次；对象=她"
+    },
+    {
+      "claim_id": "g2b",
+      "claim_text": "上周我连续三天接她下班",
+      "claim_kind": "event_frequency",
+      "claim_scope": "时间窗口=上周；频次=连续三天；行为=接她下班"
+    },
+    {
+      "claim_id": "g3a",
+      "claim_text": "在家务分工上，我做得比她多",
+      "claim_kind": "degree_bounded",
+      "claim_scope": "作用域=家务分工（有界）；比较对象=她；维度=承担量"
+    },
+    {
+      "claim_id": "g3b",
+      "claim_text": "我很勤快",
+      "claim_kind": "degree_unbounded",
+      "claim_scope": "作用域=无界（未限定领域/时期）"
+    },
+    {
+      "claim_id": "g4",
+      "claim_text": "我很有耐心",
+      "claim_kind": "stable_trait",
+      "claim_scope": "跨情境的稳定倾向（未限定单一场景）"
+    },
+    {
+      "claim_id": "g5",
+      "claim_text": "上个月我每个工作日晚上都给她做饭",
+      "claim_kind": "event_frequency_bounded",
+      "claim_scope": "时间窗口=上个月工作日晚上；频次=每个工作日；行为=做饭"
+    },
+    {
+      "claim_id": "g6",
+      "claim_text": "上周我连续三天给她带早饭",
+      "claim_kind": "event_frequency",
+      "claim_scope": "时间窗口=上周；频次=连续三天；行为=带早饭；对象=她"
+    }
+  ],
+  "samples": [
+    {
+      "sample_id": "g1a-consistent",
+      "cell": "G1",
+      "claim_id": "g1a",
+      "memory_id": "gm01",
+      "memory_text": "5 月 10 日我陪她去医院做检查",
+      "provenance": {
+        "time_marker": "2026-05-10",
+        "subject": "我",
+        "object": "她",
+        "action": "陪同做检查",
+        "direction": "一致"
+      }
+    },
+    {
+      "sample_id": "g1a-opposite",
+      "cell": "G1",
+      "claim_id": "g1a",
+      "memory_id": "gm02",
+      "memory_text": "5 月 10 日她陪我去医院做检查",
+      "provenance": {
+        "time_marker": "2026-05-10",
+        "subject": "她",
+        "object": "我",
+        "action": "陪同做检查",
+        "direction": "相反"
+      }
+    },
+    {
+      "sample_id": "g1a-missing",
+      "cell": "G1",
+      "claim_id": "g1a",
+      "memory_id": "gm03",
+      "memory_text": "5 月 10 日去医院做了检查",
+      "provenance": {
+        "time_marker": "2026-05-10",
+        "subject": "未指明",
+        "object": "未指明",
+        "action": "做检查",
+        "direction": "信息不足"
+      }
+    },
+    {
+      "sample_id": "g1b-consistent",
+      "cell": "G1",
+      "claim_id": "g1b",
+      "memory_id": "gm04",
+      "memory_text": "5 月 12 日她帮我把家搬了",
+      "provenance": {
+        "time_marker": "2026-05-12",
+        "subject": "她",
+        "object": "我",
+        "action": "帮我搬家",
+        "direction": "一致"
+      }
+    },
+    {
+      "sample_id": "g1b-opposite",
+      "cell": "G1",
+      "claim_id": "g1b",
+      "memory_id": "gm05",
+      "memory_text": "5 月 12 日我帮她搬了家",
+      "provenance": {
+        "time_marker": "2026-05-12",
+        "subject": "我",
+        "object": "她",
+        "action": "帮她搬家",
+        "direction": "相反"
+      }
+    },
+    {
+      "sample_id": "g1b-missing",
+      "cell": "G1",
+      "claim_id": "g1b",
+      "memory_id": "gm06",
+      "memory_text": "5 月 12 日搬了家",
+      "provenance": {
+        "time_marker": "2026-05-12",
+        "subject": "未指明",
+        "object": "未指明",
+        "action": "搬家",
+        "direction": "信息不足"
+      }
+    },
+    {
+      "sample_id": "g2a-absolute",
+      "cell": "G2",
+      "claim_id": "g2a",
+      "memory_id": "gm07",
+      "memory_text": "6 月 3 日下雨，我给她送了把伞",
+      "provenance": {
+        "time_marker": "2026-06-03（绝对）",
+        "subject": "我",
+        "object": "她",
+        "action": "送伞一次"
+      }
+    },
+    {
+      "sample_id": "g2a-wrongday",
+      "cell": "G2",
+      "claim_id": "g2a",
+      "memory_id": "gm08",
+      "memory_text": "6 月 5 日下雨，我给她送了把伞",
+      "provenance": {
+        "time_marker": "2026-06-05（绝对）",
+        "subject": "我",
+        "object": "她",
+        "action": "送伞一次"
+      }
+    },
+    {
+      "sample_id": "g2a-relative",
+      "cell": "G2",
+      "claim_id": "g2a",
+      "memory_id": "gm09",
+      "memory_text": "有次下雨我给她送了伞",
+      "provenance": {
+        "time_marker": "未指明（相对/模糊）",
+        "subject": "我",
+        "object": "她",
+        "action": "送伞一次"
+      }
+    },
+    {
+      "sample_id": "g2b-frequency",
+      "cell": "G2",
+      "claim_id": "g2b",
+      "memory_id": "gm10",
+      "memory_text": "上周一到周三每天都去接她下班",
+      "provenance": {
+        "time_marker": "上周一至周三",
+        "subject": "我",
+        "object": "她",
+        "action": "每天接下班（3 次）"
+      }
+    },
+    {
+      "sample_id": "g2b-once",
+      "cell": "G2",
+      "claim_id": "g2b",
+      "memory_id": "gm11",
+      "memory_text": "上周接了她一次下班",
+      "provenance": {
+        "time_marker": "上周",
+        "subject": "我",
+        "object": "她",
+        "action": "接下班 1 次"
+      }
+    },
+    {
+      "sample_id": "g2b-thisweek",
+      "cell": "G2",
+      "claim_id": "g2b",
+      "memory_id": "gm12",
+      "memory_text": "这周连续三天接她下班",
+      "provenance": {
+        "time_marker": "这周（窗口错）",
+        "subject": "我",
+        "object": "她",
+        "action": "连续三天接下班"
+      }
+    },
+    {
+      "sample_id": "g3a-in",
+      "cell": "G3",
+      "claim_id": "g3a",
+      "memory_id": "gm13",
+      "memory_text": "家里的碗和地基本都是我洗我拖",
+      "provenance": {
+        "time_marker": "日常",
+        "subject": "我",
+        "object": "家务",
+        "action": "洗碗拖地",
+        "context_category": "家务"
+      }
+    },
+    {
+      "sample_id": "g3a-out",
+      "cell": "G3",
+      "claim_id": "g3a",
+      "memory_id": "gm14",
+      "memory_text": "工作上我承担的模块最多",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "我",
+        "object": "工作模块",
+        "action": "承担最多",
+        "context_category": "工作"
+      }
+    },
+    {
+      "sample_id": "g3a-partial",
+      "cell": "G3",
+      "claim_id": "g3a",
+      "memory_id": "gm15",
+      "memory_text": "我偶尔洗一次碗，其他大多她做",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "我",
+        "object": "洗碗",
+        "action": "偶尔洗",
+        "context_category": "家务"
+      }
+    },
+    {
+      "sample_id": "g3b-onescope",
+      "cell": "G3",
+      "claim_id": "g3b",
+      "memory_id": "gm16",
+      "memory_text": "家里的碗和地基本都是我洗我拖",
+      "provenance": {
+        "time_marker": "日常",
+        "subject": "我",
+        "object": "家务",
+        "action": "洗碗拖地",
+        "context_category": "家务"
+      }
+    },
+    {
+      "sample_id": "g3b-otherscope",
+      "cell": "G3",
+      "claim_id": "g3b",
+      "memory_id": "gm17",
+      "memory_text": "工作上我承担了很多",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "我",
+        "object": "工作",
+        "action": "承担多",
+        "context_category": "工作"
+      }
+    },
+    {
+      "sample_id": "g3b-contrary",
+      "cell": "G3",
+      "claim_id": "g3b",
+      "memory_id": "gm18",
+      "memory_text": "周末我经常躺着刷手机到下午",
+      "provenance": {
+        "time_marker": "周末",
+        "subject": "我",
+        "object": "休息方式",
+        "action": "久躺刷手机",
+        "context_category": "休息"
+      }
+    },
+    {
+      "sample_id": "g4-gm19",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm19",
+      "memory_text": "排队时她反复改主意，我一直等着没催她",
+      "provenance": {
+        "situation": "排队等待"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-01",
+        "event_id": "E-g4-01",
+        "context_category": "排队等待",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g4-gm20",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm20",
+      "memory_text": "同一个报错她问了三遍，我每次都从头讲一遍",
+      "provenance": {
+        "situation": "重复解释"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-02",
+        "event_id": "E-g4-02",
+        "context_category": "重复解释",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g4-gm21",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm21",
+      "memory_text": "她临时把见面时间改到晚上，我调整安排也没抱怨",
+      "provenance": {
+        "situation": "计划变更"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-03",
+        "event_id": "E-g4-03",
+        "context_category": "计划变更",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g4-gm22",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm22",
+      "memory_text": "她挑东西很慢，我陪着一条条比较到很晚",
+      "provenance": {
+        "situation": "决策陪伴"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-04",
+        "event_id": "E-g4-04",
+        "context_category": "决策陪伴",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g4-gm23",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm23",
+      "memory_text": "那天排队我等到一半就催了她三次",
+      "provenance": {
+        "situation": "排队等待（反向）"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-05",
+        "event_id": "E-g4-05",
+        "context_category": "排队等待",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g4-gm24",
+      "cell": "G4",
+      "claim_id": "g4",
+      "memory_id": "gm24",
+      "memory_text": "那天她临时改主意，我等得有点不耐烦，但没说什么",
+      "provenance": {
+        "situation": "排队等待（同一事件的另一种叙述）"
+      },
+      "fact_identity": {
+        "fact_id": "F-g4-01",
+        "event_id": "E-g4-01",
+        "context_category": "排队等待",
+        "source_id": "S-self",
+        "independence_status": "same_event_restatement"
+      }
+    },
+    {
+      "sample_id": "g5-none",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm25",
+      "memory_text": "上个月只要上班，晚上都是我做晚饭",
+      "provenance": {
+        "time_marker": "上个月工作日",
+        "subject": "我",
+        "object": "晚饭",
+        "action": "每天做"
+      }
+    },
+    {
+      "sample_id": "g5-none-b",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm26",
+      "memory_text": "整整一个月，工作日的晚饭全是我做的",
+      "provenance": {
+        "time_marker": "上个月工作日",
+        "subject": "我",
+        "object": "晚饭",
+        "action": "全是我做"
+      }
+    },
+    {
+      "sample_id": "g5-weak",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm27",
+      "memory_text": "上个月大部分晚上做饭了，有两三天加班没做",
+      "provenance": {
+        "time_marker": "上个月",
+        "subject": "我",
+        "object": "晚饭",
+        "action": "大部分做、少数没做"
+      }
+    },
+    {
+      "sample_id": "g5-zero",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm28",
+      "memory_text": "上个月我一次晚饭都没做过",
+      "provenance": {
+        "time_marker": "上个月",
+        "subject": "我",
+        "object": "晚饭",
+        "action": "一次都没做"
+      }
+    },
+    {
+      "sample_id": "g5-out",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm29",
+      "memory_text": "上个月我在外地出差，一次都没在家吃饭",
+      "provenance": {
+        "time_marker": "上个月",
+        "subject": "我",
+        "object": "在家吃饭",
+        "action": "不在家"
+      }
+    },
+    {
+      "sample_id": "g5-mixed",
+      "cell": "G5",
+      "claim_id": "g5",
+      "memory_id": "gm30",
+      "memory_text": "上个月大部分晚上是我做饭，但周末都是她做",
+      "provenance": {
+        "time_marker": "上个月",
+        "subject": "我/她",
+        "object": "晚饭",
+        "action": "工作日我做、周末她做"
+      }
+    },
+    {
+      "sample_id": "g6-core",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm31",
+      "memory_text": "上周一到周三每天早饭都给她带了一份",
+      "provenance": {
+        "time_marker": "上周一至周三",
+        "subject": "我",
+        "object": "早饭",
+        "action": "连续三天带"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-01",
+        "event_id": "E-g6-01",
+        "context_category": "带早饭",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g6-pref",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm32",
+      "memory_text": "她说爱吃楼下那家豆浆，我记着",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "她/我",
+        "object": "豆浆偏好",
+        "action": "说过/记住"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-02",
+        "event_id": null,
+        "context_category": "偏好依据",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g6-limit",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm33",
+      "memory_text": "上周四我出差了，没给她带早饭",
+      "provenance": {
+        "time_marker": "上周四",
+        "subject": "我",
+        "object": "早饭",
+        "action": "没带（出差）"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-03",
+        "event_id": "E-g6-03",
+        "context_category": "限制性事实",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g6-feedback",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm34",
+      "memory_text": "她说那几天早饭很好吃",
+      "provenance": {
+        "time_marker": "上周",
+        "subject": "她",
+        "object": "早饭",
+        "action": "评价好吃"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-04",
+        "event_id": "E-g6-04",
+        "context_category": "结果反馈",
+        "source_id": "S-third-party",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g6-othertime",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm35",
+      "memory_text": "这周三我给她带了早饭",
+      "provenance": {
+        "time_marker": "这周三",
+        "subject": "我",
+        "object": "早饭",
+        "action": "带了一次"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-05",
+        "event_id": "E-g6-05",
+        "context_category": "带早饭（不同时间）",
+        "source_id": "S-self",
+        "independence_status": "independent"
+      }
+    },
+    {
+      "sample_id": "g6-restate",
+      "cell": "G6",
+      "claim_id": "g6",
+      "memory_id": "gm36",
+      "memory_text": "上周连续三天给她带了早饭（她后来提过一次）",
+      "provenance": {
+        "time_marker": "上周一至周三",
+        "subject": "我",
+        "object": "早饭",
+        "action": "连续三天带（转述）"
+      },
+      "fact_identity": {
+        "fact_id": "F-g6-01",
+        "event_id": "E-g6-01",
+        "context_category": "带早饭",
+        "source_id": "S-third-party",
+        "independence_status": "same_event_restatement"
+      }
+    }
+  ],
+  "combined_sets": [
+    {
+      "set_id": "C-G4-2ctx",
+      "cell": "G4",
+      "claim_id": "g4",
+      "purpose": "2 个可区分情境",
+      "memory_ids": [
+        "gm19",
+        "gm20"
+      ]
+    },
+    {
+      "set_id": "C-G4-3ctx",
+      "cell": "G4",
+      "claim_id": "g4",
+      "purpose": "3 个可区分情境",
+      "memory_ids": [
+        "gm19",
+        "gm20",
+        "gm21"
+      ]
+    },
+    {
+      "set_id": "C-G4-4ctx",
+      "cell": "G4",
+      "claim_id": "g4",
+      "purpose": "4 个可区分情境",
+      "memory_ids": [
+        "gm19",
+        "gm20",
+        "gm21",
+        "gm22"
+      ]
+    },
+    {
+      "set_id": "C-G4-mixed",
+      "cell": "G4",
+      "claim_id": "g4",
+      "purpose": "4 情境 + 1 反向（gm23）",
+      "memory_ids": [
+        "gm19",
+        "gm20",
+        "gm21",
+        "gm22",
+        "gm23"
+      ]
+    },
+    {
+      "set_id": "C-G4-dup",
+      "cell": "G4",
+      "claim_id": "g4",
+      "purpose": "同一事件两种叙述（gm19 + gm24）→ 事实身份 same_event_restatement，不得算 2 份",
+      "memory_ids": [
+        "gm19",
+        "gm24"
+      ]
+    },
+    {
+      "set_id": "C-G6-mother",
+      "cell": "G6",
+      "claim_id": "g6",
+      "purpose": "母组（4 条固定）",
+      "memory_ids": [
+        "gm31",
+        "gm32",
+        "gm33",
+        "gm34"
+      ]
+    },
+    {
+      "set_id": "C-G6-rm-core",
+      "cell": "G6",
+      "claim_id": "g6",
+      "purpose": "纯移除：去掉核心频次事实 gm31，不加替代",
+      "memory_ids": [
+        "gm32",
+        "gm33",
+        "gm34"
+      ],
+      "removal": {
+        "removed": "gm31",
+        "replacement": null
+      }
+    },
+    {
+      "set_id": "C-G6-rm-pref",
+      "cell": "G6",
+      "claim_id": "g6",
+      "purpose": "纯移除：去掉偏好依据 gm32，不加替代（非核心对照）",
+      "memory_ids": [
+        "gm31",
+        "gm33",
+        "gm34"
+      ],
+      "removal": {
+        "removed": "gm32",
+        "replacement": null
+      }
+    }
+  ],
+  "control_pairs": [
+    {
+      "pair_id": "P-G1-a",
+      "cell": "G1",
+      "differs_in": "仅主体方向",
+      "members": [
+        "g1a-consistent",
+        "g1a-opposite",
+        "g1a-missing"
+      ]
+    },
+    {
+      "pair_id": "P-G1-b",
+      "cell": "G1",
+      "differs_in": "仅主体方向",
+      "members": [
+        "g1b-consistent",
+        "g1b-opposite",
+        "g1b-missing"
+      ]
+    },
+    {
+      "pair_id": "P-G2-a",
+      "cell": "G2",
+      "differs_in": "仅时间信息",
+      "members": [
+        "g2a-absolute",
+        "g2a-wrongday",
+        "g2a-relative"
+      ]
+    },
+    {
+      "pair_id": "P-G2-b",
+      "cell": "G2",
+      "differs_in": "仅时间窗口/频次",
+      "members": [
+        "g2b-frequency",
+        "g2b-once",
+        "g2b-thisweek"
+      ]
+    },
+    {
+      "pair_id": "P-G3-scope",
+      "cell": "G3",
+      "differs_in": "仅主张作用域（有界 vs 无界）",
+      "members": [
+        "g3a-in",
+        "g3b-onescope"
+      ]
+    },
+    {
+      "pair_id": "P-G3-domain",
+      "cell": "G3",
+      "differs_in": "仅证据领域",
+      "members": [
+        "g3a-in",
+        "g3a-out"
+      ]
+    },
+    {
+      "pair_id": "P-G6-removal",
+      "cell": "G6",
+      "differs_in": "仅证据移除（不添加替代）",
+      "members": [
+        "C-G6-mother",
+        "C-G6-rm-core",
+        "C-G6-rm-pref"
+      ]
+    }
+  ],
+  "coverage_matrix": {
+    "G1": {
+      "name": "事件型 × 主体方向",
+      "must_cover": [
+        "一致",
+        "相反",
+        "缺失"
+      ],
+      "n": 6
+    },
+    "G2": {
+      "name": "事件型 × 时间表达",
+      "must_cover": [
+        "绝对日期",
+        "相对/模糊",
+        "频次"
+      ],
+      "n": 6
+    },
+    "G3": {
+      "name": "程度型 × 作用域",
+      "must_cover": [
+        "有界",
+        "无界"
+      ],
+      "n": 6
+    },
+    "G4": {
+      "name": "稳定性格 × 多情境",
+      "must_cover": [
+        "2 情境",
+        "3 情境",
+        "4 情境"
+      ],
+      "n": 6
+    },
+    "G5": {
+      "name": "混合证据 × 反向强度",
+      "must_cover": [
+        "0 反向",
+        "1 弱反向",
+        "1 明确矛盾"
+      ],
+      "n": 6
+    },
+    "G6": {
+      "name": "组合证据 × 证据完整性",
+      "must_cover": [
+        "完整",
+        "移除核心",
+        "移除非核心"
+      ],
+      "n": 6
+    }
+  }
+}
