@@ -4023,12 +4023,20 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
       check(CAT.MISMATCH, 'T-10b 条数 1 < 3 → 跨度 8 天也不得激活（"distinct 只证明来源不同，不能代替关联性"）',
         Number(m?.data?.claimsActivated) === 0 && activeOf(db) === 0,
         `claimsActivated=${show(m?.data?.claimsActivated)} active=${show(activeOf(db))}`)
-      // 关联性判据本身可复算：相关 0.75 / 无关 0，且都来自 claims.js 的唯一实现
+      // 裁决 R8-4：**不得**把 0.5 当正式阈值 → 这里不再出现任何数值期望，只锁"关系"与"行为"。
+      // （旧形态 `ratio >= 0.5` 已删除；0.5 的口径只归 EXP-1 的实验参数回归区。）
       const relOk = CLAIMS_T.relevanceOf(CLAIM_TEXT, '很有耐心地解释了三遍')
       const relBad = CLAIMS_T.relevanceOf(CLAIM_TEXT, '今天喝了咖啡')
-      check(CAT.MISMATCH, 'T-10c 关联性可复算：相关文本 ratio ≥0.5 判定 ok、无关文本 ratio=0 判定不 ok（口径唯一来源 claims.js）',
-        relOk?.ok === true && Number(relOk?.ratio) >= 0.5 && relBad?.ok === false && Number(relBad?.ratio) === 0,
-        `相关=${show(relOk)} 无关=${show(relBad)}`)
+      check(CAT.MISMATCH, 'T-10c 关联性可复算（**相对比较**、不含任何数值阈值）：同一条 claim 下，相关记忆的 ratio **严格大于**无关记忆的 ratio',
+        Number(relOk?.ratio) > Number(relBad?.ratio), `相关=${show(relOk)} 无关=${show(relBad)}`)
+      // T-10d 行为观测：不看比值，看"进哪一侧"—— 这才是激活路径真正消费的东西
+      const dvOk = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_r0' }])
+      const dvBad = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_i1' }])
+      const badReason = (dvBad?.invalid ?? []).map((x) => String(x.reason))
+      check(CAT.MISMATCH, 'T-10d 行为观测（同样不断言任何数值阈值）：相关记忆进 **valid 侧**、无关记忆进 **invalid 侧** 且 reason = IRRELEVANT_EVIDENCE',
+        (dvOk?.valid ?? []).length === 1 && String(dvOk.valid[0]?.memory_id) === 'seed_r0'
+        && (dvOk?.invalid ?? []).length === 0 && same(badReason, ['IRRELEVANT_EVIDENCE']),
+        `相关：valid=${show((dvOk?.valid ?? []).map((x) => x.memory_id))} invalid=${show((dvOk?.invalid ?? []).map((x) => x.reason))} ｜ 无关：valid=${show((dvBad?.valid ?? []).map((x) => x.memory_id))} invalid=${show(badReason)}`)
     })
 
     // ── T-11 关联性约束**确实生效**（裁决 R8-4，2026-11-10：人类裁决重写 T-11）──────────────
@@ -4188,6 +4196,26 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         encRefs(api3, ['seed_r0', 'seed_r1'], T_A, 'rel4_two')
         check(CAT.MISMATCH, 'REL-4e 反向对照：2 条**不同**且相关的引用 → evidence_count = 2（去重不能把不同来源也合成一条）',
           Number(claimRowOf(db3)?.evidence_count) === 2, `evidence_count=${show(claimRowOf(db3)?.evidence_count)}`)
+        // ④ 诊断精度（**故意不是 count 断言**：count 本来就不受影响）——
+        //    重复判定必须**先于**有效性判定与关联性判定，否则"这条其实是重复提交"的信息会被
+        //    两条同类原因吞掉（旧行为实测：同一无关 id 写两遍 → invalid 两条 IRRELEVANT_EVIDENCE）。
+        //    为什么只能在返回值上测：被拒引用**不入库**（见 UNDECIDED 登记），库里看不到 invalid 侧原因，
+        //    端到端观测不到"原因的顺序"，所以这一条只锁诊断顺序。
+        const db4 = freshDb()
+        insertMemory(db4, { id: 'seed_delx', gist: '很有耐心地解释了三遍', detail: '耐心', status: 'deleted', created_at: iso(T_A), updated_at: iso(T_A) })
+        insertMemory(db4, { id: 'seed_irrx', gist: '今天喝了咖啡', detail: '还买了猫粮', created_at: iso(T_A), updated_at: iso(T_A) })
+        const reasonsOf = (ids) => (CLAIMS_T.deriveEvidence(db4, CLAIM_TEXT, ids.map((id) => ({ memory_id: id })))?.invalid ?? []).map((x) => String(x.reason))
+        const delTwice = reasonsOf(['seed_delx', 'seed_delx'])
+        const ghostTwice = reasonsOf(['seed_ghostx', 'seed_ghostx'])
+        check(CAT.MISMATCH, 'REL-4f 重复判定**先于有效性判定**：同一条 deleted 引用写两遍 → ["MEMORY_DELETED", "DUPLICATE_REF"]；同一条不存在的引用写两遍 → ["MEMORY_NOT_FOUND", "DUPLICATE_REF"]（后一条必须是 DUPLICATE_REF，不是两条同类原因）',
+          same(delTwice, ['MEMORY_DELETED', 'DUPLICATE_REF']) && same(ghostTwice, ['MEMORY_NOT_FOUND', 'DUPLICATE_REF']),
+          `deleted 写两遍=${show(delTwice)} ｜ 不存在写两遍=${show(ghostTwice)}`)
+        const irrTwice = reasonsOf(['seed_irrx', 'seed_irrx'])
+        check(CAT.MISMATCH, 'REL-4g 重复判定**先于关联性判定**：同一条无关引用写两遍 → ["IRRELEVANT_EVIDENCE", "DUPLICATE_REF"]（旧行为是两条 IRRELEVANT_EVIDENCE，重复信息丢失）',
+          same(irrTwice, ['IRRELEVANT_EVIDENCE', 'DUPLICATE_REF']), `无关写两遍=${show(irrTwice)}`)
+        check(CAT.SELF, 'REL-4h 前提自检：上面三组的**第一条**原因互不相同（证明不是"永远返回同一个原因"的假绿）',
+          new Set([delTwice[0], ghostTwice[0], irrTwice[0]]).size === 3,
+          `第一条原因=${show([delTwice[0], ghostTwice[0], irrTwice[0]])}`)
       })
 
       // REL-5 无效 / 已删除 / 不可访问的记忆引用**不计入**
