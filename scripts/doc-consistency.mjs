@@ -19,8 +19,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+const IS_MAIN = (() => {
+  try { return process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url)) } catch { return false }
+})()
+if (!IS_MAIN) {
+  // 🚨 被 import 时**不执行任何检查、不 process.exit、不写文件**：
+  // 判据里有用 walkJs() 遍历全仓 import *.mjs 的（batch2-strength），
+  // 脚本在 import 阶段 exit 会让那个判据的断言**静默消失**（方法论 70：认不出的结果行 = 断言不存在）。
+  // 属主脚本导出可供程序化调用。
+} else {
 const ROOT = path.resolve(import.meta.dirname, '..')
-const args = process.argv.slice(2)
+  const args = process.argv.slice(2)
 const asJson = args.includes('--json')
 const docArg = (args.find((a) => a.startsWith('--doc=')) ?? '').slice('--doc='.length)
 
@@ -174,4 +183,5 @@ if (asJson) {
   }
   console.log(`\n结果：PASS ${pass.length} / FAIL ${fails.length} / SKIP ${skips.length}`)
 }
-process.exit(fails.length === 0 ? 0 : 1)
+  process.exit(fails.length === 0 ? 0 : 1)
+}

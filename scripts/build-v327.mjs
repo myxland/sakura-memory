@@ -1,5 +1,13 @@
 // 由 R1–R4 在 v3.2.6 上生成 v3.2.7（权威文档 v3.2.6 保持不动）
 import fs from 'node:fs'
+const IS_MAIN = (() => {
+  try { return process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url)) } catch { return false }
+})()
+if (!IS_MAIN) {
+  // 🚨 被 import 时**绝不写文件**：判据有用 walkJs() 遍历全仓 import *.mjs 的（batch2-strength），
+  // 本脚本顶层 writeFileSync 会在"跑判据"时顺手重写设计文档 —— 属"判据有副作用"，必须挡住。
+} else {
+
 
 const SRC = '心智系统-总体设计-v3.2.6.md'
 const DST = '心智系统-总体设计-v3.2.7.md'
@@ -68,5 +76,6 @@ rep('H1 版本行',
   '# 心智系统 · 总体设计 v3.2.6（一致性修订版）',
   '# 心智系统 · 总体设计 v3.2.7（一致性修订版；R1–R4 已合并）')
 
-fs.writeFileSync(DST, t)
-console.log('\n已应用:', applied.length, '条 →', DST)
+  fs.writeFileSync(DST, t)
+  console.log('\n已应用:', applied.length, '条 →', DST)
+}
