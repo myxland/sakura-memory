@@ -248,5 +248,7 @@ if (!IS_MAIN) {
       }
     }
     console.log('\n  说明：本工具只报告，不判"通过/失败"。正式阈值须由人类按预先确定的验收目标裁决（不可先定数字再找样本）。')
+    console.log('  REPRODUCE: node scripts/relevance-calibration.mjs --set=' + out.set + ' [--sweep=lo:hi:step] [--json]')
+    console.log('  LO/HI: ' + claims.RELEVANCE_LOWER_BOUND_EXPERIMENTAL + '/' + claims.RELEVANCE_UPPER_BOUND_EXPERIMENTAL + '（实验占位，未批准为正式阈值）')
   }
 }
