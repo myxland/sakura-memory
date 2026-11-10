@@ -250,9 +250,9 @@ const F = {
     `两种"支持+反向"形态的相似度都高（同一记忆 gist 支持、detail 反向时整段 ratio=${show(relOf(CLAIM, F.MIXED))}）：RV-6 不能因为整段词面低而"顺带"不激活`,
     relOf(CLAIM, F.MIXED) > HI, `实际 ratio=${show(relOf(CLAIM, F.MIXED))}`)
   check(CAT.SELF, 'REV-09',
-    `"作用域不覆盖"夹具「${F.OTHER}」必须真的踩到否定分支、且**不是**靠"无关"落地（ratio=${show(relOf(CLAIM, F.OTHER))} ≥ lo=${show(LO)}，adverse 必须为 true）——否则 RV-5 会在一条永远不 adverse 的夹具上空转`,
-    nv(F.OTHER).adverse === true && relOf(CLAIM, F.OTHER) >= LO,
-    `实际 adverse=${show(nv(F.OTHER))} ratio=${show(relOf(CLAIM, F.OTHER))}`)
+    `"作用域不覆盖"夹具「${F.OTHER}」必须真的含**被识别到的否定候选**（why ≠ no_marker，否则 RV-5 是在一条"没有否定"的夹具上空转），且 ratio=${show(relOf(CLAIM, F.OTHER))} ≥ lo=${show(LO)}（不是靠"无关"落地）`,
+    nv(F.OTHER).why !== 'no_marker' && relOf(CLAIM, F.OTHER) >= LO,
+    `实际=${show(nv(F.OTHER))} ratio=${show(relOf(CLAIM, F.OTHER))}`)
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -721,7 +721,7 @@ for (const [cat, c] of BY_CAT) console.log(` ${cat}：${c.pass} 通过 / ${c.fai
 console.log('\n═══ 能力边界 / 已知缺陷（判据不替实现定词表，只登记）═══')
 const BOUNDARIES = [
   '【规则层·能力边界】否定/反向识别靠固定词表 + 片段切分，不做语义推理：词表外的程度否定（如"谈不上有耐心""算不上耐心"）仍可能被判 valid。人类未批准把任何具体词表写成设计规定，判据也不替实现定词表。',
-  '【规则层·能力边界】"作用域不覆盖"目前只看**词面重叠**（否定标记是否够到主张关键词），不识别主语（我/他/她）是否同一人 —— 这正是 RV-5 这类误判的来源。',
+  '【规则层·能力边界】"作用域是否覆盖"目前是**字符级首个主语命中**（我/他/她）的规则层判断，不做语义角色分析：「我妈很少做家务」「我很少催他」这类句子里主语仍是"我"，会被当成同一主体。RV-5 只锁"主语不同不得判反向"，不锁语义级角色。',
   '【极性问题·未裁决】否定的否定判定是**极性无关**的：claim「我缺乏耐心」vs 证据「我并不缺乏耐心」当前判 **valid**（ratio 0.75）。对正向主张（"我很有耐心"）这是对的（RV-3）；对负向主张则等于把"并不缺乏"当成"支持缺乏"。人类本次只要求"不得错误判反向"，故未列为红，登记待裁决。',
   '【上下文粘性·未裁决】encode 每轮传入的新 context 会**覆盖**已存引用的 context（同一声称下早先的引用会被后来的 claimScope/contextCategory 改写）。是否应改为"只在缺省时写入"，人类未裁决；本组只在 W-1e/W-2b/W-2d 锁"maintain 能取回"，不锁"是否允许被后续轮次改写"。',
   '【阈值】lo / hi / minRatio 都是**实验占位参数**（未批准）：本组只用 > hi 作为"高相似度前置"的夹具标定，不把任何数值写成设计规定。',

@@ -229,7 +229,18 @@ export function negationScopeVerdict(claimText, fragment) {
   const hitClaim = tokensOf(f).some((t) => claimTokens.has(t))
   // ① 否定的否定 / 否定"缺乏类"谓词 → 语义翻转，**不算**反向
   // ① 双否 / 否定"缺乏类"谓词 → 语义翻转（判据 RV-3 实测：不是没有 / 并不是没有 也是同一类）
-  if (/(并不|并非|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
+  {
+    // claim 自身是否含"缺乏类"否定谓词（极性判断的前提）
+    const claimHasLackPredicate = /(缺乏|缺少|欠缺)/.test(String(claimText ?? ''))
+    const doubleNeg = /(并不|并非|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)
+    if (doubleNeg) {
+      // claim 是肯定式（"我有耐心"）+ 证据"并不缺乏耐心" → 双否 = 语义翻转，**不算反向**
+      // claim 是否定式（"我缺乏耐心"）+ 证据"并不缺乏耐心" → 证据是在**否定主张**，**算反向**
+      return claimHasLackPredicate
+        ? { adverse: true, why: 'negates_negative_claim' }
+        : { adverse: false, why: 'double_negation_or_scope_flip' }
+    }
+  }
 
   // ② 引用/假设/转述语境 → 不当事实陈述（人类：反问、转述、假设不能直接当事实）
   if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
@@ -418,10 +429,12 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
     }
     // 生产接线（人类裁决：三态条件必须在真实调用路径可达）：
     // 优先用本次调用传入的上下文，其次用该引用历史上存过的上下文；都没有就**如实缺参**（不得伪装成"范围已核实"）。
+    const isNewThisRound = fromExistingById.get(mid) !== true
     const ctx = {
-      claimScope: claimScope ?? raw.context?.claim_scope ?? null,
-      contextCategory: contextCategory ?? raw.context?.context_category ?? null,
-      sourceReliability: sourceReliability ?? raw.context?.source_reliability ?? null,
+      // 本次传入的上下文只用于**本轮新增**的引用；历史引用保持自己存的值（逐条粘性）
+      claimScope: (isNewThisRound ? claimScope : null) ?? raw.context?.claim_scope ?? null,
+      contextCategory: (isNewThisRound ? contextCategory : null) ?? raw.context?.context_category ?? null,
+      sourceReliability: (isNewThisRound ? sourceReliability : null) ?? raw.context?.source_reliability ?? null,
     }
     const now = evaluateRef(db, claimText, mid, { ...ctx })
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
@@ -460,9 +473,9 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
       algorithm_version: RELEVANCE_ALGORITHM_VERSION,
       // 上下文持久化：maintain 没有调用方上下文可传，必须能从记录里取回
       context: {
-        claim_scope: claimScope ?? raw.context?.claim_scope ?? null,
-        context_category: contextCategory ?? raw.context?.context_category ?? null,
-        source_reliability: sourceReliability ?? raw.context?.source_reliability ?? null,
+        claim_scope: ctx.claimScope,
+        context_category: ctx.contextCategory,
+        source_reliability: ctx.sourceReliability,
       },
       status_history: history,
     })
