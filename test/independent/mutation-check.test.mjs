@@ -3441,7 +3441,8 @@ console.log(`  B 级（参考） ：test/run-all.mjs（7 个实现者测试）`)
 console.log(`  设计文档     ：${DOC_NAME}${DOC_ARG ? '（--doc 覆盖）' : ''}`)
 console.log(`  沙箱         ：${SANDBOX_ROOT}`)
 console.log(`  node         ：${process.execPath}`)
-console.log(`  变异体       ：${SELECTED.length} 个（文档 ${nDoc} / 实现 ${nImpl}）`)
+console.log(`  变异体       ：${SELECTED.length} 个（文档 ${nDoc} / 实现 ${nImpl}）`
+  + `${SELECTED.filter((m) => m.retired).length ? `，其中 retired ${SELECTED.filter((m) => m.retired).length} 个（不跑）` : ''}`)
 console.log(`  快照哈希     ：${[...snapshot].map(([p, b]) => `${path.basename(p)}=${sha(b)}`).join('  ')}`)
 console.log('═'.repeat(78))
 
@@ -3616,8 +3617,9 @@ if (dirty.length) console.error(`\n警告：这些沙箱文件跑完后与快照
 // ─────────────────────────────────────────────────────────────
 // 4. 汇总
 // ─────────────────────────────────────────────────────────────
-const valid = results.filter((r) => r.verdict !== 'invalid')
+const valid = results.filter((r) => r.verdict !== 'invalid' && r.verdict !== 'retired')
 const invalid = results.filter((r) => r.verdict === 'invalid')
+const retired = results.filter((r) => r.verdict === 'retired')
 const aKilledList = valid.filter((r) => r.aKilled)
 const aMiss = valid.filter((r) => !r.aKilled)
 const bothMiss = valid.filter((r) => !r.aKilled && !r.bKilled)
@@ -3627,18 +3629,19 @@ const pct = (n, d) => (d ? `${((n / d) * 100).toFixed(1)}%` : '—')
 console.log('\n' + '─'.repeat(78))
 console.log('逐条明细：')
 for (const r of results) {
-  const flag = r.verdict === 'invalid' ? 'invalid' : r.verdict === 'A+B' ? 'killed(A+B)' : r.verdict === 'A' ? 'killed(A)  ' : r.verdict === 'B-only' ? 'A-MISS    ' : 'BOTH-MISS '
+  const flag = r.verdict === 'retired' ? 'retired   ' : r.verdict === 'invalid' ? 'invalid' : r.verdict === 'A+B' ? 'killed(A+B)' : r.verdict === 'A' ? 'killed(A)  ' : r.verdict === 'B-only' ? 'A-MISS    ' : 'BOTH-MISS '
   console.log(`  ${r.id.padEnd(8)} ${flag} [${r.kind === 'doc' ? '文档' : '实现'}] ${LABEL[r.file]}`)
   console.log(`           改：${r.what}`)
   if (r.verdict === 'invalid') console.log(`           果：${r.reason}`)
+  else if (r.verdict === 'retired') console.log(`           果：退役不计分（${r.reason}）`)
   else if (!r.aKilled) console.log(`           果：A 级全绿（${r.aPass} 通过）${r.bKilled ? '；B 级抓到' : '；B 级也全绿'}`)
 }
 
 console.log('\n' + '═'.repeat(78))
 console.log(baseALine)
 console.log(`基线（B 级）：${baseB.pass} 通过 / ${baseB.fail} 失败`)
-console.log(`变异体：${aKilledList.length} killed / ${aMiss.length} survived / ${invalid.length} invalid`)
-console.log(`A 级 kill 率：${aKilledList.length}/${valid.length} = ${pct(aKilledList.length, valid.length)}`)
+console.log(`变异体：${aKilledList.length} killed / ${aMiss.length} survived / ${invalid.length} invalid / ${retired.length} retired`)
+console.log(`A 级 kill 率：${aKilledList.length}/${valid.length} = ${pct(aKilledList.length, valid.length)}（分母不含 invalid / retired）`)
 if (controlCache.size) {
   const parts = [...controlCache.entries()].sort((a, b) => a[0] - b[0])
     .map(([b, c]) => `批${b}=${c.pass}/${c.fail}${(c.fails || []).length ? `(${c.fails.join(' ')})` : ''}`)
@@ -3648,8 +3651,9 @@ for (const b of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
   const v = valid.filter((r) => (r.batch || 1) === b)
   const k = v.filter((r) => r.aKilled)
   const iv = invalid.filter((r) => (r.batch || 1) === b)
-  if (!v.length && !iv.length) continue
-  console.log(`  批 ${b} kill 率：${k.length}/${v.length} = ${pct(k.length, v.length)}（invalid ${iv.length}）`)
+  const rt = retired.filter((r) => (r.batch || 1) === b)
+  if (!v.length && !iv.length && !rt.length) continue
+  console.log(`  批 ${b} kill 率：${k.length}/${v.length} = ${pct(k.length, v.length)}（invalid ${iv.length}${rt.length ? `，retired ${rt.length}` : ''}）`)
 }
 if (!SKIP_B) console.log(`B 级 kill 率：${valid.filter((r) => r.bKilled).length}/${valid.length} = ${pct(valid.filter((r) => r.bKilled).length, valid.length)}`)
 if (aMiss.length) {
@@ -3672,6 +3676,12 @@ if (invalid.length) {
   for (const r of invalid) console.log(`  ${r.id} ｜ ${r.what} ｜ ${r.reason}`)
 } else {
   console.log('失效清单：（空）')
+}
+if (retired.length) {
+  console.log('退役清单（靶已被修好、find 串不复存在；不跑、不计分、不算 invalid）：')
+  for (const r of retired) console.log(`  ${r.id} ｜ ${r.what} ｜ ${r.reason}`)
+} else {
+  console.log('退役清单：（空）')
 }
 console.log(`沙箱状态：全部变异已复原${dirty.length ? '（有异常，见上）' : ''}；重建 ${sandboxRebuilds} 次；工作区真文件全程未改动（文档 ${realHashes.doc}）。`)
 console.log('═'.repeat(78))
