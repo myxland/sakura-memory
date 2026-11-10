@@ -44,7 +44,8 @@
  *   23 差分优先 → 每个读取点一条"改输入 → 行为变"
  *   24 名额守恒 → topK / finalMin / restore 上限做数量守恒
  *   25 反向对照 → 每条触发都跑"好输入"
-  * 断言 id 前缀 = I/S/G/C/Q/U/T/D/K（I/S/G/C 已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+  * 断言 id 前缀 = I/S/G/C/Q/U/T/D/K/OB（I/S/G/C 已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+  *   · `OB-*` = §9.2 outbox 消费链（第八轮 A 组缺陷④：只进不出 = P0）的独立判据，见 §8.19（OB-1…OB-10）。
 */
 
 import fs from 'node:fs'
@@ -97,6 +98,8 @@ const UNDECIDED = [
   '【登记·已知局限】§6.6 审批闸的过渡开关 `approvalLegacyOk=true` 会放行提交，但响应体只有 `{version, diff}`，**没有 `via` 字段** → "某次提交走了过渡开关"事后无法从响应审计。C-10f 只锁"显式 true 才认、默认不认"（C-10g），可审计性登记为已知局限；若要闭合，应在响应或 audit_logs 里带 `via: policy|ticket|legacy_boolean`。',
   '【登记·docStatus: self_declared】§7.5 重建十步的**英文标识符**（`REBUILD_STEPS`）是实现命名，文档只有中文十步；判据不替它发明英文名，只要求：项数=10、互不相同、与 `rebuild` 出参同源（G-12a…d），并且中文名逐字等于文档（G-12e2，错一个字即红）——中文名才是裁决锚，英文名靠 G-12f 与之一一对应。',
   '计数类参数（topK / rrfK / graphHops / dailyQuota / maxItems / maxChars / *AfterDays / restoreMaxItems）的"必须整数"：文档给的是整数计数，未直说"非整数要拒" → 判据按"参与名额守恒的计数"要求拒非整数',
+  '【登记·待裁决（OB 节发现，2026-11-10）】`memory.maintain` 的出参键集出现**两套口径**：文档 §9.1 第 14 行只给 10 键（`at, nowMs, checked, transitioned, embeddingsMissing, weakest, pack, steps, degraded, ok`）；实现 `API_CATALOG_META["memory.maintain"].output` 现在声明 **13 键**（多 `reinforced` / `outbox` / `outboxResult`），且这三键放在 `output`（=文档键集位）而**不是** `extraOutput`（本项目"文档外键必须走 extraOutput"的纪律）。同时判据侧 `I-<方法>` 循环用的是 `DOC_EXPECT[name]`（不含 maintain）→ 对第 14 个方法走的是"文档未定义键集"分支，只校验"声明=实际"，于是**"文档键集"这条线对 maintain 完全空转**。三选一：① 文档 §9.1 补这 3 键；② 实现把它们移到 `extraOutput`；③ 判据把 `DOC_EXPECT_AUTHORIZED` 接进 `I-` 循环（会立刻红）。OB-10b/c/g 只锁"出参真的带 outbox/outboxResult 且被显式声明"，不替你选。',
+  '【登记·已知局限（OB 节）】§9.2 默认消费路径：`processOutbox` 对**没有 handler** 的类型是"记 `unhandled` + 直接标 `done`"（`events.js` 的 `typeof h !== "function"` 分支）。后果：`outboxStats()` 的 `done` **混计**了"真的投递成功"与"根本没人处理"，且 `unhandled` 只存在于**当次** `outboxResult` 里，事后（换一个进程再看库）无法区分。OB-11 只锁"不得静默丢弃（必须能在当次出参里归因）"；若要事后可查，应写 `last_error=no_handler` 或给一个独立状态。',
 ]
 
 function show(v) {
@@ -3270,6 +3273,326 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     check(CAT.MISMATCH, 'B4-4 backfill 是**异步**入口且不依赖 maintain/assemble 调用（同步管线里不得 await）',
       typeof EMB.backfill === 'function' && EMB.backfill.constructor?.name === 'AsyncFunction',
       `typeof=${typeof EMB.backfill} kind=${EMB.backfill?.constructor?.name}`)
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 8.19 §9.2 outbox 消费链（OB-1…OB-10）
+// ════════════════════════════════════════════════════════════════════
+// 背景（第八轮 A 组缺陷④，P0）：`outbox` 原来**只进不出** —— 有 emit 没有消费者，
+// 没有幂等、没有指数退避、没有死信。所以"整节覆盖"是假的：常量在册、链路为零。
+//
+// 这一节只认**出口证据**，不认"常量存在"：
+//   · 期望值唯一来源 = 文档 §9.2 那一句（逐字）：退避 1s→2s→4s、上限 5min、5 次 → 死信
+//     → 序列/上限/次数**从文档解析**，不写死在判据里（写死的话文档改了判据不会红）；
+//   · 时间一律由夹具给（逻辑时钟），不读墙钟；
+//   · 每条都配"该失败时必须失败"的反向对照（干净态 → 绿；造坏 → 红），
+//     并单独用 %TEMP% 克隆改 core 做过变异验证（报告里逐条列出"改了什么 → 红了哪条"）。
+{
+  // ── 期望值：从文档 §9.2 解析 ─────────────────────────────────────────
+  const obSec = section(DOC.text, '### 9.2 事件总线', '### 9.3')
+  const obLine = (obSec.split('\n').find((l) => /指数退避/.test(l)) || '').trim()
+  const obSeqRaw = (/指数退避（([^）]*)）/.exec(obLine) || [])[1] || ''
+  // 「1s→2s→4s」：只取以 s 结尾的时长（5min 不算进序列）
+  const OB_DOC_BACKOFF = [...obSeqRaw.matchAll(/(\d+)\s*s(?!\w)/g)].map((m) => Number(m[1]) * 1000)
+  const OB_DOC_CAP = Number((/上限\s*(\d+)\s*min/.exec(obLine) || [])[1]) * 60000
+  const OB_DOC_MAX = Number((/(\d+)\s*次/.exec(obLine) || [])[1])
+  check(CAT.SELF, 'OB-0 判据自检：§9.2 原文能解析出退避 [1000,2000,4000] / 上限 300000ms / 最多 5 次',
+    same(OB_DOC_BACKOFF, [1000, 2000, 4000]) && OB_DOC_CAP === 300000 && OB_DOC_MAX === 5,
+    `原文=${show(obLine)} ｜ 解析：序列=${show(OB_DOC_BACKOFF)} 上限=${show(OB_DOC_CAP)} 次数=${show(OB_DOC_MAX)}`)
+
+  const OB_EXPORTS = ['backoffMsFor', 'claimOutbox', 'recoverStuckOutbox', 'processOutbox', 'outboxStats']
+  const obMissing = OB_EXPORTS.filter((n) => typeof EV[n] !== 'function')
+  check(CAT.MISSING, 'OB-0b §9.2 消费链的五个出口必须真的存在（缺任一 = "只进不出"仍在）',
+    obMissing.length === 0, `缺：${obMissing.join(',') || '无'}`)
+
+  // ── OB-1 退避序列（含边界：第 3 档之后必须封顶）────────────────────────
+  {
+    eq(CAT.MISMATCH, 'OB-1 退避序列 attempts=0/1/2 = 文档 1s→2s→4s（逐项相等）',
+      [0, 1, 2].map((a) => EV.backoffMsFor(a)), OB_DOC_BACKOFF)
+    check(CAT.MISMATCH, 'OB-1b 边界：attempts=2 → 4000（第 3 档）、attempts=3 → 300000（封顶；不许"沿用 4000"）',
+      EV.backoffMsFor(2) === 4000 && EV.backoffMsFor(3) === OB_DOC_CAP,
+      `backoffMsFor(2)=${show(EV.backoffMsFor(2))} backoffMsFor(3)=${show(EV.backoffMsFor(3))}`)
+    check(CAT.MISMATCH, 'OB-1c attempts ≥ 3 一律 = 上限（3/4/5/10/99 全核，不是只核 3 一个点）',
+      [3, 4, 5, 10, 99].every((a) => EV.backoffMsFor(a) === OB_DOC_CAP),
+      show([3, 4, 5, 10, 99].map((a) => [a, EV.backoffMsFor(a)])))
+    const obConst = VALUES.OUTBOX || {}
+    check(CAT.MISMATCH, 'OB-1d values.OUTBOX 与文档逐项一致（backoffMs=[1000,2000,4000] / backoffCapMs=300000 / maxAttempts=5）',
+      Array.isArray(obConst.backoffMs) && same(Array.from(obConst.backoffMs), OB_DOC_BACKOFF)
+      && Number(obConst.backoffCapMs) === OB_DOC_CAP && Number(obConst.maxAttempts) === OB_DOC_MAX,
+      `实际=${show(obConst)}`)
+  }
+
+  // ── OB-2 成功消费 → done + processed_at 有值 + attempts 不变 ─────────────
+  const OB_T_OK = T0MS + 500 * DAY
+  const ob2 = (() => {
+    const db = freshDb()
+    const ids = [EV.emitOutbox(db, 'turn.ended', { n: 1 }, T0), EV.emitOutbox(db, 'turn.ended', { n: 2 }, T0)]
+    const seen = []
+    const r = EV.processOutbox(db, { nowMs: OB_T_OK, handlers: { 'turn.ended': (ev) => seen.push(ev.id) } })
+    const rows = db.prepare('SELECT * FROM outbox ORDER BY id').all()
+    return { db, ids, seen, r, rows, stats: EV.outboxStats(db) }
+  })()
+  check(CAT.MISMATCH, 'OB-2 成功消费：claimed=2 / done=2 / retried=0 / dead=0',
+    ob2.r.claimed === 2 && ob2.r.done === 2 && ob2.r.retried === 0 && ob2.r.dead === 0, show(ob2.r))
+  check(CAT.MISMATCH, 'OB-2b 两行都变 done，且 processed_at **逐字** = 逻辑时刻（不是 null、不是墙钟）',
+    ob2.rows.length === 2 && ob2.rows.every((x) => x.status === 'done' && x.processed_at === iso(OB_T_OK)),
+    show(ob2.rows.map((x) => ({ id: x.id, status: x.status, processed_at: x.processed_at }))))
+  check(CAT.MISMATCH, 'OB-2c 成功不改写 attempts（仍 0）、不留 last_error',
+    ob2.rows.every((x) => Number(x.attempts) === 0 && x.last_error == null),
+    show(ob2.rows.map((x) => [x.attempts, x.last_error])))
+  check(CAT.MISMATCH, 'OB-2d 计数出口：stats 恰为 {pending:0,processing:0,done:2,dead:0,total:2}',
+    same(ob2.stats, { pending: 0, processing: 0, done: 2, dead: 0, total: 2 }), show(ob2.stats))
+  check(CAT.MISMATCH, 'OB-2e "投递"真的发生：handler 收到恰好 2 次，且 id 与发件箱两行一一对应（不是只改状态）',
+    ob2.seen.length === 2 && same(ob2.seen.slice().sort(), ob2.ids.slice().sort()),
+    `handler 收到=${show(ob2.seen)} 发件=${show(ob2.ids)}`)
+
+  // ── OB-3 失败一次 → pending + attempts=1 + next_attempt_at = now+1000（逐字比时间）──
+  const OB_T_FAIL = T0MS + 600 * DAY
+  const ob3Make = () => {
+    const db = freshDb()
+    const id = EV.emitOutbox(db, 'memory.encoded', { n: 1 }, T0)
+    return { db, id }
+  }
+  const OB3_THROW = { 'memory.encoded': () => { throw new Error('boom-once') } }
+  const ob3 = (() => {
+    const { db, id } = ob3Make()
+    const r = EV.processOutbox(db, { nowMs: OB_T_FAIL, handlers: OB3_THROW })
+    const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id)
+    return { db, id, r, row }
+  })()
+  check(CAT.MISMATCH, 'OB-3 失败一次不算成功：done=0 / retried=1 / dead=0',
+    ob3.r.done === 0 && ob3.r.retried === 1 && ob3.r.dead === 0, show(ob3.r))
+  check(CAT.MISMATCH, 'OB-3b 失败后 status 回 pending（不是卡在 processing，也不是直接 dead）',
+    ob3.row?.status === 'pending', `status=${show(ob3.row?.status)}`)
+  check(CAT.MISMATCH, 'OB-3c attempts 恰好 = 1（次数守恒）', Number(ob3.row?.attempts) === 1, `attempts=${show(ob3.row?.attempts)}`)
+  eq(CAT.MISMATCH, 'OB-3d next_attempt_at **逐字** = 逻辑时刻 + 1000ms（不是"非空"、不是墙钟）',
+    ob3.row?.next_attempt_at, iso(OB_T_FAIL + 1000))
+  check(CAT.MISMATCH, 'OB-3e last_error 记下真实失败原因（可归因，不是空串）',
+    typeof ob3.row?.last_error === 'string' && ob3.row.last_error.includes('boom-once'),
+    `last_error=${show(ob3.row?.last_error)}`)
+
+  // ── OB-4 退避真的生效：未到时刻不得重复认领（999 不认 / 1000 认 / 1001 认）──
+  {
+    const early = EV.claimOutbox(ob3.db, { nowMs: OB_T_FAIL + 999 })
+    const late = EV.claimOutbox(ob3.db, { nowMs: OB_T_FAIL + 1001 })
+    check(CAT.MISMATCH, 'OB-4 退避期未到（now+999）：claimOutbox 必须返 0 条（本节最容易假绿的一条）',
+      Array.isArray(early) && early.length === 0, show(early))
+    check(CAT.MISMATCH, 'OB-4b 退避期刚过（now+1001）：claimOutbox 必须返 1 条，且就是同一行',
+      Array.isArray(late) && late.length === 1 && late[0].id === ob3.id, show(late))
+    const edge = (() => {
+      const { db } = ob3Make()
+      EV.processOutbox(db, { nowMs: OB_T_FAIL, handlers: OB3_THROW })
+      return EV.claimOutbox(db, { nowMs: OB_T_FAIL + 1000 })
+    })()
+    check(CAT.MISMATCH, 'OB-4c 边界含等号：next_attempt_at 恰好 = now+1000 时可认领（1 条）',
+      Array.isArray(edge) && edge.length === 1, show(edge))
+    const fresh = (() => {
+      const db = freshDb()
+      const id = EV.emitOutbox(db, 'turn.ended', {}, T0)
+      return { c: EV.claimOutbox(db, { nowMs: T0MS }), id }
+    })()
+    check(CAT.MISMATCH, 'OB-4d 反向对照：新建 pending 行（next_attempt_at 为空）立刻可认领 1 条——退避不是"一律不认领"',
+      fresh.c.length === 1 && fresh.c[0].id === fresh.id, show(fresh.c))
+  }
+
+  // ── OB-5 达到 maxAttempts → dead（不是 pending），last_error 非空 ────────
+  const ob5 = (() => {
+    const db = freshDb()
+    const id = EV.emitOutbox(db, 'goal.proposed', { n: 1 }, T0)
+    const handlers = { 'goal.proposed': () => { throw new Error('always-fail') } }
+    const trace = []
+    let t = T0MS + 700 * DAY
+    for (let i = 0; i < OB_DOC_MAX - 1; i += 1) {     // 前 N-1 次：不许提前死信
+      const r = EV.processOutbox(db, { nowMs: t, handlers })
+      const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id)
+      trace.push({ round: i + 1, status: row.status, attempts: Number(row.attempts), next: row.next_attempt_at, dead: r.dead })
+      t = Date.parse(row.next_attempt_at)
+    }
+    const beforeDead = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id)
+    const rLast = EV.processOutbox(db, { nowMs: t, handlers })
+    const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id)
+    return { db, id, trace, beforeDead, rLast, row, stats: EV.outboxStats(db), t }
+  })()
+  check(CAT.MISMATCH, `OB-5 未达上限不提前死信：第 ${OB_DOC_MAX - 1} 次失败后仍是 pending（attempts=${OB_DOC_MAX - 1}）`,
+    ob5.beforeDead?.status === 'pending' && Number(ob5.beforeDead?.attempts) === OB_DOC_MAX - 1,
+    `实际 status=${show(ob5.beforeDead?.status)} attempts=${show(ob5.beforeDead?.attempts)} ｜ 轨迹=${show(ob5.trace)}`)
+  check(CAT.MISMATCH, `OB-5b 第 ${OB_DOC_MAX} 次失败 → status = dead（不是 pending、不是 processing）`,
+    ob5.row?.status === 'dead', `status=${show(ob5.row?.status)} 轨迹=${show(ob5.trace)}`)
+  check(CAT.MISMATCH, `OB-5c dead 行 attempts = ${OB_DOC_MAX}（次数守恒，不多不少）`,
+    Number(ob5.row?.attempts) === OB_DOC_MAX, `attempts=${show(ob5.row?.attempts)}`)
+  check(CAT.MISMATCH, 'OB-5d dead 行 last_error **非空**且可归因（死信必须能人工处理）',
+    typeof ob5.row?.last_error === 'string' && ob5.row.last_error.includes('always-fail'),
+    `last_error=${show(ob5.row?.last_error)}`)
+  {
+    const base = T0MS + 700 * DAY
+    const wantSeq = [base + 1000, base + 3000, base + 7000, base + 7000 + OB_DOC_CAP].map(iso)
+    check(CAT.MISMATCH, 'OB-5e 退避按 1s→2s→4s→cap 逐次递进（4 次重排的时刻逐个核；不是"每次都是 1s"）',
+      same(ob5.trace.map((x) => x.next), wantSeq),
+      `实际=${show(ob5.trace.map((x) => x.next))} 期望=${show(wantSeq)}`)
+    check(CAT.MISMATCH, 'OB-5f 前 4 次 processOutbox 的 dead 计数都是 0（死信不是"第一次就判死"）',
+      ob5.trace.every((x) => x.dead === 0) && ob5.rLast.dead === 1,
+      `轨迹 dead=${show(ob5.trace.map((x) => x.dead))} 最后一次 dead=${show(ob5.rLast.dead)}`)
+  }
+
+  // ── OB-6 死信不再被消费 ───────────────────────────────────────────────
+  {
+    const later = T0MS + 900 * DAY
+    const handlers = { 'goal.proposed': () => { throw new Error('always-fail') } }
+    const c = EV.claimOutbox(ob5.db, { nowMs: later })
+    const r = EV.processOutbox(ob5.db, { nowMs: later, handlers })
+    const row = ob5.db.prepare('SELECT * FROM outbox WHERE id = ?').get(ob5.id)
+    check(CAT.MISMATCH, 'OB-6 claimOutbox 绝不返回 status=dead 的行（死信不是待办）',
+      Array.isArray(c) && c.length === 0 && c.every((x) => x.id !== ob5.id), show(c))
+    check(CAT.MISMATCH, 'OB-6b processOutbox 对 dead 行 claimed=0 / retried=0（终点不再重试）',
+      r.claimed === 0 && r.retried === 0 && r.dead === 0, show(r))
+    check(CAT.MISMATCH, 'OB-6c dead 行的状态/次数/时间戳全程不变（attempts 仍 5，processed_at 仍 NULL）',
+      row?.status === 'dead' && Number(row?.attempts) === OB_DOC_MAX && row?.processed_at == null,
+      show({ status: row?.status, attempts: row?.attempts, processed_at: row?.processed_at }))
+  }
+
+  // ── OB-7 幂等：同一 nowMs 连跑两次 → 第二次 claimed=0（不重复投递）──────
+  {
+    const db = freshDb()
+    EV.emitOutbox(db, 'turn.ended', { n: 1 }, T0)
+    EV.emitOutbox(db, 'turn.ended', { n: 2 }, T0)
+    let calls = 0
+    const handlers = { 'turn.ended': () => { calls += 1 } }
+    const T = T0MS + 800 * DAY
+    const a = EV.processOutbox(db, { nowMs: T, handlers })
+    const callsAfter1 = calls
+    const b = EV.processOutbox(db, { nowMs: T, handlers })
+    const stats = EV.outboxStats(db)
+    check(CAT.MISMATCH, 'OB-7 第一次：claimed=2 / done=2 / handler 调用 2 次（前提断言，否则"第二次 0"是假绿）',
+      a.claimed === 2 && a.done === 2 && callsAfter1 === 2, `a=${show(a)} calls=${callsAfter1}`)
+    check(CAT.MISMATCH, 'OB-7b 同一 nowMs 第二次：claimed=0 / done=0（已投递的不得再投）',
+      b.claimed === 0 && b.done === 0, show(b))
+    check(CAT.MISMATCH, 'OB-7c handler 总调用次数仍 = 2（没有重复投递）', calls === 2, `calls=${calls}`)
+    check(CAT.MISMATCH, 'OB-7d 计数守恒：total 仍 2、done 仍 2、无新增 pending/processing/dead',
+      same(stats, { pending: 0, processing: 0, done: 2, dead: 0, total: 2 }), show(stats))
+  }
+
+  // ── OB-8 崩溃恢复：租约过期的 processing 回 pending（attempts+1）；未过期不得回收 ──
+  {
+    const T = T0MS + 950 * DAY
+    const stuck = (leaseAtMs) => {
+      const db = freshDb()
+      const id = EV.emitOutbox(db, 'affect.changed', {}, T0)
+      db.prepare("UPDATE outbox SET status = 'processing', attempts = 2, next_attempt_at = ? WHERE id = ?")
+        .run(iso(leaseAtMs), id)
+      return { db, id }
+    }
+    const stale = stuck(T - 1)
+    const n1 = EV.recoverStuckOutbox(stale.db, { nowMs: T })
+    const row1 = stale.db.prepare('SELECT * FROM outbox WHERE id = ?').get(stale.id)
+    check(CAT.MISMATCH, 'OB-8 租约过期（next_attempt_at = now−1ms）→ 回收 1 行：status=pending 且 attempts 2→3',
+      n1 === 1 && row1?.status === 'pending' && Number(row1?.attempts) === 3,
+      `recovered=${show(n1)} status=${show(row1?.status)} attempts=${show(row1?.attempts)}`)
+    check(CAT.MISMATCH, 'OB-8b 回收后立刻可被再次认领（不会卡在旧租约时刻上）',
+      EV.claimOutbox(stale.db, { nowMs: T }).length === 1, '回收后 claim 仍为 0 条')
+    const live = stuck(T + 60000)
+    const n2 = EV.recoverStuckOutbox(live.db, { nowMs: T })
+    const row2 = live.db.prepare('SELECT * FROM outbox WHERE id = ?').get(live.id)
+    check(CAT.MISMATCH, 'OB-8c 反向对照：未过期（next_attempt_at = now+60s）**不得**被回收——仍 processing、attempts 不变',
+      n2 === 0 && row2?.status === 'processing' && Number(row2?.attempts) === 2,
+      `recovered=${show(n2)} status=${show(row2?.status)} attempts=${show(row2?.attempts)}`)
+    const viaProcess = (() => {
+      const s = stuck(T - 1)
+      const r = EV.processOutbox(s.db, { nowMs: T, handlers: { 'affect.changed': () => { throw new Error('after-recover') } } })
+      const row = s.db.prepare('SELECT * FROM outbox WHERE id = ?').get(s.id)
+      return { r, row }
+    })()
+    check(CAT.MISMATCH, 'OB-8d processOutbox 走同一回收（recovered ≥ 1），且该行不会永久卡在 processing',
+      viaProcess.r.recovered >= 1 && viaProcess.row?.status !== 'processing',
+      `recovered=${show(viaProcess.r.recovered)} status=${show(viaProcess.row?.status)} attempts=${show(viaProcess.row?.attempts)}`)
+  }
+
+  // ── OB-9 自检 #10 与 outboxStats 同一出口（造 1 条 dead → 两者都必须 false）──
+  {
+    const probe = (db) => {
+      const stats = EV.outboxStats(db)
+      const r = AS.runSelfCheck({ db })
+      const item = (r.items || []).find((x) => x.key === 'outbox_no_dead') ?? null
+      return { stats, item, ok: item ? item.ok : null }
+    }
+    const clean = probe(freshDb())
+    const realDead = probe(ob5.db)        // OB-5 里**真实消费**产生的死信
+    const manual = (() => {
+      const db = freshDb()
+      db.prepare("INSERT INTO outbox (id, type, payload, status, attempts, created_at) VALUES ('ob_dead_probe','turn.ended','{}','dead',5,?)").run(T0)
+      return probe(db)
+    })()
+    check(CAT.MISMATCH, 'OB-9 前提：#10 项存在、no=10、level=fail（warn 级不会触发熔断，口径就错了）',
+      clean.item !== null && Number(clean.item?.no) === 10 && clean.item?.level === 'fail', show(clean.item))
+    check(CAT.MISMATCH, 'OB-9b 无死信 → outboxStats().dead=0 且 #10 ok=true（反向对照）',
+      clean.stats.dead === 0 && clean.ok === true, show({ dead: clean.stats.dead, ok: clean.ok }))
+    check(CAT.MISMATCH, 'OB-9c 真实死信（OB-5 产生）→ outboxStats().dead=1 且 #10 ok=false',
+      realDead.stats.dead === 1 && realDead.ok === false, show({ dead: realDead.stats.dead, ok: realDead.ok }))
+    check(CAT.MISMATCH, 'OB-9d 手工造 1 条 dead → 同样两者都判 false（自检不挑写入方，只看同一计数出口）',
+      manual.stats.dead === 1 && manual.ok === false, show({ dead: manual.stats.dead, ok: manual.ok }))
+    check(CAT.MISMATCH, 'OB-9e 判定一致：#10.ok 恒等于 (outboxStats().dead === 0)——三种状态逐个核，不许各算一套',
+      [clean, realDead, manual].every((x) => x.ok === (x.stats.dead === 0)),
+      show([clean, realDead, manual].map((x) => [x.stats.dead, x.ok])))
+  }
+
+  // ── OB-10 memory.maintain 真的消费（且 outboxResult 出现在出参里）────────
+  {
+    const APIMOD_OB = MODS.get('api.js') || {}
+    const db = freshDb()
+    EV.emitOutbox(db, 'turn.ended', { n: 1 }, T0)
+    EV.emitOutbox(db, 'memory.encoded', { n: 2 }, T0)
+    const before = EV.outboxStats(db)
+    check(CAT.MISMATCH, 'OB-10 前提：maintain 之前发件箱确有 2 条 pending（否则"消费了"是假绿）',
+      before.pending === 2 && before.total === 2 && before.done === 0, show(before))
+    let r1 = null
+    let r2 = null
+    if (typeof APIMOD_OB.createApi !== 'function') {
+      check(CAT.MISSING, 'OB-10 入口可调用：api.createApi 必须存在（否则无法验证 maintain 的消费）', false, 'createApi 未导出')
+    } else {
+      const inst = APIMOD_OB.createApi({ db })
+      r1 = safe(() => inst['memory.maintain'](T0MS))
+      r2 = safe(() => inst['memory.maintain'](T0MS))
+    }
+    const d1 = r1?.ok ? payloadOf(r1.value) : null
+    const d2 = r2?.ok ? payloadOf(r2.value) : null
+    check(CAT.MISMATCH, 'OB-10b maintain 出参**必须**出现 outboxResult（不许只是内部调用、不许只放进 steps）',
+      !!d1 && Object.hasOwn(d1, 'outboxResult') && d1.outboxResult !== null && typeof d1.outboxResult === 'object'
+      && typeof d1.outboxResult.claimed === 'number',
+      `出参键=${d1 ? Object.keys(d1).join(',') : show(r1?.err?.message)} ｜ outboxResult=${show(d1?.outboxResult)}`)
+    check(CAT.MISMATCH, 'OB-10c 出参同时带 outbox 计数，且与 outboxStats(db) 深相等（同一出口，不另算一份）',
+      !!d1 && Object.hasOwn(d1, 'outbox') && same(d1.outbox, EV.outboxStats(db)),
+      `outbox=${show(d1?.outbox)} 库内=${show(EV.outboxStats(db))}`)
+    check(CAT.MISMATCH, 'OB-10d 第一次 maintain 真的消费：claimed=2 / done=2，且出参计数 done=2 / pending=0',
+      d1?.outboxResult?.claimed === 2 && d1?.outboxResult?.done === 2
+      && Number(d1?.outbox?.done) === 2 && Number(d1?.outbox?.pending) === 0,
+      `outboxResult=${show(d1?.outboxResult)} outbox=${show(d1?.outbox)} 库内=${show(EV.outboxStats(db))}`)
+    check(CAT.MISMATCH, 'OB-10e 第二次 maintain（同 nowMs）：claimed=0（不重复投递，与 OB-7 同口径）',
+      d2?.outboxResult?.claimed === 0, `第二次 outboxResult=${show(d2?.outboxResult)}`)
+    check(CAT.MISMATCH, 'OB-10f 库内 2 行均 done 且 processed_at **逐字** = nowMs（真的落库，不是只改返回值）',
+      (() => {
+        const rows = db.prepare('SELECT status, processed_at FROM outbox').all()
+        return rows.length === 2 && rows.every((x) => x.status === 'done' && x.processed_at === iso(T0MS))
+      })(), show(db.prepare('SELECT id, status, processed_at FROM outbox').all()))
+    check(CAT.MISMATCH, 'OB-10g outbox / outboxResult 必须在目录里显式声明（output 或 extraOutput 皆可；不得"多出来也没人管"）',
+      (() => {
+        const e = APIMOD_OB.API_CATALOG?.['memory.maintain']
+        const decl = [...(Array.isArray(e?.output) ? e.output : []), ...(Array.isArray(e?.extraOutput) ? e.extraOutput : [])]
+        return decl.includes('outbox') && decl.includes('outboxResult')
+      })(), show(APIMOD_OB.API_CATALOG?.['memory.maintain']))
+  }
+
+  // ── OB-11 默认消费路径：没有 handler 的类型不得**静默丢弃**（当次出参必须能归因）
+  //   背景：`processOutbox` 对无 handler 的类型是"记 unhandled + 直接标 done"。这条行为本身
+  //   已登记为已知局限（见 UNDECIDED：done 混计、事后不可查），但"连 unhandled 都不记"就是纯丢弃，
+  //   必须红。这一条同时是 outbox "只进不出" 的最小回归锁：只要有消费者，就必须说清它怎么处理无主事件。
+  {
+    const db = freshDb()
+    EV.emitOutbox(db, 'intention.due', { n: 1 }, T0)
+    const r = EV.processOutbox(db, { nowMs: T0MS + 1000 * DAY, handlers: {} })
+    const row = db.prepare('SELECT * FROM outbox').get()
+    check(CAT.MISMATCH, 'OB-11 没有 handler 的类型不得静默丢弃：当次 unhandled 必须列出该类型（可归因）',
+      same(r.unhandled, ['intention.due']) && r.claimed === 1 && row?.status === 'done',
+      `unhandled=${show(r.unhandled)} claimed=${show(r.claimed)} status=${show(row?.status)}`)
   }
 }
 

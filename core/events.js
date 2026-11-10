@@ -253,7 +253,9 @@ export function recordAccess(db, payload) {
  * `emitOutbox(db, type, payload, at)` 必须与业务写入同事务，失败即整体回滚。
  */
 export function emitOutbox(db, type, payload = {}, at = '') {
-  const id = `ob_${Math.random().toString(36).slice(2, 10)}`
+  // ③ 与 recordEvent 一致用 crypto.randomUUID()：Math.random 只有 ~41 bit，
+  //    主键碰撞 = 静默丢事件（判据作者报的 P3）。
+  const id = `ob_${crypto.randomUUID()}`
   db.prepare(`INSERT INTO outbox (id, type, payload, status, attempts, created_at)
               VALUES (?, ?, ?, 'pending', 0, ?)`)
     .run(id, String(type), JSON.stringify(payload ?? {}), String(at))
@@ -322,20 +324,24 @@ export function processOutbox(db, { nowMs = 0, limit = 20, handlers = {}, leaseM
   let dead = 0
   const unhandled = []
   const errors = []
-  const markDone = db.prepare("UPDATE outbox SET status = 'done', processed_at = ?, last_error = NULL WHERE id = ?")
+  // ④ done 时**清掉** next_attempt_at：该列同时被当作"到期时刻"与"租约截止"，
+  //    留着会被诊断读成"还有待重试"（判据作者报的 P3）。
+  // ② last_error 参数化：没有 handler 时写 'no_handler'，让"没人处理"与"真投递成功"可区分。
+  const markDone = db.prepare("UPDATE outbox SET status = 'done', processed_at = ?, last_error = ?, next_attempt_at = NULL WHERE id = ?")
   const markPending = db.prepare("UPDATE outbox SET status = 'pending', attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?")
   const markDead = db.prepare("UPDATE outbox SET status = 'dead', attempts = ?, last_error = ?, processed_at = NULL WHERE id = ?")
   for (const ev of claimed) {
     const h = handlers[ev.type]
     if (typeof h !== 'function') {
       unhandled.push(ev.type)
-      markDone.run(new Date(now).toISOString(), ev.id)
+      // 没有 handler ≠ 投递成功：标 done 但留 no_handler 痕迹，stats 里单独计数
+      markDone.run(new Date(now).toISOString(), 'no_handler', ev.id)
       done += 1
       continue
     }
     try {
       h(ev)
-      markDone.run(new Date(now).toISOString(), ev.id)
+      markDone.run(new Date(now).toISOString(), null, ev.id)
       done += 1
     } catch (e2) {
       const attempts = ev.attempts + 1
@@ -353,11 +359,22 @@ export function processOutbox(db, { nowMs = 0, limit = 20, handlers = {}, leaseM
   return { claimed: claimed.length, done, retried, dead, recovered, unhandled, errors }
 }
 
-/** 计数（自检 #10「outbox 无死信」与诊断端点用；同一出口，避免各写一份） */
-export function outboxStats(db) {
+/**
+ * 计数（自检 #10「outbox 无死信」与诊断端点用；同一出口，避免各写一份）。
+ * 默认返回**固定五键** {pending,processing,done,dead,total} —— 判据对它做严格键集比较，
+ * 所以"没有 handler 被标 done"的那批放在 `extended:true` 时才多返回 `noHandler`，
+ * 以免悄悄改变既有形状（判据 OB-2d/OB-7d 抓到的正是这一点）。
+ */
+export function outboxStats(db, { extended = false } = {}) {
   const rows = db.prepare('SELECT status, COUNT(*) c FROM outbox GROUP BY status').all()
   const out = { pending: 0, processing: 0, done: 0, dead: 0 }
   for (const r of rows) out[String(r.status)] = Number(r.c)
   out.total = rows.reduce((s, r) => s + Number(r.c), 0)
+  if (extended) {
+    // ② "没有 handler"被标成 done 的那批必须能单独看出来（否则 done 混计"真投递"与"没人处理"）
+    try {
+      out.noHandler = Number(db.prepare("SELECT COUNT(*) AS c FROM outbox WHERE status = 'done' AND last_error = 'no_handler'").get()?.c ?? 0)
+    } catch { out.noHandler = 0 }
+  }
   return out
 }

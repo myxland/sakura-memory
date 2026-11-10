@@ -790,7 +790,10 @@ export function createApi(options = {}) {
               type: m.memory_type ?? 'episodic',
               rStrength: Number(m.r_strength ?? m.memory_strength ?? 1),
               sStrength: Number(m.s_strength ?? 1),
-              last_reinforced_at: m.last_reinforced_at ?? m.created_at,
+              // 原样传：null 才让 reinforceMemory 走"首次强化"（V.DECAY.sFirst）。
+              // 锚点回退由 decayAnchorMs 负责（无 last_reinforced_at 时回落 created_at）——
+              // "锚点"与"是否首次"是两件事，上一版把 created_at 顶进来，导致首次强化错走 sRetrieve。
+              last_reinforced_at: m.last_reinforced_at,
               pinned: m.pinned === 1 || m.pinned === true,
               half_life_days: m.half_life_days ?? null,
             }, Number(clock) || 0, { arousal: Number(opts.arousal ?? 0) })

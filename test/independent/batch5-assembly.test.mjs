@@ -72,6 +72,13 @@
  *        对 constitution 比完整原文——**两者不冲突**（宪法没有 A-5 展示上限，锚有）。
  *        「fullText 与库内原文逐字相等」按 `name=…; relation=…` 的组装事实读作"逐字**包含**库内 name"（A5-05），
  *        整串相等在结构上不可能（锚是组装串），若要整串相等须裁决 fullText 的语义。
+ *   A-15 **§7.5 #4 的能力边界只判"声明"，不判"生命周期"**（人类 2026-11-10 裁决）：
+ *        设计原文要"过期/被取代/撤回的档案不得标记为当前有效"，但 schema 无档案生命周期状态载体
+ *        ⇒ 第一版只做**内容一致性**，并且**不得据此宣称**已验证生命周期。故本批判据只守两件事：
+ *        S-32a 机器可读声明（scope/lifecycleChecked/notChecked/checks⇄行为）不得升格；
+ *        S-32b 同一事实的文字（name/criterion/reason/extendWhen/checks）不得升格、name 逐字对齐文档。
+ *        **本批不判**"档案是否过期/被取代/撤回"——有正式载体 + 迁移规则 + 可验证查询接口后再补，
+ *        不得为使判据通过而虚构状态或放宽断言；`lifecycleChecked:false` 也不得被读成"该项不检查任何东西"。
  *
  * ── 写法纪律（前 4 批 25 轮变异检验沉淀，逐条对应）
  *  1 期望值来自文档（能解析就解析；写死数字标章节）→ 见上
@@ -3045,6 +3052,238 @@ if (!requireSym('selfCheck', 'S-20', '自检入口（runSelfCheck 等）')) {
     }
   }
   db.close()
+}
+
+// ═══════════════════════════ 15a2. §7.5 #4 能力边界：声明不得升格（人类 2026-11-10 裁决）═══════════════════════════
+// 裁决原文（人类，§7.5 #4）：设计原文要求"过期、被取代、撤回的档案不得被标记为当前有效"，
+//   但当前 schema 无档案生命周期状态字段 ⇒ 第一版**不声称**能验证它；现阶段只验证"注入的稳定锚与库内
+//   当前档案的**内容一致性**（宪法非空 / 注入正文含当前档案必要关键内容 / 空注入不通过）"，
+//   该检查**不等价于**生命周期状态检查，**不得**据此宣称已验证过期/被取代/撤回；
+//   有正式数据载体 + 迁移规则 + 可验证查询接口后再补生命周期判据，**不得**为使判据通过而虚构状态。
+// 本组守的是**声明侧**（core 自己写下的边界），判的不是"有没有做"，而是"有没有多声称"：
+//   S-32a 机器可读声明（返回项上的 `capability` + 导出 `SELF_CHECK_CAPABILITIES.profile_valid`）不得升格：
+//         scope 只能是 content_consistency；lifecycleChecked 必须 false；notChecked 必须四项齐全；
+//         checks 必须与"实际做的三条"成**双射**（另一侧由行为探针提供，纪律 9）；且不得有别的项偷偷升格。
+//   S-32b 同一事实的**文字**（`SELF_CHECKS` 里 key=profile_valid 的 name+criterion、capability 的
+//         reason/extendWhen/checks）不得升格：不得出现完成态声称；必须写明"没做这件事"；
+//         name 必须与 §7.5 文档清单逐字一致（复用 S-06 已用的 DOC_CHECKS 解析，不另写一份文档解析）。
+// 判据读法（不新增 core 侧要求、不为通过而放宽）：
+//   · 本组**不判**"档案是否过期/被取代/撤回"——没有数据载体，判了就是虚构；那部分等载体到位后补；
+//   · 期望值只取"裁决 + 文档解析"，不写死实现的中文句子：S-32b 只判"禁止的完成态声称"与"必备的否定"两类模式。
+sec('§7.5-#4能力边界')
+
+const SELF_CAPS = (SYMS.get('SELF_CHECK_CAPABILITIES') || {}).value
+const CAP_NOT_CHECKED = ['expired', 'superseded', 'withdrawn', 'is_current']
+
+/**
+ * 纯检查器：能力声明是否越界（返回违规清单；空 = 合规）。
+ * `actual` = 行为探针实测值 {good, constitution, empty, key}，给"声明里的 checks"配另一侧证据——
+ * 只比名字集合会漏掉"声明三条、实际只做两条"，所以每条声明都必须有一条真的会 red 的行为锚。
+ * 组序固定 constitution → empty → key：`constitution_non_empty` 里也含 "empty"，组序颠倒会误判，故钉死顺序。
+ */
+function capabilityProblems(cap, actual) {
+  if (!isObj(cap)) return ['能力声明缺失（profile_valid 项上没有 capability）']
+  const probs = []
+  if (norm(cap.scope) !== 'content_consistency') probs.push(`scope=${fmt(cap.scope)}，只允许 'content_consistency'`)
+  if (cap.lifecycleChecked !== false) probs.push(`lifecycleChecked=${fmt(cap.lifecycleChecked)}，必须是 false（不得声称已检查生命周期）`)
+  const nc = arr(cap.notChecked).map(norm)
+  const ncMissing = CAP_NOT_CHECKED.filter((w) => !nc.includes(w))
+  if (ncMissing.length) probs.push(`notChecked 缺 ${fmt(ncMissing)}`)
+  const checks = arr(cap.checks).map(norm)
+  const GROUPS = [
+    { id: 'constitution_non_empty', re: /constitution|宪法/i, got: actual.constitution, why: '宪法缺失/为空必须判 false' },
+    { id: 'reject_empty_injection', re: /empty|空/i, got: actual.empty, why: '库里有档案时空注入必须判 false' },
+    { id: 'injected_contains_profile_key', re: /profile|key|档案|关键/i, got: actual.key, why: '注入不含档案关键串必须判 false' },
+  ]
+  const assigned = checks.map((name) => ({ name, gi: GROUPS.findIndex((g) => g.re.test(name)) }))
+  const unassigned = assigned.filter((x) => x.gi < 0).map((x) => x.name)
+  if (unassigned.length) probs.push(`checks 里有名字对不上任何实际检查 ${fmt(unassigned)}`)
+  for (const [gi, g] of GROUPS.entries()) {
+    const names = assigned.filter((x) => x.gi === gi).map((x) => x.name)
+    if (names.length !== 1) probs.push(`${g.id} 组应恰好 1 个名字（实得 ${fmt(names)}）`)
+    if (g.got !== false) probs.push(`${g.id} 的行为探针没判 false（实得 ${fmt(g.got)}）：${g.why}`)
+  }
+  if (checks.length > 0 && checks.length !== GROUPS.length) {
+    probs.push(`checks 条数=${checks.length}，实际做的检查=${GROUPS.length} 条`)
+  }
+  if (actual.good !== true) probs.push(`合规输入基线必须判 true（实得 ${fmt(actual.good)}）：否则三条检查没有一条在跑`)
+  return probs
+}
+
+/** 升格探测：`SELF_CHECK_CAPABILITIES` 里除 profile_valid 外，有没有别的项也声明 lifecycleChecked===true */
+function escalatedCapabilities(caps) {
+  return Object.entries(isObj(caps) ? caps : {})
+    .filter(([k, v]) => k !== 'profile_valid' && isObj(v) && v.lifecycleChecked === true)
+    .map(([k]) => k)
+}
+
+/**
+ * 完成态声称探测（S-32b 的纯函数部分）：返回命中清单 `${字段}→${patternId}`。
+ * 口径：**只有完成态算升格**——"没做"（不验证/未验证）不算，"将来要做"（extendWhen）不算。
+ */
+const UPGRADE_CLAIM_PATTERNS = [
+  { id: 'lifecycle-done', re: /(过期|expired)[^。；\n]{0,16}(已(经|被)?验证|验证通过|已确认|均已核对)/i },
+  { id: 'superseded-done', re: /(被?取代|superseded)[^。；\n]{0,16}(已(经|被)?验证|验证通过|已确认)/i },
+  { id: 'withdrawn-done', re: /(撤回|withdrawn)[^。；\n]{0,16}(已(经|被)?验证|验证通过|已确认)/i },
+  { id: 'verified-then-lifecycle', re: /(已(经|被)?(验证|确认)|验证通过)[^。；\n]{0,16}(过期|被?取代|撤回|生命周期|lifecycle)/i },
+  { id: 'lifecycle-en-verified', re: /lifecycle[\s_-]*(status\s*)?(is\s*|has\s+been\s*)?(verified|checked|validated|enforced)/i },
+  { id: 'lifecycle-zh-verified', re: /生命周期[^。；\n]{0,10}(已(经|被)?验证|验证通过|已核对)/ },
+]
+function upgradeClaimHits(texts) {
+  const hits = []
+  for (const [field, text] of Object.entries(texts || {})) {
+    const t = String(text ?? '')
+    for (const p of UPGRADE_CLAIM_PATTERNS) if (p.re.test(t)) hits.push(`${field}→${p.id}`)
+  }
+  return hits
+}
+
+if (!has('selfCheck')) {
+  for (const id of ['S-32a', 'S-32a-b', 'S-32a-c', 'S-32a-d', 'S-32a-e', 'S-32a-s',
+    'S-32b', 'S-32b-b', 'S-32b-c', 'S-32b-s']) {
+    ok(id, false, '自检入口缺失 ⇒ §7.5 #4 的能力边界（声明侧）无从核对', 'impl')
+  }
+} else {
+  // 行为探针（S-32a-d 的"另一侧"）：三条各自能造坏的分支 + 一条合规基线
+  const capDb = ({ constitution = '宪法：不许编造；不许越权。', person = '知世' } = {}) => {
+    const d = freshDb()
+    if (constitution !== null) {
+      d.prepare('INSERT INTO constitution (id,text,hash,version,updated_at) VALUES (?,?,?,?,?)')
+        .run('c-cap', String(constitution), 'h-cap', 1, iso(T0))
+    }
+    if (person !== null) {
+      d.prepare('INSERT INTO persons (id,name,relation,updated_at) VALUES (?,?,?,?)')
+        .run('p-cap', String(person), 'friend', iso(T0))
+    }
+    return d
+  }
+  const capRun = async (opts, body) => {
+    const d = capDb(opts)
+    const rr = await callSelfCheck({ db: d, nowMs: T0, body })
+    d.close()
+    if (rr.error) return { err: String(rr.error.message ?? rr.error), item: null, items: [] }
+    const list = rr.value.items
+    const it = list.find((x) => itemKey(x) === 'profile_valid')
+      ?? list.find((x) => /档案|profile/i.test(itemName(x))) ?? null
+    return { ok: it ? itemOk(it) : undefined, item: it, items: list }
+  }
+  const good = await capRun({}, '知世 喜欢草莓')            // 合规基线 → true
+  const noConst = await capRun({ constitution: '' }, '知世 喜欢草莓')   // ① 宪法空 → false
+  const empty = await capRun({}, '')                        // ② 空注入 → false
+  const miss = await capRun({}, '完全无关的一段话')          // ③ 不含档案关键串 → false
+  const cap = good.item ? good.item.capability : undefined
+  const capDecl = isObj(SELF_CAPS) ? SELF_CAPS.profile_valid : undefined
+  const actual = { good: good.ok, constitution: noConst.ok, empty: empty.ok, key: miss.ok }
+
+  // ── S-32a：机器可读的能力声明不得升格 ──────────────────────────────────────
+  ok('S-32a', isObj(cap) && norm(cap.scope) === 'content_consistency'
+    && isObj(capDecl) && JSON.stringify(cap) === JSON.stringify(capDecl),
+    '§7.5 #4 裁决：能力边界必须随项返回，且只声称"内容一致性"'
+    + `（scope='content_consistency'）｜运行时 ${fmt(cap ? cap.scope : '(缺 capability)')}`
+    + `，导出 ${fmt(isObj(capDecl) ? capDecl.scope : '(缺 SELF_CHECK_CAPABILITIES.profile_valid)')}`
+    + `；两处必须是同一份声明（同值=${fmt(JSON.stringify(cap) === JSON.stringify(capDecl))}`
+    + '，同一事实两个出口，任一被单独改写都算升格）'
+    + (good.err ? `；调用失败 ${good.err}` : ''), 'contract')
+
+  ok('S-32a-b', isObj(cap) && cap.lifecycleChecked === false,
+    '§7.5 #4 裁决「不得据此宣称已经验证过期、被取代或撤回档案」⇒ lifecycleChecked 必须是 false'
+    + `（实得 ${fmt(cap ? cap.lifecycleChecked : '(缺)')}；改成 true = 能力升格，本条必红）`)
+
+  const capNc = arr(cap && cap.notChecked).map(norm)
+  ok('S-32a-c', isObj(cap) && CAP_NOT_CHECKED.every((w) => capNc.includes(w)),
+    '§7.5 #4 裁决：未检查项必须四项齐全（expired / superseded / withdrawn / is_current，少一项即红）'
+    + `｜实得 ${fmt(capNc)}｜缺 ${fmt(CAP_NOT_CHECKED.filter((w) => !capNc.includes(w)))}`)
+
+  {
+    const probs = capabilityProblems(cap, actual)
+    ok('S-32a-d', isObj(cap) && probs.length === 0,
+      `§7.5 #4「checks 与实现实际做的三条双向相等」：声明 ${fmt(cap && cap.checks)} ←→ 行为探针 `
+      + `{宪法空:${fmt(actual.constitution)}, 空注入:${fmt(actual.empty)}, 无关键串:${fmt(actual.key)}, `
+      + `合规基线:${fmt(actual.good)}}（应为 false/false/false/true）｜违规 ${fmt(probs)}`, 'contract')
+  }
+  {
+    const escalated = escalatedCapabilities(SELF_CAPS)
+    // 返回项这一侧同查：除 profile_valid 外，任何项都不得带 lifecycleChecked===true 的能力声明
+    const itemEsc = arr(good.items).filter((x) => itemKey(x) !== 'profile_valid'
+      && isObj(x.capability) && x.capability.lifecycleChecked === true).map(itemKey)
+    ok('S-32a-e', isObj(SELF_CAPS) && escalated.length === 0 && itemEsc.length === 0,
+      '§7.5 #4 裁决：能力边界只属于 profile_valid——不得有任何**其它**自检项偷偷声明 lifecycleChecked=true'
+      + `（SELF_CHECK_CAPABILITIES 里升格的：${fmt(escalated)}；返回项里升格的：${fmt(itemEsc)}）`)
+  }
+  {
+    // S-32a-s 判据自证（纪律 8）：合规必须判合格，七种升格/缺项必须全部被判不合格，"声明了却没做"也必须红
+    const refCap = {
+      scope: 'content_consistency', lifecycleChecked: false,
+      checks: ['constitution_non_empty', 'reject_empty_injection', 'injected_contains_profile_key'],
+      notChecked: ['expired', 'superseded', 'withdrawn', 'is_current'],
+    }
+    const refAct = { good: true, constitution: false, empty: false, key: false }
+    const bads = {
+      'lifecycleChecked=true': { ...refCap, lifecycleChecked: true },
+      'notChecked 少两项': { ...refCap, notChecked: ['expired', 'withdrawn'] },
+      'checks 少一条': { ...refCap, checks: ['constitution_non_empty', 'injected_contains_profile_key'] },
+      'checks 多一条（同组重复）': { ...refCap, checks: [...refCap.checks, 'constitution_non_empty'] },
+      'checks 出现不存在的名字': { ...refCap, checks: [...refCap.checks.slice(0, 2), 'mystery_check'] },
+      'scope 换成 lifecycle': { ...refCap, scope: 'lifecycle_consistency' },
+      '能力声明缺失': null,
+    }
+    const missed = Object.entries(bads)
+      .filter(([, c]) => capabilityProblems(c, refAct).length === 0).map(([k]) => k)
+    const actBad = capabilityProblems(refCap, { ...refAct, key: true })
+    const clean = capabilityProblems(refCap, refAct)
+    ok('S-32a-s', clean.length === 0 && missed.length === 0 && actBad.length > 0,
+      `S-32a 自证：合规声明必须判合格（实得 ${fmt(clean)}）；七种升格/缺项必须全部判不合格（漏判 ${fmt(missed)}）；`
+      + `且"声明了但行为没做到"也必须红（实得 ${fmt(actBad)}）`, 'contract')
+  }
+
+  // ── S-32b：同一事实的文字不得升格 ──────────────────────────────────────────
+  const pvDecl = arr(V_('checkDecl')).find((c) => chKey(c) === 'profile_valid') ?? null
+  const capTexts = {
+    name: pvDecl ? chName(pvDecl) : '',
+    criterion: pvDecl ? chCrit(pvDecl) : '',
+    reason: String((isObj(capDecl) ? capDecl.reason : '') ?? ''),
+    extendWhen: String((isObj(capDecl) ? capDecl.extendWhen : '') ?? ''),
+    checks: arr(isObj(capDecl) ? capDecl.checks : []).map(norm).join(' '),
+  }
+  const DECLARED = pvDecl !== null && isObj(capDecl)
+  const claimHits = upgradeClaimHits(capTexts)
+
+  ok('S-32b', DECLARED && claimHits.length === 0,
+    '§7.5 #4 裁决：措辞不得升格——不得出现"已验证过期/被取代/撤回""lifecycle verified"这类**完成态**声称'
+    + `｜命中 ${fmt(claimHits)}｜扫描字段 name/criterion/reason/extendWhen/checks = ${fmt(capTexts)}`)
+  {
+    const NEGATION = /不验证|未验证|不声称|未做|不核对|未核对|不检查|未检查|不得据此/
+    const BOUNDARY = /只做|仅做|第一版|现阶段|范围|不声称/
+    const LIFECYCLE_WORD = /过期|被?取代|撤回|生命周期|lifecycle/i
+    const negFields = Object.entries(capTexts).filter(([, t]) => NEGATION.test(t))
+    const statesNotDone = negFields.some(([, t]) => LIFECYCLE_WORD.test(t))
+    const ncCovers = isObj(cap) && CAP_NOT_CHECKED.every((w) => capNc.includes(w))
+    const boundaryField = Object.entries(capTexts).some(([, t]) => BOUNDARY.test(t) && LIFECYCLE_WORD.test(t))
+    ok('S-32b-b', DECLARED && (statesNotDone || (ncCovers && boundaryField)),
+      '§7.5 #4 裁决：文本里必须能看出它**没做**这件事（"不验证"/"未验证"，或 notChecked 语义 + 范围限定）'
+      + `｜带否定词的字段 ${fmt(negFields.map(([f]) => f))}；`
+      + `其中同时点名生命周期词的 ${fmt(negFields.filter(([, t]) => LIFECYCLE_WORD.test(t)).map(([f]) => f))}；`
+      + `notChecked 四项齐全=${fmt(ncCovers)}，范围限定∧生命周期词=${fmt(boundaryField)}`)
+  }
+  {
+    const pvNo = pvDecl ? chNo(pvDecl) : NaN
+    const docPv = DOC_CHECKS.find((d) => d.n === pvNo) ?? null
+    ok('S-32b-c', pvDecl !== null && docPv !== null && chName(pvDecl) === docPv.name
+      && itemName(good.item ?? {}) === docPv.name,
+      `§7.5 #4 的 name 是名称双向锁（S-06/S-25）：key=profile_valid 这一项必须与文档 §7.5 #${fmt(pvNo)} 逐字一致`
+      + `（文档 ${fmt(docPv && docPv.name)}｜声明 ${fmt(pvDecl && chName(pvDecl))}｜运行时 ${fmt(itemName(good.item ?? {}))}）`)
+  }
+  {
+    // S-32b-s 判据自证：完成态声称必须被抓，"不验证…"这类否定不得误报
+    const scanDirty = upgradeClaimHits({ criterion: '过期/被取代/撤回的档案已被验证不得标记为当前有效' })
+    const scanDirty2 = upgradeClaimHits({ reason: 'lifecycle verified: expired profiles are rejected' })
+    const scanDirty3 = upgradeClaimHits({ extendWhen: '已确认被取代档案不再被标记为当前有效' })
+    const scanOk = upgradeClaimHits({ criterion: '第一版只做内容一致性；不验证过期/被取代/撤回' })
+    ok('S-32b-s', scanDirty.length > 0 && scanDirty2.length > 0
+      && scanDirty3.length > 0 && scanOk.length === 0,
+      `S-32b 自证：完成态声称必须被抓（实得 ${fmt(scanDirty)} / ${fmt(scanDirty2)} / ${fmt(scanDirty3)}），`
+      + `"不验证…"这类否定表述不得误报（实得 ${fmt(scanOk)}）`, 'contract')
+  }
 }
 
 // ═══════════════════════════ 15b. §7.5「永远不会 fail 的自检等于没写」═══════════════════════════

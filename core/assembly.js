@@ -12,6 +12,8 @@ import { SEGMENTS as DLCM_SEGMENTS } from './dlcm.js'
 import crypto from 'node:crypto'
 import { SEGMENT_SEPARATOR } from './dlcm.js'
 import { getParam } from './params.js'
+// ⑤ 自检 #10 与消费链共用同一个计数出口（不许各写一份 SQL）
+import { outboxStats } from './events.js'
 
 const hashOf = (s) => crypto.createHash('sha256').update(String(s ?? '')).digest('hex').slice(0, 16)
 
@@ -209,11 +211,15 @@ function checkItem(check, ctx) {
       return !String(text ?? '').startsWith('\uFEFF')
     case 'outbox_no_dead': {
       if (!db) return true
-      if (outbox && Number.isFinite(Number(outbox.dead))) return Number(outbox.dead) === 0
+      // ⑤ 传入的 outbox 计数只有"确实是有限数"时才采信：
+      //    旧写法 Number(null)=0 会把 {dead:null} 判成"无死信"（潜在恒真支路）。
+      if (outbox && outbox.dead !== null && outbox.dead !== undefined && Number.isFinite(Number(outbox.dead))) {
+        return Number(outbox.dead) === 0
+      }
       const t = q("SELECT name FROM sqlite_master WHERE type='table' AND name = 'outbox'")
       if (!t) return true
-      const dead = Number(q("SELECT COUNT(*) AS c FROM outbox WHERE status = 'dead'")?.c ?? 0)
-      return dead === 0
+      // 与消费链共用同一个计数出口（方法论 71：报"有没有死信"只能用同一个 API）
+      try { return outboxStats(db).dead === 0 } catch { return false }
     }
     default:
       return true

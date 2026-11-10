@@ -20,6 +20,7 @@
  *
  * 运行：node --no-warnings batch2-strength.test.mjs
   * 断言 id 前缀 = ST —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+ * 例外：末节 RF-1…RF-8（§5.6.2⑤ 复合分 + §5.3 强化链，第八轮 A 组两条 P0）按任务书要求用 RF- 前缀。
 */
 
 import fs from 'node:fs'
@@ -2127,6 +2128,324 @@ check(H, '批 2 覆盖：§5.2/§5.3.1/§5.4 每条都必须"有实现 或 有�
     need(implemented || batch2.some((d) => d.includes(sec)),
       `${sec} 既没有实现、也没有批 2 台账条目（批 2 条目=${fmt(batch2)}）：漏批会让"没做"看起来像"做完了"`)
   }
+  return true
+})
+
+// ═══════════════════  RF. §5.6.2⑤ 复合分 + §5.3 强化链（第八轮 A 组两条 P0）  ═══════════════════
+/**
+ * 第八轮 A 组判定两条 P0：
+ *   ① 只有衰减没有强化：`decay.reinforceMemory` / `memory.touchRecalled` 零调用者
+ *      → `last_recalled_at` / `last_reinforced_at` 从不更新；
+ *   ② `retention_factor` 无生产者 → §5.6.2⑤ 复合分里 0.20 的权重恒 0，组装路径从没按文档公式排过序。
+ *
+ * 本节的 8 条（RF-1…RF-8）全部走**组装/维护的真实入口**（`dlcm.assembleContext({db,…})`、
+ * `api.createApi({db})['memory.maintain']`），不碰内部小函数——
+ * 因为这两条 P0 的病根正是"内部函数是对的，但没人调用它"。
+ *
+ * 期望值来源：
+ *   · 复合分五个权重：现场从 §5.6.2 ⑤ 的公式块解析（RF-2），并要求与参数表逐项相等；
+ *   · retention_factor：§5.3.1 `clamp01(memory_strength / normalize_by_type(type))`；
+ *   · S 三档：§5.3 `S += 1（首次）/ +0.5（成功提取）/ +2（高唤醒）`（RF-8）；
+ *   · 其余（mood_congruence / time_fit / importance 的取值）来自夹具本身，可手算。
+ *
+ * 已上报的口径冲突（**本节能红但不替人裁决**）：
+ *   §5.3「`last_reinforced_at` 的更新来源（统一口径）：成功提取（recall 命中且**在后续被用户使用**）、
+ *   再巩固、高唤醒事件（arousal ≥0.7）。**单纯被召回不更新 `last_reinforced_at`**」
+ *   vs 实现 ⑤b 的触发条件 = `last_recalled_at > last_reinforced_at`（召回本身就触发强化）。
+ *   RF-6/RF-7 按实现方口径钉住 ⑤b 的**行为**（有则改之、无则红），
+ *   但"召回单独能否触发强化"这一条文档裁决**未被任何断言固定**，避免把实现方锁在自相矛盾的期望上。
+ */
+const RF = '§5.6.2⑤/§5.3 强化链'
+const RF_NOW_MS = Date.parse('2026-11-10T09:00:00.000Z')
+const RF_ISO = (ms) => new Date(ms).toISOString()
+const RF_QUERY = '会议安排'
+
+function rfMem(db, o = {}) {
+  const row = insertMem(db, o)
+  if (o.valence !== undefined) db.prepare('UPDATE memories SET valence = ? WHERE id = ?').run(o.valence, row.id)
+  return row
+}
+function rfAssemble(db, o = {}) {
+  const dlcm = req(modOf('core/dlcm.js'), 'dlcm.js')
+  const nowMs = o.nowMs ?? RF_NOW_MS
+  return dlcm.assembleContext({
+    db, now: RF_ISO(nowMs), nowMs, at: RF_ISO(nowMs),
+    query: o.query ?? RF_QUERY, privacyMode: 'local', topK: o.topK ?? 5,
+    budget: 2050, available: 2050, sessionId: 'rf-session', turn: 1, model: 'rf-fixture',
+    ...(o.extra || {}),
+  })
+}
+function rfRefs(res, label) {
+  const refs = res && res.refs
+  need(Array.isArray(refs) && refs.length > 0, `${label}：组装结果 refs 为空（refs=${fmt(refs)}）`)
+  return refs
+}
+function rfRef(refs, id) {
+  const r = refs.find((x) => String(x.id) === String(id))
+  need(r, `refs 里没有 ${id}（实际顺序=${fmt(refs.map((x) => String(x.id)))}）`)
+  return r
+}
+function rfRow(db, id) {
+  const r = db.prepare('SELECT * FROM memories WHERE id = ?').get(id)
+  need(r, `库里没有 ${id}`)
+  return r
+}
+function rfStrengthDump(db) {
+  return JSON.stringify(db.prepare(
+    'SELECT id, memory_strength, s_strength, r_strength FROM memories ORDER BY id').all())
+}
+function rfMaintain(db, nowMs = RF_NOW_MS, opts = {}) {
+  const apiMod = req(modOf('core/api.js'), 'api.js')
+  const inst = apiMod.createApi({ db })
+  const out = inst['memory.maintain'](nowMs, opts)
+  const data = (out && out.data) ? out.data : out
+  need(data && typeof data === 'object', `maintain 返回体不可解析（${fmt(out)}）`)
+  need(typeof data.reinforced === 'number',
+    `maintain 出参缺 reinforced 计数（实际键=${fmt(Object.keys(data || {}))}）：没有它就无法判定强化步是否真的跑了`)
+  return { data, raw: out }
+}
+/** retention_factor 的期望值（§5.3.1：clamp01(strength / normalize_by_type(type))） */
+const RF_NORM = (() => {
+  const e = EXPORTS.find((x) => x.name === 'NORMALIZE_BY_TYPE')
+  return e && e.value && typeof e.value === 'object' ? e.value : {}
+})()
+const rfRetentionOf = (strength, type = 'episodic') =>
+  Math.min(1, Math.max(0, Number(strength) / (Number(RF_NORM[type] ?? 1) || 1)))
+
+/** §5.6.2 ⑤ 的五个权重：**从文档现场解析**（写死常量会让"文档改了判据不红"） */
+const RF_DOC_WEIGHTS = safe(() => {
+  const text = sliceDoc('### 5.6.2 融合、门槛与三档召回', '#### 5.6.3')
+  need(text && text.length > 200, `§5.6.2 切片缺失或过短（${text ? text.length : 0} 字符）`)
+  const m = grab(
+    /base\s*=\s*([0-9.]+)·rel_norm\s*\+\s*([0-9.]+)·retention_factor\s*\+\s*([0-9.]+)·I\s*\+\s*([0-9.]+)·mood_congruence\s*\+\s*([0-9.]+)·time_fit/,
+    text, '§5.6.2 ⑤ 复合分公式')
+  const w = { rel: Number(m[1]), retention_factor: Number(m[2]), I: Number(m[3]), moodFit: Number(m[4]), timeFit: Number(m[5]) }
+  const sum = Object.values(w).reduce((a, b) => a + b, 0)
+  needNear(sum, 1, 1e-9, `§5.6.2 ⑤ 五个权重之和必须是 1`)
+  return w
+}, '§5.6.2 ⑤ 复合分公式')
+
+check(RF, 'RF-1 §5.3.1 retention_factor 不再恒 0：refs[].retentionFactor 分别等于各自 strength（clamp01 后），且至少一个非 0', () => {
+  const db = freshDb()
+  rfMem(db, { id: 'rf1_weak', gist: '会议安排 明天下午三点', memory_strength: 0.35, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  rfMem(db, { id: 'rf1_strong', gist: '会议安排 后天上午十点', memory_strength: 0.95, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  const refs = rfRefs(rfAssemble(db), 'RF-1')
+  needEq(refs.length, 2, 'RF-1 夹具应产出 2 条 refs')
+  const weak = rfRef(refs, 'rf1_weak')
+  const strong = rfRef(refs, 'rf1_strong')
+  for (const [id, ref, strength] of [['rf1_weak', weak, 0.35], ['rf1_strong', strong, 0.95]]) {
+    need(typeof ref.retentionFactor === 'number',
+      `RF-1 ${id} 的 refs[].retentionFactor 不是数字（${fmt(ref.retentionFactor)}）：§5.3.1 的生产者没接到组装路径上`)
+    needNear(ref.retentionFactor, rfRetentionOf(strength), 1e-6,
+      `RF-1 ${id}：retention_factor 应为 clamp01(${strength}/normalize)=${fmt(rfRetentionOf(strength))}，实际 ${fmt(ref.retentionFactor)}`)
+  }
+  need(weak.retentionFactor !== 0 || strong.retentionFactor !== 0,
+    'RF-1 两条候选的 retention_factor 全是 0：§5.6.2⑤ 里 0.20 的权重仍是死权重')
+  need(strong.retentionFactor > weak.retentionFactor,
+    `RF-1 strength 0.95 的 retention_factor(${fmt(strong.retentionFactor)}) 未高于 0.35 的(${fmt(weak.retentionFactor)})：retention_factor 没在跟踪 memory_strength`)
+  return true
+})
+
+check(RF, 'RF-2 §5.6.2⑤ 复合分逐项等于文档公式（0.45·rel_norm+0.20·retention+0.15·I+0.10·mood+0.10·time），误差 < 1e-6；并做 Δfinal=0.20·Δretention 的定量对照', () => {
+  need(RF_DOC_WEIGHTS.ok, RF_DOC_WEIGHTS.error)
+  const W = RF_DOC_WEIGHTS.value
+  const params = req(P, 'params.js')
+  const wP = params.getParam('memory.scoring.weights')
+  for (const [k, v] of Object.entries(W)) {
+    needNear(Number(wP[k]), v, 1e-12, `参数 memory.scoring.weights.${k}=${fmt(wP[k])} 与 §5.6.2 ⑤ 的 ${v} 不一致`)
+  }
+  const moodValence = 0.6
+  const anchorIso = '2026-11-02T00:00:00.000Z'
+  const anchorMs = Date.parse(anchorIso)
+  const db = freshDb()
+  rfMem(db, { id: 'rf2_p', gist: '会议安排 明天下午三点', memory_strength: 0.35, s_strength: 1, importance: 0.8, valence: 0.4, created_at: '2026-11-01T00:00:00.000Z' })
+  rfMem(db, { id: 'rf2_q', gist: '会议安排 后天上午十点', memory_strength: 0.95, s_strength: 1, importance: 0.66, valence: 0.9, created_at: '2026-11-03T00:00:00.000Z' })
+  const refs = rfRefs(rfAssemble(db, { extra: { moodValence, timeAnchor: anchorIso } }), 'RF-2')
+  need(refs.length >= 2, `RF-2 需要 2 条 refs，实际 ${refs.length}`)
+  const seen = []
+  for (const ref of refs) {
+    const row = rfRow(db, String(ref.id))
+    const tOf = new Date(row.occurred_at ?? row.created_at).getTime() || 0
+    const timeFit = tOf ? Math.max(0, 1 - Math.abs(tOf - anchorMs) / (365 * 86400000)) : 0
+    const moodCongruence = Math.max(0, 1 - Math.abs(moodValence - Number(row.valence)))
+    const expected = W.rel * Number(ref.fused) + W.retention_factor * Number(ref.retentionFactor)
+      + W.I * Number(row.importance) + W.moodFit * moodCongruence + W.timeFit * timeFit
+    needNear(Number(ref.final), expected, 1e-6,
+      `RF-2 ${ref.id}：§5.6.2⑤ 期望 ${expected}（rel_norm=${fmt(ref.fused)} retention=${fmt(ref.retentionFactor)} ` +
+      `I=${fmt(row.importance)} mood=${fmt(moodCongruence)} time=${fmt(timeFit)}），实际 final=${fmt(ref.final)}；` +
+      '逐项权重错、retention 恒 0、mood/time 未参与都会在这里红（不许只判"递增"）')
+    seen.push(Number(ref.retentionFactor))
+  }
+  need(seen.some((x) => x > 0), 'RF-2 夹具里 retention_factor 全为 0：公式的 0.20 项没有被检验到')
+
+  // 定量对照：两次单条组装只差 memory_strength → Δfinal 必须恰好 = 0.20 · Δretention
+  const single = (strength) => {
+    const d = freshDb()
+    rfMem(d, { id: 'rf2_only', gist: '会议安排 明天下午三点', memory_strength: strength, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+    const r = rfRefs(rfAssemble(d), 'RF-2 单条对照')
+    return rfRef(r, 'rf2_only')
+  }
+  const lo = single(0.2)
+  const hi = single(0.8)
+  needNear(Number(hi.fused), Number(lo.fused), 1e-6,
+    `RF-2 对照前提被破坏：两次单条组装的 rel_norm 不相等（${fmt(lo.fused)} vs ${fmt(hi.fused)}），Δfinal 不可比`)
+  const dRet = Number(hi.retentionFactor) - Number(lo.retentionFactor)
+  needNear(dRet, 0.6, 1e-6, `RF-2 对照前提被破坏：Δretention 应为 0.6，实际 ${fmt(dRet)}`)
+  needNear(Number(hi.final) - Number(lo.final), W.retention_factor * dRet, 1e-6,
+    `RF-2 定量对照：strength 0.2→0.8 时 Δfinal 应恰为 ${fmt(W.retention_factor * dRet)}（0.20×0.6），` +
+    `实际 ${fmt(Number(hi.final) - Number(lo.final))}；若为 0，说明 0.20 的权重仍恒 0`)
+  return true
+})
+
+check(RF, 'RF-3 排序按复合分：「相关性略低但很强」必须排在「相关性高但很弱」之前（判别性证据，非"递增"）', () => {
+  const db = freshDb()
+  rfMem(db, { id: 'rf3_weak_relevant', gist: '会议安排', memory_strength: 0.05, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  rfMem(db, { id: 'rf3_strong_less', gist: '会议纪要', memory_strength: 1.0, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  const refs = rfRefs(rfAssemble(db), 'RF-3')
+  needEq(refs.length, 2, `RF-3 夹具应产出 2 条 refs，实际 ${refs.length}`)
+  const weak = rfRef(refs, 'rf3_weak_relevant')
+  const strong = rfRef(refs, 'rf3_strong_less')
+  // 前提自证：相关性确实是"弱"的那条更高（否则本夹具测不出复合分与纯相关性的差别）
+  need(Number(weak.fused) > Number(strong.fused),
+    `RF-3 前提不成立：弱候选的 rel_norm(${fmt(weak.fused)}) 未高于强候选(${fmt(strong.fused)})——` +
+    '若两者相等，说明 query 没有真正命中（词面通道没跑），这条断言就退化成空测，必须先修夹具/通道')
+  need(Number(strong.retentionFactor) > Number(weak.retentionFactor),
+    `RF-3 前提不成立：强候选的 retention_factor(${fmt(strong.retentionFactor)}) 未高于弱候选(${fmt(weak.retentionFactor)})`)
+  needEq(String(refs[0].id), 'rf3_strong_less',
+    `RF-3 顺序错了：refs[0]=${fmt(refs[0].id)}（final=${fmt(refs[0].final)} / rel_norm=${fmt(refs[0].fused)}）。` +
+    `§5.6.2⑤ 要求按复合分排序，"强而略低相关"(${fmt(strong.final)}) 应压过"弱而高相关"(${fmt(weak.final)})；` +
+    '当前顺序等价于只按 rel_norm 排（0.45 单权重），即复合分没有生效')
+  need(Number(refs[0].final) >= Number(refs[1].final),
+    `RF-3 refs 顺序与 final 不一致：refs[0].final=${fmt(refs[0].final)} < refs[1].final=${fmt(refs[1].final)}`)
+  return true
+})
+
+check(RF, 'RF-4 召回触碰：组装后 memories.last_recalled_at 被写成传入的 now，recalledTouched === min(topK, 命中条数)', () => {
+  const db = freshDb()
+  const ids = ['rf4_a', 'rf4_b', 'rf4_c']
+  for (const [i, id] of ids.entries()) {
+    rfMem(db, { id, gist: `会议安排 议题${i}`, memory_strength: 0.9 - i * 0.2, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  }
+  const topK = 2
+  const res = rfAssemble(db, { topK })
+  const refs = rfRefs(res, 'RF-4')
+  needEq(refs.length, 3, `RF-4 三条候选都应出现在 refs 里，实际 ${refs.length}`)
+  need(typeof res.recalledTouched === 'number',
+    `RF-4 出参缺 recalledTouched（实际键=${fmt(Object.keys(res || {}))}）：触碰不可观测 = 无法判定 last_recalled_at 有没有写`)
+  needEq(res.recalledTouched, Math.min(topK, refs.length),
+    `RF-4 recalledTouched 应为 ${Math.min(topK, refs.length)}（topK=${topK} 且命中 ${refs.length} 条）`)
+  const nowIso = RF_ISO(RF_NOW_MS)
+  const touched = db.prepare('SELECT id, last_recalled_at FROM memories WHERE last_recalled_at IS NOT NULL ORDER BY id').all()
+  needEq(touched.length, res.recalledTouched, `RF-4 库内 last_recalled_at 非空的行数(${touched.length}) 与 recalledTouched(${res.recalledTouched}) 不一致`)
+  for (const r of touched) needEq(r.last_recalled_at, nowIso, `RF-4 ${r.id} 的 last_recalled_at 必须等于传入的 now(${nowIso})`)
+  const topIds = refs.slice(0, topK).map((r) => String(r.id)).sort()
+  needEq(JSON.stringify(touched.map((r) => String(r.id)).sort()), JSON.stringify(topIds),
+    `RF-4 被触碰的应是 topK 内的那几条（${fmt(topIds)}），实际 ${fmt(touched.map((r) => r.id))}；` +
+    '触碰全部候选或只触碰第一条都不对')
+  return true
+})
+
+check(RF, 'RF-5 触碰不改强度：同一次组装不得修改 memory_strength / s_strength / r_strength（组装前后逐字相同）', () => {
+  const db = freshDb()
+  rfMem(db, { id: 'rf5_a', gist: '会议安排 明天下午三点', memory_strength: 0.4, s_strength: 1, importance: 0.5, created_at: '2026-11-01T00:00:00.000Z' })
+  rfMem(db, { id: 'rf5_b', gist: '会议安排 后天上午十点', memory_strength: 0.72, s_strength: 3, importance: 0.5, created_at: '2026-11-02T00:00:00.000Z' })
+  const before = rfStrengthDump(db)
+  const res = rfAssemble(db)
+  const refs = rfRefs(res, 'RF-5')
+  need(refs.length >= 2, `RF-5 需要 ≥2 条 refs，实际 ${refs.length}`)
+  need(Number(res.recalledTouched) > 0, 'RF-5 前提不成立：这次组装一条都没触碰（recalledTouched=0），"没改强度"就成了空测')
+  const after = rfStrengthDump(db)
+  needEq(after, before,
+    'RF-5 组装改了强度列：§5.3 三段时间语义里"召回"只记 last_recalled_at，' +
+    '强化归 memory.maintain 的强化步；在组装里改 memory_strength 会让"被系统提起一次"就等于"被强化"')
+  const r0 = rfRow(db, 'rf5_a')
+  needEq(r0.last_reinforced_at, null, 'RF-5 组装写了 last_reinforced_at：§5.3 明写"单纯被召回不更新 last_reinforced_at"')
+  return true
+})
+
+check(RF, 'RF-6 maintain 强化：last_recalled_at 晚于 last_reinforced_at 的行被强化（strength↑、S↑、时间更新），且不误伤未到期行', () => {
+  const db = freshDb()
+  rfMem(db, {
+    id: 'rf6_due', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: '2026-11-01T00:00:00.000Z', last_recalled_at: '2026-11-10T08:00:00.000Z',
+  })
+  rfMem(db, {
+    id: 'rf6_not_due', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: '2026-11-05T00:00:00.000Z', last_recalled_at: '2026-11-03T00:00:00.000Z',
+  })
+  rfMem(db, {
+    id: 'rf6_never_recalled', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: null, last_recalled_at: null,
+  })
+  const before = { due: rfRow(db, 'rf6_due'), skip: rfRow(db, 'rf6_not_due'), idle: rfRow(db, 'rf6_never_recalled') }
+  const skipDump = (db2) => JSON.stringify(db2.prepare(
+    "SELECT id, memory_strength, s_strength, r_strength, last_reinforced_at, last_recalled_at FROM memories WHERE id IN ('rf6_not_due','rf6_never_recalled') ORDER BY id").all())
+  const skipBefore = skipDump(db)
+  const { data } = rfMaintain(db)
+  needEq(data.reinforced, 1,
+    `RF-6 reinforced 应为 1（只有 rf6_due 到期），实际 ${fmt(data.reinforced)}；` +
+    '0 = 强化步没跑（P0 复发），>1 = 把未到期行也强化了')
+  const after = rfRow(db, 'rf6_due')
+  need(after.memory_strength > before.due.memory_strength,
+    `RF-6 memory_strength 未上升：${fmt(before.due.memory_strength)} → ${fmt(after.memory_strength)}`)
+  need(after.memory_strength <= 1 + 1e-12, `RF-6 memory_strength 超过 1：${fmt(after.memory_strength)}`)
+  need(after.s_strength > before.due.s_strength,
+    `RF-6 s_strength（S）未上升：${fmt(before.due.s_strength)} → ${fmt(after.s_strength)}；§5.3「S 只增」`)
+  needEq(after.r_strength, after.memory_strength,
+    `RF-6 r_strength 与 memory_strength 不等（${fmt(after.r_strength)} vs ${fmt(after.memory_strength)}）：库内 CHECK 要求两者恒等`)
+  needEq(after.last_reinforced_at, RF_ISO(RF_NOW_MS),
+    `RF-6 last_reinforced_at 应置为维护时刻 ${RF_ISO(RF_NOW_MS)}，实际 ${fmt(after.last_reinforced_at)}`)
+  needEq(skipDump(db), skipBefore,
+    'RF-6 未到期的行被改动了（last_reinforced_at ≥ last_recalled_at 或从未召回的行必须一字不动）')
+  return true
+})
+
+check(RF, 'RF-7 强化幂等：紧接着再跑一次 maintain → reinforced === 0，且三个值逐字不变', () => {
+  const db = freshDb()
+  rfMem(db, {
+    id: 'rf7_due', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: '2026-11-01T00:00:00.000Z', last_recalled_at: '2026-11-10T08:00:00.000Z',
+  })
+  const first = rfMaintain(db)
+  needEq(first.data.reinforced, 1, `RF-7 第一次 maintain 应强化 1 条，实际 ${fmt(first.data.reinforced)}`)
+  const snap = JSON.stringify(db.prepare(
+    'SELECT id, memory_strength, s_strength, r_strength, last_reinforced_at FROM memories ORDER BY id').all())
+  const second = rfMaintain(db)
+  needEq(second.data.reinforced, 0,
+    `RF-7 第二次 maintain 仍报了 ${fmt(second.data.reinforced)} 条强化：同一次召回被反复强化（§5.3 三段时间语义：强化后 last_reinforced_at 已晚于 last_recalled_at）`)
+  const snap2 = JSON.stringify(db.prepare(
+    'SELECT id, memory_strength, s_strength, r_strength, last_reinforced_at FROM memories ORDER BY id').all())
+  needEq(snap2, snap, 'RF-7 第二次 maintain 改动了强度/时间列（应当完全幂等）')
+  return true
+})
+
+check(RF, 'RF-8 首次强化的 S 增量 = sFirst（不是 sRetrieve）：从未强化过的行（last_reinforced_at 为空）走「首次」档，两用例对比', () => {
+  const d = DD()
+  need(d.sFirst !== d.sRetrieve, `§5.3 两档增量必须可区分（实际 sFirst=${fmt(d.sFirst)} sRetrieve=${fmt(d.sRetrieve)}）`)
+  const db = freshDb()
+  rfMem(db, {
+    id: 'rf8_never', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: null, last_recalled_at: '2026-11-10T08:00:00.000Z',
+  })
+  rfMem(db, {
+    id: 'rf8_before', memory_strength: 0.4, s_strength: 1, created_at: '2026-10-01T00:00:00.000Z',
+    last_reinforced_at: '2026-11-06T00:00:00.000Z', last_recalled_at: '2026-11-10T08:00:00.000Z',
+  })
+  const { data } = rfMaintain(db)
+  needEq(data.reinforced, 2, `RF-8 两行都应到期被强化，实际 ${fmt(data.reinforced)}`)
+  const neverAfter = rfRow(db, 'rf8_never')
+  const beforeAfter = rfRow(db, 'rf8_before')
+  const dNever = Number(neverAfter.s_strength) - 1
+  const dBefore = Number(beforeAfter.s_strength) - 1
+  needNear(dBefore, d.sRetrieve, 1e-9,
+    `RF-8 对照用例（last_reinforced_at 有值）的 ΔS 应为 sRetrieve=${fmt(d.sRetrieve)}，实际 ${fmt(dBefore)}`)
+  needNear(dNever, d.sFirst, 1e-9,
+    `RF-8 从未强化过（last_reinforced_at 为空）的行，ΔS 必须是「首次」档 sFirst=${fmt(d.sFirst)}，实际 ${fmt(dNever)}` +
+    (Math.abs(dNever - d.sRetrieve) < 1e-9
+      ? '（等于 sRetrieve：强化步把 last_reinforced_at 用 created_at 填了，"从未强化"被当成"很久以前强化过"，§5.3.5/§5.3 的「首次」档永远不可达）'
+      : ''))
+  needNear(dNever - dBefore, d.sFirst - d.sRetrieve, 1e-9,
+    `RF-8 两用例的 ΔS 差值应为 sFirst−sRetrieve=${fmt(d.sFirst - d.sRetrieve)}，实际 ${fmt(dNever - dBefore)}`)
   return true
 })
 
