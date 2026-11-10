@@ -1023,6 +1023,8 @@ if (isObj(SIXST) && isObj(AVAIL)) {
     'P-7 SIX_CHANNEL_STATUS.disabled 必须与登记的 disabled 集双向一致')
   ok('W-05e', String(SIXST.note ?? '').trim().length > 0,
     'P-7 整体状态必须带可读说明（note 非空），否则"partial"只是一个无法解释的标签', 'contract')
+  eq('W-05f', arr(SIXST.declared).slice().sort(), SIX.slice().sort(),
+    '§5.6.1 六路声明必须双向等于 L/V/G/T/A/P（少一路=缩水，多一路=编造）')
 } else {
   for (const id of ['W-05', 'W-05b', 'W-05c', 'W-05d', 'W-05e']) ok(id, false, 'SIX_CHANNEL_STATUS 或登记表缺失', 'impl')
 }
@@ -2396,6 +2398,67 @@ if (!A0.normal) {
           && tailHash.length > 0 && tailHash !== prefixHashOf(rB.value),
           `§7.3 动态尾部必须真的参与计算：尾部段 ${tailSegs.length} 段、tailHash 非空且与 prefixHash 不同`
           + `（tailHash=${fmt(tailHash)}）`)
+      }
+      // ── Z-08e（P-7）：通道贡献必须可验证，不能只查"通道名/注册/函数被调用" ──────────
+      // 夹具：三条记忆分别与不同 query 词面相交。换 query 后**命中的候选集合**本身变了，
+      // 因此 fused 与顺序必须**一起**变——"只多一个字段"或"顺序变了但命中没变"都不算贡献。
+      {
+        const db4 = seedIdentity(freshDb())
+        const mk4 = (id, gist, day) => insertMemory(db4, {
+          id, gist, detail: gist, importance: 0.5, strength: 1, occurredAt: T0 + day * DAY,
+        })
+        mk4('a', '知世 樱花', 1)
+        mk4('b', '数据库 备份', 2)
+        mk4('c', '天气 晴', 3)
+        const rX = await callAssemble(basePayload(db4, { query: '知世 樱花' }))
+        const rY = await callAssemble(basePayload(db4, { query: '数据库 备份' }))
+        db4.close()
+        if (rX.error || rY.error) {
+          ok('Z-08e', false, `通道贡献夹具抛错：${(rX.error || rY.error).message}`, 'impl')
+          ok('Z-08e2', false, '同上', 'impl')
+        } else {
+          const byId = (r) => new Map(refsOf(r).map((x) => [refId(x), x]))
+          const MA = byId(rX.value); const MB = byId(rY.value)
+          const fusedOf = (m, id) => Number(pick(m.get(id) ?? {}, ['fused', 'fusedScore', 'relevance']))
+          const chansOf = (m, id) => arr(pick(m.get(id) ?? {}, ['channels', 'matchedChannels'])).map(norm)
+          const orderA = refsOf(rX.value).map(refId)
+          const orderB = refsOf(rY.value).map(refId)
+          const switchers = [...MA.keys()].filter((id) => JSON.stringify(chansOf(MA, id)) !== JSON.stringify(chansOf(MB, id)))
+          const fusedChanged = [...MA.keys()].filter((id) => fusedOf(MA, id) !== fusedOf(MB, id))
+          const orderChanged = JSON.stringify(orderA) !== JSON.stringify(orderB)
+          ok('Z-08e', switchers.length > 0 && fusedChanged.length > 0 && orderChanged,
+            'P-7「启用通道必须有可验证贡献」：换 query 后**命中集合 / fused / 顺序**三者必须一起变'
+            + `（命中变化 ${fmt(switchers)}｜fused 变化 ${fmt(fusedChanged)}｜顺序 ${fmt(orderA)} → ${fmt(orderB)}）`)
+          ok('Z-08e2', chansOf(MA, 'a').length > 0 && chansOf(MB, 'a').length === 0,
+            `P-7 贡献必须来自"命中"而不是排序噪声：'a' 在 query「知世 樱花」下应有通道命中、`
+            + `在「数据库 备份」下应无命中（实得 ${fmt(chansOf(MA, 'a'))} / ${fmt(chansOf(MB, 'a'))}）`)
+        }
+      }
+      // ── Z-08f（P-7）：无通道命中时的回落必须可解释（不得伪造排序变化）────────────
+      {
+        const db5 = seedIdentity(freshDb())
+        for (const [i, id] of ['p', 'q', 'r'].entries()) {
+          insertMemory(db5, {
+            id, gist: `${id} 无关词`, detail: '正文', importance: 0.5, strength: 1,
+            occurredAt: T0 + (i + 1) * DAY,
+          })
+        }
+        const rE1 = await callAssemble(basePayload(db5, { query: '' }))
+        const rE2 = await callAssemble(basePayload(db5, { query: '' }))
+        db5.close()
+        if (rE1.error || rE2.error) {
+          ok('Z-08f', false, `空 query 夹具抛错：${(rE1.error || rE2.error).message}`, 'impl')
+        } else {
+          const refsE = refsOf(rE1.value)
+          const chansAll = refsE.flatMap((x) => arr(pick(x, ['channels', 'matchedChannels'])))
+          const orderE = refsE.map(refId)
+          // 回落次序 = §7.3「记忆包：近的优先」（occurred_at 降序）→ 夹具 r(day3) > q(day2) > p(day1)
+          const expectedFallback = ['r', 'q', 'p']
+          ok('Z-08f', chansAll.length === 0 && JSON.stringify(orderE) === JSON.stringify(expectedFallback)
+            && JSON.stringify(refsOf(rE2.value).map(refId)) === JSON.stringify(orderE),
+            `P-7 空 query 不得伪造排序：应无通道命中（${fmt(chansAll)}），且回落次序必须等于`
+            + ` §7.3「近的优先」${fmt(expectedFallback)}（实得 ${fmt(orderE)}），两次运行一致`)
+        }
       }
     }
   }
