@@ -28,7 +28,7 @@ import { runSelfCheck } from './assembly.js'
 import { handleDiagBoot } from './route-diag.js'
 import { evalParamsNow } from './eval.js'
 import { appraise as appraiseEvent, classifyEmotion } from './emotion.js'
-import { recordEvent, recordAccess, emitOutbox, applyLifecycle } from './events.js'
+import { recordEvent, recordAccess, emitOutbox, applyLifecycle, processOutbox, outboxStats } from './events.js'
 import { writePack, verifyPack, rebuildIndexes } from './archive.js'
 import { runDeletion, consumeApproval } from './security.js'
 import { applyPrecision } from './retrieval.js'
@@ -135,7 +135,7 @@ const API_CATALOG_META = Object.freeze({
   // 因此不要求 `idempotency_key`（它不会因为重跑而产生重复副作用）。
   'memory.maintain': Object.freeze({
     input: ['nowMs'],
-    output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
+    output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'outbox', 'outboxResult', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
     // **天然幂等**（同 db + 同 nowMs 结果确定）→ 与 8 个写方法同列 `idempotent:true`；
     // 但**不要求** `idempotency_key`（`requiresIdempotencyKey:false`），因此不进"缺 key 必须报错"那 8 个的检查。
     idempotent: true,
@@ -769,6 +769,17 @@ export function createApi(options = {}) {
         push('rebuild_indexes', true, 'skipped:not_requested')
       }
 
+      // ⑥a §9.2：**消费 outbox**（第八轮 A 组缺陷④：outbox 只进不出）。
+      // 宿主可传 handlers 做真实投递；不传则用默认"无处理器"模式（把到期事件标记 done，
+      // 并计入 unhandled —— 这至少让"卡在 pending"可观测，而不是永远躺着）。
+      let outboxResult = null
+      let outboxCounts = null
+      try {
+        outboxResult = processOutbox(db, { nowMs: Number(clock) || 0, limit: Number(opts.outboxLimit ?? 20), handlers: opts.outboxHandlers ?? {} })
+        outboxCounts = outboxStats(db)
+        push('outbox_consume', true, `claimed=${outboxResult.claimed} done=${outboxResult.done} retried=${outboxResult.retried} dead=${outboxResult.dead}`)
+      } catch (e2) { push('outbox_consume', false, String(e2.message)); outboxResult = null }
+
       // ⑥b B4：向量缺口只**报告**不代算（embedText 是异步的，本方法是同步的；
       // 真正的补算入口是 `core/embedding.js#backfill`，由宿主/调度调用）。
       let embeddingsMissing = null
@@ -784,6 +795,8 @@ export function createApi(options = {}) {
         checked: rows.length,
         transitioned: { dormant: moved.toDormant, archived: moved.toArchived },
         embeddingsMissing,
+        outbox: outboxCounts,
+        outboxResult,
         weakest: scored.slice().sort((a, b) => a.strength - b.strength).slice(0, 5)
           .map((x) => ({ id: x.id, strength: Number(x.strength.toFixed(6)), stateAt: x.stateAt })),
         pack,

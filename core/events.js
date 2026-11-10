@@ -10,6 +10,7 @@
  *   · 访问：只有 `actor=user` 且 `access_source ∈ {explicit_query, user_detail_view, timeline_view}`
  *     才更新 `last_user_accessed_at`；`admin_view` 不在名单（§4.4）
  */
+import { OUTBOX } from './values.js'
 import crypto from 'node:crypto'
 import { getParam } from './params.js'
 
@@ -257,4 +258,106 @@ export function emitOutbox(db, type, payload = {}, at = '') {
               VALUES (?, ?, ?, 'pending', 0, ?)`)
     .run(id, String(type), JSON.stringify(payload ?? {}), String(at))
   return id
+}
+
+// ── §9.2 outbox 消费链（第八轮 A 组缺陷④：原来只进不出，没有消费者/幂等/退避/死信）──
+
+/** 指数退避：attempts=0 → 1s，1 → 2s，2 → 4s，之后按 cap（5min）封顶 */
+export function backoffMsFor(attempts) {
+  const seq = OUTBOX.backoffMs || [1000, 2000, 4000]
+  const idx = Math.max(0, Number(attempts) || 0)
+  const ms = idx < seq.length ? seq[idx] : OUTBOX.backoffCapMs
+  return Math.min(Number(ms) || 1000, Number(OUTBOX.backoffCapMs) || 5 * 60 * 1000)
+}
+
+/**
+ * 认领到期事件（**幂等**：一次认领只成功一次）。
+ *   · 只取 status='pending' 且 next_attempt_at 已到（或为空）的行；
+ *   · 认领即置 status='processing' 并写 lease 到期时刻（复用 next_attempt_at，不新增列）；
+ *   · 用 UPDATE ... WHERE 的条件更新保证并发下同一行不会被两个消费者同时认领。
+ * @returns {Array<{id,type,payload,attempts}>}
+ */
+export function claimOutbox(db, { nowMs = 0, limit = 10, leaseMs = 30000 } = {}) {
+  const now = Number(nowMs) || 0
+  const nowIso = new Date(now).toISOString()
+  const leaseIso = new Date(now + Number(leaseMs || 30000)).toISOString()
+  const rows = db.prepare(`SELECT id, type, payload, attempts, next_attempt_at FROM outbox
+    WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+    ORDER BY created_at LIMIT ?`).all(nowIso, Number(limit) || 10)
+  const claimed = []
+  const upd = db.prepare("UPDATE outbox SET status = 'processing', next_attempt_at = ? WHERE id = ? AND status = 'pending'")
+  for (const r of rows) {
+    const res = upd.run(leaseIso, r.id)
+    if (Number(res.changes) === 1) {
+      claimed.push({
+        id: String(r.id), type: String(r.type),
+        payload: (() => { try { return JSON.parse(String(r.payload ?? '{}')) } catch { return {} } })(),
+        attempts: Number(r.attempts ?? 0),
+      })
+    }
+  }
+  return claimed
+}
+
+/** 回收租约过期的 processing（崩溃恢复）：回到 pending，并把 attempts + 1 */
+export function recoverStuckOutbox(db, { nowMs = 0 } = {}) {
+  const nowIso = new Date(Number(nowMs) || 0).toISOString()
+  const res = db.prepare(`UPDATE outbox SET status = 'pending', attempts = attempts + 1, last_error = COALESCE(last_error, 'lease_expired')
+    WHERE status = 'processing' AND next_attempt_at IS NOT NULL AND next_attempt_at <= ?`).run(nowIso)
+  return Number(res.changes ?? 0)
+}
+
+/**
+ * 消费一批事件（**同步**，便于在 `memory.maintain` 里跑）。
+ *   · handler 抛错 → attempts+1，按 1s→2s→4s→cap 退避重排；达到 maxAttempts → 转 **dead**（死信，需人工）
+ *   · 成功 → status='done' + processed_at
+ *   · 没有 handler 的类型 → 视为**已投递**（记录 done），但计入 `unhandled`
+ */
+export function processOutbox(db, { nowMs = 0, limit = 20, handlers = {}, leaseMs = 30000 } = {}) {
+  const now = Number(nowMs) || 0
+  const recovered = recoverStuckOutbox(db, { nowMs: now })
+  const claimed = claimOutbox(db, { nowMs: now, limit, leaseMs })
+  let done = 0
+  let retried = 0
+  let dead = 0
+  const unhandled = []
+  const errors = []
+  const markDone = db.prepare("UPDATE outbox SET status = 'done', processed_at = ?, last_error = NULL WHERE id = ?")
+  const markPending = db.prepare("UPDATE outbox SET status = 'pending', attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?")
+  const markDead = db.prepare("UPDATE outbox SET status = 'dead', attempts = ?, last_error = ?, processed_at = NULL WHERE id = ?")
+  for (const ev of claimed) {
+    const h = handlers[ev.type]
+    if (typeof h !== 'function') {
+      unhandled.push(ev.type)
+      markDone.run(new Date(now).toISOString(), ev.id)
+      done += 1
+      continue
+    }
+    try {
+      h(ev)
+      markDone.run(new Date(now).toISOString(), ev.id)
+      done += 1
+    } catch (e2) {
+      const attempts = ev.attempts + 1
+      const msg = String(e2 && e2.message ? e2.message : e2)
+      errors.push({ id: ev.id, type: ev.type, error: msg, attempts })
+      if (attempts >= Number(OUTBOX.maxAttempts || 5)) {
+        markDead.run(attempts, msg, ev.id)
+        dead += 1
+      } else {
+        markPending.run(attempts, new Date(now + backoffMsFor(attempts - 1)).toISOString(), msg, ev.id)
+        retried += 1
+      }
+    }
+  }
+  return { claimed: claimed.length, done, retried, dead, recovered, unhandled, errors }
+}
+
+/** 计数（自检 #10「outbox 无死信」与诊断端点用；同一出口，避免各写一份） */
+export function outboxStats(db) {
+  const rows = db.prepare('SELECT status, COUNT(*) c FROM outbox GROUP BY status').all()
+  const out = { pending: 0, processing: 0, done: 0, dead: 0 }
+  for (const r of rows) out[String(r.status)] = Number(r.c)
+  out.total = rows.reduce((s, r) => s + Number(r.c), 0)
+  return out
 }

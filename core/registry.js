@@ -549,6 +549,13 @@ export const RESERVED_EXPORTS = Object.freeze({
   'registry.js:API_TIERS': 'Q4 裁决登记：13 个方法的三档公开边界（口径常量，供宿主与判据读）',
   'registry.js:API_TIER_STATUS': 'Q4 裁决的三态（decided / implementation pending / verification pending），供状态台账读',
   'api.js:WRITE_METHODS': '口径清单：有副作用的方法（8 个带 key + H-10 的 maintain），供宿主/判据核对权限与审计面',
+  // §9.2 outbox 消费链（第八轮 A 组缺陷④）
+  'events.js:claimOutbox': '认领到期事件（条件更新保证幂等）；processOutbox 内部调用',
+  'events.js:recoverStuckOutbox': '回收租约过期的 processing（崩溃恢复）；processOutbox 内部调用',
+  'events.js:processOutbox': '消费一批事件：成功→done，失败→1s/2s/4s 退避，达 maxAttempts→dead（memory.maintain 调用）',
+  'events.js:outboxStats': '按状态计数（自检 #10 与诊断端点共用同一出口）',
+  'events.js:backoffMsFor': '指数退避毫秒数（1s→2s→4s，cap 5min）',
+  'assembly.js:SELF_CHECK_CAPABILITIES': '自检项能力边界（§7.5 #4 裁决：只做内容一致性，不宣称生命周期验证）',
   // 备份保留期与墓碑重放（A-10 加严）：只读规划，不写库
   'backup.js:planRestore': '恢复计划（可恢复/被墓碑挡住/超期），纯规划不写库；由管理员恢复流程调用',
   'backup.js:replayTombstones': '墓碑重放：回答"备份里哪些 id 已被删除"，只读',
