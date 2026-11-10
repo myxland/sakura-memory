@@ -1,7 +1,7 @@
 /**
  * 独立契约检查：设计文档 §4（数据模型） + §5（记忆模型）本批应成立的部分
  *
- * 判据来源：**只有** `心智系统-总体设计-v3.2.6.md`。
+ * 判据来源：**只有** `心智系统-总体设计-v3.2.7.md`。
  *   · 能解析就解析（表行 / 反引号标识符 / 公式数字），解析不了才硬编码，并标注所在小节。
  *   · 期望值绝不从被检查模块里读回来再跟它自己比（除"记账 vs 文档"这类一致性核对）。
  *   · 双向：既查"文档要求的东西实现里有"，也查"实现里有文档没有的东西"。
@@ -41,6 +41,7 @@ import * as DECAY from '../../core/decay.js'
 import * as EVAL from '../../core/eval.js'
 import { getParam, getAllParams, setParam, resetParams, PARAM_DEFAULTS } from '../../core/params.js'
 import { PENDING_IMPLEMENTATIONS, pendingIds, pendingById, ledgerProblems, anchorMissingIds, overdue, SECTION_OWNERSHIP, ownerBatchOf, DOC_SELF_INCONSISTENCIES } from '../../core/pending.js'
+import { PINNED_DOC_VERSION } from '../_doc.mjs'
 import * as M from '../../core/memory.js'
 import * as E from '../../core/epistemic.js'
 import * as T from '../../core/retention.js'
@@ -72,13 +73,27 @@ const CORE = path.resolve(HERE, '..', '..', 'core')
  * ③ **不做"向上逐级找 .git"**：那会把仓库根变成运行时变量，上层若有另一个 `.git` 会静默换锚；
  * ④ 兜底保留旧工作区路径**只是为了不让人"临时跑不了"**，但它一旦被用到，
  *    下面的「锚必须在本仓库内」断言会**红**——即"能用"和"合规"分开。
+ * ⑤ **版本号不再写字面量**：文件名由 `test/_doc.mjs` 的 `PINNED_DOC_VERSION` 生成。
+ *    原来这里硬编码 `v3.2.6`，切锚到 v3.2.7 后本文件仍悄悄读旧文档（18 份里唯一漏网的），
+ *    实测表现是"其余文件换锚、它不换"，于是同一份 DOC_SELF_INCONSISTENCIES 被判红
+ *    （本文件与 batch8-compaction 的 B15-06 各自实测一次文档失守点，两份文档必然互相打架）。
+ *
+ * **为什么本文件不直接 `loadPinnedDoc()`（而只借它的版本号）——不是漏改，是刻意的：**
+ *   · `loadPinnedDoc()` 把"找文档"这件事收进一个函数，找不到就 throw；本文件要的是**先判后判**：
+ *     先看"文档到底落在哪"（`--doc=` 覆盖 / 仓库根 / 旧工作区兜底），再用「锚必须在本仓库根」这条
+ *     断言**自己**判"这次是不是静默换锚了"。若直接调用它，第 4 条兜底路径就消失了，
+ *     "落到了旧工作区"这种事故会变成"直接抛错退出"，判据失去一条可命名的失败项（而不是多一条绿）。
+ *   · 本文件另有一条契约：**判据文件本身被改坏时仍要能定位文档**（它是变异检验的基线之一），
+ *     所以它不依赖 `_doc.mjs` 的加载逻辑，只依赖那个常量（常量被改坏 → PINNED_DOC_VERSION 变 →
+ *     文件名跟着变 → B0/锚断言立刻红，故障可见而不是静默）。
  */
 const REPO_ROOT = path.resolve(HERE, '..', '..')
+const DOC_NAME = `心智系统-总体设计-${PINNED_DOC_VERSION}.md`
 const DOC_ARG = process.argv.find((a) => a.startsWith('--doc='))
 const DOC_CANDIDATES = [
   ...(DOC_ARG ? [path.resolve(DOC_ARG.slice('--doc='.length))] : []),
-  path.join(REPO_ROOT, '心智系统-总体设计-v3.2.6.md'),
-  'E:\\WorkSpace\\DshMemory\\心智系统-总体设计-v3.2.6.md', // 旧工作区（冻结副本），仅兜底
+  path.join(REPO_ROOT, DOC_NAME),
+  path.join('E:\\WorkSpace\\DshMemory', DOC_NAME), // 旧工作区（冻结副本），仅兜底
 ]
 const DOC_PATH = DOC_CANDIDATES.find((p) => fs.existsSync(p))
 
@@ -129,7 +144,7 @@ function hardFail(msg) {
   console.error(`结果：0 通过 / 1 失败`)
   process.exit(1)
 }
-if (!DOC_PATH) hardFail('找不到设计文档 心智系统-总体设计-v3.2.6.md')
+if (!DOC_PATH) hardFail(`找不到设计文档 ${DOC_NAME}`)
 const DOC = fs.readFileSync(DOC_PATH, 'utf8')
 {
   /* 锚自检（第一件事）：默认路径必须落在**本仓库**内 —— 旧工作区那份是冻结副本，
@@ -139,7 +154,7 @@ const DOC = fs.readFileSync(DOC_PATH, 'utf8')
     const rel = path.relative(REPO_ROOT, DOC_PATH)
     ok(!rel.startsWith('..') && !path.isAbsolute(rel),
       `设计文档落在仓库外：${DOC_PATH}（仓库根=${REPO_ROOT}）—— 静默换锚，请修路径或显式 --doc=`)
-    eq(path.basename(DOC_PATH), '心智系统-总体设计-v3.2.6.md', '钉死版本的文件名')
+    eq(path.basename(DOC_PATH), DOC_NAME, '钉死版本的文件名（必须与 _doc.mjs 的 PINNED_DOC_VERSION 一致）')
   })
 }
 const SQL = fs.readFileSync(path.join(CORE, 'schema.sql'), 'utf8')
@@ -2206,16 +2221,31 @@ t('§11/§5.6.2 的命名冲突必须记录在 doc-ambiguities.md A1（含两侧
   ok(/moodFit/.test(block) && /mood_congruence/.test(block), 'A1 必须写出两侧原文')
   ok(/裁决/.test(block), 'A1 必须标明这是待裁决项，不能只描述现状')
 })
-/** 取文档里某一小节（含其子节）的原文切片；章节号如 §5.6.2 / §11 / §15 */
+/**
+ * 取文档里某一小节（**含其所有子节**）的原文切片；章节号如 §5.6.2 / §11 / §9.1。
+ *
+ * 原来的结束锚是"下一个 hash 数 ≤ 本节的标题"，等价于**按标题层级**判兄弟节。这在 v3.2.6 成立，
+ * 但文档里有 3 处子节是**和父节同级**写的（其余子节都规规矩矩用 `#### x.y.z`）：
+ *   · `### 9.1.1`（v3.2.7 新增的 `memory.maintain` 契约）
+ *   · `### 12.2.1 … ### 12.2.4`
+ * 用层级判会把它们当兄弟切掉 → §9.1 的 `RequestMeta`、`24 工具 → 13 方法映射`、`对外暴露方法`
+ * 这些正文全部落到节外（实测：待批台账 `P6-TOOL-METHOD-MAP` 的 docAnchor「24 工具」被判"不在 §9.1 内"）。
+ * 改为**按编号**判边界：`<num>.` 开头的标题仍属本节，其余标题才算下一个小节。
+ * 对已用 `####` 写子节的章节（§5.6 / §10.1 等）结果与旧实现完全一致。
+ */
 function sectionTextByRef(ref) {
   const num = String(ref).replace('§', '')
-  const m = new RegExp(`^(#{2,4})\\s+${reEsc(num)}\\.?(?:\\s|$)`, 'm').exec(DOC)
-  if (!m) return null
-  const level = m[1].length
-  const start = m.index
-  const rest = DOC.slice(start + m[0].length)
-  const e = rest.search(new RegExp(`^#{1,${level}}\\s`, 'm'))
-  return DOC.slice(start, e < 0 ? undefined : start + m[0].length + e)
+  const startRe = new RegExp(`^#{2,4}\\s+${reEsc(num)}\\.?(?:\\s|$)`)
+  const lines = DOC.split(/\r?\n/)
+  const i = lines.findIndex((l) => startRe.test(l))
+  if (i < 0) return null
+  const out = [lines[i]]
+  for (let j = i + 1; j < lines.length; j += 1) {
+    const hm = /^#{2,4}\s+(\S+)/.exec(lines[j])
+    if (hm && !hm[1].replace(/\.$/, '').startsWith(`${num}.`)) break
+    out.push(lines[j])
+  }
+  return out.join('\n')
 }
 
 /* ══════════════════════════ 静态哨兵：死 import / 静默 catch（不依赖运行） ══════════════════════════ */

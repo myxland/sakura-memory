@@ -276,13 +276,24 @@ export const ACTIVE_CHANNELS = Object.freeze(
   Object.entries(CHANNEL_AVAILABILITY).filter(([, v]) => v.status === 'enabled' && v.implemented).map(([k]) => k),
 )
 
-/** 六路整体状态：**永不允许**在这里写 verified（P-7 裁决明文） */
+/**
+ * 六路整体状态。
+ *
+ * B6（人类 2026-11-11 追加）：**升级必须是一次显式动作**——不能只是把 `overall` 这个字符串
+ * 从 `'partial'` 改成 `'verified'`，否则"判据通过 + 独立审查"这两个前提在代码里没有任何承载物。
+ *
+ * 因此这里放一个布尔开关 `verified`，语义是"独立审查已通过"：
+ *   · 现在**必须是 false**（第八轮独立审核还没做）；
+ *   · 只有它变 true 之后，`overall` 才允许是 `'verified'`（两者脱钩 = 有人在改字符串）；
+ *   · 打开它的动作属于发布流程，不属于本模块（本模块只承载状态）。
+ */
 export const SIX_CHANNEL_STATUS = Object.freeze({
   declared: ['L', 'V', 'G', 'T', 'A', 'P'],
   active: ACTIVE_CHANNELS,
   disabled: Object.freeze(Object.entries(CHANNEL_AVAILABILITY).filter(([, v]) => v.status === 'disabled').map(([k]) => k)),
   overall: 'partial',
-  note: 'V/G 未实现；整体六路召回不得标记 verified',
+  verified: false,
+  note: 'V/G 已接线但整体未验收：overall 保持 partial，直到 verified 由独立审查显式置 true',
 })
 
 export function runChannels(dbOrPayload, optsMaybe = {}) {

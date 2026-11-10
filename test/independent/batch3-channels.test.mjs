@@ -53,7 +53,7 @@ const CORE = path.join(NEXT, 'core')
 const WORKSPACE = path.resolve(NEXT, '..', '..')        // DshMemory
 
 /** 钉死的设计版本：换基准必须显式改这一行，不允许"自动挑最新 md" */
-const PINNED_DOC = '心智系统-总体设计-v3.2.6.md'
+const PINNED_DOC = '心智系统-总体设计-v3.2.7.md'
 
 let PASS = 0
 let FAIL = 0
@@ -377,7 +377,7 @@ async function main() {
   // ────────────────────────────────────────────────────────────
   section('S0 文档解析自检（保证期望值真的来自文档，而不是解析器静默吐空）')
   // ────────────────────────────────────────────────────────────
-  ok('S0.1 基准文档是钉死的 v3.2.6', doc.name === PINNED_DOC, `实际 ${doc.name}`)
+  ok(`S0.1 基准文档是钉死的 ${PINNED_DOC}`, doc.name === PINNED_DOC, `实际 ${doc.name}`)
   ok('S0.2 §5.6.1「意图 → 主通道」解析出 7 行',
     DOC.intents.length === 7, `实际 ${DOC.intents.length} 行：${JSON.stringify(DOC.intents.map((i) => i.label))}`)
   ok('S0.3 意图标签与文档逐字一致',

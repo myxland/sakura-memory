@@ -349,6 +349,54 @@ function stripComments(src) {
     .replace(/^\s*\/\/.*$/gm, '')
     .replace(/\s\/\/[^\n]*/g, '')
 }
+/**
+ * 抹掉**字符串字面量的内容**（保留引号本身与模板插值 `${…}` 里的代码，换行原样保留以免行号错位）。
+ * 口径对齐 `core-contract` 的 `stripForCount`（"去掉注释与字符串，保留模板插值"）。
+ *
+ * 为什么需要它：`scripts/build-v327.mjs` 是**生成设计文档**的脚本，它的替换表里逐字写着
+ * `'… 代码仍用 `last_access_at` …'`（v3.2.6 → v3.2.7 的原文）。那是**数据**，不是读取；
+ * 不去字符串就会把"文档生成器"误判成"实现读了废弃列"（实测 2 处误报，见 §5.3 R25 那条）。
+ *
+ * 为什么不能只靠它：去掉字符串后，`db.exec('UPDATE memories SET last_access_at = ?')` 这种
+ * **写在 SQL 字符串里**的真实读写点就看不见了 —— 那才是真的放宽。故 §5.3 那条同时扫两个视图：
+ *   ① 代码视图（本函数）：抓 `mem.last_access_at` 这类**点号/标识符**读取；
+ *   ② SQL 上下文视图（保留字符串）：抓写在字符串里的 SQL 里对该列的读写（见 DEPRECATED_SQL）。
+ */
+function stripStrings(src) {
+  let out = ''
+  let i = 0
+  let quote = null
+  while (i < src.length) {
+    const ch = src[i]
+    if (!quote) {
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; out += ch; i += 1; continue }
+      out += ch
+      i += 1
+      continue
+    }
+    if (ch === '\\') { out += '  '; i += 2; continue }        // 转义：连转义符一起抹
+    if (ch === quote) { out += quote; quote = null; i += 1; continue }
+    if (quote === '`' && ch === '$' && src[i + 1] === '{') {   // 模板插值：里面的仍是代码
+      let depth = 1
+      let j = i + 2
+      while (j < src.length && depth > 0) {
+        if (src[j] === '{') depth += 1
+        else if (src[j] === '}') depth -= 1
+        j += 1
+      }
+      out += ` ${stripStrings(src.slice(i + 2, j - 1))} `
+      i = j
+      continue
+    }
+    out += ch === '\n' ? '\n' : ' '                            // 其余字符抹成空格（换行保留）
+    i += 1
+  }
+  return out
+}
+/** §5.3 废弃列：任何形态的命中 */
+const DEPRECATED_FIELD = /last_access_at|lastAccessAt/
+/** 写在字符串里的 SQL 里对该列的读写（第二视图；堵"去字符串 = 放宽"的洞） */
+const DEPRECATED_SQL = /\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM|WHERE|ORDER\s+BY|GROUP\s+BY|SET)\b[^\n]{0,160}?(last_access_at|lastAccessAt)/i
 const JS_SOURCES = [...MODS.keys()].filter((f) => f.endsWith('.js') || f.endsWith('.mjs'))
 function srcOf(rel) {
   try { return stripComments(fs.readFileSync(path.join(NEXT, rel), 'utf8')) } catch { return '' }
@@ -863,12 +911,39 @@ check(D, 'last_access_at（已废弃混合字段）不参与衰减', () => {
   return true
 })
 
-check(D, '源码里不得读取 last_access_at / lastAccessAt（§5.3「新代码不得读取」）', () => {
+/**
+ * §5.3「新代码不得读取 last_access_at」。两个视图都必须是 0 命中：
+ *   ① 代码视图 = 剥注释 + 剥字符串 → 抓 `mem.last_access_at` / `row.lastAccessAt` 这类标识符读取，
+ *      同时**不再**把"文件里逐字引用了这个列名的数据/文档文本"算成读取（原先的误报源）；
+ *   ② SQL 视图 = 只剥注释 → 抓写在字符串里的 SQL 对该列的读写（`… SET last_access_at = ?`）。
+ * 下面先自证两个视图各自真的会红（合成样本），再对真实源码求并集 —— 否则"期望 0 命中"可以靠
+ * 扫描器写坏来达成，那才是放宽。
+ */
+check(D, '源码里不得读取 last_access_at / lastAccessAt（§5.3「新代码不得读取」）：代码视图 + SQL 视图并集为 0', () => {
+  // ── 自证：三行样本，只允许两行命中（点号读取、SQL 串里的读写），纯数据一行必须被放过 ──
+  const SAMPLE = [
+    'const d = decayAnchorMs(mem.last_access_at)',                     // ① 代码视图应命中
+    "db.exec('UPDATE memories SET last_access_at = ?', [t])",          // ② SQL 视图应命中
+    "rep('§15.B 行 17', '代码仍用 `last_access_at`')",                   // ③ 数据，两个视图都不许命中
+  ].join('\n')
+  const SAMPLE_CODE = stripStrings(SAMPLE)
+  const codeHits = SAMPLE_CODE.split('\n').filter((l) => DEPRECATED_FIELD.test(l)).length
+  const sqlHits = SAMPLE.split('\n').filter((l) => DEPRECATED_SQL.test(l)).length
+  const dataHitInCode = DEPRECATED_FIELD.test(SAMPLE_CODE.split('\n')[2])
+  /** 扫描器自检：任一视图失效都必须先在这里红，而不是在"真实源码 0 命中"里假绿 */
+  need(codeHits === 1, `剥字符串后应只剩 1 条点号读取（实得 ${codeHits}）——扫描器失效，本条结论不可信`)
+  need(sqlHits === 1, `SQL 视图应命中 1 条写在字符串里的读写（实得 ${sqlHits}）——SQL 洞没堵住`)
+  need(!dataHitInCode, '纯数据行（文档替换表里的列名）被代码视图误命中 —— 误报没修好')
+
   const hits = []
   for (const rel of JS_SOURCES) {
-    const src = srcOf(rel)
-    src.split('\n').forEach((line, i) => {
-      if (/last_access_at|lastAccessAt/.test(line)) hits.push(`${rel}:${i + 1}: ${line.trim()}`)
+    const raw = srcOf(rel)
+    const code = stripStrings(raw)
+    raw.split('\n').forEach((line, i) => {
+      if (DEPRECATED_SQL.test(line)) hits.push(`${rel}:${i + 1} [sql] ${line.trim()}`)
+    })
+    code.split('\n').forEach((line, i) => {
+      if (DEPRECATED_FIELD.test(line)) hits.push(`${rel}:${i + 1} [code] ${line.trim()}`)
     })
   }
   need(hits.length === 0, `发现 ${hits.length} 处对已废弃字段的读取：${hits.slice(0, 3).join(' | ')}`)

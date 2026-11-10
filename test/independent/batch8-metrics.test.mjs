@@ -174,7 +174,7 @@ try { V = await import('../../core/values.js') } catch { /* 同上 */ }
 section('0. 文档锚点（期望值来源；文档变了必须在这里红）')
 // ══════════════════════════════════════════════════════════════════
 ok('设计文档可读', !!DOC, DOC_PATH ?? '未找到（可用 MIND_DOC 指定）')
-ok('钉死 v3.2.6', /v3\.2\.6/.test(LINES[0] ?? '') || /v3\.2\.6/.test(DOC_PATH ?? ''), LINES[0] ?? '')
+ok('钉死 v3.2.7', /v3\.2\.7/.test(LINES[0] ?? '') || /v3\.2\.7/.test(DOC_PATH ?? ''), LINES[0] ?? '')
 
 const SEC122 = blockAfter(/^### 12\.2 指标/)
 const ROWS122 = tableRows(SEC122)

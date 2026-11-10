@@ -1,7 +1,7 @@
 /**
  * 第 7 批判据 · §5.8 回放语义 + 实验 A/B
  *
- * 钉死设计文档：心智系统-总体设计-v3.2.6.md（换锚必须显式改 PINNED_DOC）
+ * 钉死设计文档：心智系统-总体设计-v3.2.7.md（换锚必须显式改 PINNED_DOC）
  * 本文件只**读** next/core/，不修改任何实现。
  *
  * ════════════════════════════════════════════════════════════════════
@@ -76,7 +76,7 @@ import { loadPinnedDoc } from '../_doc.mjs'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
 const WORKSPACE = path.resolve(HERE, '..', '..', '..', '..')
-const PINNED_DOC = '心智系统-总体设计-v3.2.6.md'
+const PINNED_DOC = '心智系统-总体设计-v3.2.7.md'
 
 // ═══════════════════════ 计数与断言 ═══════════════════════
 let pass = 0

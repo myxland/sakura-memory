@@ -1869,7 +1869,7 @@ head('§12 交叉锚：文档表格值 × PARAM_DEFAULTS × 行为（改任一�
   }
 
   // §12.6 #6/#16 与 §12.6 #1 的"三处一致"必须都在同一份文档版本上成立
-  t('文档版本未漂移（v3.2.6）', /v3\.2\.6/.test(DOC_NAME) || /v3\.2\.6/.test(DOC.slice(0, 200)), { cat: 'impl_mismatch', detail: DOC_NAME })
+  t('文档版本未漂移（v3.2.7）', /v3\.2\.7/.test(DOC_NAME) || /v3\.2\.7/.test(DOC.slice(0, 200)), { cat: 'impl_mismatch', detail: DOC_NAME })
 }
 
 // ══════════════════════════════ 5. §12 台账（pending）══════════════════════════════
@@ -2087,6 +2087,176 @@ head('§12 注册表：PRAGMA 反推（列 / 索引双向）+ registryProblems()
   } else if (!db) {
     for (const n of ['COLUMN_EXTRA_OWN 的每一列在 DDL 里真的存在（存在方向）', 'memories：DDL 里没有"文档没要求、注册表也没登记"的列（多出来的方向）',
       'INDEX_OWN 每条都能在 PRAGMA index_list 里按列 + unique 反查到', 'DDL 里没有未登记的表（多出来的方向，含文档外新增的显式声明）']) t(n, false, { cat: 'impl_missing' })
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * A-10 · 备份保留期（30 天）+ 墓碑重放：backupAgeState / planRestore / replayTombstones
+ * ══════════════════════════════════════════════════════════════════════════
+ * 为什么放在批 6：这是"删得干净"的**另一半**——`security.js` 管"现在删得干净"，
+ * `backup.js` 管"别从一份旧备份里把已删的东西捞回来"。两者判据不同，缺一半则
+ * §10.4 的"删除完成"可以被一次 restore 整体撤销。
+ * 期望值来源（A-10 裁决，2026-11-10，人类）：
+ *   · 保留期默认 **30 天**，唯一真源是 `security.BACKUP_RETENTION`（backup.js 只派生，不另存一份）；
+ *   · **超期备份整批不得恢复**（不是"能恢复多少算多少"）；
+ *   · 未超期但被删的 id 必须 `blocked`，理由以 `tombstoned:` 开头（绝不复活）；
+ *   · **时间不明 = 保守拒绝**（`expired:true`），不得当成"新备份"放行；
+ *   · `planRestore` 是纯规划：**不得写库**。
+ */
+{
+  const BK = MODS.get('backup.js') || {}
+  const SEC = MODS.get('security.js') || {}
+  const runDel = pickFn(['runDeletion', 'runDeletionJob', 'deleteMemory', 'purgeMemory'])
+  const NEED = ['backupAgeState', 'planRestore', 'replayTombstones']
+  const lack = NEED.filter((n) => typeof BK[n] !== 'function')
+  const BK_DAY = 86400000
+  const BK_NOW = Date.UTC(2026, 3, 1)              // 2026-04-01T00:00:00Z（逻辑时钟，禁墙钟）
+  const ago = (d) => new Date(BK_NOW - d * BK_DAY).toISOString()
+  const bkNames = [
+    'BK-0 夹具自证：m1 墓碑命中（source=deletion_jobs）、m2 未命中',
+    'BK-1a 5 天前 → days=5 / expired=false / overAgeWarning=false / reason=null',
+    'BK-1b 恰好 30 天**不**超期（边界不得误判为过期）',
+    'BK-1c 31 天 → expired=true / overAgeWarning=true / reason=backup_age_31d_exceeds_30d',
+    'BK-1d 保留期唯一真源：BACKUP_RETENTION_DAYS == security.BACKUP_RETENTION.defaultDays(30)，备份模块不另存一份',
+    'BK-1e 缺省第三参 == 传 BACKUP_RETENTION_DAYS（默认值不是第二个隐藏口径）',
+    'BK-2 超期备份（40 天）→ restorable 必须为空（整批拒绝，不得部分恢复未删的 m2）',
+    'BK-3 未超期但被删的 m1 → blocked 且 reason 以 tombstoned: 开头（m2 才可恢复）',
+    'BK-4a 时间不明（\'not-a-time\'）→ days=null / expired=true / reason=unknown_backup_age',
+    'BK-4b 时间不明的备份在 planRestore 里也整批拒绝（不得当新备份放行）',
+    'BK-5 planRestore **不得写库**（memories/deletion_jobs/audit_logs/memory_embeddings 前后逐字节相同）',
+    'BK-6 replayTombstones 只回被删的 id（m1 在、m2 不在；source 与 tombstoneOf 同源）',
+  ]
+  if (lack.length || !runDel) {
+    for (const n of bkNames) t(n, false, { cat: 'impl_missing', detail: lack.length ? `缺导出：${lack.join(',')}` : '缺 runDeletion（墓碑造不出来）' })
+  } else {
+    const bkFixture = () => {
+      const db = new DatabaseSync(':memory:')
+      db.exec(fs.readFileSync(path.join(CORE, 'schema.sql'), 'utf8'))
+      for (const id of ['m1', 'm2']) {
+        db.prepare('INSERT INTO memories (id,memory_type,gist,status,created_at) VALUES (?,?,?,?,?)')
+          .run(id, 'semantic', `备份里的${id}`, 'active', '2026-01-01T00:00:00Z')
+      }
+      return db
+    }
+    const tombOf = (db, id) => { try { return (sym('tombstoneOf') ?? (() => ({})))(db, id) } catch (e) { return { __err: e.message } } }
+    const dump = (db) => {
+      const out = {}
+      for (const tb of ['memories', 'deletion_jobs', 'audit_logs', 'memory_embeddings']) {
+        try { out[tb] = JSON.stringify(db.prepare(`SELECT * FROM ${tb} ORDER BY rowid`).all()) } catch (e) { out[tb] = `ERR:${e.message}` }
+      }
+      return out
+    }
+    const db = bkFixture()
+    let delErr = null
+    try { runDel.fn(db, { targetId: 'm1', at: '2026-01-02T00:00:00.000Z' }) } catch (e) { delErr = e }
+    const tM1 = tombOf(db, 'm1')
+    const tM2 = tombOf(db, 'm2')
+
+    // BK-0：夹具自证（否则 BK-2/BK-3 的"区分力"不可证：若两个 id 都没墓碑，两条断言可以同时"绿"而毫无判别力）
+    t('BK-0 夹具自证：m1 墓碑命中（source=deletion_jobs）、m2 未命中', !delErr && tM1.deleted === true && tM1.source === 'deletion_jobs' && tM2.deleted === false,
+      { cat: 'impl_mismatch', detail: `runDeletion=${delErr ? delErr.message : 'ok'} m1=${JSON.stringify(tM1)} m2=${JSON.stringify(tM2)}` })
+
+    // BK-1a：常态（5 天）
+    {
+      const a = BK.backupAgeState(ago(5), BK_NOW)
+      t('BK-1a 5 天前 → days=5 / expired=false / overAgeWarning=false / reason=null',
+        a && a.days === 5 && a.expired === false && a.overAgeWarning === false && a.reason === null,
+        { cat: 'impl_mismatch', detail: JSON.stringify(a) })
+    }
+    // BK-1b / BK-1c：30 天边界（成对：只测一侧会漏掉 ">" 写成 ">=" 或多一天）
+    {
+      const b = BK.backupAgeState(ago(30), BK_NOW, 30)
+      t('BK-1b 恰好 30 天**不**超期（边界不得误判为过期）',
+        b && b.days === 30 && b.expired === false && b.overAgeWarning === false && b.reason === null,
+        { cat: 'impl_mismatch', detail: JSON.stringify(b) })
+      const c = BK.backupAgeState(ago(31), BK_NOW, 30)
+      t('BK-1c 31 天 → expired=true / overAgeWarning=true / reason=backup_age_31d_exceeds_30d',
+        c && c.days === 31 && c.expired === true && c.overAgeWarning === true && c.reason === 'backup_age_31d_exceeds_30d',
+        { cat: 'impl_mismatch', detail: JSON.stringify(c) })
+    }
+    // BK-1d：单一真源（"看起来一样"不算；同名导出会让按符号查模块的判据取到另一份）
+    {
+      const src = BK.BACKUP_RETENTION_SOURCE || {}
+      t('BK-1d 保留期唯一真源：BACKUP_RETENTION_DAYS == security.BACKUP_RETENTION.defaultDays(30)，备份模块不另存一份',
+        BK.BACKUP_RETENTION_DAYS === 30 && SEC.BACKUP_RETENTION?.defaultDays === BK.BACKUP_RETENTION_DAYS
+        && src.module === 'security.js' && src.defaultDays === 30 && src.policyVersion === SEC.BACKUP_RETENTION?.policyVersion
+        && Object.hasOwn(BK, 'BACKUP_RETENTION') === false,
+        { cat: 'impl_mismatch', detail: `DAYS=${JSON.stringify(BK.BACKUP_RETENTION_DAYS)} SOURCE=${JSON.stringify(src)} 备份模块同名导出=${Object.hasOwn(BK, 'BACKUP_RETENTION')}` })
+    }
+    // BK-1e：缺省参数 == 显式传生效保留期（否则"默认 30 天"之外还藏着一个口径）
+    {
+      const a = BK.backupAgeState(ago(5), BK_NOW)
+      const b = BK.backupAgeState(ago(5), BK_NOW, BK.BACKUP_RETENTION_DAYS)
+      t('BK-1e 缺省第三参 == 传 BACKUP_RETENTION_DAYS（默认值不是第二个隐藏口径）',
+        JSON.stringify(a) === JSON.stringify(b), { cat: 'impl_mismatch', detail: `${JSON.stringify(a)} vs ${JSON.stringify(b)}` })
+    }
+    // BK-2：超期 = 整批拒绝（**关键**：m2 没被删，若实现"能恢复就恢复"，restorable 会是 ['m2']）
+    {
+      const p = BK.planRestore(db, { ids: ['m1', 'm2'], createdAt: ago(40), nowMs: BK_NOW })
+      const blockedIds = Array.isArray(p?.blocked) ? p.blocked.map((x) => String(x.id)).sort() : null
+      t('BK-2 超期备份（40 天）→ restorable 必须为空（整批拒绝，不得部分恢复未删的 m2）',
+        Array.isArray(p?.restorable) && p.restorable.length === 0 && p.expired === true
+        && Array.isArray(blockedIds) && blockedIds.join(',') === 'm1,m2'
+        && p.blocked.every((x) => String(x.reason) === 'backup_expired'),
+        { cat: 'impl_mismatch', detail: JSON.stringify(p) })
+    }
+    // BK-3：未超期 + 墓碑命中 → blocked（m2 才可恢复；两侧都断言，避免"全 blocked"也算绿）
+    {
+      const p = BK.planRestore(db, { ids: ['m1', 'm2'], createdAt: ago(5), nowMs: BK_NOW })
+      const blocked = Array.isArray(p?.blocked) ? p.blocked : []
+      const m1b = blocked.find((x) => String(x.id) === 'm1')
+      t('BK-3 未超期但被删的 m1 → blocked 且 reason 以 tombstoned: 开头（m2 才可恢复）',
+        p?.expired === false && Array.isArray(p?.restorable) && p.restorable.join(',') === 'm2'
+        && blocked.length === 1 && !!m1b && String(m1b.reason).startsWith('tombstoned:')
+        && String(m1b.reason) === `tombstoned:${tM1.source}`
+        && Array.isArray(p?.warnings) && p.warnings.includes('tombstone_replay_blocked_1'),
+        { cat: 'impl_mismatch', detail: JSON.stringify(p) })
+    }
+    // BK-4a / BK-4b：时间不明 = 保守拒绝（两处入口都要拒，不能只在 backupAgeState 里拒）
+    {
+      const a = BK.backupAgeState('not-a-time', BK_NOW)
+      t("BK-4a 时间不明（'not-a-time'）→ days=null / expired=true / reason=unknown_backup_age",
+        a && a.days === null && a.expired === true && a.overAgeWarning === true && a.reason === 'unknown_backup_age',
+        { cat: 'impl_mismatch', detail: JSON.stringify(a) })
+      const p = BK.planRestore(db, { ids: ['m1', 'm2'], createdAt: 'not-a-time', nowMs: BK_NOW })
+      t('BK-4b 时间不明的备份在 planRestore 里也整批拒绝（不得当新备份放行）',
+        p?.expired === true && Array.isArray(p?.restorable) && p.restorable.length === 0
+        && Array.isArray(p?.blocked) && p.blocked.length === 2,
+        { cat: 'impl_mismatch', detail: JSON.stringify(p) })
+    }
+    // BK-5：纯规划 = 不写库
+    // 两个独立检测器，缺一不可：
+    //   ① 四张表逐行 dump（抓"把值改掉"）；
+    //   ② `total_changes()` 计数（抓"改成同一个值"——dump 看不出来，但确实是写）。
+    // 另加检测器自证：同一条计数在**真写一次**之后必须增加，否则"没变化"可能只是计数器不灵。
+    // 用**新库**：前面的 BK-2/BK-3/BK-4b 已经在本库里跑过 planRestore，若复用同一个库，
+    // 一个"幂等写"（写入与现值相同的 updated_at）会被前几次调用掩盖掉（沙箱实测 M9 曾因此假绿）。
+    {
+      const fresh = bkFixture()
+      let seedErr = null
+      try { runDel.fn(fresh, { targetId: 'm1', at: '2026-01-02T00:00:00.000Z' }) } catch (e) { seedErr = e }
+      const changesOf = (d) => Number(d.prepare('SELECT total_changes() AS c').get().c)
+      const c0 = changesOf(fresh)
+      const before = dump(fresh)
+      const p1 = BK.planRestore(fresh, { ids: ['m1', 'm2'], createdAt: ago(5), nowMs: BK_NOW })
+      const p2 = BK.planRestore(fresh, { ids: ['m1', 'm2'], createdAt: ago(40), nowMs: BK_NOW })
+      const replay = BK.replayTombstones(fresh, ['m1', 'm2'])
+      const c1 = changesOf(fresh)
+      const after = dump(fresh)
+      const diff = Object.keys(before).filter((k) => before[k] !== after[k])
+      fresh.prepare("UPDATE memories SET updated_at = updated_at WHERE id = 'm2'").run()
+      const c2 = changesOf(fresh)
+      t('BK-5 planRestore **不得写库**（四表逐行 dump 相同 + total_changes 不变；且检测器自证"真写一次就会变"）',
+        !seedErr && diff.length === 0 && c0 === c1 && c2 > c1 && !!p1 && !!p2 && Array.isArray(replay),
+        { cat: 'impl_mismatch', detail: `变化的表：${diff.join(',') || '无'} ｜ total_changes ${c0}→${c1}（自证写入后 ${c2}）${seedErr ? ` ｜ 夹具抛错：${seedErr.message}` : ''}` })
+    }
+    // BK-6：replayTombstones 的集合（双向：m1 在、m2 不在）
+    {
+      const r = BK.replayTombstones(db, ['m1', 'm2'])
+      t('BK-6 replayTombstones 只回被删的 id（m1 在、m2 不在；source 与 tombstoneOf 同源）',
+        Array.isArray(r) && r.length === 1 && String(r[0].id) === 'm1' && String(r[0].source) === String(tM1.source),
+        { cat: 'impl_mismatch', detail: JSON.stringify(r) })
+    }
   }
 }
 

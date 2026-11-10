@@ -2,7 +2,7 @@
 /**
  * 第 6 批判据：§9 接口与错误码 + §11 参数（独立判据，**只判不实现**）
  *
- * 依据（唯一权威，钉死 v3.2.6）：`心智系统-总体设计-v3.2.6.md`
+ * 依据（唯一权威，钉死 v3.2.7）：`心智系统-总体设计-v3.2.7.md`
  *   §9.1  三层接口（13 个内部方法、RequestMeta、幂等、统一返回）
  *   §9.3  错误码：13 公共 + 内部原因（逐码 http / 可重试 / 响应格式）
  *   §11   参数体系（唯一真源，16 键；改参数 = 新版本 + 回滚点 + 审计事件）
@@ -69,6 +69,8 @@ const AS = await imp('assembly.js')
 const CH = await imp('channels.js')
 const RT = await imp('retrieval.js')
 const VALUES = await imp('values.js')
+const SV = await imp('server.js')
+const EMB = await imp('embedding.js')
 
 // ════════════════════════════════════════════════════════════════════
 // 0. 计数与断言骨架（自带计数；失败 exit 1）
@@ -211,7 +213,10 @@ function keysOfOut(raw) {
   const required = []
   const optional = []
   for (const p of parts) {
-    const name = p.trim().split(/[\[:?]/)[0].trim()
+    // 键名只取到第一个"结构符"为止：`a[]` → a、`a?` → a、`a:'x'|'y'` → a、
+    // `a{x,y}`（v3.2.7 §9.1 的 `transitioned{dormant[],archived[]}`）→ a。
+    // 不加 `{` 的话，嵌套对象键会被切出 `transitioned{dormant` 这种伪键名。
+    const name = p.trim().split(/[\[{:?]/)[0].trim()
     if (!name) continue
     if (p.includes('?')) optional.push(name)
     else required.push(name)
@@ -234,14 +239,47 @@ const DOC_CODES = parseCodes(DOC.text)
 const DOC_METHODS = parseMethods(DOC.text)
 const DOC_PARAMS = parseSec11Rows(DOC.text)
 
+/**
+ * 裁决授权的"文档外扩展方法"清单（**唯一**）。
+ * v3.2.6 里 §9.1 冻结在 13 个内部方法（Q5=A：不改文档）；H-10（2026-11-10 人类裁决 A 方案）
+ * 授权新增第 14 个方法 `memory.maintain(nowMs)` 作为统一维护入口，并要求补齐：名称/用途、参数 schema、
+ * 返回 schema、权限、幂等规则、错误码、并发控制、调用者、调度策略、维护审计、**独立判据**。
+ * **v3.2.7 起该授权已写回权威文档**（§9.1 方法表第 14 行 + §9.1.1 契约小节），
+ * 因此本清单的含义从"文档外的临时扩展"变为"文档已收录、但它不计入 §9.1 原有 13 个编号的那 1 个"
+ * （`### 9.1.1` 原文：「不计入 §9.1 原有的 13 个方法编号」）。
+ * 判据仍然把它单列：`§9.1 冻结 13 个` 与 `维护入口 1 个` 是两笔账，混在一张表里就说不清哪条是文档原有、
+ * 哪条是裁决新增——这正是 H-10 要求"可复核"的地方。
+ * 用法：凡"文档 13 个"的断言一律用 DOC_EXPECT（13 条），凡"可调用/目录"的断言一律用
+ * `DOC_EXPECT ∪ DOC_EXPECT_AUTHORIZED`，多一个、少一个都红。
+ */
+const AUTHORIZED_EXTRA_METHODS = Object.freeze(['memory.maintain'])
+/** 授权扩展里**不要求** `idempotency_key` 的（H-10：幂等性由"同 db + 同 nowMs 结果确定"保证，不靠 key；§9.1.1 原文逐字） */
+const AUTHORIZED_NO_KEY_METHODS = Object.freeze(['memory.maintain'])
+
 check(CAT.SELF, 'S-1 文档 §9.3 公共码表解析出 13 行', DOC_CODES.length === 13, `实际 ${DOC_CODES.length} 行`)
-check(CAT.SELF, 'S-2 文档 §9.1 方法表解析出 13 个方法（7+4+2，§12.6 #8）', DOC_METHODS.methods.length === 13, `实际 ${DOC_METHODS.methods.length}：${DOC_METHODS.methods.map((m) => m.name).join(',')}`)
+/**
+ * §9.1 方法表在 v3.2.7 是 **14 行**，构成必须写死可复核（不能只说"14"）：
+ *   · 文档原有 13 个（§12.6 #8 的 7 memory + 4 self + 2 dlcm）——这 13 个的编号口径没变；
+ *   · **第 14 个 = `memory.maintain`（维护入口，H-10 裁决授权）**——`### 9.1.1` 原文：
+ *     「不计入 §9.1 原有的 13 个方法编号」。故 memory 组由 7 → 8，总数 13 → 14。
+ * 两笔账必须分开断：S-2 断"表里 14 行"，S-5 断"扣掉维护入口后仍是 7+4+2=13"。
+ * 若把 14 直接说成"文档 14 个方法"就会掩盖"文档只在 §9.1.1 里承认这 1 个是后加的"这一事实。
+ */
+check(CAT.SELF, 'S-2 文档 §9.1 方法表解析出 14 个方法（8 memory + 4 self + 2 dlcm；其中 7+4+2=13 是文档原有编号，第 14 个 `memory.maintain` 是 H-10 裁决授权的维护入口，见 §9.1.1）',
+  DOC_METHODS.methods.length === 14, `实际 ${DOC_METHODS.methods.length}：${DOC_METHODS.methods.map((m) => m.name).join(',')}`)
 check(CAT.SELF, 'S-3 §9.1 方法/出参逐行对齐（文档结构未被破坏）', DOC_METHODS.problems.length === 0, DOC_METHODS.problems.join(' ｜ '))
 check(CAT.SELF, 'S-4 文档 §11 参数表解析出 16 键', DOC_PARAMS.size === 16, `实际 ${DOC_PARAMS.size} 键：${[...DOC_PARAMS.keys()].join(',')}`)
 
 const methodGroup = { memory: 0, self: 0, dlcm: 0 }
 for (const m of DOC_METHODS.methods) methodGroup[m.name.split('.')[0]] += 1
-check(CAT.SELF, 'S-5 §12.6 #8 的 7+4+2=13 在文档解析结果上成立', methodGroup.memory === 7 && methodGroup.self === 4 && methodGroup.dlcm === 2, show(methodGroup))
+const methodsOriginal = DOC_METHODS.methods.filter((m) => !AUTHORIZED_EXTRA_METHODS.includes(m.name))
+const methodGroupOriginal = { memory: 0, self: 0, dlcm: 0 }
+for (const m of methodsOriginal) methodGroupOriginal[m.name.split('.')[0]] += 1
+check(CAT.SELF, 'S-5 §9.1 方法表 = （§12.6 #8 的 7+4+2=13） + （H-10 授权的维护入口 1 个 `memory.maintain`）= 14',
+  methodGroup.memory === 8 && methodGroup.self === 4 && methodGroup.dlcm === 2
+  && methodGroupOriginal.memory === 7 && methodGroupOriginal.self === 4 && methodGroupOriginal.dlcm === 2
+  && methodsOriginal.length === 13,
+  `全表=${show(methodGroup)}；扣掉 ${AUTHORIZED_EXTRA_METHODS.join(',')} 后=${show(methodGroupOriginal)}（共 ${methodsOriginal.length} 个，期望 7+4+2=13）`)
 
 // 文档解析结果 ↔ 判据内表 必须一致（§14：等价结论的前提要被断言锁住）
 const DOC_EXPECT = {
@@ -259,10 +297,25 @@ const DOC_EXPECT = {
   'dlcm.assemble': { required: ['snapshotId', 'layers', 'refs'], optional: [] },
   'dlcm.rebuild': { required: ['selfCheck', 'missing', 'ok'], optional: [] },
 }
+/**
+ * **H-10 授权扩展**的出参表（v3.2.7 起文档已有原文，故按文档逐字钉，不再"文档未规定"）。
+ * 来源：§9.1 方法表第 14 行出参 `{at, nowMs, checked, transitioned{dormant[],archived[]},
+ * embeddingsMissing, weakest[], pack, steps[], degraded[], ok}` + §9.1.1「失败语义/幂等/时钟」三段。
+ * 与 DOC_EXPECT 分开存：DOC_EXPECT 的回答是"文档原有 13 个长什么样"，
+ * 这张表的回答是"裁决新增的那 1 个长什么样"。合并会让"文档 13 个"的断言失去锚。
+ */
+const DOC_EXPECT_AUTHORIZED = {
+  'memory.maintain': {
+    required: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
+    optional: [],
+  },
+}
 {
   const mism = []
   for (const m of DOC_METHODS.methods) {
-    const want = DOC_EXPECT[m.name]
+    const isAuth = AUTHORIZED_EXTRA_METHODS.includes(m.name)
+    const tbl = isAuth ? DOC_EXPECT_AUTHORIZED : DOC_EXPECT
+    const want = Object.hasOwn(tbl, m.name) ? tbl[m.name] : undefined
     if (want === undefined) mism.push(`${m.name} 不在判据表里（文档新增了方法？）`)
     else if (want === null) {
       if (m.required !== null) mism.push(`${m.name} 文档给了键集 ${show(m.required)}，判据记为"未定义"，需更新判据`)
@@ -270,8 +323,13 @@ const DOC_EXPECT = {
       mism.push(`${m.name} 文档=${show(m.required)}+${show(m.optional)} 判据表=${show(want.required)}+${show(want.optional)}`)
     }
   }
-  check(CAT.SELF, 'S-6 文档 §9.1 出参键集（必填/可选）与判据内表逐条一致', mism.length === 0, mism.join(' ｜ '))
-  check(CAT.SELF, 'S-7 判据内表没有文档外的方法', Object.keys(DOC_EXPECT).every((k) => DOC_METHODS.methods.some((m) => m.name === k)), '有判据表多余项')
+  check(CAT.SELF, 'S-6 文档 §9.1 出参键集（必填/可选）与判据内表逐条一致（13 文档方法 + 1 授权维护入口，两张表分开比）',
+    mism.length === 0, mism.join(' ｜ '))
+  check(CAT.SELF, 'S-6b 授权扩展表恰好覆盖 AUTHORIZED_EXTRA_METHODS（多列一个文档外方法也红）',
+    same(Object.keys(DOC_EXPECT_AUTHORIZED).sort(), [...AUTHORIZED_EXTRA_METHODS].sort()),
+    `判据授权表=${show(Object.keys(DOC_EXPECT_AUTHORIZED))} ≠ ${show(AUTHORIZED_EXTRA_METHODS)}`)
+  check(CAT.SELF, 'S-7 判据内表没有文档外的方法',
+    [...Object.keys(DOC_EXPECT), ...Object.keys(DOC_EXPECT_AUTHORIZED)].every((k) => DOC_METHODS.methods.some((m) => m.name === k)), '有判据表多余项')
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -483,21 +541,15 @@ const API = { catalogSource: null, catalog: new Map(), factory: null, methods: n
   }
 }
 /**
- * 裁决授权的"文档外扩展方法"清单（**唯一**）。
- * 文档 §9.1 冻结在 13 个内部方法（Q5=A：不改文档）；H-10（2026-11-10 人类裁决 A 方案）
- * 授权新增第 14 个方法 `memory.maintain(nowMs)` 作为统一维护入口，并要求补齐：名称/用途、参数 schema、
- * 返回 schema、权限、幂等规则、错误码、并发控制、调用者、调度策略、维护审计、**独立判据**。
- * 判据据此放宽"文档外不得有方法"为"多出来的必须恰好等于本清单"——多一个、少一个都红。
+ * （AUTHORIZED_EXTRA_METHODS / AUTHORIZED_NO_KEY_METHODS 已上移到 §1「文档解析」之后：
+ *  S-5 要按它把"文档原有 13 个"与"维护入口 1 个"分开算，两处各定义一份就等于两份真源。）
  */
-const AUTHORIZED_EXTRA_METHODS = Object.freeze(['memory.maintain'])
-/** 授权扩展里**不要求** `idempotency_key` 的（H-10：幂等性由"同 db + 同 nowMs 结果确定"保证，不靠 key） */
-const AUTHORIZED_NO_KEY_METHODS = Object.freeze(['memory.maintain'])
 
-const apiMissing = Object.keys(DOC_EXPECT).filter((n) => !API.methods.has(n))
-check(CAT.MISSING, `§9.1 13 个内部方法全部可调用（缺 ${apiMissing.length}：${apiMissing.join(',') || '无'}）`, apiMissing.length === 0,
+const apiMissing = [...Object.keys(DOC_EXPECT), ...Object.keys(DOC_EXPECT_AUTHORIZED)].filter((n) => !API.methods.has(n))
+check(CAT.MISSING, `§9.1 14 个方法（文档 13 + 维护入口 1）全部可调用（缺 ${apiMissing.length}：${apiMissing.join(',') || '无'}）`, apiMissing.length === 0,
   API.catalogSource ? `目录=${API.catalogSource}` : '未找到 API 目录 / 工厂 / 同名导出')
 check(CAT.MISMATCH, '§9.1 目录/绑定结果 = 文档 13 个 + **裁决授权的扩展**（多出来的必须恰好是 AUTHORIZED_EXTRA_METHODS）',
-  [...API.methods.keys()].filter((n) => !Object.hasOwn(DOC_EXPECT, n)).sort(),
+  [...API.methods.keys()].filter((n) => !Object.hasOwn(DOC_EXPECT, n) && !Object.hasOwn(DOC_EXPECT_AUTHORIZED, n)).sort(),
   AUTHORIZED_EXTRA_METHODS.slice().sort())
 
 /** 调用形态按方法排序（形态不符抛 TypeError 才换下一种；语义异常直接算结果） */
@@ -1212,12 +1264,44 @@ function parseIdemTable(text) {
   return rows
 }
 const IDEM = parseIdemTable(DOC.text)
+/**
+ * v3.2.7 的 `memory.maintain` **不在 §9.1 幂等表里**——它的幂等口径只写在 `### 9.1.1` 正文一句：
+ *   「**幂等**：`idempotent: true`，但**不要求** `idempotency_key`——同一 db + 同一 `nowMs` 重复执行结果确定…」
+ * 所以"方法集 = 幂等表"这条等式在 v3.2.7 必须拆成两半，且两个来源都要逐字解析（不许在判据里写死 true/false）：
+ *   §9.1 幂等表（13 条，逐行） ∪ §9.1.1 契约（1 条） == §9.1 方法表（14 条）。
+ * 强度：§9.1.1 若哪天不再写 `idempotent: true`、或改成"要求 idempotency_key"，S-19b 立刻红；
+ *       若 §9.1.1 整段被删，解析出 name=null → S-19 也红（不是静默少一条）。
+ */
+function parseMaintainContract(text) {
+  const sec = section(text, '### 9.1.1', '**`memory.restore` 的定位')
+  const name = (/^###\s*9\.1\.1\s*`([a-z]+\.[a-z]+)\(/m.exec(sec) || [])[1] || null
+  const idemLine = (sec.split('\n').find((l) => /^\*\*幂等\*\*/.test(l)) || '').trim()
+  const plain = idemLine.replace(/\*/g, '')
+  return {
+    name,
+    idemLine,
+    present: sec.length > 0,
+    /** 「`idempotent: true`」——必须逐字（去掉强调符号后比对） */
+    idempotentTrue: /idempotent:\s*true/.test(plain),
+    /** 「不要求 `idempotency_key`」——必须逐字，且不得在同一句里改成"要求" */
+    noKey: /不要求\s*`?idempotency_key/.test(plain) && !/(?<!不)要求\s*`?idempotency_key`?\s*(?:必填|必须)/.test(plain),
+  }
+}
+const MAINTAIN = parseMaintainContract(DOC.text)
 check(CAT.SELF, 'S-18 §9.1 幂等要求表解析出 13 个方法（每个方法恰一行一次）',
   IDEM.length === 13 && new Set(IDEM.map((r) => r.name)).size === 13, `实际 ${IDEM.length}：${IDEM.map((r) => `${r.name}=${r.needs}`).join(',')}`)
-eq(CAT.SELF, 'S-19 §9.1 幂等表的方法集 = 13 方法表的方法集', IDEM.map((r) => r.name).sort(), DOC_METHODS.methods.map((m) => m.name).sort())
+check(CAT.SELF, 'S-18b §9.1.1 能解析出维护入口的幂等口径（`idempotent: true` + 不要求 `idempotency_key`）',
+  MAINTAIN.present && MAINTAIN.name === 'memory.maintain' && MAINTAIN.idempotentTrue && MAINTAIN.noKey,
+  `小节=${MAINTAIN.present ? '有' : '缺'}；name=${show(MAINTAIN.name)}；idempotent:true=${MAINTAIN.idempotentTrue}；不要求 key=${MAINTAIN.noKey}；原文=${show(MAINTAIN.idemLine)}`)
+eq(CAT.SELF, 'S-19 §9.1 方法表的方法集 = 幂等表（13 行） ∪ §9.1.1 契约（1 个维护入口）= 14',
+  [...new Set([...IDEM.map((r) => r.name), ...(MAINTAIN.name ? [MAINTAIN.name] : [])])].sort(),
+  DOC_METHODS.methods.map((m) => m.name).sort())
 const IDEM_REQUIRED = IDEM.filter((r) => r.needs === true).map((r) => r.name).sort()
 const IDEM_OPTIONAL = IDEM.filter((r) => r.needs === false).map((r) => r.name).sort()
 check(CAT.SELF, 'S-20 幂等要求 = 8 必带 / 5 只读（文档逐行解析）', IDEM_REQUIRED.length === 8 && IDEM_OPTIONAL.length === 5, `${IDEM_REQUIRED.length}/${IDEM_OPTIONAL.length}`)
+check(CAT.SELF, 'S-20b 维护入口的免 key 口径与 AUTHORIZED_NO_KEY_METHODS 一致（§9.1.1 说"不要求"，判据清单也必须记作免 key）',
+  MAINTAIN.name !== null && AUTHORIZED_NO_KEY_METHODS.includes(MAINTAIN.name) && !IDEM_REQUIRED.includes(MAINTAIN.name),
+  `maintain=${show(MAINTAIN.name)}，免 key 清单=${show(AUTHORIZED_NO_KEY_METHODS)}，必带 key 清单是否误含=${IDEM_REQUIRED.includes(MAINTAIN.name)}`)
 {
   // 只认"§9.1 方法名"形态的导出（dotted）；不认 SIDE_EFFECT_METHODS 这类 HTTP 动词表 —— 同名不同义的绑定是假绿
   const decl = findExport(['IDEMPOTENT_METHODS', 'IDEMPOTENCY_REQUIRED', 'REQUIRES_IDEMPOTENCY_KEY', 'IDEMPOTENT_API_METHODS'])
@@ -2808,6 +2892,290 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     check(CAT.MISMATCH, 'HM-7 H-10 幂等：重跑不新增 memory_events（不得写重复状态事件）', ev2 === ev1, `${ev1}→${ev2}`)
     check(CAT.MISMATCH, 'HM-8 H-10：无需 idempotency_key 也能跑（幂等由 db+nowMs 保证，不是靠 key 制）',
       r1.err === undefined, r1.err ? `${r1.err.code}: ${r1.err.message}` : '')
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 8.16 A1：最小 HTTP 层（core/server.js）—— `diagBoot` 真的挂在 HTTP 上
+// ════════════════════════════════════════════════════════════════════
+// 为什么单独一节：8.15 之前的运行时证据只证明"内部入口 `diagBoot` 与自检清单同源"（T-06c/T-06d），
+// **证不了"真实路由存在"**——handler 写好了但没挂到 HTTP 上，内部断言全绿而端点 404。
+// 每条都起一个**随机端口**（listenEphemeral）的临时 server，try/finally 里 close()，不留悬挂端口。
+{
+  const SRV = MODS.get('server.js') || {}
+  const missingSrv = typeof SRV.listenEphemeral !== 'function' || typeof SRV.authorize !== 'function'
+    || typeof AS.diagBoot !== 'function' || !Array.isArray(SRV.DIAG_ROUTE?.path ? [SRV.DIAG_ROUTE] : null)
+  const httpReq = async (url, opt = {}) => {
+    const res = await fetch(url, { method: opt.method ?? 'GET', headers: opt.headers ?? {} })
+    const text = await res.text()
+    let body = null
+    try { body = JSON.parse(text) } catch { body = text }
+    return { status: res.status, body }
+  }
+  const seedHttpDb = () => { const db = freshDb(); insertMemory(db, { id: 'm1', status: 'active' }); return db }
+  const bootOf = (r) => (r && r.body && typeof r.body === 'object' ? r.body.body : null)
+  const errOf = (r) => (r && r.body && typeof r.body === 'object' && r.body.error ? r.body.error : {})
+
+  if (missingSrv) {
+    for (const n of [
+      'H-1 起 HTTP 服务后 GET /api/diag/boot → 200 且 body.checks 恰好 10 项',
+      'H-2 HTTP 返回的 body 与直接调 diagBoot() 深相等（同源）',
+      'H-3 未知路径 → 404 NOT_FOUND/ROUTE_NOT_FOUND',
+      'H-4 方法不对 → 405',
+      'H-5 配 token 后无 token/错 token → 401，带 Bearer → 200',
+      'H-6 未配 token 时只放行回环地址（authorize 单测）',
+    ]) check(CAT.MISSING, n, false, 'core/server.js 未导出 listenEphemeral / authorize / DIAG_ROUTE，或 assembly.diagBoot 缺失')
+  } else {
+    // ── H-1：成功路径的形状 ──────────────────────────────────────────────
+    {
+      const db = seedHttpDb()
+      let r = null
+      let closeErr = null
+      const srv = await SRV.listenEphemeral({ db, nowMs: T0MS, token: null })
+      try { r = await httpReq(`${srv.url}/api/diag/boot`) } catch (e) { closeErr = e } finally { await srv.close() }
+      const boot = bootOf(r)
+      const checks = boot?.checks
+      const FIVE = ['key', 'level', 'name', 'no', 'ok']
+      const badItems = Array.isArray(checks) ? checks.filter((c) => !c
+        || Object.keys(c).sort().join(',') !== FIVE.join(',')
+        || typeof c.key !== 'string' || !Number.isInteger(c.no) || typeof c.name !== 'string'
+        || !['fail', 'warn'].includes(c.level) || typeof c.ok !== 'boolean') : ['（checks 不是数组）']
+      check(CAT.MISMATCH, 'H-1 起 HTTP 服务后 GET /api/diag/boot → 200，body.checks **恰好 10 项**、每项恰为 {key,no,name,level,ok:boolean}',
+        closeErr === null && r?.status === 200 && r?.body?.ok === true && Number(r?.body?.status) === 200
+        && Array.isArray(checks) && checks.length === 10 && badItems.length === 0,
+        `status=${show(r?.status)} ok=${show(r?.body?.ok)} 项数=${show(Array.isArray(checks) ? checks.length : checks)}`
+        + ` 形状异常=${show(badItems.slice(0, 3))}${closeErr ? ` （请求抛错：${closeErr.message}）` : ''}`)
+    }
+
+    // ── H-2：与内部入口**同源**（T-06d 的 HTTP 面：不许另写一份清单）──────
+    {
+      const db = seedHttpDb()
+      const direct1 = safe(() => AS.diagBoot({ db, nowMs: T0MS }))
+      const srv = await SRV.listenEphemeral({ db, nowMs: T0MS, token: null })
+      let viaHttp = null
+      try { viaHttp = bootOf(await httpReq(`${srv.url}/api/diag/boot`)) } finally { await srv.close() }
+      const direct2 = safe(() => AS.diagBoot({ db, nowMs: T0MS }))
+      const sameBody = direct1.ok && direct2.ok && viaHttp !== null
+        && same(viaHttp, direct1.value) && same(direct1.value, direct2.value)
+      check(CAT.MISMATCH, 'H-2 同一 db/nowMs：HTTP 返回的 body 与直接调 diagBoot() **深相等**（另写一份清单必红）',
+        sameBody,
+        `直接调用错了=${!direct1.ok} ｜ HTTP body 缺失=${viaHttp === null}`
+        + ` ｜ 与直调相同=${show(direct1.ok && viaHttp !== null && same(viaHttp, direct1.value))}`
+        + ` ｜ 直调自身两次相同=${show(direct1.ok && direct2.ok && same(direct1.value, direct2.value))}`)
+    }
+
+    // ── H-3 / H-4：404 与 405 都是**错误信封**，不是空响应 ────────────────
+    {
+      const db = seedHttpDb()
+      const srv = await SRV.listenEphemeral({ db, nowMs: T0MS, token: null })
+      let r404 = null
+      let r405 = null
+      let rQuery = null
+      try {
+        r404 = await httpReq(`${srv.url}/api/nope`)
+        r405 = await httpReq(`${srv.url}/api/diag/boot`, { method: 'POST' })
+        rQuery = await httpReq(`${srv.url}/api/diag/boot?trace=1`)
+      } finally { await srv.close() }
+      const e404 = errOf(r404)
+      check(CAT.MISMATCH, 'H-3 未知路径 → 404，且信封 code=NOT_FOUND / reason_code=ROUTE_NOT_FOUND（不得裸空响应）',
+        r404?.status === 404 && r404?.body?.ok === false && e404.code === 'NOT_FOUND'
+        && e404.reason_code === 'ROUTE_NOT_FOUND' && e404.retryable === false,
+        `status=${show(r404?.status)} error=${show(r404?.body?.error)}`)
+      const e405 = errOf(r405)
+      check(CAT.MISMATCH, 'H-4 方法不对（POST /api/diag/boot）→ 405，且错误体是 §9.3 信封（code ∈ 13 公共码）',
+        r405?.status === 405 && r405?.body?.ok === false
+        && docCodes.includes(e405.code) && typeof e405.reason_code === 'string'
+        && typeof e405.retryable === 'boolean' && Object.hasOwn(e405, 'request_id'),
+        `status=${show(r405?.status)} error=${show(r405?.body?.error)}`)
+      // 反向对照：同一路径带查询串**不得**被当成未知路径（路径判定必须切掉 `?query`）
+      check(CAT.MISMATCH, 'H-4b 反向对照：GET /api/diag/boot?trace=1 仍是 200（路径判定按 path 段，不按整串 url）',
+        rQuery?.status === 200 && Array.isArray(bootOf(rQuery)?.checks),
+        `status=${show(rQuery?.status)}`)
+    }
+
+    // ── H-5：配置 token 后必须真的校验（无 token / 错 token → 401，Bearer 正确 → 200）──
+    {
+      const db = seedHttpDb()
+      const TOKEN = 'tk_diag_1'
+      const srv = await SRV.listenEphemeral({ db, nowMs: T0MS, token: TOKEN })
+      let none = null
+      let wrong = null
+      let good = null
+      try {
+        none = await httpReq(`${srv.url}/api/diag/boot`)
+        wrong = await httpReq(`${srv.url}/api/diag/boot`, { headers: { authorization: 'Bearer nope' } })
+        good = await httpReq(`${srv.url}/api/diag/boot`, { headers: { authorization: `Bearer ${TOKEN}` } })
+      } finally { await srv.close() }
+      const en = errOf(none)
+      const ew = errOf(wrong)
+      check(CAT.MISMATCH, 'H-5 配了 token：无 token → 401（POLICY_DENIED/PRIVACY_DENIED）；错 token → 401；带 Bearer 正确 token → 200',
+        none?.status === 401 && en.code === 'POLICY_DENIED' && en.reason_code === 'PRIVACY_DENIED' && en.retryable === false
+        && wrong?.status === 401 && ew.code === 'POLICY_DENIED'
+        && good?.status === 200 && Array.isArray(bootOf(good)?.checks),
+        `无token=${show(none?.status)}:${show(en.code)}/${show(en.reason_code)} ｜ 错token=${show(wrong?.status)}:${show(ew.code)} ｜ 正确=${show(good?.status)}`)
+    }
+
+    // ── H-6：未配 token 时只放行回环（authorize 单测，不起非回环连接）──────
+    {
+      const reqOf = (remote, auth) => ({ headers: auth ? { authorization: auth } : {}, socket: { remoteAddress: remote } })
+      const noTok = (remote, auth) => safe(() => SRV.authorize(reqOf(remote, auth), { token: null }))
+      const withTok = (remote, auth) => safe(() => SRV.authorize(reqOf(remote, auth), { token: 'tk_x' }))
+      const lb4 = noTok('127.0.0.1')
+      const lb6 = noTok('::1')
+      const mapped = noTok('::ffff:127.0.0.1')
+      const lan = noTok('10.0.0.5')
+      const lan6 = noTok('fe80::1')
+      const tokOk = withTok('10.0.0.5', 'Bearer tk_x')
+      const tokNo = withTok('10.0.0.5')
+      const problems = []
+      if (!(lb4.ok && lb4.value?.ok === true)) problems.push('127.0.0.1 未放行')
+      if (!(lb6.ok && lb6.value?.ok === true)) problems.push('::1 未放行')
+      if (!(mapped.ok && mapped.value?.ok === true)) problems.push('::ffff:127.0.0.1 未放行（IPv4-mapped 回环）')
+      if (!(lan.ok && lan.value?.ok === false && lan.value.reason === 'TOKEN_REQUIRED')) problems.push(`10.0.0.5 应拒且 reason=TOKEN_REQUIRED，实得 ${show(lan.value)}`)
+      if (!(lan6.ok && lan6.value?.ok === false)) problems.push('fe80::1 应拒')
+      if (!(tokOk.ok && tokOk.value?.ok === true)) problems.push('配了 token 且 Bearer 正确应放行')
+      if (!(tokNo.ok && tokNo.value?.ok === false)) problems.push('配了 token 但没带 token 应拒（回环也不例外）')
+      check(CAT.MISMATCH, 'H-6 未配 token：只放行回环（127.0.0.1/::1/::ffff:127.0.0.1），非回环 → false + TOKEN_REQUIRED；配了 token 则回环也要带 token',
+        problems.length === 0, problems.join(' ｜ '))
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 8.17 A2：§9.3 五字段失败信封（failEnvelope）
+// ════════════════════════════════════════════════════════════════════
+// 为什么单独一节：§9.3 的错误响应形状是**五字段**（code / reason_code / message / retryable / request_id）。
+// 单测 MindError 只能证"错误对象带着这些字段"，证不了"经由信封出口时一个都没掉"——
+// 旧实现正是"目录里字段齐全、信封里掉 retryable/reason_code"。这里全部从**信封出口**断言。
+{
+  const FE = ER.failEnvelope
+  const FIVE = ['code', 'reason_code', 'message', 'retryable', 'request_id']
+  if (typeof FE !== 'function') {
+    for (const n of [
+      'E-1 五字段齐全（code/reason_code/message/retryable/request_id）',
+      'E-1b core/api.js 再导出的 failEnvelope 与 core/errors.js **同一个函数**',
+      'E-2 retryable 由公共码决定，调用方不能覆盖',
+      'E-3 http 与 §9.3 映射一致（13/13）',
+      'E-4 未分类异常 → CONTEXT_BUILD_FAILED，且 message 不外泄内部细节',
+    ]) check(CAT.MISSING, n, false, 'errors.failEnvelope 未导出')
+  } else {
+    // ── E-1：五字段齐全（对齐 §9.3 的响应形状）───────────────────────────
+    const r1 = safe(() => FE(new ER.MindError('APPROVAL_REQUIRED', '需要审批', { reason: 'APPROVAL_PENDING', requestId: 'req_1' })))
+    const e1 = r1.ok ? r1.value?.error ?? {} : {}
+    const miss = FIVE.filter((k) => !Object.hasOwn(e1, k))
+    check(CAT.MISMATCH, 'E-1 五字段齐全：error 恰有 code/reason_code/message/retryable/request_id（一个不多一个不少，且顶层 ok/data/http 正确）',
+      r1.ok && r1.value?.ok === false && r1.value?.data === null && Number(r1.value?.http) === 428
+      && miss.length === 0 && Object.keys(e1).sort().join(',') === [...FIVE].sort().join(',')
+      && e1.code === 'APPROVAL_REQUIRED' && e1.reason_code === 'APPROVAL_PENDING'
+      && e1.message === '需要审批' && e1.retryable === true && e1.request_id === 'req_1',
+      `缺=${show(miss)} 实得=${show(e1)} http=${show(r1.value?.http)}`)
+
+    // 同一事实两个出口：api.js 的再导出必须**是同一个函数**（"看起来一样"不算同源）
+    const APIF = MODS.get('api.js')?.failEnvelope
+    check(CAT.MISMATCH, 'E-1b core/api.js 再导出的 failEnvelope 与 core/errors.js 是**同一个函数**（不得各写一份）',
+      typeof APIF === 'function' && APIF === FE, `api.js 的 failEnvelope=${typeof APIF} 同一引用=${APIF === FE}`)
+
+    // ── E-2：retryable 由公共码决定，调用方不得覆盖（13 码逐条对齐文档「可重试」列）──
+    const overrideTry = FE(new ER.MindError('VALIDATION_ERROR', '字段非法', { reason: 'MISSING_FIELD' }), { retryable: true })
+    const badRetry = DOC_CODES
+      .map((r) => ({ r, got: safe(() => FE(new ER.MindError(r.code, 'x')).error.retryable) }))
+      .filter(({ r, got }) => !got.ok || got.value !== (r.retryNote !== '否'))
+      .map(({ r, got }) => `${r.code}: 实得 ${show(got.value)} / 文档「${r.retryNote}」`)
+    const wantTrue = FE(new ER.MindError('APPROVAL_REQUIRED', '需要审批')).error.retryable
+    check(CAT.MISMATCH, 'E-2 retryable 由公共码决定（13 码逐条对齐 §9.3「可重试」列），且调用方传 {retryable} 不能覆盖',
+      wantTrue === true && overrideTry.error.retryable === false && badRetry.length === 0,
+      `APPROVAL_REQUIRED→${show(wantTrue)} VALIDATION_ERROR（被要求 true 后）→${show(overrideTry.error.retryable)}`
+      + (badRetry.length ? ` ｜ 不一致 ${badRetry.join('；')}` : ''))
+
+    // ── E-3：http 与 §9.3 映射一致（信封出口的 http 字段，而非目录表）──
+    const badHttp = DOC_CODES
+      .map((r) => ({ r, got: safe(() => FE(new ER.MindError(r.code, 'x')).http) }))
+      .filter(({ r, got }) => !got.ok || Number(got.value) !== r.http)
+      .map(({ r, got }) => `${r.code}: 实得 ${show(got.value)} / 文档 ${r.http}`)
+    check(CAT.MISMATCH, 'E-3 http 与 §9.3 映射一致（13/13；从信封出口读，不信目录表自报）',
+      badHttp.length === 0, badHttp.join(' ｜ '))
+
+    // ── E-4：未分类异常不得冒充具体码，且 message 不外泄内部细节 ──────────
+    const SECRET = 'SQLITE_ERROR: no such table: secrets_internal'
+    const boom = Object.assign(new Error(SECRET), { stack: `Error: ${SECRET}\n    at core/secret-module.js:1:1` })
+    const ru = safe(() => FE(boom))
+    const eu = ru.ok ? ru.value : null
+    const leak = /SQLITE|secrets_internal|secret-module|no such table/i.test(JSON.stringify(eu ?? {}))
+    check(CAT.MISMATCH, 'E-4 未分类异常 → CONTEXT_BUILD_FAILED（http 500、retryable 跟码走），message 不外泄内部细节，且不编造 reason_code',
+      ru.ok && eu?.error?.code === 'CONTEXT_BUILD_FAILED' && Number(eu?.http) === 500
+      && eu?.error?.retryable === ER.PUBLIC_CODES.CONTEXT_BUILD_FAILED.retryable
+      && typeof eu?.error?.message === 'string' && eu.error.message.length > 0
+      && !leak && !Object.hasOwn(eu?.error ?? {}, 'stack')
+      && !Object.hasOwn(eu?.error ?? {}, 'reason_code'),
+      `error=${show(eu?.error)} 泄漏=${leak}`)
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 8.18 B4：向量缺口**只报告不代算**（memory.maintain 的 embeddingsMissing）
+// ════════════════════════════════════════════════════════════════════
+// 纪律：`embedding.backfill` 需要真实模型（`models/` 不在 git），所以**不调真模型**。
+// 这里用 `saveEmbeddings` 直接写向量当 mock，判"缺口数 N → 0 的差分"与"maintain 自己不写向量"。
+{
+  const APIMOD2 = MODS.get('api.js') || {}
+  const callMaintain = (db) => {
+    if (typeof APIMOD2.createApi !== 'function') return { missing: true }
+    try { return { value: APIMOD2.createApi({ db })['memory.maintain'](T0MS) } } catch (e) { return { err: e } }
+  }
+  const idsOf = (db) => safe(() => EMB.missingEmbeddingIds(db, EMB.MODEL_ID))
+  const embRows = (db) => safe(() => Number(db.prepare('SELECT COUNT(*) c FROM memory_embeddings').get().c))
+  const seedEmbDb = () => {
+    const db = freshDb()
+    insertMemory(db, { id: 'b1', gist: '用户在杭州', status: 'active' })
+    insertMemory(db, { id: 'b2', gist: '用户养了猫', status: 'active' })
+    return db
+  }
+  const zeroVec = (i) => Array.from({ length: EMB.EMBEDDING_DIM ?? 512 }, (_, k) => (k === i ? 1 : 0))
+
+  if (typeof APIMOD2.createApi !== 'function' || typeof EMB.missingEmbeddingIds !== 'function' || typeof EMB.saveEmbeddings !== 'function') {
+    for (const n of [
+      'B4-1 maintain 报告的 embeddingsMissing 是数字且等于缺口数（只报不代算）',
+      'B4-2 补齐后 embeddingsMissing → 0（差分：同一 db 的 N→0）',
+      'B4-3 maintain 的缺口数与 embedding.missingEmbeddingIds 同源',
+      'B4-4 backfill 必须是**异步**入口（assemble/maintain 是同步的，不能在它们里 await）',
+    ]) check(CAT.MISSING, n, false, 'api.createApi / embedding.missingEmbeddingIds / saveEmbeddings 缺失')
+  } else {
+    const db = seedEmbDb()
+    const missBefore = idsOf(db)
+    const rowsBefore = embRows(db)
+    const r1 = callMaintain(db)
+    const d1 = payloadOf(r1.value) ?? null
+    const rowsAfter = embRows(db)
+    check(CAT.MISMATCH, 'B4-1 maintain 的 embeddingsMissing 是数字且等于缺口数，且 maintain **自己不写向量**（缺口仍在，行数不变）',
+      Number(missBefore.value?.length) === 2 && rowsBefore.value === 0
+      && typeof d1?.embeddingsMissing === 'number' && d1.embeddingsMissing === 2
+      && rowsAfter.value === 0,
+      `缺口=${show(missBefore.value?.length)} maintain=${show(d1?.embeddingsMissing)}(${typeof d1?.embeddingsMissing})`
+      + ` 向量行 ${show(rowsBefore.value)}→${show(rowsAfter.value)}${r1.err ? ` err=${r1.err.message}` : ''}`)
+
+    // mock 补齐（不碰真模型）：直接 saveEmbeddings 写两条 512 维向量
+    const wrote = safe(() => EMB.saveEmbeddings(db, [{ memoryId: 'b1', vec: zeroVec(0) }, { memoryId: 'b2', vec: zeroVec(1) }], EMB.MODEL_ID, T0))
+    const r2 = callMaintain(db)
+    const d2 = payloadOf(r2.value) ?? null
+    check(CAT.MISMATCH, 'B4-2 补齐后 embeddingsMissing 从 N→0（差分；写向量用 mock，不依赖 models/）',
+      wrote.ok && Number(wrote.value) === 2 && d2?.embeddingsMissing === 0 && idsOf(db).value?.length === 0,
+      `写入=${show(wrote.value)} maintain=${show(d2?.embeddingsMissing)} 剩余缺口=${show(idsOf(db).value)}`)
+
+    check(CAT.MISMATCH, 'B4-3 maintain 的缺口数与 embedding.missingEmbeddingIds 同源（同一事实两个出口，N 与 0 两个状态都核）',
+      (() => {
+        const db2 = seedEmbDb()
+        const n0 = idsOf(db2).value?.length
+        const m0 = payloadOf(callMaintain(db2).value)?.embeddingsMissing
+        EMB.saveEmbeddings(db2, [{ memoryId: 'b1', vec: zeroVec(0) }], EMB.MODEL_ID, T0)
+        const n1 = idsOf(db2).value?.length
+        const m1 = payloadOf(callMaintain(db2).value)?.embeddingsMissing
+        return n0 === 2 && m0 === 2 && n1 === 1 && m1 === 1
+      })(),
+      '两出口必须同值：{缺口 2 → 1} 时 maintain 与 missingEmbeddingIds 都要跟着变')
+
+    check(CAT.MISMATCH, 'B4-4 backfill 是**异步**入口且不依赖 maintain/assemble 调用（同步管线里不得 await）',
+      typeof EMB.backfill === 'function' && EMB.backfill.constructor?.name === 'AsyncFunction',
+      `typeof=${typeof EMB.backfill} kind=${EMB.backfill?.constructor?.name}`)
   }
 }
 

@@ -2,7 +2,7 @@
 /**
  * 独立合同检查（persona-contract）—— 第 1 批：基础层
  *
- * 判据来源**只有**设计文档：`E:\WorkSpace\DshMemory\心智系统-总体设计-v3.2.6.md`。
+ * 判据来源**只有**设计文档：`心智系统-总体设计-v3.2.7.md`（由 test/_doc.mjs 的 PINNED_DOC_VERSION 钉死）。
  * 本文件**故意不读** `next/test/*.test.mjs` / `next/test/mutants.mjs`，以免判据被现有测试污染。
  * 可以读实现代码（`next/core/*`），但每条断言的期望值都从文档解析或写出并注明章节与依据。
  *
@@ -325,8 +325,11 @@ function parseDoc() {
     .split('/')
     .map((s) => s.trim())
 
-  // §9.1 RequestMeta
-  const s91 = sec(/^### 9\.1 /)
+  // §9.1 RequestMeta —— **必须显式给结束锚**：v3.2.7 在 §9.1 中间插入了 `### 9.1.1`
+  // （`memory.maintain` 契约小节），而默认结束锚是"任意标题"，会把 §9.1 截断在 9.1.1 处，
+  // 于是 RequestMeta 的 actor/access_source 两行被切走（实测：Cannot read properties of undefined）。
+  // 结束锚定在 §9.2，语义仍是"§9.1 整节"（含 9.1.1 子节），不靠行号。
+  const s91 = sec(/^### 9\.1 /, /^### 9\.2 /)
   const actors = [...s91.find((l) => /^\s*actor:/.test(l)).matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
   const accessSources = [...s91.find((l) => /^\s*access_source:/.test(l)).matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
 

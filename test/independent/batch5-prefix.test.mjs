@@ -2,7 +2,7 @@
 /**
  * 第 5 批 · 独立判据（A 级）：§7.2 稳定前缀 + §7.3 预算分配
  * ════════════════════════════════════════════════════════════════════════
- * 唯一权威：`心智系统-总体设计-v3.2.6.md`（钉死 v3.2.6；换基准必须显式改 DOC_NAME）
+ * 唯一权威：`心智系统-总体设计-v3.2.7.md`（钉死 v3.2.7；换基准必须显式改 DOC_NAME）
  *
  * 本文件**只判**，不实现、不修改 next/core/ 下任何文件。
  *
@@ -91,7 +91,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const NEXT = path.resolve(HERE, '..', '..')             // mind-persona/next
 const ROOT = path.resolve(HERE, '..', '..', '..', '..')  // DshMemory（设计文档所在）
 const CORE = path.join(NEXT, 'core')
-const DOC_NAME = '心智系统-总体设计-v3.2.6.md' // 钉死；不许"挑目录里最大版本"
+const DOC_NAME = '心智系统-总体设计-v3.2.7.md' // 钉死；不许"挑目录里最大版本"
 const DOC_PATH = loadPinnedDoc().path
 const AMB_PATH = path.join(CORE, 'doc-ambiguities.md')
 const SCHEMA_PATH = path.join(CORE, 'schema.sql')
@@ -557,9 +557,9 @@ const guards = {
  * G0 · 文档解析自检（判据自己先"能失败"，纪律 8）
  * ════════════════════════════════════════════════════════════════════ */
 
-await check('D-01', '[§7] 设计文档按 v3.2.6 钉死可读', CAT.DOC, () => {
+await check('D-01', '[§7] 设计文档按 v3.2.7 钉死可读', CAT.DOC, () => {
   if (DOC_ERR) return `读不到 ${DOC_PATH}：${DOC_ERR.message}`
-  return DOC.includes('心智系统 · 总体设计 v3.2.6') ? true : '文档首行不是 v3.2.6'
+  return DOC.includes('心智系统 · 总体设计 v3.2.7') ? true : '文档首行不是 v3.2.7'
 })
 await check('D-02', '[§7.3] 代码块解析出 7 段配额', CAT.DOC, () => {
   const got = DOC_SEGS.map((s) => `${s.label}=${s.quota}`)
@@ -2022,6 +2022,58 @@ await checkApi('B-31', '[审查] 入口一致性：默认 / 2050 / 1200 / 800 �
       if (a !== b) problems.push(`allocateBudget() 与管线配额不同构：${a} vs ${b}`)
     }
     return problems.length ? problems.join(' | ') : true
+  })
+
+/* ── B-31b / B-31b2（B5 追加）：参数表 `dlcm.budget.total` 是**第三个**预算来源 ─────────────
+ * 实现侧钉死的优先级：显式入参 `available` > 参数表 `dlcm.budget.total` > 七段配额之和(2050)。
+ * B-31 只覆盖"四个入口（默认 / 2050 / 1200 / 800）"，而**默认那一格恰好同值**：参数表 total 的默认就是
+ * 2050 == quotaSum，于是"参数表 total 被完全忽略"这个缺陷在 B-31 里**不可观测**（两条路径算出同一个数）。
+ * 本条把 total 改成 900（≠ 2050）：只按 quotaSum 算的实现会给出 2050 → 必红。
+ * 两笔账必须分开看：total 变、**配额不许跟着变**（E-1 裁决：配额是段自身上限，不因内容预算缩小而等比缩）。
+ */
+const patchBudgetTotal = (total) => {
+  if (!M_params || typeof M_params.setParam !== 'function' || typeof M_params.resetParams !== 'function') return { ok: false }
+  const cur = M_params.getParam('dlcm.budget')
+  try {
+    M_params.setParam('dlcm.budget', { ...cur, total }, { by: 'test', reason: 'B-31b' })
+    return { ok: true, applied: M_params.getParam('dlcm.budget') }
+  } catch (e) { return { ok: false, err: e } }
+}
+await check('B-31b', '[B5 追加] 参数表 dlcm.budget.total 真的被读到：不传 available 时 contentBudget/total == 900（≠ quotaSum 2050），且七段配额不被削',
+  CAT.BUDGET, async () => {
+    const p = patchBudgetTotal(900)
+    if (!p.ok) return '[实现缺失] params.setParam / resetParams（没有覆盖参数表的测试钩子，本靶不可造）'
+    try {
+      if (!p.applied || Number(p.applied.total) !== 900) return `参数覆盖未生效：total=${j(p.applied && p.applied.total)}`
+      const r = await assemble(makeDb(), { omitBudget: true })
+      if (!r.ok) return `组装失败：${(r.error && r.error.message) || r.error}`
+      const n = norm(r)
+      const problems = []
+      const total = n.budget && n.budget.total
+      const cb = n.budgetSplit && n.budgetSplit.contentBudget
+      const qs = n.budget && n.budget.quotaSum
+      if (total !== 900) problems.push(`budget.total=${j(total)}（期望参数表 900，2050 说明参数表被忽略）`)
+      if (cb !== 900) problems.push(`budgetSplit.contentBudget=${j(cb)}（期望 900）`)
+      if (qs !== DOC_CONTENT_TOTAL) problems.push(`budget.quotaSum=${j(qs)}（期望 ${DOC_CONTENT_TOTAL}：total 变了，配额不得跟着缩）`)
+      const got = n.segments.map((s) => `${s.key}=${s.quota}`).sort().join(',')
+      const want = DOC_SEGS.map((s) => `${s.key}=${s.quota}`).sort().join(',')
+      if (got !== want) problems.push(`段配额被 total 连带改动：${got}（期望 ${want}）`)
+      return problems.length ? problems.join(' | ') : true
+    } finally { M_params.resetParams() }
+  })
+await check('B-31b2', '[B5 追加] 优先级：显式 available/budget 必须**压过**参数表 total（参数表 900 + 显式 1200 → 1200）',
+  CAT.BUDGET, async () => {
+    const p = patchBudgetTotal(900)
+    if (!p.ok) return '[实现缺失] params.setParam / resetParams（没有覆盖参数表的测试钩子，本靶不可造）'
+    try {
+      const r = await assemble(makeDb(), { budget: 1200 })
+      if (!r.ok) return `组装失败：${(r.error && r.error.message) || r.error}`
+      const n = norm(r)
+      const problems = []
+      if (n.budget?.total !== 1200) problems.push(`budget.total=${j(n.budget?.total)}（显式 1200 必须压过参数表 900）`)
+      if (n.budgetSplit?.contentBudget !== 1200) problems.push(`budgetSplit.contentBudget=${j(n.budgetSplit?.contentBudget)}（期望 1200）`)
+      return problems.length ? problems.join(' | ') : true
+    } finally { M_params.resetParams() }
   })
 
 /* ════════════════════════════════════════════════════════════════════

@@ -1,12 +1,32 @@
 #!/usr/bin/env node
 /**
- * 独立性变异检验（mutation check）—— v88。
+ * 独立性变异检验（mutation check）—— v89。
  *   v1：判据 = 实现者自己写的 7 个测试（B 级）
  *   v2：判据改为 A 级契约测试；变异搬进 %TEMP% 沙箱，绝不碰工作区
  *   v3：新增 22 个 META 变异体，专攻"标注体系 / 待批台账 / 交叉锚 / 双向集合 / 生命周期边界"，
  *       并支持"协同修改"（同一变异体同时改设计文档与实现，用来打交叉锚）
  *   v4：新增 20 个，专攻"这两轮新加的机制本身"：docAnchor 锚到别处、id 对调/重复、
  *       batch 与 id 前缀自洽性、标注正反向、五个枚举逐个少值、0.45/180/270/∞ 等整点边界
+ *   v89：新增 5 个靶，专攻 **V（向量）/ G（图）两路新接的通道**：V 的输入准备（queryVector /
+ *       memory_embeddings）、坏向量行、候选侧零向量、G 的种子集合、graphHops 的"参数 0 / 组装 1 跳"。
+ *       同时改判定口径：killed 只算**相对对照组新增**的红（见下方「对照组」）。
+ *
+ * ── 对照组（v89 口径，写死在这里，别再退回"fail>0 即 killed"）───────────────
+ * 为什么：仓库里随时可能有**别人正在修**的既有红。若按"A 级 fail > 0 就算 killed"，
+ * 这些既有红会给**每一个**变异体白送一个 killed —— 数字整体失真，而且把"这批本来就有洞"
+ * 读成"变异体被抓住了"。所以：
+ *   · 每批先跑一次**未改坏**的沙箱，把红项登记为对照组（每批只跑一次，写在变异之前）；
+ *   · killed = 相对对照组**新增**的红（或新增的崩溃）；对照组红项原样打印出来供核对；
+ *   · 基线（批 1/2）不再要求全绿；但"一条断言都没跑"（崩溃/路径错）仍中止——那不是红，是没跑。
+ * 对照组实测值（2026-11-10 14:2x，v3.2.7 文档 + 沙箱排除 models）：
+ *   · 批 1 = **495/0**（core-contract 385 + persona-contract 110）
+ *   · 批 2 = **327/1**（batch2-strength 1 条红：`源码里不得读取 last_access_at` —— 属**扫描误报**，
+ *     扫到了 `scripts/build-v327.mjs` 里的字符串字面量，已由原作者加 stripStrings 修，**不是**本轮引入）
+ *   · 批 5 = **495/1**（prefix 161/0 + assembly 334/1，红项 `P-7-通道登记/W-06b`；
+ *     用户报的 T-05 现已绿）
+ * 沙箱排除 `models` 的后果：`models/` 不随沙箱复制 ⇒ batch5-assembly 的 **M-1 / M-1b 变成 skip**
+ *   ⇒ 沙箱里批 5 合计 495（assembly 334），而在真仓直跑是 336（assembly 里 M-1 两条真跑）。
+ *   **全量跑（在真仓/含 models 的沙箱）不受此影响**；本文件只跑单批/少数靶时才有这 2 条差。
  *
  * 判据：**只以 A 级为准**（实现者自己写的 7 个 B 级测试只作附加统计）。
  *   B 级与实现同源、易"自证"；A 级是独立按设计文档写的
@@ -14,7 +34,7 @@
  *   所以 survived **只表示"骗过 A 级"**，B 级绿不算通过。
  *
  * 做法：对设计文档 / 实现（代码 + DDL）做**单点改坏** → 跑 A 级 → 跑 B 级 → 无论结果如何复原。
- *   · killed(A)  = A 级出现失败断言或进程崩溃（含导入报错、DDL 建库失败）
+ *   · killed(A)  = 相对对照组**新增**失败断言，或新增崩溃（含导入报错、DDL 建库失败）
  *   · A-miss     = A 级全绿（也就是"验收漏检"）
  *   · BOTH-MISS  = A 与 B 都全绿（真正需要补的洞）
  *   · invalid    = 目标串在该文件中不是"恰好 1 次"（变异没生效，不算通过）
@@ -3013,6 +3033,78 @@ const MUTANTS = [
     replace: "  Object.freeze({ no: 10, key: 'no_bom', name: '编码无 BOM', criterion: '首字节无 EF BB BF', level: 'fail' }),\n  Object.freeze({ no: 9, key: 'outbox_no_dead', name: '事件 outbox 无死信', criterion: 'dead = 0', level: 'fail' }),",
   },
 
+  // ══════════════════════════════════════════════════════════
+  // v89 补靶：V（向量）/ G（图）两路新通道
+  //   靶点在"接线"上，不在算法里：
+  //   · V1 = 缺 queryVector 时也读库、并用零向量顶替输入（把"缺输入"伪装成"有输入"）
+  //   · V2 = 坏向量行补零成 512 维（把"坏行"伪装成"合法 0 分向量"）
+  //   · G1 = 种子集合从"词面命中项"放大成"全部候选"（未命中项当种子 → 被当"自身"跳过）
+  //   · G2 = 参数 graphHops=0 原样传进组装路径（"参数默认关闭"吃掉整个图通道）
+  //   期望的判据：batch5-assembly 的 V-1d / V-2a-V-2c / V-3b-V-3c；G-3a / G-4b
+  // ══════════════════════════════════════════════════════════
+  {
+    id: 'V1', batch: 5, kind: 'impl', file: 'dlcm',
+    what: 'V 输入准备退化：没有 queryVector 时也去读 memory_embeddings，并用零向量顶替 queryEmbedding',
+    find: '    if (!db || !queryVector) return new Map()',
+    replace: '    if (!db) return new Map()',
+    also: [{
+      file: 'dlcm',
+      find: '        queryEmbedding: queryVector ?? undefined,',
+      replace: '        queryEmbedding: queryVector ?? new Array(512).fill(0),',
+    }],
+  },
+  {
+    id: 'V2', batch: 5, kind: 'impl', file: 'embedding',
+    what: '坏行当 0 分：fromStored 把维度不符的行**补零成 512 维**（应当返回 null 被忽略）',
+    find: '    if (raw.byteLength % 4 !== 0 || raw.byteLength / 4 !== EMBEDDING_DIM) return null',
+    replace: [
+      '    if (raw.byteLength % 4 !== 0 || raw.byteLength / 4 !== EMBEDDING_DIM) {',
+      '      const padded = new Array(EMBEDDING_DIM).fill(0)   // 坏行补零冒充 512 维（错）',
+      '      if (raw.byteLength % 4 === 0) {',
+      '        const bytes = new Uint8Array(raw.byteLength)',
+      '        bytes.set(new Uint8Array(raw.buffer ?? raw, raw.byteOffset ?? 0, raw.byteLength))',
+      '        const got = new Float32Array(bytes.buffer, 0, raw.byteLength / 4)',
+      '        for (let i = 0; i < Math.min(got.length, EMBEDDING_DIM); i += 1) padded[i] = got[i]',
+      '      }',
+      '      return padded',
+      '    }',
+    ].join('\n'),
+  },
+  {
+    id: 'V2b', batch: 5, kind: 'impl', file: 'dlcm',
+    // **零向量冒充命中**的唯一把守者（实测）：
+    //   V1 只在"没有 queryVector + 候选已有向量"时露头（打红 V-1d），V2 打的是**库里坏行**；
+    //   只有"候选侧缺向量 → 补零当 0 分参与"才会让 V-2a / V-2b / V-2c 三条**同时**红
+    //   （判据 V-2 自己的失败文案就是这么写的："若把缺向量的候选按 0 分塞进 V，就会按 id 排序"）。
+    //   这条不动，V-2 整组就等于没人守。
+    what: 'V 候选侧退化：缺候选向量时补零成 512 维并按 0 分参与融合（应当"退化退出"）',
+    find: 'embeddingsOfCandidates.get(String(c.id)) ?? c.embedding',
+    // 改法就是**删掉 `?? c.embedding` 这层兜底、换成零向量**（原作者在沙箱实测过：V-2a/V-2b/V-2c 三条全红）。
+    // 不要写成 `?? c.embedding ?? new Array(512).fill(0)`——那版在 `c.embedding` 存在时会保住向量，
+    // 打的是"两处都缺"，与"缺候选向量就按 0 分参与"不是同一件事。
+    replace: 'embeddingsOfCandidates.get(String(c.id)) ?? new Array(512).fill(0)',
+  },
+  {
+    id: 'G1', batch: 5, kind: 'impl', file: 'dlcm',
+    // 非独立性（实测，非推测）：G1 与 G2 的红项**完全相同**（G-1a / G-3a / G-4b）。
+    // 二者都能让图通道整体失效，判据当前**无法区分**"种子含未命中项"与"graphHops=0 直传"。
+    // 保留两条是为了覆盖两处**代码路径**（seedsForGraph 的过滤 vs 组装路径的跳数归一），
+    // 不是两处**行为**。不要为了"看起来独立"去改判据——那是伪造颗粒度。
+    what: 'G 种子塞未命中项：seedsForGraph 不再只看 tf>0（词面没命中的候选也进种子）｜与 G2 **非独立**',
+    find: '  const hits = scored.filter((x) => x.tf > 0)',
+    replace: '  const hits = scored',
+  },
+  {
+    id: 'G2', batch: 5, kind: 'impl', file: 'dlcm',
+    // 非独立性（实测，非推测）：G2 与 G1 的红项**完全相同**（G-1a / G-3a / G-4b）。
+    // 二者都能让图通道整体失效，判据当前**无法区分**"种子含未命中项"与"graphHops=0 直传"。
+    // 保留两条是为了覆盖两处**代码路径**（组装路径的跳数归一 vs seedsForGraph 的过滤），
+    // 不是两处**行为**。不要为了"看起来独立"去改判据——那是伪造颗粒度。
+    what: 'graphHops=0 原样传下去（参数层"默认关闭"被抬进组装路径 → 图通道整体失效）｜与 G1 **非独立**',
+    find: '          return Number.isFinite(v) && v > 0 ? v : 1',
+    replace: '          return v',
+  },
+
 ]
 
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean)
@@ -3030,6 +3122,7 @@ const LABEL = {
   api: 'api.js', security: 'security.js', params: 'params.js', eval: 'eval.js',
   compaction: 'compaction.js', metrics: 'metrics.js', archive: 'archive.js',
   locks: 'locks.js', cog: 'cog.js', learn: 'learn.js',
+  embedding: 'embedding.js',
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3087,6 +3180,7 @@ const FILES = {
   locks: path.join(SB_NEXT, 'core', 'locks.js'),
   cog: path.join(SB_NEXT, 'core', 'cog.js'),
   learn: path.join(SB_NEXT, 'core', 'learn.js'),
+  embedding: path.join(SB_NEXT, 'core', 'embedding.js'),
 }
 const A_SET = {
   1: ['core-contract.test.mjs', 'persona-contract.test.mjs'],
@@ -3117,7 +3211,7 @@ function buildSandbox() {
   // 且 `.git` 里若存有旧版源码，会污染 batch5-assembly 的 T-03b「活动代码副本」静态扫描口径。
   fs.cpSync(REAL_NEXT, SB_NEXT, {
     recursive: true,
-    filter: (src) => !['node_modules', '.git', '_archive'].includes(path.basename(src)),
+    filter: (src) => !['node_modules', '.git', '_archive', 'models'].includes(path.basename(src)),
   })
   fs.copyFileSync(REAL_DOC, SB_DOC)
   const need = [...Object.values(FILES), ...A_FILES, B_ENTRY]
@@ -3246,8 +3340,47 @@ function runB() {
   }
 }
 
-function killedOf(r, label) {
+/**
+ * 对照组（v89）：某批在**未改坏**的沙箱里本来就红的断言。
+ *
+ * 为什么需要：仓库里可能同时有别人在修的既有缺口（实测批 5 的 W-06b、批 2 的 R25 …）。
+ * 若仍按"fail > 0 即 killed"，这些既有红会让**每一个**变异体白捡 killed——数字整体失真，
+ * 而且会把"这批本来就有洞"读成"变异体被抓住了"。所以：
+ *   · killed = 相对对照组**新增**的红（或新增的崩溃）；
+ *   · 对照组红项原样打印，人可以直接核对是哪几条。
+ * 对照组每批**只跑一次**，且在干净的沙箱上跑（写在变异之前）。
+ */
+const controlCache = new Map()
+function controlOf(batch) {
+  if (!controlCache.has(batch)) controlCache.set(batch, runA(FILES_OF(batch)))
+  return controlCache.get(batch)
+}
+const redCount = (r) => (r.fails || []).reduce((m, id) => m.set(id, (m.get(id) || 0) + 1), new Map())
+/** 本轮的失败 id 减去对照组已覆盖的那些（多重集减法） */
+function newRedsOf(r, ctrl) {
+  const left = redCount(ctrl)
+  const out = []
+  for (const id of (r.fails || [])) {
+    const n = left.get(id) || 0
+    if (n > 0) { left.set(id, n - 1); continue }
+    out.push(id)
+  }
+  return out
+}
+
+function killedOf(r, label, ctrl = null) {
   if (r.timedOut) return `超时（>${RUN_TIMEOUT_MS}ms）`
+  if (ctrl) {
+    const newCrash = (r.crashed || []).filter((c) => !(ctrl.crashed || []).includes(c))
+    if (newCrash.length) return `${label} 崩溃：${newCrash.join(',')}${r.evidence ? `：${r.evidence}` : ''}`
+    const gained = Number(r.fail) - Number(ctrl.fail)
+    if (gained > 0) {
+      const ids = newRedsOf(r, ctrl)
+      return `新增失败断言 ${gained} 条${ids.length ? `：${ids.join(' ')}` : '（红项 id 与对照组重名，只能按条数归因）'}`
+        + (Number(ctrl.fail) > 0 ? `｜对照组既有红 ${ctrl.fail} 条不计` : '')
+    }
+    return null
+  }
   if (r.fail > 0) return `失败断言 ${r.fail} 条${r.evidence ? `：${r.evidence}` : ''}`
   if (r.crashed.length) return `${label} 崩溃：${r.crashed.join(',')}${r.evidence ? `：${r.evidence}` : ''}`
   if (r.noSummary) return `${label} 无结果行（status=${r.status}）`
@@ -3285,7 +3418,7 @@ const A_TEST_REAL = [...new Set(Object.values(A_SET).flat())]
 const testHashesStart = new Map(A_TEST_REAL.map((p) => [path.basename(p), sha(fs.readFileSync(p))]))
 
 console.log('═'.repeat(78))
-console.log('独立性变异检验 v88：改坏设计文档 / 实现 → 跑 A 级契约测试 → 复原 → 统计')
+console.log('独立性变异检验 v89：改坏设计文档 / 实现 → 跑 A 级契约测试 → 复原 → 统计')
 console.log(`  A 级（判据）：${A_FILES.map((f) => path.basename(f)).join(' + ')}`)
 console.log(`  B 级（参考） ：test/run-all.mjs（7 个实现者测试）`)
 console.log(`  设计文档     ：${DOC_NAME}${DOC_ARG ? '（--doc 覆盖）' : ''}`)
@@ -3296,33 +3429,40 @@ console.log(`  快照哈希     ：${[...snapshot].map(([p, b]) => `${path.basen
 console.log('═'.repeat(78))
 
 // ─────────────────────────────────────────────────────────────
-// 1. 基线：沙箱未改动时必须全绿
+// 1. 基线：沙箱未改动时先跑一遍（批 1/2），红项登记为对照组
 // ─────────────────────────────────────────────────────────────
 console.log('\n[基线] 沙箱未做任何修改，先跑 A 级与 B 级…')
 const SKIP_B = process.argv.includes('--no-b')
 const baseA1 = runA(FILES_OF(1))
 const baseA2 = runA(FILES_OF(2))
+controlCache.set(1, baseA1)
+controlCache.set(2, baseA2)
 const baseA = {
   pass: baseA1.pass + baseA2.pass,
   fail: baseA1.fail + baseA2.fail,
   crashed: [...baseA1.crashed, ...baseA2.crashed],
   evidence: baseA1.evidence || baseA2.evidence,
+  fails: [...(baseA1.fails || []), ...(baseA2.fails || [])],
 }
 const baseB = SKIP_B ? { pass: null, fail: null, crashed: [], evidence: '', skipped: true } : runB()
-const baseALine = `基线：批1 ${baseA1.pass}/0 ｜ 批2 ${baseA2.pass}/0（合计 ${baseA.pass} 通过 / ${baseA.fail} 失败）`
+const baseALine = `基线：批1 ${baseA1.pass}/${baseA1.fail} ｜ 批2 ${baseA2.pass}/${baseA2.fail}（合计 ${baseA.pass} 通过 / ${baseA.fail} 失败）`
 console.log(baseALine)
 console.log(`基线（B 级）：${baseB.skipped ? '已跳过（--no-b）' : `${baseB.pass ?? '?'} 通过 / ${baseB.fail ?? '?'} 失败`}`)
-if (baseA.fail !== 0 || baseA.crashed.length) {
-  console.error('\nA 级基线不绿，中止：改坏的后果无法与既有失败区分。')
+if (baseA.pass === 0 && baseA.fail === 0) {
+  console.error('\nA 级基线**一条断言都没跑**（不是"红"，是"没跑起来"），中止。')
   console.error(`  证据：${clip(baseA.evidence || baseA.crashed.join(','))}`)
   teardown()
   process.exit(2)
 }
+if (baseA.fail !== 0 || baseA.crashed.length) {
+  // 不再中止：既有红登记为**对照组**，只有"对照组之外的新增红"才算 killed。
+  // 这样别人同时在修的缺口（例如批 5 的 W-06b）不会给每个变异体白送一个 killed。
+  console.log(`⚠ 基线（批 1/2）不是全绿：${baseA.fail} 条既有红${baseA.fails.length ? `（${baseA.fails.join(' ')}）` : ''}`
+    + `${baseA.crashed.length ? `；未跑起来：${baseA.crashed.join(',')}` : ''}`)
+  console.log('  → 已登记为对照组；本轮的 killed 只按"相对对照组新增的红"计。')
+}
 if (!SKIP_B && (baseB.fail !== 0 || baseB.crashed.length || baseB.pass == null)) {
-  console.error('\nB 级基线不绿（仅参考，但会污染 B 级 kill 率），中止。')
-  console.error(`  证据：${clip(baseB.evidence || baseB.crashed.join(','))}`)
-  teardown()
-  process.exit(2)
+  console.log(`⚠ B 级基线不绿（仅参考）：${baseB.pass ?? '?'} 通过 / ${baseB.fail ?? '?'} 失败 —— B 级 kill 率本轮不可信。`)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3368,6 +3508,8 @@ for (const [i, m] of SELECTED.entries()) {
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       if (ensureSandbox()) console.log(`         ↳ 沙箱缺失，已重建（第 ${sandboxRebuilds} 次）`)
+      // 对照组：**改坏之前**在本批上跑一次（每批只跑一次，之后复用）
+      if (!controlCache.has(m.batch || 1)) controlOf(m.batch || 1)
       for (const e of plan.prepared) writeInSandbox(e.file, e.mutated)
       a = runA(FILES_OF(m.batch || 1))
       b = SKIP_B ? { pass: null, fail: null, crashed: [], evidence: '', skipped: true, status: 0, noSummary: false } : runB()
@@ -3408,19 +3550,33 @@ for (const [i, m] of SELECTED.entries()) {
     console.log(`${tag} invalid（A 级 0 条断言：未跑起来，不计 survived）｜ ${m.what}`)
     continue
   }
-  const aReason = killedOf(a, 'A 级')
+  const ctrlA = controlCache.get(m.batch || 1) || null
+  const aReason = killedOf(a, 'A 级', ctrlA)
   const bReason = killedOf(b, 'B 级')
   const aKilled = aReason !== null
   const bKilled = bReason !== null
   const verdict = aKilled && bKilled ? 'A+B' : aKilled ? 'A' : bKilled ? 'B-only' : 'BOTH-MISS'
-  results.push({ ...m, batch: m.batch || 1, verdict, aKilled, bKilled, aReason, bReason, aPass: a.pass, aFail: a.fail, aFails: a.fails || [] })
+  results.push({
+    ...m, batch: m.batch || 1, verdict, aKilled, bKilled, aReason, bReason,
+    aPass: a.pass, aFail: a.fail, aFails: a.fails || [],
+    ctrlFail: ctrlA ? ctrlA.fail : null, ctrlFails: ctrlA ? (ctrlA.fails || []) : [],
+    newFails: ctrlA ? newRedsOf(a, ctrlA) : (a.fails || []),
+  })
 
   const mark = { 'A+B': 'A killed, B killed', A: 'A killed, B 漏', 'B-only': 'A 漏 ← 只骗过 A', 'BOTH-MISS': 'A 漏 + B 漏' }[verdict]
   console.log(`${tag} ${mark.padEnd(20)}｜ ${m.what}`)
   if (aReason) console.log(`         ↳ A：${aReason}`)
   else console.log(`         ↳ A：全绿（${a.pass} 通过）`)
-  // 红项清单（只是报告，不影响判定）：用来区分"哪一端被换序"
+  // 对照组与本轮红项分开打印：前者是"仓库本来就红"的，不计入 killed
+  if (ctrlA && (ctrlA.fail || (ctrlA.crashed || []).length)) {
+    console.log(`         ↳ 对照组（同一批、未改坏）= ${ctrlA.pass} 通过 / ${ctrlA.fail} 失败`
+      + `${(ctrlA.fails || []).length ? `：${ctrlA.fails.join('  ')}` : ''}`)
+  }
   if (a.fails && a.fails.length) console.log(`         ↳ A 红项 ${a.fails.length} 条：${a.fails.join('  ')}`)
+  const added = ctrlA ? newRedsOf(a, ctrlA) : []
+  if (ctrlA && (ctrlA.fail > 0 || (ctrlA.crashed || []).length > 0) && added.length) {
+    console.log(`         ↳ 对照外新增红 ${added.length} 条：${added.join('  ')}`)
+  }
   if (!bKilled && !b.skipped) console.log('         ↳ B：全绿')
 }
 
@@ -3458,6 +3614,11 @@ console.log(baseALine)
 console.log(`基线（B 级）：${baseB.pass} 通过 / ${baseB.fail} 失败`)
 console.log(`变异体：${aKilledList.length} killed / ${aMiss.length} survived / ${invalid.length} invalid`)
 console.log(`A 级 kill 率：${aKilledList.length}/${valid.length} = ${pct(aKilledList.length, valid.length)}`)
+if (controlCache.size) {
+  const parts = [...controlCache.entries()].sort((a, b) => a[0] - b[0])
+    .map(([b, c]) => `批${b}=${c.pass}/${c.fail}${(c.fails || []).length ? `(${c.fails.join(' ')})` : ''}`)
+  console.log(`对照组（未改坏时各批的基线；killed 已按"对照外新增红"计）：${parts.join(' ｜ ')}`)
+}
 for (const b of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
   const v = valid.filter((r) => (r.batch || 1) === b)
   const k = v.filter((r) => r.aKilled)

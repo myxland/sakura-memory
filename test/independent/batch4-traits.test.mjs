@@ -122,7 +122,7 @@ const WORKSPACE = path.resolve(REPO, '..')
 /** 默认检查 next/core；`--core=<dir>` 仅供判据自验（变异检验）使用，不改变任何断言 */
 const CORE_ARG = process.argv.find((a) => a.startsWith('--core='))
 const CORE = CORE_ARG ? path.resolve(CORE_ARG.slice(7)) : path.join(NEXT, 'core')
-const DOC_VERSION = 'v3.2.6'
+const DOC_VERSION = 'v3.2.7'
 const DOC_PATH = loadPinnedDoc().path
 /** 逻辑时间基准（纪律 10：不读墙钟，时间一律经载荷传入） */
 const AT = '2026-11-09T12:00:00Z'
@@ -435,7 +435,7 @@ function validAppraisal(over = {}) {
 // 6. 我自己的判据也要能失败（纪律 8：守卫不许因夹具不可达而形同虚设）
 // ════════════════════════════════════════════════════════════════════
 section('S0 判据自检（元：证明本判据能红）')
-ok(DOC.length > 0, '设计文档已读到（钉死 v3.2.6）', DOC_PATH)
+ok(DOC.length > 0, '设计文档已读到（钉死 v3.2.7）', DOC_PATH)
 ok(DOC.includes(DOC_VERSION), `文档标题含 ${DOC_VERSION}`, DOC_PATH)
 {
   // 只对本判据**依赖**的模块断言可导入；别的批次的半成品（如 relation.js）不归本判据判红

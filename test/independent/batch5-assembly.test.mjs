@@ -1052,6 +1052,38 @@ if (isObj(SIXST) && isObj(AVAIL)) {
   }
 }
 
+// ── W-06（B6）六路整体状态的**升级条件可判** ────────────────────────────────
+// W-05 只锁了"现在必须是 partial"。它锁不住的是**怎么合法地变成 verified**：
+//   若"升级"只体现为 `overall: 'partial' → 'verified'` 这一次字面替换，那么
+//   "判据通过 + 独立审查"这两个前提在代码里没有任何承载物——谁改一下字符串就能宣称验收，
+//   而判据只会说"W-05 红了"，说不出"缺的是哪一步动作"。
+// 读法（人类 B6 追加要求，2026-11-11）：
+//   · 升级必须是**一次显式动作**：同一对象上必须有一个布尔开关承载"独立审查已通过"；
+//   · 现在该开关必须**不打开**（false 或根本不存在）——不许"偷偷打开"；
+//   · `overall === 'verified'` ⟺ 开关为 true（只改字符串不改开关 → 必红）。
+// 三个断言合起来才叫"可判"：W-06b 管"开关存在"（缺失=实现缺失），W-06c 管"现在没开"，
+// W-06d 管"两者不许脱钩"。**不放宽成只断 partial**——那就是 W-05，重复一遍不增加判别力。
+const UPGRADE_FLAGS = ['verified', 'reviewPassed', 'independentlyReviewed', 'judgedPassed', 'upgradeAllowed']
+if (isObj(SIXST)) {
+  // 现状（第二出口：W-05 只看 overall，这条看它与 note/开关的一致性前提）
+  eq('W-06a', String(SIXST.overall ?? ''), 'partial',
+    'P-7 未验收前 overall 必须是 partial（B6 前提：升级条件只在 partial 状态下才有意义）')
+  const flagHits = UPGRADE_FLAGS.filter((k) => Object.hasOwn(SIXST, k))
+  const flagKey = flagHits.length === 1 && typeof SIXST[flagHits[0]] === 'boolean' ? flagHits[0] : null
+  const flag = flagKey ? SIXST[flagKey] : null
+  ok('W-06b', flagKey !== null,
+    `B6/P-7「不得标记 verified，直到判据通过 + 独立审查」：升级必须是**显式动作**——`
+    + `SIX_CHANNEL_STATUS 上必须有一个布尔开关承载"独立审查已通过"这一事实（候选键 ${fmt(UPGRADE_FLAGS)}，`
+    + `要求恰好 1 个且为 boolean）；实得 ${flagHits.length} 个命中：${fmt(flagHits.map((k) => `${k}=${fmt(SIXST[k])}`))}`, 'impl')
+  ok('W-06c', flag !== true,
+    `B6「不许偷偷打开」：该升级开关现在必须**没有打开**（实得 ${flagKey ? `${flagKey}=${fmt(flag)}` : '开关不存在'}）`
+    + '——不存在算合规，但一旦为 true 就必须已经有"判据通过 + 独立审查"的留痕（否则本条必红）')
+  ok('W-06d', !(String(SIXST.overall ?? '') === 'verified' && flag !== true),
+    'B6 一致性：`overall === "verified"` 只允许在开关为 true 时出现（**只改 overall 字符串、不改开关 → 本条必红**）')
+} else {
+  for (const id of ['W-06a', 'W-06b', 'W-06c', 'W-06d']) ok(id, false, 'SIX_CHANNEL_STATUS 缺失', 'impl')
+}
+
 // ═══════════════════════════ 9. 夹具（时间一律写死，纪律 10）═══════════════════════════
 sec('夹具自检')
 
@@ -3365,9 +3397,33 @@ if (!FOUND.checkDecl) {
       + `（提到 diag/boot 的文件 ${mentionsBoot.length} 个：${fmt(mentionsBoot.map((f) => path.relative(REPO, f)))}；`
       + `其中像路由的 ${diagHandlers.length} 个）`)
     const diagRefsEntry = diagHandlers.filter((f) => entryNames.some((n) => (content.get(f) || '').includes(n)))
-    eq('T-05', diagRefsEntry.map((f) => path.relative(REPO, f)).sort(),
-      diagHandlers.map((f) => path.relative(REPO, f)).sort(),
-      '§12.6 #14 诊断端点必须引用同一个自检入口（**辅助证据**：文件里出现入口名 ≠ 真的调用；运行时见 T-06d）')
+    // A1 新增的 HTTP 挂载层 `core/server.js`：它挂在 `diagBoot`（内部入口）上，而 `diagBoot` **不在**
+    // `entryNames` 里（那是自检清单符号，不是入口函数名）。所以只把**这一条路径**精确补进"引用入口"清单，
+    // 不把等式放宽成"包含即可"：
+    //   · 豁免集只有 `core/server.js` 一个文件（换个文件名/多一个文件仍红）；
+    //   · 且它必须**从 `diagBoot` 的定义处 import** 该符号，并且自己**不得定义** `diagBoot`
+    //     ——"文中出现 diagBoot 字样"是可伪造的（沙箱实测：把 import 换成
+    //     `const diagBoot = () => ({checks:[]})` 后，只查字面量仍会绿，而那正是"另写一份清单"）。
+    const ENTRY_DEF_FILE = files.find((f) => /export\s+(async\s+)?function\s+diagBoot\b|export\s+const\s+diagBoot\b/.test(content.get(f) || ''))
+    const entryBase = ENTRY_DEF_FILE ? path.basename(ENTRY_DEF_FILE, '.js') : 'assembly'
+    const HTTP_DIAG_LAYER = ['core/server.js']
+    const relOf = (f) => path.relative(REPO, f)
+    const relNormOf = (f) => relOf(f).replace(/\\/g, '/')
+    const importsEntryFn = (f) => {
+      const txt = content.get(f) || ''
+      const importRe = new RegExp(`import\\s*\\{[^}]*\\bdiagBoot\\b[^}]*\\}\\s*from\\s*['"]\\./${entryBase}\\.js['"]`)
+      const definesItself = /(export\s+)?(async\s+)?function\s+diagBoot\b|\b(?:const|let|var)\s+diagBoot\s*=/.test(txt)
+      return importRe.test(txt) && !definesItself
+    }
+    const httpLayerRefs = diagHandlers
+      .filter((f) => HTTP_DIAG_LAYER.includes(relNormOf(f)))
+      .filter(importsEntryFn)
+    const refsEntryOrLayer = [...new Set([...diagRefsEntry, ...httpLayerRefs])]
+    eq('T-05', refsEntryOrLayer.map(relOf).sort(),
+      diagHandlers.map(relOf).sort(),
+      '§12.6 #14 诊断端点必须引用同一个自检入口（**辅助证据**：文件里出现入口名 ≠ 真的调用；运行时见 T-06d）'
+      + `｜HTTP 挂载层按"从 ${entryBase}.js import diagBoot 且不自造同名函数"计`
+      + `（唯一豁免路径 ${fmt(HTTP_DIAG_LAYER)}；自造一份实现 → 本条仍红）`)
     const diagWithCopy = mentionsBoot.filter((f) => keys.filter((k) => hits.get(k).some((x) => x === f)).length >= 2)
     ok('T-06', diagWithCopy.length === 0,
       `§12.6 #14 反向：提到 diag/boot 的文件**不得**自带第二份清单（违规：${fmt(diagWithCopy.map((f) => path.relative(REPO, f)))}）`)

@@ -116,7 +116,7 @@ function num(v) { return typeof v === 'number' ? v : Number(v) }
 const HERE = path.dirname(fileURLToPath(import.meta.url))          // …/mind-persona/next/test/independent
 const CORE = path.resolve(HERE, '../../core')                       // …/mind-persona/next/core
 const ROOT = path.resolve(HERE, '../../../..')                      // …/DshMemory
-const DOC_NAME = '心智系统-总体设计-v3.2.6.md'
+const DOC_NAME = '心智系统-总体设计-v3.2.7.md'
 const DOC_PATH = loadPinnedDoc().path
 
 section('0 装载与版本钉')
@@ -130,7 +130,14 @@ const DOC = DOC_RAW.split(/\r?\n/)
 const DOC_LINES_1 = DOC.map((l, i) => ({ n: i + 1, t: l }))
 
 ok(path.basename(DOC_PATH) === DOC_NAME, 'B0-01', `设计文档必须是钉死的 ${DOC_NAME}`)
-ok(/v3\.2\.6/.test(DOC.slice(0, 20).join('\n')), 'B0-02', '文档前 20 行必须声明 v3.2.6（版本钉不得漂移）')
+// 版本钉必须落在**文档自己声明的版本格**上（`| 版本 | **vX.Y.Z**（…）|`），而不是"前 20 行里
+// 出现过这个字符串"：v3.2.7 的版本格里写着"在 v3.2.6 基础上合并 R1–R4"，用 includes 判 v3.2.6
+// 会因为"旧版本号被引用"而**假绿**（实测：切锚后 /v3\.2\.6/ 仍命中）。故改为从文件名取版本号，
+// 再去版本格里逐字对——文件名与版本格任一处漂移都红。
+const VERSION_FROM_NAME = (DOC_NAME.match(/v\d+\.\d+\.\d+/) || [null])[0]
+const DECLARED_VERSION = (DOC.slice(0, 20).find((l) => /^\|\s*版本\s*\|/.test(l)) || '').replace(/\*/g, '')
+ok(VERSION_FROM_NAME !== null && DECLARED_VERSION.includes(`| 版本 | ${VERSION_FROM_NAME}`), 'B0-02',
+  `文档版本格必须声明与文件名一致的 ${VERSION_FROM_NAME}（版本钉不得漂移）；实测版本格=${JSON.stringify(DECLARED_VERSION)}`)
 for (const [id, re, label] of [
   ['B0-03', /^### 7\.6 /m, '§7.6'],
   ['B0-04', /^### 12\.6 /m, '§12.6'],
@@ -1213,10 +1220,21 @@ function patchDups(rows) {
 }
 {
   // 裸编号（无 V### 前缀）——违反 §16 自己的 [规范]（doc:1810-1812「禁止裸写 P0-1」）
-  // 文档已冻结，故此项**显式登记**（与 B15-06 同一份事实）：文档修好 → 这里同步删登记
+  // v3.2.6：此处实测 3 条（P1-10/P1-11/P1-12），作为**已登记的文档缺陷**钉在期望集里。
+  // v3.2.7（R4）：文档已把三处补成 `V322-P1-10/11/12`，故期望从"恰好这 3 条"改为"**恰好 0 条**"。
+  // 强度不降：等式仍是 arrEq（多一条裸编号 → 红）。另加 B22-02a 反向自证"检查器确实能红"，
+  // 否则期望集变成空集后，"过滤器写坏了永远返回 []"也会绿——那才是真正的放宽。
   const bare = s16TableRows.map((r) => cells(r)[0]).filter((c) => BARE_RE.test(c))
-  arrEq(bare, ['P1-10', 'P1-11', 'P1-12'], 'B22-02',
-    `§16 表格里的补丁编号必须带版本前缀（\`V322-P0-1\`），不得裸写（doc:1810-1812 [规范]）；实得 ${show(bare)} —— 这 3 条是已登记的文档缺陷，文档修复后必须同步改本登记`)
+  arrEq(bare, [], 'B22-02',
+    `§16 表格里的补丁编号必须带版本前缀（\`V322-P0-1\`），不得裸写（doc:1810-1812 [规范]）；实得 ${show(bare)}`
+    + ' —— v3.2.7 的 R4 已把 3 处裸编号补成 V322- 前缀，故期望 0 条；再出现裸编号必须红')
+}
+{
+  // 检查器自证（合成反例）：过滤规则本身必须既认得出裸编号、也不误伤带前缀的编号
+  const synth = ['| V322-P1-10 | a |', '| P1-11 | b |']
+  const bareInSynth = synth.map((l) => cells(l)[0]).filter((c) => BARE_RE.test(c))
+  arrEq(bareInSynth, ['P1-11'], 'B22-02a',
+    '合成样本里恰好只有裸编号被检出（`V322-P1-10` 不得被误判成裸写）→ 证明 B22-02 的期望 0 条不是"过滤器失效"换来的')
 }
 {
   // 正文引用的编号必须在 §16 表里有定义（引用不得悬空）
