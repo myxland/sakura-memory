@@ -549,6 +549,9 @@ export const RESERVED_EXPORTS = Object.freeze({
   'registry.js:API_TIERS': 'Q4 裁决登记：13 个方法的三档公开边界（口径常量，供宿主与判据读）',
   'registry.js:API_TIER_STATUS': 'Q4 裁决的三态（decided / implementation pending / verification pending），供状态台账读',
   'api.js:WRITE_METHODS': '口径清单：有副作用的方法（8 个带 key + H-10 的 maintain），供宿主/判据核对权限与审计面',
+  // §6.6 外环（E111）：证据闸与外环顺序
+  'locks.js:EVIDENCE_GATE': '§6.6 L992 证据闸（≥3 条跨 ≥7 天）；runOuterGates 使用，判据可单独测',
+  'locks.js:OUTER_LOOP_GATE_ORDER': '外环顺序（证据 → 语法 → 一致性 → 预算 → 审批）；供诊断与判据核对顺序',
   // §10.5 鉴权与浏览器侧防护（P0-3）
   'server.js:authorizeFull': '统一判定入口：传输层回环 + Host/Origin/令牌/CSRF（server 与判据共用）',
   'server.js:resolveLocalToken': '本地随机令牌解析（dataDir/approval-token.txt 优先，其次环境变量）',

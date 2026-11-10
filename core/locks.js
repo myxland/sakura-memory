@@ -164,6 +164,36 @@ export function applyLock(spec = {}) {
 /** §6.2 四道闸的**唯一顺序**：语法 → 一致性 → 预算 → 审批 */
 export const GATE_ORDER = Object.freeze(['syntax', 'consistency', 'budget', 'approval'])
 
+/**
+ * §6.6（L992）**外环五道闸**：证据（≥3 条跨 ≥7 天）→ 一致性 → 预算 → 审批 → 提交。
+ *
+ * 第八轮 A 组 E111：`GATE_ORDER` 只有四道，**证据闸整体缺失** ——
+ * 于是"自我改进必须攒够跨 7 天的 3 条证据"这条规则在提交路径上不存在。
+ * 这里把证据闸补成**一等的闸对象**（带 pass/fail 探针，可被单独测），
+ * 并给出外环顺序 `OUTER_LOOP_GATE_ORDER`；是否强制见 `runOuterGates` 的说明。
+ */
+export const EVIDENCE_GATE = Object.freeze({
+  name: 'evidence', label: '证据', docRef: '§6.6 L992',
+  run: (input = {}) => {
+    const count = Number(input.evidenceCount ?? 0)
+    const spanDays = Number(input.spanDays ?? 0)
+    if (!Number.isFinite(count) || count < 3) {
+      return { ok: false, reason: 'EVIDENCE_INSUFFICIENT', detail: `count=${count}` }
+    }
+    if (!Number.isFinite(spanDays) || spanDays < 7) {
+      return { ok: false, reason: 'EVIDENCE_SPAN_TOO_SHORT', detail: `spanDays=${spanDays}` }
+    }
+    return { ok: true, reason: null, detail: `count=${count} spanDays=${spanDays}` }
+  },
+  probes: Object.freeze({
+    pass: { evidenceCount: 3, spanDays: 7 },
+    fail: { evidenceCount: 2, spanDays: 30 },
+  }),
+})
+
+/** 外环顺序：证据闸在最前，其余沿用 §6.2 的顺序（提交闸由调用方的 commit 收口） */
+export const OUTER_LOOP_GATE_ORDER = Object.freeze(['evidence', ...GATE_ORDER])
+
 /** 四道闸（数组形态，顺序同 GATE_ORDER），每条带 `probes: { pass, fail }` */
 export const DEFAULT_GATES = Object.freeze([
   Object.freeze({
@@ -216,6 +246,20 @@ const gateMapOf = (gates) => {
  * 按 `GATE_ORDER` 依次执行；首个失败**短路**（后续闸不得被调用）。
  * 缺闸 → 不得静默通过；旗标（以 skip / bypass 开头且为 true）→ 不得绕过。
  */
+/**
+ * §6.6 外环：**先过证据闸**，再走 §6.2 的四道闸。首个失败短路。
+ *
+ * 强制状态说明（E111 的剩余部分）：本函数已可用，但**默认不强制** ——
+ * 现有 self.commit 夹具不带 evidence 字段，直接 fail-closed 会一次性打红大量既有判据。
+ * 当前口径：调用方显式传 opts.outerLoop === true 时启用（self.commit 已支持该开关）；
+ * 何时改为默认强制需要一次判据基线迁移，属待办，**不得据此宣称 E111 已关闭**。
+ */
+export function runOuterGates(input = {}, opts = {}) {
+  const gates = Array.isArray(opts.gates) ? opts.gates : []
+  const withEvidence = gates.some((g) => g && g.name === 'evidence') ? gates : [EVIDENCE_GATE, ...gates]
+  return runGates(input, { ...opts, gates: withEvidence })
+}
+
 export function runGates(input = {}, opts = {}) {
   // 缺注入实现 → 不得静默通过（不得用内置实现兜底）
   if (!opts || opts.gates === undefined) {

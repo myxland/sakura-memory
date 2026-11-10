@@ -5,6 +5,7 @@ import { assertConsolidatableEpistemic } from './epistemic.js'
 import { recordRelationshipEvent, applyRelationEvent } from './relation.js'
 import { applyDrift } from './persona.js'
 import { recordStumble, solidifySkill } from './learn.js'
+import { runOuterGates } from './locks.js'
 import { runGates, DEFAULT_GATES, lockOfDim, TRAIT_DIMS } from './locks.js'
 import { passesGate as decayPassesGate, strengthAtT, lifecycleState } from './decay.js'
 /**
@@ -1270,14 +1271,21 @@ export function createApi(options = {}) {
         // 策略层判定"本次不需要审批"：**只认构造期配置**（`createApi({ approvalPolicy })`），
         // 不认请求载荷里的同名字段（否则等于让调用方自己给自己发豁免）。
         const approvalPolicy = approvalPolicyConfig === 'not_required' ? 'not_required' : null
-        const gr = runGates({
+        // §6.6 外环（E111）：显式 meta.outerLoop === true 时**先过证据闸**（≥3 条跨 ≥7 天），
+        // 再走 §6.2 的四道闸。默认不开的原因见 locks.runOuterGates 注释（需判据基线迁移）。
+        const gateInput = {
           syntaxOk: gi.syntaxOk, consistent: gi.consistent,
           withinBudget: gi.withinBudget,
           approved: gi.approved,
           approvalOk,
           approvalPolicy,
           approvalLegacyOk: gi.approvalLegacyOk === true,
-        }, { gates: meta.gates ?? DEFAULT_GATES })
+          evidenceCount: Number(meta.evidenceCount ?? gi.evidenceCount ?? 0),
+          spanDays: Number(meta.spanDays ?? gi.spanDays ?? 0),
+        }
+        const gr = meta.outerLoop === true
+          ? runOuterGates(gateInput, { gates: meta.gates ?? DEFAULT_GATES })
+          : runGates(gateInput, { gates: meta.gates ?? DEFAULT_GATES })
         if (gr.ok !== true) {
           const why = gr.reason === 'APPROVAL_REQUIRED'
             ? '审批闸：没有有效审批票据（approved:true 不再放行；需 approvalTicket）'
