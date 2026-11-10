@@ -11,6 +11,9 @@
 import crypto from 'node:crypto'
 import { BUDGET, BUDGET_TOTAL, BUDGET_GRAND_TOTAL } from './values.js'
 import { egressDecision, g2ForItem, aggregateEgress } from './security.js'
+import { retentionOf } from './retention.js'
+import { baseScore } from './recall.js'
+import { touchRecalled } from './memory.js'
 import { MindError } from './errors.js'
 import { getParam } from './params.js'
 // §7.6 压缩协同：组装完算出水位，供上层决定 35/60/80 三档动作（插件判定水位、宿主执行）
@@ -369,6 +372,11 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
         valid_until: r.valid_until, importance: r.importance, pinned: r.pinned,
         occurred_at: r.occurred_at, created_at: r.created_at, last_reinforced_at: r.last_reinforced_at,
         sensitivity: r.sensitivity, cloud_policy: r.cloud_policy,
+        // §5.3.1：retention_factor 的输入（第八轮 A 组：候选里没带强度 → 复合分里 0.20 的权重恒 0）
+        memory_strength: r.memory_strength, memory_type: r.memory_type,
+        s_strength: r.s_strength, last_recalled_at: r.last_recalled_at,
+        // §5.6.2 ⑤ mood_congruence 的输入
+        valence: r.valence,
       }))
     } catch { candidates = [] }
   }
@@ -551,13 +559,44 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     const r = fuse({ ranks, enabled: channelRun.enabled ?? [] })
     return Number(r.relNorm ?? 0)
   }
+  // §5.3.1 / §5.6.2 ⑤：**retention_factor 的生产者**（第八轮 A 组判定：它无生产者 →
+  // 复合分里 0.20 的权重恒 0，说明组装路径从没按文档的复合分排过序）。补上：
+  //   final = 0.45·rel_norm + 0.20·retention_factor + 0.15·I + 0.10·mood_congruence + 0.10·time_fit
+  // retention_factor 用 `retention.retentionOf` **读一次**（§5.3.1「读一次」，不在排序迭代里重算）。
+  const scoreMemo = new Map()
+  const scoreById = (c) => {
+    const id = String(c.id)
+    if (scoreMemo.has(id)) return scoreMemo.get(id)
+    const relNorm = fusedOf(c)
+    const retentionFactor = (() => {
+      try {
+        // 候选对象里的强度字段名不统一（memory_strength / r_strength / strength），交给 retentionOf 前先归一
+        return retentionOf({ memory_strength: c.memory_strength ?? c.memoryStrength ?? c.r_strength ?? c.rStrength ?? c.strength, memory_type: c.memory_type ?? c.memoryType ?? c.type ?? 'episodic' })
+      } catch { return 0 }
+    })()
+    const importance = Number(c.importance ?? c.I ?? 0)
+    const moodCongruence = (payload.moodValence !== undefined && Number.isFinite(Number(c.valence)))
+      ? Math.max(0, 1 - Math.abs(Number(payload.moodValence) - Number(c.valence))) : 0
+    const tOf = timeOf(c)
+    const anchorRaw = payload.timeAnchor ?? payload.from
+    const anchorParsed = typeof anchorRaw === 'number' ? anchorRaw : Date.parse(String(anchorRaw ?? ''))
+    const anchorMs = Number.isFinite(anchorParsed) ? anchorParsed : (Number.isFinite(Number(nowMs)) ? Number(nowMs) : 0)
+    const timeFit = tOf ? Math.max(0, 1 - Math.abs(tOf - anchorMs) / (365 * 86400000)) : 0
+    let base
+    try { base = baseScore({ relNorm, retentionFactor, importance, moodCongruence, timeFit }) } catch { base = relNorm }
+    const out = { relNorm, retentionFactor, importance, moodCongruence, timeFit, base: Number(base) }
+    scoreMemo.set(id, out)
+    return out
+  }
   const anyChannelHit = rankOfId.size > 0
   let order = egress.map((c, i) => ({ c, i }))
   if (anyChannelHit) {
     // 融合分降序 → id 降序（确定性 tie-break，不依赖输入顺序）
     order = order.slice().sort((a, b) => {
-      const fa = fusedOf(a.c); const fb = fusedOf(b.c)
-      if (fb !== fa) return fb - fa
+      const sa = scoreById(a.c); const sb = scoreById(b.c)
+      // 主键：§5.6.2 复合分；次键：rel_norm（复合分并列时别丢掉纯相关性信息）
+      if (sb.base !== sa.base) return sb.base - sa.base
+      if (sb.relNorm !== sa.relNorm) return sb.relNorm - sa.relNorm
       return String(b.c.id).localeCompare(String(a.c.id))
     })
   }
@@ -577,12 +616,27 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       // 相关性分数必须随排名严格递减，裁剪纯函数才能复现同一选择（纪律 6 成对）
       score: Number((((order.length - i) / (order.length + 1))).toFixed(6)),
       fused: Number(fused.toFixed(6)),
+      // §5.6.2 ⑤ 复合分的组成（可观测；retentionFactor 曾是"恒 0 的死权重"）
+      retentionFactor: Number((scoreById(c).retentionFactor ?? 0).toFixed(6)),
+      final: Number((scoreById(c).base ?? 0).toFixed(6)),
+      // §5.6.2 ⑤ 复合分的组成（可观测；retentionFactor 曾是"恒 0 的死权重"）
+      retentionFactor: Number((scoreById(c).retentionFactor ?? 0).toFixed(6)),
+      final: Number((scoreById(c).base ?? 0).toFixed(6)),
       channels: Object.keys(rankOfId.get(String(c.id)) ?? {}).sort(),
       strength: Number(c.memory_strength ?? c.strength ?? 1),
       text, chars: text.length, injected: false,
     })
   }
   void pickedCount
+
+  // §5.3 / §4.4：**召回即触碰**。原先 touchRecalled 零调用者（"召回"这件事在库里没有痕迹）。
+  // 这里只记 last_recalled_at（读时触碰），**不**改 memory_strength —— 强化由
+  // memory.maintain 的 ⑤b 步按"召回后未强化"的间隔统一处理（§5.3 三段时间语义）。
+  const touched = (() => {
+    try {
+      return touchRecalled(db, refs.slice(0, topK).map((r) => r.id), new Date(Number(nowMs) || 0).toISOString())
+    } catch { return { counted: 0 } }
+  })()
 
 
   // §10.1.1（R27，第八轮 A 组缺陷②）：**多记忆聚合**。原先 dlcm 只逐条跑 g2ForItem，
@@ -879,7 +933,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       contextComplete: true,
       layers: segments.map((s) => SEGMENT_LAYERS[s.key] ?? s.key), refs, excluded,
       prefix: prefixText, tail: tailText, text, segments, cuts,
-      compaction, cutTrace: ladderTrace, g2Aggregate,
+      compaction, cutTrace: ladderTrace, g2Aggregate, recalledTouched: touched.counted,
       cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated,
       budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
       contentBudgetExceeded, segmentQuotaExceeded,
@@ -980,6 +1034,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     // E-1：裁剪账本 + 配额/内容预算的分离记账（裁决③）
     cutTrace: ladderTrace,
     g2Aggregate,
+    recalledTouched: touched.counted,
     cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated, snapshotItemFailures, snapshotCommitted,
     budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
       contentBudgetExceeded, segmentQuotaExceeded,
