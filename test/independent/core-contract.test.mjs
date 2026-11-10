@@ -2598,7 +2598,6 @@ const RESERVED_EXPORTS_JUDGE = Object.freeze({
   'pending.js:pendingIds': RJ_JUDGE_ONLY,
   'persona.js:addMilestone': RJ_JUDGE_ONLY,
   'persona.js:applyTraitDelta': RJ_JUDGE_ONLY,
-  'persona.js:selfClaimActivation': RJ_JUDGE_ONLY,
   'persona.js:swapValuesRank': RJ_JUDGE_ONLY,
   'recall.js:nextTier': RJ_JUDGE_ONLY,
   'registry.js:APPEND_ONLY_TABLES': RJ_JUDGE_ONLY,
