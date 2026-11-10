@@ -277,9 +277,11 @@
         "id": "RES-01",
         "from": "Q-05 / v1",
         "blocks": "正例覆盖度与代表性",
-        "content": "本轮后独立 positive 8 组（门槛 30）、独立 negative 26 条（门槛 100）。仍缺：程度型有界/无界的正向样本、跨渠道与可核验来源的正例、事件型中「关键词重合但语义无关」的成对负例。补样本由人类定，我不自行扩样本。",
-        "number_status": "v5 旧值（独立 positive 8 组 / 独立 negative 26 条）**已过期或混用条级口径**；重算明细见 _meta.e5_statistics_audit。按本轮回单要求，**本轮不覆盖**这两个数字，候选值为「单条 11 + 组合 1 = 12 组、negative 25 条」，待人类确认后写入。",
-        "audit_ref": "_meta.e5_statistics_audit"
+        "content": "独立 positive 12 组（门槛 30）、独立 negative 25 条（门槛 100）。仍缺：程度型有界/无界的正向样本、跨渠道与可核验来源的正例、事件型中「关键词重合但语义无关」的成对负例。",
+        "number_status": "已按人类裁决写入 12/25（旧值 8/26 保留于 revision 记录）",
+        "audit_ref": "_meta.e5_statistics_audit",
+        "content_old": "本轮后独立 positive 8 组（门槛 30）、独立 negative 26 条（门槛 100）。仍缺：程度型有界/无界的正向样本、跨渠道与可核验来源的正例、事件型中「关键词重合但语义无关」的成对负例。补样本由人类定，我不自行扩样本。",
+        "written_at": "2026-11-10T15:27:39.547Z"
       },
       {
         "id": "RES-02",
@@ -905,7 +907,13 @@
         "gate": 30,
         "gate_met": false,
         "pending_e5_audit": true,
-        "audit_ref": "_meta.e5_statistics_audit.candidate_recount"
+        "audit_ref": "_meta.e5_statistics_audit.candidate_recount",
+        "composition": {
+          "independent_single_positive": 11,
+          "independent_combination_positive_groups": 1
+        },
+        "written_at": "2026-11-10T15:27:39.546Z",
+        "basis": "e5_statistics_audit 逐组明细 + 人类设定的三项条件全部满足"
       },
       "negative": {
         "raw_count": 26,
@@ -1880,7 +1888,7 @@
             "em01",
             "em01b"
           ],
-          "similarity": 1.0,
+          "similarity": 1,
           "issue": "memory_text 逐字相同、memory_id 不同",
           "handling": "已在 S02 按事件级去重；v4 的 data_hygiene 已登记"
         }
@@ -1957,6 +1965,44 @@
       "deferred_by_human": [
         "RES-09：55 条（应为 55 条）历史样本的 direction_state 回填——按本轮口信暂缓，本轮未做"
       ]
+    },
+    "e5_writeback": {
+      "status": "written",
+      "written_at": "2026-11-10T15:27:39.547Z",
+      "authorized_by": "人类裁决（2026-11-10 23:1x）：逐组清单证明三项条件后批准写入 12/25",
+      "conditions_checked": {
+        "B-35 排除派生对照": "派生/对照清单 20 条，count_as_new_group=true 为 0 条 → 满足",
+        "G4 阶梯合计最多 1 组": "K01 计 1 组；C-G4-2ctx/3ctx/4ctx 均记 derived、count_as_new_group=false → 满足",
+        "FIG-06 重复池与 G6 移除对照未新增正例组": "K01 已合并 ce03/ae04/C-G4-4ctx 等入口；C-G6-mother 与 rm-pref 记 derived → 满足"
+      },
+      "revision": {
+        "coverage.positive_groups.independent_groups": {
+          "old": 12,
+          "new": 12
+        },
+        "coverage.single_positive.independent_count": {
+          "old": 11,
+          "new": 11
+        },
+        "coverage.combination_positive.independent_pool_count": {
+          "old": 1,
+          "new": 1
+        },
+        "coverage.negative.raw_count": {
+          "old": 26,
+          "new": 26,
+          "note": "条级原始值保留不动"
+        },
+        "coverage.negative.independent_count": {
+          "old": 25,
+          "new": 25
+        },
+        "pending_before_freeze[RES-01].content": {
+          "old": "独立 positive 8 组 / negative 26 条",
+          "new": "独立 positive 12 组 / negative 25 条"
+        }
+      },
+      "boundary": "本次只写统计数字，**未改任何人工标签**；frozen 仍为 false；不代表算法质量验收"
     }
   },
   "samples": [
