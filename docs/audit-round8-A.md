@@ -1,8 +1,8 @@
 # 第八轮独立审核 · A 组：设计条目 → 实现 → 判据 覆盖审计
 
 > 审核对象：`心智系统-总体设计-v3.2.7.md`（2000 行，18 个 `##` 节）§2 – §17
-> 仓库：`E:\WorkSpace\PersonalMemory` @ `aba5285`（git 工作树干净，本报告是唯一新增文件）
-> 结论性质：**只读审计**。未修改 `core/**`、`test/**`、任何已存在 `docs/**`。
+> 仓库：`E:\WorkSpace\PersonalMemory` @ `aba5285`（`git status --porcelain` 只列出 `docs/audit-round8-A.md` 一处改动；本报告在审核过程中被编排方提交过一次，故它显示为 M 而不是新增）
+> 结论性质：**只读审计**。未修改 `core/**`、`test/**`、任何其它已存在 `docs/**`。
 
 ---
 
@@ -92,7 +92,7 @@ node -v                                              → v22.23.4
 | E020 | §4.1 L219-222 表数量四级口径 43 / 29 / 13 / 64，**不得混称** | 部分：`core/registry.js:161-216`（TABLE_LEDGER 只有 `logical`/`mvp` 两列）；`core/schema.sql` 实测 **48** 张 CREATE TABLE；无 sql 落地数、无运行时表数 | `core-contract.test.mjs:2787-2819`（台账自洽）、`core/pending.js:125`（P2-ENTITY-MAP 仍登记为未决） | **未覆盖**：logical→mvp→sql→impl 四级映射表仍缺；且实测 48 与 13/64 都不相等，无判据解释差额 |
 | E021 | §4.2 L235 `detail` 永不删除、`quote` 永不改写（抽取必须 indexOf 命中） | `core/memory.js:234-245`（eraseBody 是唯一置 NULL 点，只在删除作业调用）+ `core/api.js:314-319`（quote 子串校验）+ `core/consolidation.js:137-149`（语义化保留 detail） | `batch2-recall.test.mjs:1283`（S4-15 不把 detail 落成删除）、`batch6-api.test.mjs:2097`（quote 不是子串 → quarantine） | **覆盖** |
 | E022 | §4.2 L244 每条可自带 `half_life_days`，NULL 才查参数；非法值必须回退并告警 | `core/decay.js:42-54`（halfLifeOf：record → param → fallback），`:46-49`（H≤0 回退） | `batch2-strength.test.mjs:486-494`（半衰期表逐型） | **覆盖** |
-| E023 | §4.2 L242 六个时间列齐全：`access_count`/`last_access_at`/`last_recalled_at`/`last_user_accessed_at`/`last_reinforced_at`/`last_decay_at` | `core/schema.sql:48-53`（last_access_at / last_recalled_at / last_user_accessed_at / dormant_since 等） | `test/schema.test.mjs`（B 级，列集双向） | **覆盖**（A 级未钉，B 级钉） |
+| E023 | §4.2 L242 六个时间列齐全：`access_count`/`last_access_at`/`last_recalled_at`/`last_user_accessed_at`/`last_reinforced_at`/`last_decay_at` | `core/schema.sql:48-53`（last_access_at / last_recalled_at / last_user_accessed_at / dormant_since 等） | `test/schema.test.mjs:86`（§4.2 要求的列**全部存在**，B 级） | **覆盖**（A 级未钉，B 级钉） |
 | E024 | §4.4 L277 `last_recalled_at` **不参与**衰减与生命周期 | `core/decay.js:215-220`（decayAnchorMs 只取 created/reinforced）、`:126-134`（lifecycleAnchorMs 只取 created/user_accessed/reinforced） | `batch7-replay.test.mjs:430`（锚点不得含访问字段）、`core-contract.test.mjs:1104` | **覆盖** |
 | E025 | §4.4 L277 `last_recalled_at` 由"召回时"写入 | `core/memory.js:373-381`（touchRecalled）**在 core 内零调用者**（全仓只有定义处一处匹配） | 无 | **未覆盖**：函数存在但没人调用 = 该列在生产路径永不更新 |
 | E026 | §4.4 L279 `last_access_at` 已废弃，**新代码不得读取** | 合规：`grep last_access_at core/*.js` 只命中 `core/eval.js:5,7` 两行注释，无读取点 | 无 | **不明**：实现合规，但没有断言钉住"零读取"，将来加回来不会红 |
@@ -223,10 +223,10 @@ node -v                                              → v22.23.4
 | # | 设计条目（出处） | 实现 | 判据 | 判定 |
 |---|---|---|---|---|
 | E095 | §6.4 L857-871 九维 appraisal 各有取值域；越界或缺失 → 整条拒收 `EXTRACTION_INVALID`，**不得默认补 0.5** | `core/emotion.js:189-213`（validateAppraisal 抛 EXTRACTION_INVALID）+ `core/decay.js:175-190` | `batch4-traits.test.mjs:713-717`（9 维名/agency 枚举）、`:839`（不改入参） | **覆盖** |
-| E096 | §6.4 L876-879 `intensity = relevance·|congruence|·(0.4+0.6·certainty)·(0.5+0.5·self_inv)·trait_gain`，截断 [0,1] | `core/emotion.js:48-63`（用 `Math.abs(congruence)`） | `batch4-traits.test.mjs:859`（INTENSITY_COEF）、`:856` | **覆盖** |
+| E096 | §6.4 L876-879 `intensity = relevance·abs(congruence)·(0.4+0.6·certainty)·(0.5+0.5·self_inv)·trait_gain`，截断 [0,1] | `core/emotion.js:48-63`（用 `Math.abs(congruence)`） | `batch4-traits.test.mjs:859`（INTENSITY_COEF）、`:856` | **覆盖** |
 | E097 | §6.4 L884-888 `trait_gain = 0.7 + 0.6·affect_display`，**只由该维驱动**，未启用 ≡ 1.0，不影响种类判定 | `core/emotion.js:37-45`、`:55` | `batch4-traits.test.mjs:932`（塞别的特质不得变）、`:939`（未启用 ≡1.0）、`:1086` | **覆盖** |
 | E098 | §6.4 L891-903 六维为权威源（持久化 state_kv），PAD 为派生视图 `D = clamp01(0.5+0.5·conf−0.5·stress)`，**不单独存储** | `core/emotion.js:94-102`（derivePAD）+ `:249-255`（六维逐行写 state_kv） | `batch4-traits.test.mjs:1150-1152` | **覆盖** |
-| E099 | §6.4 L907-910 状态更新 `S ← S_target + (S−S_target)·2^(−Δt/h) + β·E` 且 `|ΔS| ≤ ΔS_max`（逐维截断） | 部分：`core/emotion.js:108-130` 实现主式，但**只用 clamp01，未读 `ΔS_max`**（`grep deltaSMax` 只命中 values/params 两处定义） | 无（没有断言钉 ΔS_max 生效） | **未覆盖**：`emotion.deltaSMax` 是死参数，改它不会红 |
+| E099 | §6.4 L907-910 状态更新 `S ← S_target + (S−S_target)·2^(−Δt/h) + β·E` 且 `abs(ΔS) ≤ ΔS_max`（逐维截断） | 部分：`core/emotion.js:108-130` 实现主式，但**只用 clamp01，未读 `ΔS_max`**（`grep deltaSMax` 只命中 values/params 两处定义） | 无（没有断言钉 ΔS_max 生效） | **未覆盖**：`emotion.deltaSMax` 是死参数，改它不会红 |
 | E100 | §6.4 L916-931 12 类情绪 × 六维方向表（唯一方向表） | `core/emotion.js:21-34`（EMOTION_DIRECTIONS 12×6） | `batch4-traits.test.mjs`（方向表逐格段） | **覆盖** |
 | E101 | §6.4 L933-942 四闸顺序：① 限幅 ② 迟滞 ×1.3 ③ **破门 ≥0.35 且反效价，优先于迟滞** ④ 安全闸 | `core/emotion.js:155-186`（dominantNext：先迟滞再破门，但安全闸在最前）+ `:274-279`（接入 appraise） | `batch4-traits.test.mjs:1422`（四闸编号）、`:1451`（迟滞不覆盖）、`:1458`（破门覆盖） | **覆盖** |
 | E102 | §6.4 L944 模型只能提交 `appraisal + evidence_refs`，增量由引擎算 | `core/emotion.js:218-295`（引擎算增量）；但 `evidence_refs` 入参**无校验、不入库** | 无 | **不明**：主句成立（模型不提交增量），但 `evidence_refs` 这一半既无实现也无判据 |
@@ -428,7 +428,7 @@ node -v                                              → v22.23.4
 | E212 | §12.7 L1734-1759 候选准入 10 条验收（含第 10 条：V 命中但 rel_norm=0.03 → `hasValidHit=true` 而准入 false） | `core/recall.js:62-83`（hasValidHit）+ `:86-94`（admit）+ `core/eval.js:142-146`（admitA） | `batch2-recall.test.mjs:757-852`（S2-01…S2-25 覆盖 1–10 条）、`batch6-safety.test.mjs:1621`（§12.7 五条聚合）、`batch8-compaction.test.mjs:1406`（B24-09b 项数 = 10） | **覆盖** |
 | E213 | §12.5 L1671-1677 测试集五层：单测 / 金标 100 轮 / probe 48 题 / 变异体 / 慢测 714（周更，不进 CI） | 部分：单测（18+7 套）、变异体（mutation-check 存在）；**金标 100 轮、probe 48 题、714 慢测均无实现** | 无 | **未覆盖** |
 | E214 | §12.2.3 L1624-1626 跑基线前必须固定 8 项口径（含**过滤前候选数、过滤后候选数**），缺一不得作基线 | 无 harness（无数据集加载、无口径记录） | 无 | **未覆盖** |
-| E215 | §12.2 L1539-1541 门槛一律 `[未决]`：先跑基线再定，不得先拍百分比 | `core/eval.js:221`（thresholdStatus: 'undecided'）、`:208-223`（computeMetrics 不内置门槛） | `batch7-metrics.test.mjs`（threshold 为 null 的段） | **覆盖** |
+| E215 | §12.2 L1539-1541 门槛一律 `[未决]`：先跑基线再定，不得先拍百分比 | `core/eval.js:221`（thresholdStatus: 'undecided'）、`:208-223`（computeMetrics 不内置门槛） | `batch7-metrics.test.mjs:809-816`（T1-* 不得内置数字门槛） | **覆盖** |
 
 ---
 

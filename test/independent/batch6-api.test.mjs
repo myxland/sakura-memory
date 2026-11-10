@@ -1122,6 +1122,8 @@ for (const m of DOC_METHODS.methods) {
   }
   const inv = invoke(name, ctx)
   apiOutcomes.set(name, inv)
+  if (process.env.PM_DEBUG_FORMS) console.log('FORM', name, inv.form, inv.err ? 'ERR' : '', JSON.stringify(inv.value?.trace_id))
+  if (process.env.PM_DEBUG_FORMS) console.log('BIND', name, API.boundFrom.get(name), API.catalogSource, JSON.stringify(Object.keys(API.catalog.get(name) ?? {})))
   if (inv.missing) {
     check(CAT.MISSING, `I-${name} 可调用`, false, '方法未找到')
     continue

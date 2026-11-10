@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto'
 import { BUDGET, BUDGET_TOTAL, BUDGET_GRAND_TOTAL } from './values.js'
-import { egressDecision, g2ForItem } from './security.js'
+import { egressDecision, g2ForItem, aggregateEgress } from './security.js'
 import { MindError } from './errors.js'
 import { getParam } from './params.js'
 // §7.6 压缩协同：组装完算出水位，供上层决定 35/60/80 三档动作（插件判定水位、宿主执行）
@@ -417,10 +417,14 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
   // ── 第 9 步：G2 外发闸（默认视为外发：restricted / deny 一律不出正文）──
   const privacy = String(payload.privacyMode ?? 'external')
   const egress = []
+  // 每条候选的 G2 结论（allow/confirm/deny）：供后面的"多记忆聚合"（§10.1.1 R27）复用，
+  // 不能只看 egress —— 被 deny / 待审批的都不在 egress 里。
+  const policyById = new Map()
   for (const c of legal) {
     // §10.1.1（P0-3）：**策略判定与脱敏链只有一份实现**（g2ForItem），dlcm 只消费结论
     const item = g2ForItem({ id: c.id, sensitivity: c.sensitivity, policy: egressDecision(c, { privacyMode: privacy }), gist: c.gist })
     const decision = item.policy
+    policyById.set(String(c.id), decision)
     if (decision === 'deny') {
       excluded.push({ id: String(c.id), gate: 'G2', score: scoreOf(c), reason: 'policy_deny' })
       continue
@@ -580,6 +584,35 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
   }
   void pickedCount
 
+
+  // §10.1.1（R27，第八轮 A 组缺陷②）：**多记忆聚合**。原先 dlcm 只逐条跑 g2ForItem，
+  // `aggregateEgress` 零调用者 → "请求级"结论（哪些被隔离/哪些是必要证据缺失）根本没人算。
+  // 这里补一次聚合：只**降级**（不把 deny 变 allow），并把结论暴露在返回值上。
+  const g2Aggregate = (() => {
+    try {
+      // 聚合必须覆盖 **全部候选**（legal），不能只覆盖 egress ——
+      // 被 deny 的、待审批的都不在 egress 里，只看 egress 就永远看不到"必要证据被挡"。
+      const agg = aggregateEgress(legal.map((c) => ({
+        id: c.id, sensitivity: c.sensitivity,
+        policy: policyById.get(String(c.id)) ?? egressDecision(c, { privacyMode: privacy }),
+        gist: c.gist, cloud_policy: c.cloud_policy, scope_type: c.scope_type, scope_id: c.scope_id,
+      })), { requiredIds: payload.requiredEvidenceIds ?? [], nowMs: nowMs || 0, approval: payload.approval ?? null, context: payload.approvalContext ?? null })
+      return {
+        isolated: agg.isolated.map((r) => String(r.id)).sort(),
+        excluded: agg.excluded.map((r) => String(r.id)).sort(),
+        pendingApproval: agg.pendingApproval === true,
+        degraded: agg.degraded === true,
+        missingRequired: agg.missingRequired,
+        degradedReason: agg.degradedReason,
+      }
+    } catch (e) { return { unavailable: true, reason: String(e && e.message ? e.message : e) } }
+  })()
+  // 聚合说"必需证据缺失/被隔离"时，把它记进 excluded 的可见清单（不改变正文，只让调用方知道）
+  if (g2Aggregate && g2Aggregate.degraded !== true && Array.isArray(g2Aggregate.isolated)) {
+    for (const id of g2Aggregate.isolated) {
+      if (!excluded.some((x) => String(x.id) === id)) excluded.push({ id, gate: 'G2', score: 0, reason: 'awaiting_approval' })
+    }
+  }
 
   const pre = buildPrefix(stable)
   const tails = tailInputs(payload, db)
@@ -846,7 +879,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       contextComplete: true,
       layers: segments.map((s) => SEGMENT_LAYERS[s.key] ?? s.key), refs, excluded,
       prefix: prefixText, tail: tailText, text, segments, cuts,
-      compaction, cutTrace: ladderTrace,
+      compaction, cutTrace: ladderTrace, g2Aggregate,
       cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated,
       budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
       contentBudgetExceeded, segmentQuotaExceeded,
@@ -918,7 +951,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     { no: 2, name: '取档案(稳定锚 + 动态偏好)', ok: true, detail: `anchor=${pre.anchor.length}字 prefs=${tails.prefs.length}字` },
     { no: 3, name: '取会话/任务', ok: true, detail: `session=${String(payload.sessionId ?? 'sess_local')} task=${tails.task.length}字` },
     { no: 4, name: '判意图', ok: true, detail: `intent=${intent} 通道=${intentChannels.join('') || '(不检索)'}` },
-    { no: 5, name: 'G1 候选合法性过滤(在打分之前)', ok: excluded.length >= 0, detail: `excluded=${excluded.length}` },
+    { no: 5, name: 'G1 候选合法性过滤(在打分之前)', ok: Number.isFinite(excluded.length) && Array.isArray(excluded) && Array.isArray(candidates), detail: `excluded=${excluded.length}` },
     { no: 6, name: '召回：六路 → 融合排序 → 三档分流', ok: true, detail: `refs=${refs.length}` },
     { no: 7, name: '按意图取详情档', ok: true, detail: `intent=${intent} tiers=${[...new Set(tiers.map((t) => t.tier))].join('/') || 'gist'}` },
     { no: 8, name: '表达：生成状态卡', ok: true, detail: `stateCard=${tails.stateCard.length}字` },
@@ -946,6 +979,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     compaction,
     // E-1：裁剪账本 + 配额/内容预算的分离记账（裁决③）
     cutTrace: ladderTrace,
+    g2Aggregate,
     cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated, snapshotItemFailures, snapshotCommitted,
     budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
       contentBudgetExceeded, segmentQuotaExceeded,

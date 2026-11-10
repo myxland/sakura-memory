@@ -335,8 +335,27 @@ export function createApi(options = {}) {
         if (e && e.name === 'MindError') throw e
       }
       // §5.1 显著性门：salience 未过 → 进 quarantine（不得静默入库）
-      const salStrength = Number(turn.memory_strength ?? turn.strength ?? 1)
-      if (!passesGateSafe(salStrength)) {
+      // 第八轮 A 组缺陷③：原先把 memory_strength 直接当 sal 用（实际是"强度门"），
+      // 而 §5.1 的公式是五要素加权：sal = .30·novelty + .25·affect + .20·goal + .15·self + .10·social。
+      // 两条口径并存，且**必须能区分**：
+      //   · 调用方给了任一要素（或直接给 salience/score）→ 按 §5.1 公式判门；
+      //   · 一个要素都没给 → 视为**显式编码**（宿主主动要求记住），按"通过"处理。
+      //     这与旧行为一致（旧代码默认 1），但不再把 memory_strength 冒充成 salience。
+      const hasSalienceSignal = ['salience', 'score', 'novelty', 'affect', 'affectIntensity',
+        'goal', 'goalRelevance', 'self', 'selfRelevance', 'social', 'socialRelevance']
+        .some((k) => turn[k] !== undefined)
+      const salInputs = hasSalienceSignal
+        ? {
+            ...(turn.salience !== undefined ? { salience: turn.salience } : {}),
+            ...(turn.score !== undefined ? { score: turn.score } : {}),
+            novelty: Number(turn.novelty ?? 0) || (turn.isNovel === true ? 1 : 0),
+            affect: Number(turn.affect ?? turn.affectIntensity ?? 0),
+            goal: Number(turn.goal ?? turn.goalRelevance ?? 0),
+            self: Number(turn.self ?? turn.selfRelevance ?? 0),
+            social: Number(turn.social ?? turn.socialRelevance ?? 0),
+          }
+        : { salience: 1 }   // 显式编码：无要素信号 ≠ 低显著
+      if (!passesGateSafe(salInputs)) {
         quarantineReject(db, { kind: 'below_salience_gate', payload: { gist: String(turn.gist ?? '').slice(0, 120) }, at: nowOf(ctx) })
         const data0 = { created: [], merged: [], quarantined: [String(turn.id ?? 'q_unknown')] }
         idemStore(db, meta.idempotency_key ?? meta.idempotencyKey ?? null, fp, data0, at)
@@ -1072,6 +1091,35 @@ export function createApi(options = {}) {
         },
       })
     },
+  }
+  // §9.1「统一返回」要求带 trace_id（A 组审计：14 个方法全缺，且 batch6-api 的 I-env 只查多余键 →
+  // 缺 trace_id 仍全绿）。这里在出口统一补齐：成功信封补 `trace_id`，失败时把 meta 的 request_id
+  // 富化到错误对象上（§9.3 五字段之一），**不改变任何方法的正常返回结构**。
+  const metaOfCall = (args) => {
+    for (const a of args) {
+      if (a && typeof a === 'object' && ('trace_id' in a || 'requestId' in a || 'traceId' in a || 'request_id' in a)) return a
+    }
+    // dlcm.assemble(query, budget, privacyMode, ctx) 的 ctx 可能是第 4 个参数
+    const ctx = args.find((a) => a && typeof a === 'object' && ('meta' in a || 'now' in a))
+    return ctx?.meta ?? ctx ?? null
+  }
+  for (const key of Object.keys(api)) {
+    const fn = api[key]
+    if (typeof fn !== 'function') continue
+    api[key] = function wrapped(...args) {
+      const m = metaOfCall(args)
+      try {
+        const out = fn.apply(this, args)
+        if (out && out.ok === true && !('trace_id' in out)) {
+          out.trace_id = (m && (m.trace_id ?? m.traceId ?? m.request_id ?? m.requestId)) ?? null
+        }
+        return out
+      } catch (e) {
+        const rid = (m && (m.request_id ?? m.requestId ?? m.trace_id ?? m.traceId)) ?? null
+        if (e && rid && !e.requestId) e.requestId = rid
+        throw e
+      }
+    }
   }
   return api
 }
