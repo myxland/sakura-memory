@@ -242,14 +242,19 @@ function cryptoHash(s) {
 }
 
 /** §5.1 显著性门（§11 memory.gate.threshold，含等号） */
-export function passesGateSafe(memoryOrStrength, threshold) {
-  // §5.1 显著性门：**唯一实现**在 decay.passesGate（本函数只是热路径的薄封装）
-  let th = Number(threshold)
-  if (!Number.isFinite(th)) { try { th = Number(getParam('memory.gate').threshold ?? 0.45) } catch { th = 0.45 } }
+/**
+ * §5.1 显著性门的薄封装（**唯一实现**在 `decay.passesGate`）。
+ *
+ * 注意（变异作者 D52-03 实测出的"死参数"）：这里**不再接收 threshold**。
+ * 原因：`decay.passesGate` 内部自己 `getParam('memory.gate')` 读阈值，
+ * 外层传进来的 threshold 会被它忽略 —— 也就是说"传了阈值"是个**看起来能用、其实无效**的参数。
+ * 把死参数删掉，而不是留着让人以为可以覆盖（§11 的参数是唯一真源）。
+ */
+export function passesGateSafe(memoryOrStrength) {
   const inputs = (memoryOrStrength && typeof memoryOrStrength === 'object')
     ? memoryOrStrength
     : { salience: Number(memoryOrStrength) }
-  const gate = decayPassesGate({ ...inputs, threshold: th })
+  const gate = decayPassesGate(inputs)
   return gate === true
 }
 

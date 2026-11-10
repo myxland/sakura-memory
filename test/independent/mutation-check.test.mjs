@@ -2673,10 +2673,17 @@ const MUTANTS = [
     replace: '§12.6:3≠8',
   },
   {
-    id: 'D52-03', batch: 6, kind: 'impl', file: 'api',
-    what: 'G-05 热路径改回硬编码 0.45（不读参数）',
-    find: '  if (!passesGateSafe(salStrength)) {',
-    replace: '  if (!(salStrength >= 0.45)) {',
+    id: 'D52-03', batch: 6, kind: 'impl', file: 'decay',
+    what: 'G-05 热路径显著门阈值写死 0.45（不再读 memory.gate.threshold 参数）',
+    // v109 迁移（原 file: 'api'，find 串 `  if (!passesGateSafe(salStrength)) {`）：
+    //   ① 标量换成五要素对象 `salInputs`（第八轮 A 组缺陷③）⇒ 旧 find 串不复存在，v108 记 invalid。
+    //   ② **但 api.js 侧的阈值不在热路径上生效**：`passesGateSafe(m, threshold)` 只在 threshold 非有限数时
+    //      才去查参数（api.js:247-248），真正读参数的是 decay.passesGate 内部（decay.js:200）。
+    //      实测：把 api.js 改成 `passesGateSafe(salInputs, 0.45)` 后批 6 仍 **1154/0 全绿**（survived）——
+    //      api.js 那个入参是死参数，所以"写死 0.45"只有落在 decay 的单源读取点才是真变异。
+    //   ③ 故靶点迁到 decay.js 的**唯一**读取点，仍是单点改写，原意（阈值不再来自参数）不变。
+    find: "  const { threshold } = getParam('memory.gate')",
+    replace: '  const threshold = 0.45',
   },
 
   {
