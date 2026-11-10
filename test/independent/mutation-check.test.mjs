@@ -2969,6 +2969,15 @@ const MUTANTS = [
     replace: "  const anyChannelHit = rankOfId.size > 0 || true",
   },
 
+
+  {
+    id: 'D5-12b', batch: 5, kind: 'impl', file: "diag",
+    what: "第二份规则集：内容改过的副本（key 序列被改）——T-06b 应红",
+    find: "import { SELF_CHECKS, runSelfCheck, diagBoot } from './assembly.js'",
+    replace: "import { SELF_CHECKS as ASSEMBLY_CHECKS, runSelfCheck, diagBoot } from './assembly.js'",
+    also: [{ file: "diag", find: "export { SELF_CHECKS, runSelfCheck }", replace: "const SELF_CHECKS = ASSEMBLY_CHECKS.map((c, i) => ({ ...c, key: 'x' + i }))\nexport { SELF_CHECKS, runSelfCheck }" }],
+  },
+
 ]
 
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean)
