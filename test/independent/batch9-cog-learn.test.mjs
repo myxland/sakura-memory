@@ -71,17 +71,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { loadPinnedDoc } from '../_doc.mjs'
+import { loadPinnedDoc, PINNED_DOC_VERSION } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
 const WORKSPACE = path.resolve(CORE, '..', '..', '..')
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * 0. 文档：钉死 v3.2.7，只取 §8 切片
+ * 0. 文档：钉死 `_doc.mjs` 的 PINNED_DOC_VERSION（判据内不写死版本号），只取 §8 切片
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-const PINNED = '心智系统-总体设计-v3.2.7.md'
+const PINNED = `心智系统-总体设计-${PINNED_DOC_VERSION}.md`
 const DOC_PATH = loadPinnedDoc().path
 const DOC = loadPinnedDoc().text
 
@@ -380,8 +380,9 @@ const CONST = (aliases, files) => resolve(aliases, files, 'any')
 section('§0 前置')
 // P9-000：原来写成 `DOC.includes('v3.2.6') || PINNED.includes('v3.2.6')` —— 第二个分支是**自己说自己**，
 // 永远为真，等于没断。改为两侧都必须落在钉死版本上：载入的文件名 = PINNED，且**首行标题**声明同一版本号
-// （只查首行，不查全文：v3.2.7 的版本格/§16 会引用 v3.2.6，全文 includes 会假绿）。
-const PINNED_VERSION = (PINNED.match(/v\d+\.\d+\.\d+/) || [null])[0]
+// （只查首行，不查全文：v3.2.8 的版本格/§16 会引用 v3.2.7，全文 includes 会假绿）。
+// 期望值是 `_doc.mjs` 的 PINNED_DOC_VERSION，**本文件不写死版本号**（换基准只改 pin）。
+const PINNED_VERSION = PINNED_DOC_VERSION
 ok(DOC_PATH.endsWith(PINNED) && String(DOC.split('\n')[0] || '').includes(PINNED_VERSION), 'P9-000',
   `文档版本必须钉在 ${PINNED_VERSION}：载入=${DOC_PATH}；首行=${JSON.stringify(String(DOC.split('\n')[0] || '').slice(0, 70))}`)
 ok(S81.length > 300, 'P9-001', `§8.1 切片过短（${S81.length} 字）——章节锚点变了？`)

@@ -118,7 +118,7 @@ const pick = (o, keys) => {
 
 const isObj = (v) => v !== null && typeof v === 'object'
 
-// ═══════════════════════════ 1. 文档锚（钉死 v3.2.6）═══════════════════════════
+// ═══════════════════════════ 1. 文档锚（钉死 PINNED_DOC_VERSION）═══════════════════════════
 // 文档定位统一走 test/_doc.mjs（本文件不再自己算路径）
 const DOC = loadPinnedDoc()
 

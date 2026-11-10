@@ -2,7 +2,8 @@
 /**
  * 独立合同检查（persona-contract）—— 第 1 批：基础层
  *
- * 判据来源**只有**设计文档：`心智系统-总体设计-v3.2.7.md`（由 test/_doc.mjs 的 PINNED_DOC_VERSION 钉死）。
+ * 判据来源**只有**设计文档：`心智系统-总体设计-<PINNED_DOC_VERSION>.md`（版本由 test/_doc.mjs 的
+ * PINNED_DOC_VERSION 钉死；本文件内不写死版本号）。
  * 本文件**故意不读** `next/test/*.test.mjs` / `next/test/mutants.mjs`，以免判据被现有测试污染。
  * 可以读实现代码（`next/core/*`），但每条断言的期望值都从文档解析或写出并注明章节与依据。
  *

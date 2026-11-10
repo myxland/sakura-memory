@@ -132,13 +132,15 @@ const DOC_LINES_1 = DOC.map((l, i) => ({ n: i + 1, t: l }))
 
 ok(path.basename(DOC_PATH) === DOC_NAME, 'B0-01', `设计文档必须是钉死的 ${DOC_NAME}`)
 // 版本钉必须落在**文档自己声明的版本格**上（`| 版本 | **vX.Y.Z**（…）|`），而不是"前 20 行里
-// 出现过这个字符串"：v3.2.7 的版本格里写着"在 v3.2.6 基础上合并 R1–R4"，用 includes 判 v3.2.6
-// 会因为"旧版本号被引用"而**假绿**（实测：切锚后 /v3\.2\.6/ 仍命中）。故改为从文件名取版本号，
-// 再去版本格里逐字对——文件名与版本格任一处漂移都红。
+// 出现过这个字符串"：v3.2.8 的版本格里写着"在 v3.2.7 基础上追加 R8-2"，用 includes 判 v3.2.7
+// 会因为"旧版本号被引用"而**假绿**（实测：切锚后 /v3\.2\.7/ 仍命中）。故改为①从**文件名**取版本号、
+// ②从版本格取**首段**版本号，两者都必须与 `_doc.mjs` 的 pin **逐字相等**——任一处漂移都红。
 const VERSION_FROM_NAME = (DOC_NAME.match(/v\d+\.\d+\.\d+/) || [null])[0]
 const DECLARED_VERSION = (DOC.slice(0, 20).find((l) => /^\|\s*版本\s*\|/.test(l)) || '').replace(/\*/g, '')
-ok(VERSION_FROM_NAME !== null && DECLARED_VERSION.includes(`| 版本 | ${VERSION_FROM_NAME}`), 'B0-02',
-  `文档版本格必须声明与文件名一致的 ${VERSION_FROM_NAME}（版本钉不得漂移）；实测版本格=${JSON.stringify(DECLARED_VERSION)}`)
+const DECLARED_VERSION_NO = (DECLARED_VERSION.match(/v\d+\.\d+\.\d+/) || [null])[0]
+ok(VERSION_FROM_NAME === PINNED_DOC_VERSION && DECLARED_VERSION_NO === PINNED_DOC_VERSION, 'B0-02',
+  `文档版本格必须声明与文件名逐字一致的 ${PINNED_DOC_VERSION}（版本钉不得漂移）；`
+  + `实测 文件名=${JSON.stringify(VERSION_FROM_NAME)}、版本格=${JSON.stringify(DECLARED_VERSION)}`)
 for (const [id, re, label] of [
   ['B0-03', /^### 7\.6 /m, '§7.6'],
   ['B0-04', /^### 12\.6 /m, '§12.6'],
@@ -962,7 +964,7 @@ for (const [payload, expected, id, why] of idleCases) {
 // ════════════════════════════════════════════════════════════════
 // A-11. §5.6.3 详情卡（J-01）—— 文档要求"按天生成"，不是一张常量
 //
-// 文档依据（钉死 v3.2.6，逐字）：
+// 文档依据（钉死 PINNED_DOC_VERSION = test/_doc.mjs 的 pin，逐字）：
 //   doc:660  「**详情卡**：夜间 `replay` 按天生成（80–150 字），带 `valid_until`
 //              （默认 7 天）；过期降为 gist 并标"细节记不清了"。」
 //   doc:206  §3.4 C3「按天详情卡（80–150 字/天，7 天有效）」

@@ -184,7 +184,12 @@ function walkJs(dir, out = []) {
     if (e.name === 'node_modules') continue
     const p = path.join(dir, e.name)
     if (e.isDirectory()) {
-      if (e.name === 'test') continue
+      // 只枚举**实现**模块：`test/`（判据自身）与 `scripts/`（构建/体检脚本）都不是被检查对象。
+      // 为什么必须排除 `scripts/`：本循环会**执行**每个 .mjs 的顶层代码，而脚本在"被 import"时的行为
+      // 并不等同于"被直接运行"——`build-v327.mjs` 会重写设计文档、`doc-consistency.mjs` 曾末尾
+      // `process.exit()`，一 import 就把本进程终止，本文件 155 条断言**一条都跑不到**却仍打印
+      // 一行 `结果：PASS 13 / FAIL 0 / SKIP 11`（那是被 import 脚本的结果行，属于"断言不存在"型假绿）。
+      if (e.name === 'test' || e.name === 'scripts') continue
       walkJs(p, out)
     } else if (e.name.endsWith('.js') || e.name.endsWith('.mjs')) out.push(p)
   }
