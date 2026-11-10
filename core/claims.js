@@ -164,6 +164,9 @@ export const UNCERTAIN_REASON = Object.freeze({
 })
 
 /** 实验参数（A-1）：lo/hi **不批准任何具体数值**，这里只给占位默认，改名不得当正式阈值 */
+/** 关联性算法版本（A-151：显式重评必须记录算法版本） */
+export const RELEVANCE_ALGORITHM_VERSION = 'bigram-coverage-v1'
+
 export const RELEVANCE_LOWER_BOUND_EXPERIMENTAL = 0.35
 export const RELEVANCE_UPPER_BOUND_EXPERIMENTAL = 0.6
 
@@ -225,7 +228,9 @@ export function negationScopeVerdict(claimText, fragment) {
   const claimTokens = new Set(tokensOf(claimText))
   const hitClaim = tokensOf(f).some((t) => claimTokens.has(t))
   // ① 否定的否定 / 否定"缺乏类"谓词 → 语义翻转，**不算**反向
-  if (/(并不|不是|不)(缺乏|缺少|欠缺|差|会不|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
+  // ① 双否 / 否定"缺乏类"谓词 → 语义翻转（判据 RV-3 实测：不是没有 / 并不是没有 也是同一类）
+  if (/(并不|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
+
   // ② 引用/假设/转述语境 → 不当事实陈述（人类：反问、转述、假设不能直接当事实）
   if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
   const cand = NEG_MARKER_RE.test(f) || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(f))
@@ -250,7 +255,7 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
   for (const f of fragmentsOf(memText)) {
     const r = relevanceOf(claimText, f).ratio
     const d = directionRelation(claimText, f).verdict
-    const neg = negationScopeVerdict(claimText, f).adverse
+    const neg = negationScopeVerdict(claimText, f).adverse && !subjectMismatch(claimText, f)
     if (neg) negation += 1
     if (d === 'conflict') { dirConflict += 1; continue }
     if (r >= hi && !neg) support += 1
@@ -262,6 +267,14 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
   // ③ 只有方向相反片段 → 交给上层（E-8：irrelevant + direction_conflict）
   if (support === 0 && dirConflict > 0) return { verdict: 'conflict_only', support, dirConflict, negation }
   return { verdict: 'none', support, dirConflict, negation }
+}
+
+/** 主语是否与主张不一致（否定作用在别人身上 → 不构成对该主张的反向证据） */
+export function subjectMismatch(claimText, fragment) {
+  const subjOf = (s) => (/(我)/.test(s) ? '我' : (/(他)/.test(s) ? '他' : (/(她)/.test(s) ? '她' : null)))
+  const a = subjOf(String(claimText ?? ''))
+  const b = subjOf(String(fragment ?? ''))
+  return Boolean(a && b && a !== b)
 }
 
 /** 把 refValidityOf 的失败原因映射到 v2 状态 */
@@ -296,10 +309,13 @@ export function evaluateRef(db, claimText, memoryId, {
   // 层 1：事实关系（方向优先于相似度 —— X-01）
   const dir = directionRelation(claimText, memText)
   if (dir.verdict === 'conflict') {
-    // 裁决 E-8：方向明确相反、且不存在其他支持关系 → **irrelevant + direction_conflict**；
-    // 只有"方向关系本身无法可靠判断"才用 uncertain + direction_missing。
-    // 说明：本实现不做"同一证据还含其他支持事实"的整体判断（能力边界已登记），
-    // 因此统一走 irrelevant；若日后加入整段证据语义判断，此分支需重新裁决。
+    // 裁决 E-8 第一句的前提是"**不存在其他支持关系**"。所以先看整段证据里有没有支持片段：
+    //   · 有支持片段 + 有方向相反 → mixed（不能因为方向相反就抹掉支持成分）
+    //   · 只有方向相反 → irrelevant + direction_conflict
+    const frPre = fragmentRelation(claimText, memText, { hi })
+    if (frPre.support > 0) {
+      return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.MIXED_EVIDENCE, ratio: null, direction: dir.verdict, fragments: frPre, decision_model: 'three_state' }
+    }
     return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: UNCERTAIN_REASON.DIRECTION_CONFLICT, ratio: null, direction: dir.verdict, decision_model: 'three_state' }
   }
   if ((dir.verdict === 'missing' || dir.verdict === 'unknown') && dir.claim) {
@@ -328,15 +344,17 @@ export function evaluateRef(db, claimText, memoryId, {
   // 层 2/3：相似度区间决策
   const rel = relevanceOf(claimText, memText)
   const r = rel.ratio
+  // E-3 情形②：正文可读但**来源链无法核验** → uncertain/source_uncertain，
+  // 与词面相似度无关（相似度高也不得判 valid，相似度低也不得当成"无关"）
+  if (sourceReliability === 'unverified') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SOURCE_UNCERTAIN, ratio: r, decision_model: 'three_state' }
+  }
   if (r < lo) {
     // 有界主张 + 作用域已覆盖 + 词面不匹配 → 不能判"无关"（语义上可能相关，只是词面不同）
     if (sc.bounded && sc.covered) {
       return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SCOPE_INSUFFICIENT, ratio: r, scope: sc, decision_model: 'three_state' }
     }
-    // 低于下界：无关；但来源不可核实 + 且有关键词痕迹 → 保守为 uncertain(source_uncertain)
-    if (sourceReliability === 'unverified' && r > 0) {
-      return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SOURCE_UNCERTAIN, ratio: r, decision_model: 'three_state' }
-    }
+    // 低于下界：无关（来源问题在下方统一处理）
     return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: r, decision_model: 'three_state' }
   }
   if (r <= hi) {
@@ -414,6 +432,7 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
         status: now.status,
         reason: now.reason ?? null,
         trigger: String(trigger),
+        algorithm_version: RELEVANCE_ALGORITHM_VERSION,   // A-151：重评必须记录算法版本
       })
     }
     // 人类裁决 2：来源身份（粘性）与当前评估分开；`decision_model` 保留为
@@ -436,6 +455,7 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
       evaluation_origin: evalOrigin,
       decision_model: evalOrigin,       // 兼容别名（= evaluation_origin）
       current_evaluation: 'three_state',
+      algorithm_version: RELEVANCE_ALGORITHM_VERSION,
       // 上下文持久化：maintain 没有调用方上下文可传，必须能从记录里取回
       context: {
         claim_scope: claimScope ?? raw.context?.claim_scope ?? null,
