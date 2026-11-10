@@ -2260,19 +2260,41 @@ check(RF, 'RF-2 §5.6.2⑤ 复合分逐项等于文档公式（0.45·rel_norm+0.
     needNear(Number(wP[k]), v, 1e-12, `参数 memory.scoring.weights.${k}=${fmt(wP[k])} 与 §5.6.2 ⑤ 的 ${v} 不一致`)
   }
   const moodValence = 0.6
-  const anchorIso = '2026-11-02T00:00:00.000Z'
+  const nowMs = RF_NOW_MS                       // "现在" = 2026-11-10T09:00Z（time_fit 的参考时刻）
+  const anchorIso = '2026-11-02T00:00:00.000Z'  // 时间锚 ≠ 现在：故意分开，用于判别力自证
   const anchorMs = Date.parse(anchorIso)
   const db = freshDb()
   rfMem(db, { id: 'rf2_p', gist: '会议安排 明天下午三点', memory_strength: 0.35, s_strength: 1, importance: 0.8, valence: 0.4, created_at: '2026-11-01T00:00:00.000Z' })
   rfMem(db, { id: 'rf2_q', gist: '会议安排 后天上午十点', memory_strength: 0.95, s_strength: 1, importance: 0.66, valence: 0.9, created_at: '2026-11-03T00:00:00.000Z' })
-  const refs = rfRefs(rfAssemble(db, { extra: { moodValence, timeAnchor: anchorIso } }), 'RF-2')
+  const refs = rfRefs(rfAssemble(db, { nowMs, extra: { moodValence, timeAnchor: anchorIso } }), 'RF-2')
   need(refs.length >= 2, `RF-2 需要 2 条 refs，实际 ${refs.length}`)
+  // ── mood_congruence / time_fit 的期望值：从**唯一真源**取，判据里不写第三份公式 ──
+  // 依据（逐行可核）：
+  //   · 设计文档 §5.6.2 ⑤ 只规定**线性组合与五个权重**（v3.2.8 文档 513–514 行：
+  //     `base = 0.45·rel_norm + 0.20·retention_factor + 0.15·I + 0.10·mood_congruence + 0.10·time_fit`）；
+  //     同节 593–603 行只规定两项的身份 =「重排特征、独立计算、**不得由 A / T 通道复用**」，
+  //     **没有**给出数值口径（"同号=1"、"半衰期 180 天"这类取值文档未定义，
+  //     属于 core/doc-ambiguities.md 里登记过的"文档未细化 → 实现须显式声明"一类）。
+  //   · 因此这两项的**取值**从唯一真源 `core/retrieval.js` 取：
+  //       moodCongruenceOf（retrieval.js:67–81）同号且非零 = 1，异号/零 = 0
+  //       timeFitOf      （retrieval.js:48–64）0.5^(|Δt|/180)，**Δt 对"现在"取值**
+  //     它们的**语义**由 batch3-pipeline.test.mjs:429–458 / 557–584 独立钉住
+  //     （time_fit 随年龄单调不增、与时间锚无关；mood 同号>0 / 负负同号也加分 / 异号=0 /
+  //     valence=0 → 0 / 单调），故此处取实现不构成实现自证。
+  //   · **参考时刻是"现在"不是"时间锚"**：§5.6.2（v3.2.8 第 603 行）原文
+  //     「`time_fit` 回答"它离**现在**多久、该给多少新鲜度权重"」，故期望值里 now = 本次组装的 nowMs。
+  //     RF-2 的夹具故意让 时间锚(11-02) ≠ 现在(11-10)，两种取法在 final 上的差 ≈ 3e-3 > 1e-6，
+  //     所以"把 now 传成时间锚"这一种回退会被下面的逐项相等直接抓到（更极端的对照见 RF-2b）。
+  //   · 本条判据的强度不在这两项的公式上，而在**逐项相加 == refs[].final（<1e-6）**
+  //     与**Δfinal = 0.20·Δretention** 两件事上，二者都在本函数里独立算，未放宽。
+  const retrieval = req(modOf('core/retrieval.js'), 'retrieval.js')
   const seen = []
+  const discriminability = []
   for (const ref of refs) {
     const row = rfRow(db, String(ref.id))
     const tOf = new Date(row.occurred_at ?? row.created_at).getTime() || 0
-    const timeFit = tOf ? Math.max(0, 1 - Math.abs(tOf - anchorMs) / (365 * 86400000)) : 0
-    const moodCongruence = Math.max(0, 1 - Math.abs(moodValence - Number(row.valence)))
+    const timeFit = retrieval.timeFitOf({ occurred_at: tOf || null, now: nowMs })
+    const moodCongruence = retrieval.moodCongruenceOf({ valence: row.valence, moodValence })
     const expected = W.rel * Number(ref.fused) + W.retention_factor * Number(ref.retentionFactor)
       + W.I * Number(row.importance) + W.moodFit * moodCongruence + W.timeFit * timeFit
     needNear(Number(ref.final), expected, 1e-6,
@@ -2280,8 +2302,27 @@ check(RF, 'RF-2 §5.6.2⑤ 复合分逐项等于文档公式（0.45·rel_norm+0.
       `I=${fmt(row.importance)} mood=${fmt(moodCongruence)} time=${fmt(timeFit)}），实际 final=${fmt(ref.final)}；` +
       '逐项权重错、retention 恒 0、mood/time 未参与都会在这里红（不许只判"递增"）')
     seen.push(Number(ref.retentionFactor))
+    // 判别力自证（锁住两种回退必须能被上面这条抓到）：
+    //   回退 A（旧 dlcm 内联口径）：mood = max(0, 1−|Δvalence|)，time = max(0, 1−|Δt|/365 天)
+    //   回退 B（时间锚口径）：time_fit 的参考时刻用 payload.timeAnchor 而不是 now
+    // 只有当"权重 × 新旧差值 > 1e-6"时，逐项相等才会红 —— 夹具漂移到"两种口径同值"就等于空测。
+    discriminability.push({
+      id: String(ref.id),
+      moodGap: W.moodFit * Math.abs(moodCongruence - Math.max(0, 1 - Math.abs(moodValence - Number(row.valence ?? 0)))),
+      timeGapLinear: W.timeFit * Math.abs(timeFit - (tOf ? Math.max(0, 1 - Math.abs(tOf - nowMs) / (365 * 86400000)) : 0)),
+      timeGapAnchor: W.timeFit * Math.abs(timeFit - retrieval.timeFitOf({ occurred_at: tOf || null, now: anchorMs })),
+    })
   }
   need(seen.some((x) => x > 0), 'RF-2 夹具里 retention_factor 全为 0：公式的 0.20 项没有被检验到')
+  need(discriminability.some((d) => d.moodGap > 1e-6),
+    `RF-2 夹具对"mood_congruence 回退成线性差"不可判别（各条 权重×差值=${fmt(discriminability.map((d) => d.moodGap))}）：` +
+    '两种口径在本夹具上同值，逐项相等就抓不到回退，必须换 valence 夹具')
+  need(discriminability.some((d) => d.timeGapLinear > 1e-6),
+    `RF-2 夹具对"time_fit 回退成 365 天线性衰减"不可判别（各条 权重×差值=${fmt(discriminability.map((d) => d.timeGapLinear))}）：` +
+    '两种衰减曲线在本夹具上同值，逐项相等就抓不到回退，必须挪 now/created_at')
+  need(discriminability.some((d) => d.timeGapAnchor > 1e-6),
+    `RF-2 夹具对"time_fit 的参考时刻回退成时间锚"不可判别（各条 权重×差值=${fmt(discriminability.map((d) => d.timeGapAnchor))}）：` +
+    '本夹具里 时间锚 与 现在 取值太近，两种取法同值；必须让 anchor≠now（更硬的对照见 RF-2b）')
 
   // 定量对照：两次单条组装只差 memory_strength → Δfinal 必须恰好 = 0.20 · Δretention
   const single = (strength) => {
@@ -2299,6 +2340,71 @@ check(RF, 'RF-2 §5.6.2⑤ 复合分逐项等于文档公式（0.45·rel_norm+0.
   needNear(Number(hi.final) - Number(lo.final), W.retention_factor * dRet, 1e-6,
     `RF-2 定量对照：strength 0.2→0.8 时 Δfinal 应恰为 ${fmt(W.retention_factor * dRet)}（0.20×0.6），` +
     `实际 ${fmt(Number(hi.final) - Number(lo.final))}；若为 0，说明 0.20 的权重仍恒 0`)
+  return true
+})
+
+/**
+ * RF-2b：把"time_fit 的参考时刻 = 现在（不是时间锚）"单独判一条。
+ *
+ * 为什么必须单独一条：RF-2 的夹具里 时间锚(11-02) 与 现在(11-10) 只差 8 天，
+ * 两种取法在 final 上的差 ≈ 3e-3 —— 能抓到，但不是"判别性证据"（换一组夹具就可能同值）。
+ * 这里把两者拉开到 300+ 天：
+ *   · now        = 2026-11-09 → |Δt| = 1 天   → time_fit ≈ 0.996
+ *   · timeAnchor = 2026-01-01 → |Δt| = 311 天 → time_fit ≈ 0.302
+ *   · 候选 occurred_at = 2026-11-08（明确写库；不用 created_at 兜底，避免"其实没写进去"逃掉）
+ * 断言三条：
+ *   ① 前提自证：两种取法的 final 期望差 > 0.05（否则本条退化成空测）；
+ *   ② refs[].final 必须等于"**按 now** 算"的期望（<1e-6）；
+ *   ③ refs[].final 必须与"按锚算"的期望**明显不等**（> 0.05）。
+ * 依据：§5.6.2（v3.2.8 第 603 行）「`time_fit` 回答"它离**现在**多久、该给多少新鲜度权重"」，
+ *       以及同节 599 行「`time_fit` 是重排特征，独立计算，不得由 T 通道复用」。
+ * 反证：把 dlcm 的 `timeFitOf({…, now: nowMs})` 改回 `now: anchorMs` → 本条必红（②红）。
+ */
+check(RF, 'RF-2b §5.6.2(L603) time_fit 的参考时刻是「现在」不是「时间锚」：now=11-09 / 锚=01-01 / occurred_at=11-08 → final 等于按 now 算（<1e-6）且与按锚算明显不等（>0.05）', () => {
+  need(RF_DOC_WEIGHTS.ok, RF_DOC_WEIGHTS.error)
+  const W = RF_DOC_WEIGHTS.value
+  const retrieval = req(modOf('core/retrieval.js'), 'retrieval.js')
+  const nowMs = Date.parse('2026-11-09T00:00:00.000Z')
+  const anchorMs = Date.parse('2026-01-01T00:00:00.000Z')
+  const occurredMs = Date.parse('2026-11-08T00:00:00.000Z')
+  const moodValence = 0.6
+  const db = freshDb()
+  rfMem(db, {
+    id: 'rf2b_only', gist: '会议安排 明天下午三点', memory_strength: 1, s_strength: 1,
+    importance: 0.5, valence: 0.4, created_at: new Date(occurredMs).toISOString(),
+  })
+  const wrote = db.prepare('UPDATE memories SET occurred_at = ? WHERE id = ?')
+    .run(new Date(occurredMs).toISOString(), 'rf2b_only')
+  needEq(Number(wrote.changes), 1, 'RF-2b 夹具前提：occurred_at 没写进库（候选的时间来源不明确）')
+  const refs = rfRefs(rfAssemble(db, {
+    nowMs, extra: { moodValence, timeAnchor: new Date(anchorMs).toISOString() },
+  }), 'RF-2b')
+  const ref = rfRef(refs, 'rf2b_only')
+  const row = rfRow(db, 'rf2b_only')
+  const tOf = new Date(row.occurred_at).getTime()
+  needEq(tOf, occurredMs, `RF-2b 夹具前提：库里的 occurred_at 不是 11-08（实际 ${fmt(row.occurred_at)}）`)
+
+  const tfNow = retrieval.timeFitOf({ occurred_at: tOf, now: nowMs })
+  const tfAnchor = retrieval.timeFitOf({ occurred_at: tOf, now: anchorMs })
+  const expected = (tf) => W.rel * Number(ref.fused) + W.retention_factor * Number(ref.retentionFactor)
+    + W.I * Number(row.importance)
+    + W.moodFit * retrieval.moodCongruenceOf({ valence: row.valence, moodValence })
+    + W.timeFit * tf
+  const byNow = expected(tfNow)
+  const byAnchor = expected(tfAnchor)
+  // ① 前提自证：两种口径必须差得足够远，否则本条抓不到任何东西
+  need(W.timeFit * Math.abs(tfNow - tfAnchor) > 0.05,
+    `RF-2b 前提不成立：按 now 的 time_fit(${fmt(tfNow)}) 与按锚的(${fmt(tfAnchor)}) 贡献差只有 ` +
+    `${fmt(W.timeFit * Math.abs(tfNow - tfAnchor))} ≤ 0.05，本条会退化成空测（必须让 锚 与 现在 相隔数百天）`)
+  // ② final 必须等于"按现在算"
+  needNear(Number(ref.final), byNow, 1e-6,
+    `RF-2b：§5.6.2(L603)「time_fit 回答"它离现在多久"」—— final 应等于按 **now=${new Date(nowMs).toISOString()}** 算的 ` +
+    `${byNow}（time_fit=${fmt(tfNow)}），实际 ${fmt(ref.final)}；` +
+    `若实际接近按锚算的 ${byAnchor}（time_fit=${fmt(tfAnchor)}），说明 dlcm 把参考时刻传成了 payload.timeAnchor`)
+  // ③ 且必须与"按锚算"明显不等（判别性，不是"两个都接近"）
+  need(Math.abs(Number(ref.final) - byAnchor) > 0.05,
+    `RF-2b：final(${fmt(ref.final)}) 与"按时间锚算"的期望(${byAnchor}) 差 ${fmt(Math.abs(Number(ref.final) - byAnchor))} ≤ 0.05 —— ` +
+    '无法排除"参考时刻用的是时间锚"，本夹具失去判别力')
   return true
 })
 

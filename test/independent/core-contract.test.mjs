@@ -2704,8 +2704,8 @@ const RESERVED_EXPORTS_JUDGE = Object.freeze({
   'retrieval.js:INTENTION_BONUS': RJ_NO_REF,
   'retrieval.js:PIPELINE_ORDER': RJ_NO_REF,
   'retrieval.js:RERANK_FEATURES': RJ_NO_REF,
-  'retrieval.js:moodCongruenceOf': RJ_NO_REF,
-  'retrieval.js:timeFitOf': RJ_NO_REF,
+  // 'retrieval.js:moodCongruenceOf' / 'retrieval.js:timeFitOf' 已删登记：
+  // dlcm.js 组装路径改为调用这两个函数（§5.6.2⑤ 复合分的单一来源），已有生产调用点。
   'security.js:AUTH_REASON_TO_CODE': RJ_NO_REF,
   'security.js:authorizeRequest': RJ_NO_REF,
   'security.js:checkAuth': RJ_NO_REF,

@@ -446,15 +446,42 @@ console.log('\n── §1 T 时间通道：通道 vs 重排特征必须分开 �
     ok([v1, v30, v365].every((v) => v >= 0 && v <= 1), '§5.6.2⑤ time_fit ∈ [0,1]', { detail: `[${v1},${v30},${v365}]` })
     ok(v1 >= v30 && v30 >= v365, '§5.6.2⑤ time_fit 随年龄单调不增（"离现在多久就降多少"）', { detail: `[${v1},${v30},${v365}]` })
     ok(v1 > v365, '§5.6.2⑤ time_fit 严格区分新旧（对照：不是恒等返回）', { detail: `${v1} vs ${v365}` })
-    // 对照：同一 occurred_at，换时间锚 → time_fit 不得变（它不是区间命中）
-    const anchored = tryCall(tf.fn, [
-      [{ occurredAt: at(3), now, anchor: { from: at(2), to: at(4) }, timeAnchor: { from: at(2), to: at(4) }, from: at(2), to: at(4) }],
-      [at(3), now],
+    // ── 可判别地判"time_fit 只看 |Δt|，参考时刻是「现在」不是「时间锚」"（§5.6.2 L603）──
+    // 旧写法只比"候选上带 anchor 字段 / 不带 anchor 字段"，而 `timeFitOf` 根本不读 anchor 字段
+    // → 该断言恒真（实现改成"按锚算"也照样绿）。这里拆成三件事，每条都能被改坏：
+    //   ① 只变 occurred_at（now 固定）→ 值单调不增（证明真的在看 occurred_at）；
+    //   ② 只变 now（occurred_at 固定，往后推 30 天）→ 值单调不增（证明参考时刻真的是 now）；
+    //   ③ 带 anchor / 不带 anchor 同值（与锚无关），**且**把同一个锚当 now 用时结果必须差得很大
+    //      —— 后半句是对照组，用来证明第 ③ 条不是"函数什么都看不见"的空测。
+    const fixedOccurred = at(3)
+    const nearAnchor = { from: at(2), to: at(4) }
+    const plainCall = () => tryCall(tf.fn, [[{ occurredAt: fixedOccurred, now }], [fixedOccurred, now]])
+    const anchoredCall = (anchor) => tryCall(tf.fn, [
+      [{ occurredAt: fixedOccurred, now, anchor, timeAnchor: anchor, from: anchor.from, to: anchor.to }],
+      [fixedOccurred, now],
     ])
-    const plain = tryCall(tf.fn, [[{ occurredAt: at(3), now }], [at(3), now]])
-    ok(near(Number(anchored.value), Number(plain.value), 1e-12),
-      '§5.6.2 time_fit 与时间锚无关（对照：T 通道才看区间，time_fit 只看 |Δt|）',
-      { detail: `带锚=${anchored.value} 不带锚=${plain.value}` })
+    // ② 只变"现在"：同一条记忆，"现在"往后推 30 天 → 它更老 → time_fit 必须不增
+    const nowLater = Date.parse(at(-30))
+    const vNow = Number(plainCall().value)
+    const vNowLater = Number(tryCall(tf.fn, [[{ occurredAt: fixedOccurred, now: nowLater }], [fixedOccurred, nowLater]]).value)
+    ok(finite(vNow) && finite(vNowLater) && vNow > vNowLater,
+      '§5.6.2⑤ time_fit 的参考时刻是 now：只把"现在"往后推 30 天（occurred_at 不变），time_fit 必须变小',
+      { detail: `now=${vNow} / now+30天=${vNowLater}（occurred_at=${fixedOccurred}）` })
+    // ③ 与时间锚无关：anchor 字段不进计算（近锚）
+    const anchoredNear = Number(anchoredCall(nearAnchor).value)
+    ok(near(anchoredNear, vNow, 1e-12),
+      '§5.6.2 time_fit 与时间锚无关：候选上带 anchor 字段与不带，结果必须相同',
+      { detail: `带锚=${anchoredNear} 不带锚=${vNow}` })
+    // ③-对照：同一个"锚"被当作 now 传进来时，结果必须明显不同 —— 否则上一条恒真
+    const farAnchorMs = Date.parse(at(310))
+    const farAnchor = { from: at(360), to: at(300) }
+    const anchoredFar = Number(anchoredCall(farAnchor).value)
+    const anchorAsNow = Number(tryCall(tf.fn, [[{ occurredAt: fixedOccurred, now: farAnchorMs }], [fixedOccurred, farAnchorMs]]).value)
+    ok(near(anchoredFar, vNow, 1e-12), '§5.6.2 time_fit 与时间锚无关：把锚挪到 310 天前，结果仍不得变',
+      { detail: `远锚=${anchoredFar} 不带锚=${vNow}` })
+    ok(Math.abs(anchorAsNow - vNow) > 0.05,
+      '§5.6.2 对照（证明上一条不是恒真）：把同一个锚当 now 用时 time_fit 必须明显不同（>0.05）',
+      { detail: `锚∈[at(360),at(300)]、|锚−occurred|≈307天 → 当 now 用=${anchorAsNow}；不带锚=${vNow}` })
   }
 
   // ── 行为侧：T 通道区间命中 ──

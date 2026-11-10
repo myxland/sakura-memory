@@ -13,6 +13,7 @@ import { BUDGET, BUDGET_TOTAL, BUDGET_GRAND_TOTAL } from './values.js'
 import { egressDecision, g2ForItem, aggregateEgress, g1AccessVerdict } from './security.js'
 import { retentionOf } from './retention.js'
 import { baseScore } from './recall.js'
+import { moodCongruenceOf, timeFitOf } from './retrieval.js'
 import { touchRecalled } from './memory.js'
 import { MindError } from './errors.js'
 import { getParam } from './params.js'
@@ -587,13 +588,20 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       } catch { return 0 }
     })()
     const importance = Number(c.importance ?? c.I ?? 0)
-    const moodCongruence = (payload.moodValence !== undefined && Number.isFinite(Number(c.valence)))
-      ? Math.max(0, 1 - Math.abs(Number(payload.moodValence) - Number(c.valence))) : 0
+    // 单一来源：mood_congruence 的判定只在 `retrieval.moodCongruenceOf`
+    //（原来 dlcm 内联了第二份"按 |差| 线性"的实现，与 retrieval 的"同号得 1"不是同一语义）
+    const moodCongruence = (payload.moodValence !== undefined)
+      ? Number(moodCongruenceOf({ moodValence: Number(payload.moodValence), valence: Number(c.valence) }))
+      : 0
     const tOf = timeOf(c)
     const anchorRaw = payload.timeAnchor ?? payload.from
     const anchorParsed = typeof anchorRaw === 'number' ? anchorRaw : Date.parse(String(anchorRaw ?? ''))
     const anchorMs = Number.isFinite(anchorParsed) ? anchorParsed : (Number.isFinite(Number(nowMs)) ? Number(nowMs) : 0)
-    const timeFit = tOf ? Math.max(0, 1 - Math.abs(tOf - anchorMs) / (365 * 86400000)) : 0
+    // 单一来源：time_fit 的判定只在 retrieval.timeFitOf（原来 dlcm 内联了第二份，且衰减曲线不同）
+    // ⚠️ §5.6.2（v3.2.8 L603）：「time_fit 回答"它离**现在**多久"，与时间锚无关」——
+    //    所以这里传 **nowMs**，不是 anchorMs（判据作者指出：传锚点等于把 time_fit 变成"离锚点多久"，
+    //    与文档语义相反；且旧判据对这一点是盲的，因为它只对"传不传 anchor 字段"做对照）。
+    const timeFit = timeFitOf({ occurred_at: tOf || null, now: nowMs })
     let base
     try { base = baseScore({ relNorm, retentionFactor, importance, moodCongruence, timeFit }) } catch { base = relNorm }
     const out = { relNorm, retentionFactor, importance, moodCongruence, timeFit, base: Number(base) }
