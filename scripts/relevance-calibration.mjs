@@ -111,6 +111,7 @@ if (!IS_MAIN) {
         expected: String(s.expected_relation ?? 'unknown'),
         expectedKind: s.positive_kind ?? null,
         source: s.source_reliability ?? null,
+        attributes: Array.isArray(s.relation_attributes) ? s.relation_attributes : [],
         got: r.status,
         reason: r.reason ?? null,
         ratio: r.ratio,
@@ -130,9 +131,9 @@ if (!IS_MAIN) {
     const bucket = { pos: [], neg: [], bnd: [], unknown: [] }
     for (const r of rows) bucket[cls(r)].push(r)
     const rate = (n, d) => (d === 0 ? null : Number((n / d).toFixed(4)))
-    // 误激活：negative 或 boundary 被计入（boundary 按 Q-04 不得计入正面支持）
-    const falseAct = [...bucket.neg, ...bucket.bnd].filter((r) => r.counted).length
-    const falseActDen = bucket.neg.length + bucket.bnd.length
+    // 误激活：**只数 negative**（RES-02 第 2 条：boundary 不进入误激活率/漏激活率的分子或分母）
+    const falseAct = bucket.neg.filter((r) => r.counted).length
+    const falseActDen = bucket.neg.length
     // 漏激活：positive 未被计入
     const missed = bucket.pos.filter((r) => !r.counted).length
     return {
@@ -140,6 +141,31 @@ if (!IS_MAIN) {
       counts: { positive: bucket.pos.length, negative: bucket.neg.length, boundary: bucket.bnd.length, unknown: bucket.unknown.length },
       falseActivation: { n: falseAct, d: falseActDen, rate: rate(falseAct, falseActDen) },
       missedActivation: { n: missed, d: bucket.pos.length, rate: rate(missed, bucket.pos.length) },
+      // boundary 三项报告（RES-02 §2）：①错误激活 = 被判 valid；②错误拒绝 = 被判 irrelevant（当成无关）；
+      // ③正确识别 = 被判 boundary（"关联性不确定"这一档真的存在时才可能）
+      boundaryReport: (() => {
+        const b = bucket.bnd
+        const asValid = b.filter((r) => r.got === 'valid')
+        const asIrrelevant = b.filter((r) => r.got === 'irrelevant')
+        const asBoundary = b.filter((r) => r.got === 'boundary')
+        const byAttr = {}
+        for (const r of b) {
+          for (const a of (r.attributes?.length ? r.attributes : ['(none)'])) {
+            byAttr[a] ??= { n: 0, asValid: 0, asIrrelevant: 0, asBoundary: 0 }
+            byAttr[a].n += 1
+            if (r.got === 'valid') byAttr[a].asValid += 1
+            else if (r.got === 'irrelevant') byAttr[a].asIrrelevant += 1
+            else if (r.got === 'boundary') byAttr[a].asBoundary += 1
+          }
+        }
+        return {
+          n: b.length,
+          wronglyActivated: { n: asValid.length, d: b.length, rate: rate(asValid.length, b.length) },
+          wronglyRejected: { n: asIrrelevant.length, d: b.length, rate: rate(asIrrelevant.length, b.length) },
+          correctlyUncertain: { n: asBoundary.length, d: b.length, rate: rate(asBoundary.length, b.length) },
+          byAttribute: byAttr,
+        }
+      })(),
       boundaryPassAsCounted: { n: bucket.bnd.filter((r) => r.counted).length, d: bucket.bnd.length, rate: rate(bucket.bnd.filter((r) => r.counted).length, bucket.bnd.length) },
       negativePassAsCounted: { n: bucket.neg.filter((r) => r.counted).length, d: bucket.neg.length, rate: rate(bucket.neg.filter((r) => r.counted).length, bucket.neg.length) },
       // 错误类型分布（按实现给出的 status / reason）
@@ -192,10 +218,18 @@ if (!IS_MAIN) {
     console.log(`关联性校准 —— ${out.set}`)
     console.log(`  样本：positive ${out.baseline.counts.positive} ｜ negative ${out.baseline.counts.negative} ｜ boundary ${out.baseline.counts.boundary}`)
     console.log(`  minRatio = ${out.baseline.minRatio}（EXPERIMENTAL，非正式阈值）`)
-    console.log(`  误激活率（neg+bnd 被判 valid）：${fmt(out.baseline.falseActivation)}`)
+    console.log(`  误激活率（negative 被判 valid；boundary 不进分子分母）：${fmt(out.baseline.falseActivation)}`)
     console.log(`  漏激活率（positive 未判 valid）：${fmt(out.baseline.missedActivation)}`)
     console.log(`  其中 negative 被判计入：${fmt(out.baseline.negativePassAsCounted)}`)
     console.log(`  其中 boundary 被判计入：${fmt(out.baseline.boundaryPassAsCounted)}（按 Q-04 不应计入）`)
+    const br = out.baseline.boundaryReport
+    console.log('  boundary 单独报告（RES-02 §2，不进二分类分子分母）：')
+    console.log(`    ① 错误激活（判 valid）：${fmt(br.wronglyActivated)}`)
+    console.log(`    ② 错误拒绝（判 irrelevant）：${fmt(br.wronglyRejected)}`)
+    console.log(`    ③ 正确识别为"不确定"：${fmt(br.correctlyUncertain)}`)
+    for (const [a, v] of Object.entries(br.byAttribute)) {
+      console.log(`    属性 ${a}: n=${v.n} → valid ${v.asValid} / irrelevant ${v.asIrrelevant} / boundary ${v.asBoundary}`)
+    }
     if (out.baseline.errorTypes.length) console.log(`  错误类型：${out.baseline.errorTypes.join(' ｜ ')}`)
     console.log('  分主张（证据数 / 应为正例 / 实判有效）：')
     for (const c of out.baseline.byClaim) console.log(`    ${c.claim_id}: ${c.evidence} / ${c.expectedPositive} / ${c.countedValid}`)
