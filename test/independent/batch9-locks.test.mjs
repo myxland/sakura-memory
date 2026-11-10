@@ -31,10 +31,20 @@
  *                    direction（'up'|'down'）方向变化，反向拒绝；freeze 拒绝；
  *                    文档外 kind（含已登记的兼容取值）一律拒绝（reason 非空）。
  *   GATE_ORDER     : string[]，必须逐字等于文档顺序 ['syntax','consistency','budget','approval']
+ *                    —— **只有四道**（§6.2）。把 evidence 塞进这里会让"提交闸"变成
+ *                    "所有提交都要证据"，§6.2 的四闸口径就没了（第八轮 A 组 E111 的回归点）。
  *   DEFAULT_GATES  : 4 条 [{ name, label, docRef, run(input), probes:{ pass, fail } }]（顺序同 GATE_ORDER）
  *   runGates(input, { gates }) → { ok, failedAt, trace, reason? }
  *                    gates 是四个**注入**的实现（缺一即不得静默通过）；执行顺序只由
  *                    GATE_ORDER 决定；首个失败即短路，后续闸**不得被调用**。
+ *   EVIDENCE_GATE  : { name:'evidence', label:'证据', docRef:'§6.6', run(input), probes:{pass,fail} }
+ *                    §6.6 外环的**第一道**闸：evidenceCount ≥ 3 且 spanDays ≥ 7（边界含等号），
+ *                    理由码只有两种：EVIDENCE_INSUFFICIENT（条数不够）/ EVIDENCE_SPAN_TOO_SHORT（跨度不够）。
+ *   OUTER_LOOP_GATE_ORDER : ['evidence', ...GATE_ORDER] —— 外环五道闸的**唯一**顺序表。
+ *   runOuterGates(input, { gates }) → 形状同 runGates，但证据闸排第一且**不可被静默跳过**。
+ *                    两个顺序不得搞混：runGates 按 GATE_ORDER（四道），runOuterGates 按外环顺序（五道）。
+ *   self.commit(meta) 的口径：**默认走外环**（不传 outerLoop 就要证据）；只有显式
+ *                    `outerLoop: false`（字面 false）才是"本次不在外环自我改进链上"的声明。
  *   changeConstitution(db, { actor, text, reason, token, verifyToken })
  *                    → { ok, reason?, version? }
  *                    人工（'human'/'user'/'admin'）+ 令牌（verifyToken 必需且返回 true）
@@ -932,12 +942,24 @@ eq(bootOut?.metricsDecl?.metrics, Object.keys(metricsMod?.METRIC_TARGETS ?? {}).
  *   ② clamp 维必须放行并截断（落库值 = 100，不是 300）
  *   ③ 版本递增 1 → 2（写死 1 应红）
  */
-sect('S10 self.commit（§6.2 锁 + 版本 + 真票：正常路径）')
+sect('S10 self.commit（§6.2 锁 + 版本 + 真票：正常路径；本条测锁/版本，不测证据闸）')
 let apiMod = null
 try { apiMod = await import(new URL('api.js', CORE).href) } catch { apiMod = null }
 ok(apiMod !== null && isFn(apiMod.createApi), 'S10-API：api.js 必须提供 createApi（self.commit 的唯一入口）')
 
-const commitMeta = (k, extra = {}) => ({ idempotency_key: k, actor: 'user', timestamp: NOW_ISO, ...extra })
+/* 夹具口径（第八轮 A 组 E111 之后的迁移；**逐条判断过**）：
+ * S10/S11 的题材是 §6.2 的**锁 / 版本号 / 审批票**，都不是 §6.6 的"自我改进攒证据"。
+ * 证据闸默认开（`self.commit` 不传 outerLoop 就走外环）以后，这些夹具若不声明，
+ * 失败会先被证据闸截走 —— 于是 `S-COMMIT-CLAMP：必须放行` 这类断言会红在**证据**上，
+ * 而不是红在它要测的锁语义上（归因错；实测见交付说明）。
+ * 所以这里显式声明 `outerLoop: false`：
+ *   · 它是**显式声明**，不是默认值 —— 不传 / null / 0 / '' / 'false' 一律仍走外环证据闸（S12 的 EV-7 反向锁死）；
+ *   · 外环（真正要攒证据的自我改进提交）的判据在 S12（EV-1…EV-10），那里**必须**带真证据，不许用这个开关绕过。
+ * 选择"隔离"而不是"给证据"的理由：S10/S11 的每条断言都在问"锁 / 版本 / 票 有没有按 §6.2 生效"，
+ * 若同时要求证据，证据闸一旦变严，这些断言就会为与主题无关的原因变红（假红掩盖真缺陷）。
+ * 反之，"正常提交必须成功"的那类断言（batch6-api 的 I-self.commit、core-contract 的 §6.6 正向）
+ * 一律给 `evidenceCount: 3, spanDays: 8`，不走这个开关。 */
+const commitMeta = (k, extra = {}) => ({ idempotency_key: k, actor: 'user', timestamp: NOW_ISO, outerLoop: false, ...extra })
 const commitOn = (db, candidateId, meta) => {
   const api = apiMod?.createApi?.({ db })
   if (!api) return { __noimpl: true }
@@ -962,7 +984,9 @@ const issueTicket = (db, id, actionHash, { status = 'approved', expires = '2027-
   } catch { return false }
 }
 
-/* ① freeze 维：必须拒，且零副作用（带**真票**，确保拒绝来自锁而不是审批闸） */
+/* ① freeze 维：必须拒，且零副作用（带**真票**，确保拒绝来自锁而不是审批闸）。
+ * 本条测**锁**，不测证据闸：`outerLoop:false` 来自 `commitMeta` 的显式声明 ——
+ * 不然"拒绝"会由证据闸给出，`拒绝必须来自锁` 这条断言就变成空转。 */
 {
   const db = dbCommit()
   if (!db) { ok(false, 'S-COMMIT-LOCK：无法验证（schema 建库失败）') } else {
@@ -981,7 +1005,8 @@ const issueTicket = (db, id, actionHash, { status = 'approved', expires = '2027-
 
 /* ② clamp 维：放行 + 截断到上界（同样用真票）。
  * 夹具必须让 clamp 成为**唯一**约束：起点贴近上界，使「clamp 后的位移」≤ §6.6 单次预算。
- * 注意 applyDrift 是从**库里的行值**起算的，所以夹具改的是 traits.value，不是 meta.current。 */
+ * 注意 applyDrift 是从**库里的行值**起算的，所以夹具改的是 traits.value，不是 meta.current。
+ * 本条测 **clamp 必须放行**，不测证据闸（`outerLoop:false`，见 commitMeta 注释）。 */
 {
   const db = dbCommit()
   if (!db) { ok(false, 'S-COMMIT-CLAMP：无法验证（schema 建库失败）') } else {
@@ -1014,7 +1039,8 @@ const issueTicket = (db, id, actionHash, { status = 'approved', expires = '2027-
   }
 }
 
-/* ③ 版本递增（写死 1 应红）：每次提交各用一张真票 */
+/* ③ 版本递增（写死 1 应红）：每次提交各用一张真票。
+ * 本条测**版本号**，不测证据闸（`outerLoop:false`，见 commitMeta 注释）。 */
 {
   const db = dbCommit()
   if (!db) { ok(false, 'S-COMMIT-V1/V2：无法验证（schema 建库失败）') } else {
@@ -1033,7 +1059,7 @@ const issueTicket = (db, id, actionHash, { status = 'approved', expires = '2027-
  * 人类原话：「增加无票、假票、过期票、已消费票、错误 action_hash、并发重复消费等负向测试。」
  * 每条都同时断言**零副作用**（不落版本行 / traits 不动）——被拒的提交不得留痕。
  */
-sect('S11 审批票负向（没有票不得授权）')
+sect('S11 审批票负向（没有票不得授权；本条测票，不测证据闸）')
 const versionCount = (db) => (db ? countRows(db, 'persona_versions') : -1)
 const approvalCase = (label, mkDb, opts) => {
   const db = mkDb()
@@ -1127,7 +1153,239 @@ approvalCase('action_hash 不符（票绑的是别的提交）', dbCommit, (db) 
   }
 }
 
-/* ═══════════════════════════ 12. 汇总 ═══════════════════════════ */
+/* ═══════════════════════════ 12. 证据闸（§6.6 外环五道闸的第一道） ═══════════════════════════ */
+/**
+ * 文档原文（§6.6）：
+ *   「内环只产候选；外环五道闸：证据（≥3 条跨 ≥7 天）→ 一致性 → 预算 → 审批 → 提交（版本 + diff + 可回滚）。」
+ *
+ * 第八轮 A 组 E111 留了两个坑，本节各用断言钉住（**独立复现**，不引用实现注释当证据）：
+ *   ① 补了闸对象、但 `runGates` 内部按固定 `GATE_ORDER` 迭代 → 传进去的证据闸**从来没被执行**
+ *      （探针 `self.commit({ outerLoop: true })` 仍成功）。→ EV-9：trace + **调用计数**证明它真的执行了、且排第一。
+ *   ② 两个顺序不能混：`GATE_ORDER` 是 §6.2 的四道；`OUTER_LOOP_GATE_ORDER` 才含证据。
+ *      → EV-10 双向锁（含"同一份 gates 按错的顺序跑时，证据闸不得执行"）。
+ *
+ * 口径：`self.commit` **默认走外环**（不传 outerLoop 就要证据）；唯一合法跳过是字面 `outerLoop:false`（EV-7）。
+ * 阈值 3 / 7 **从文档解析**（EV-0），不在判据里写死。
+ */
+sect('S12 证据闸（§6.6：≥3 条跨 ≥7 天；闸在前、写在后）')
+
+/* 12.0 文档锚：闸对象必须存在；阈值与闸序必须来自文档 */
+const EVIDENCE_GATE = hasLocks && L?.EVIDENCE_GATE ? L.EVIDENCE_GATE : null
+const OUTER_LOOP_GATE_ORDER = hasLocks && Array.isArray(L?.OUTER_LOOP_GATE_ORDER) ? [...L.OUTER_LOOP_GATE_ORDER] : []
+const runOuterGates = isFn(L?.runOuterGates) ? L.runOuterGates : null
+
+ok(EVIDENCE_GATE !== null && isFn(EVIDENCE_GATE?.run), 'EV-0：locks.js 必须导出可执行的 EVIDENCE_GATE.run（证据闸是一等闸对象，能单独测）')
+ok(runOuterGates !== null, 'EV-0：locks.js 必须导出 runOuterGates（外环五道闸的唯一入口）')
+eq(EVIDENCE_GATE?.name, 'evidence', 'EV-0：证据闸的 name 必须是 evidence（顺序表按名字接线，不是按位置）')
+ok(isStr(EVIDENCE_GATE?.docRef) && String(EVIDENCE_GATE.docRef).includes('§6.6'),
+  'EV-0：证据闸必须带 §6.6 的 docRef（否则"证据 ≥3 条跨 ≥7 天"是自设能力，不是文档要求）')
+
+const i66 = doc.indexOf('\n### 6.6 ')
+/* §6.6 是 §6 的最后一小节（下一节是 `## 7.`），所以结束锚要同时认 §6.7 与 `## 7.`：
+ * 只认 §6.7 会让 BLOCK66 变空 → 阈值解析成 null → 下游每一格都跟着红（假红掩盖真结论）。 */
+const i66End = (() => {
+  if (i66 < 0) return -1
+  const cands = ['\n### 6.7 ', '\n## 7. '].map((m) => doc.indexOf(m, i66 + 1)).filter((i) => i > i66)
+  return cands.length ? Math.min(...cands) : -1
+})()
+const has66 = i66 >= 0 && i66End > i66
+ok(has66, 'EV-0：文档必须含 §6.6 小节（解析锚点：到 §6.7 或 `## 7.` 为止）')
+const BLOCK66 = has66 ? doc.slice(i66, i66End) : ''
+const EV_SENTENCE = BLOCK66.match(/外环五道闸：证据（≥\s*(\d+)\s*条跨\s*≥\s*(\d+)\s*天）\s*→\s*一致性\s*→\s*预算\s*→\s*审批\s*→\s*提交/)
+ok(EV_SENTENCE !== null, 'EV-0：§6.6 必须逐字含「外环五道闸：证据（≥3 条跨 ≥7 天）→ 一致性 → 预算 → 审批 → 提交」')
+const EV_MIN_COUNT = EV_SENTENCE ? Number(EV_SENTENCE[1]) : NaN
+const EV_MIN_SPAN = EV_SENTENCE ? Number(EV_SENTENCE[2]) : NaN
+eq([EV_MIN_COUNT, EV_MIN_SPAN], [3, 7], 'EV-0：文档解析出的阈值必须是 3 条 / 7 天（下面每格都按它算，不按写死的数字）')
+
+{
+  const p = EVIDENCE_GATE?.probes
+  ok(!!p && !!p.pass && !!p.fail, 'EV-0：证据闸必须自带 {pass,fail} 探针（声明必须有行为锚）')
+  if (p?.pass && p?.fail) {
+    eq(EVIDENCE_GATE.run(p.pass)?.ok, true, 'EV-0：声明的 pass 探针必须真的过（探针与实际行为不一致）')
+    eq(EVIDENCE_GATE.run(p.fail)?.ok, false, 'EV-0：声明的 fail 探针必须真的不过')
+  }
+}
+
+/* 两条夹具（判据侧只读实现，不改实现）：
+ * · `evGate(input)`：直接跑证据闸 —— 验"阈值/边界/理由码"这一层；
+ * · `evCommit(ev)`：走 `createApi → self.commit` 的**真实入口**，审批用**构造期**
+ *   `approvalPolicy=not_required` 固定掉（本地策略层），于是成功/失败只能归因于证据闸。
+ *   注意这里**不用** `commitMeta`（它带 `outerLoop:false`）：EV 要的就是默认外环。 */
+const evGate = (input) => {
+  if (!EVIDENCE_GATE) return { __noimpl: true }
+  try { return EVIDENCE_GATE.run(input) ?? { __noresult: true } } catch (e) { return { __threw: String(e?.message ?? e) } }
+}
+let evSeq = 0
+const evCommit = (ev = {}) => {
+  const db = freshDb()
+  if (!db) return { db: null, ok: false, code: null, message: 'schema 建库失败' }
+  const api = apiMod?.createApi?.({ db, approvalPolicy: 'not_required' })
+  if (!api || !isFn(api['self.commit'])) return { db, __noimpl: true }
+  evSeq += 1
+  const meta = { idempotency_key: `ev_${evSeq}`, actor: 'user', timestamp: NOW_ISO, ...ev }
+  try { return { db, ok: true, value: api['self.commit']('cand_ev', meta) } } catch (e) {
+    return { db, ok: false, code: e?.code ?? null, message: String(e?.message ?? e) }
+  }
+}
+const evAt = (r) => (r?.ok ? `OK version=${fmt(r?.value?.data?.version)}` : `DENIED ${fmt(r?.code)} :: ${fmt(r?.message)}`)
+
+/* ── 12.1 真值表（逐格；闸层 + 端到端各一遍）─────────────────────────────
+ *  #  evidenceCount / spanDays        期望
+ *  EV-1 0 / 未传                      POLICY_DENIED + EVIDENCE_INSUFFICIENT
+ *  EV-2 2 / 30                        同上（条数不够）
+ *  EV-3 3 / 6.9                       POLICY_DENIED + EVIDENCE_SPAN_TOO_SHORT（跨度不够）
+ *  EV-4 3 / 7                         通过（边界含等号）
+ *  EV-5 3 / 8                         通过
+ *  EV-6 5 / 30                        通过
+ *  EV-7 outerLoop:false               通过（显式跳过；默认关闭的唯一合法路径）
+ *  EV-8 证据不足                      失败时数据库不得被写（闸在前、写在后的证据） */
+const EV_ROWS = [
+  { id: 'EV-1a', label: '未传 evidenceCount/spanDays', input: {}, reason: 'EVIDENCE_INSUFFICIENT' },
+  { id: 'EV-1b', label: 'evidenceCount=0 / spanDays=30', input: { evidenceCount: 0, spanDays: 30 }, reason: 'EVIDENCE_INSUFFICIENT' },
+  { id: 'EV-2', label: '2 条 / 30 天（条数不够）', input: { evidenceCount: 2, spanDays: 30 }, reason: 'EVIDENCE_INSUFFICIENT' },
+  { id: 'EV-3', label: '3 条 / 6.9 天（跨度不够）', input: { evidenceCount: 3, spanDays: 6.9 }, reason: 'EVIDENCE_SPAN_TOO_SHORT' },
+  { id: 'EV-4', label: '3 条 / 7 天（边界含等号）', input: { evidenceCount: 3, spanDays: 7 }, reason: null },
+  { id: 'EV-5', label: '3 条 / 8 天', input: { evidenceCount: 3, spanDays: 8 }, reason: null },
+  { id: 'EV-6', label: '5 条 / 30 天', input: { evidenceCount: 5, spanDays: 30 }, reason: null },
+]
+for (const row of EV_ROWS) {
+  const pass = row.reason === null
+  /* ① 闸层（阈值 / 边界 / 理由码） */
+  const g = evGate(row.input)
+  eq(g?.ok, pass, `${row.id} 闸层：${row.label} → 期望 ${pass ? '放行' : '拒绝'}（实得 ${fmt(g)}）`)
+  if (!pass) {
+    eq(String(g?.reason ?? ''), row.reason, `${row.id} 闸层：理由码必须是 ${row.reason}（只断"被拒"会被泛化失败糊弄）`)
+    ok(!('__threw' in g), `${row.id} 闸层：证据闸不得抛异常（抛异常只能证明坏了，不能证明这条规则被执行到）`)
+  }
+  /* ② 端到端（self.commit 的真实入口） */
+  const r = evCommit(row.input)
+  if (r?.__noimpl) { ok(false, `${row.id} 端到端：createApi 未导出，无法验证`); continue }
+  if (pass) {
+    ok(r.ok === true, `${row.id} 端到端：${row.label} 必须提交成功（证据够却被拦 = 闸误伤正常路径）；实得 ${evAt(r)}`)
+    if (r.ok) eq(typeof r?.value?.data?.version, 'number', `${row.id} 端到端：成功提交必须带版本号`)
+  } else {
+    eq(r.ok === false ? r.code : '放行了', 'POLICY_DENIED', `${row.id} 端到端：${row.label} 必须 POLICY_DENIED；实得 ${evAt(r)}`)
+    ok(String(r.message ?? '').includes(row.reason),
+      `${row.id} 端到端：拒绝理由必须含 ${row.reason}（失败闸必须是证据，不许被别的闸抢走）；实得「${fmt(r.message)}」`)
+  }
+}
+
+/* ── 12.2 EV-7：`outerLoop:false` 是**唯一**的合法跳过路径，且只认字面 false ── */
+{
+  const r = evCommit({ outerLoop: false })
+  ok(r.ok === true, `EV-7：显式 outerLoop:false → 提交必须成功（这是默认关闭的唯一合法路径）；实得 ${evAt(r)}`)
+  if (r.ok) eq(typeof r?.value?.data?.version, 'number', 'EV-7：跳过后仍必须是一次**正常提交**（带版本号，不是静默 no-op）')
+  for (const v of [true, null, 0, '', 'false', 1]) {
+    const x = evCommit({ outerLoop: v })
+    eq(x.ok === false ? x.code : '放行了', 'POLICY_DENIED',
+      `EV-7 反向：outerLoop=${fmt(v)} **不得**跳过证据闸（只有字面 false 才算显式声明，假值一律仍走外环）`)
+    ok(String(x.message ?? '').includes('EVIDENCE_INSUFFICIENT'),
+      `EV-7 反向：outerLoop=${fmt(v)} 的拒绝必须来自证据闸；实得「${fmt(x.message)}」`)
+  }
+  const d = evCommit({})
+  eq(d.ok === false ? d.code : '放行了', 'POLICY_DENIED',
+    'EV-7 反向：**默认**（不传 outerLoop）必须走外环证据闸 —— "忘了传证据"不得蒙过 §6.6')
+}
+
+/* ── 12.3 EV-8：闸在前、写在后 —— 证据不足被拒时数据库一个字都不能写 ── */
+{
+  const db = freshDb()
+  if (!db) { ok(false, 'EV-8：无法验证（schema 建库失败）') } else {
+    const api = apiMod?.createApi?.({ db, approvalPolicy: 'not_required' })
+    if (!api || !isFn(api['self.commit'])) { ok(false, 'EV-8：createApi 未导出，无法验证') } else {
+      const snap = () => ({
+        rows: countRows(db, 'persona_versions'),
+        maxVersion: Number(db.prepare('SELECT COALESCE(MAX(version),0) AS v FROM persona_versions').get()?.v ?? 0),
+        audits: countRows(db, 'audit_logs'),
+        outbox: countRows(db, 'outbox'),
+      })
+      const before = snap()
+      let denied = null
+      try {
+        api['self.commit']('cand_ev8', { idempotency_key: 'ev8_bad', actor: 'user', timestamp: NOW_ISO, evidenceCount: 2, spanDays: 30 })
+      } catch (e) { denied = e }
+      ok(denied !== null, 'EV-8 前提：证据不足的提交必须被拒（否则"零副作用"无从谈起）')
+      eq(String(denied?.message ?? '').includes('EVIDENCE_INSUFFICIENT'), true,
+        'EV-8 前提：拒绝必须来自证据闸（不是审批 / 别的闸）')
+      eq(snap(), before,
+        'EV-8：证据不足被拒后，版本行 / 版本号 / audit_logs / outbox 必须**完全不变**（闸在前、写在后；被拒的提交不得留痕）')
+      const good = (() => {
+        try { return { ok: true, value: api['self.commit']('cand_ev8', { idempotency_key: 'ev8_ok', actor: 'user', timestamp: NOW_ISO, evidenceCount: 3, spanDays: 8 }) } } catch (e) { return { ok: false, message: String(e?.message ?? e) } }
+      })()
+      ok(good.ok === true, `EV-8 对照：同一库、同一入口，证据够了必须成功（否则"不变"可能只是入口坏了）；实得 ${evAt(good)}`)
+      eq(Number(good?.value?.data?.version), 1, 'EV-8：被拒的那次不得占掉版本号（下一次成功仍是 1，不是 2）')
+      eq(countRows(db, 'persona_versions'), 1, 'EV-8：被拒一次 + 成功一次 → persona_versions 恰好一行（名额守恒）')
+    }
+  }
+}
+
+/* ── 12.4 EV-9：顺序 —— 外环第一个必须是 evidence（不是最后、也不许跳过）── */
+{
+  ok(runOuterGates !== null, 'EV-9：runOuterGates 必须可调用（外环管线的唯一入口）')
+  eq(OUTER_LOOP_GATE_ORDER[0], 'evidence', 'EV-9 前提：OUTER_LOOP_GATE_ORDER 的第一位必须是 evidence')
+  const EV_PASS = { evidenceCount: EV_MIN_COUNT, spanDays: EV_MIN_SPAN, approvalOk: true }
+  /* ① 全通过：trace 必须逐字等于外环顺序；四道 §6.2 闸各跑一次 */
+  const callsPass = []
+  const spyPass = DEFAULT_GATES.map((g) => ({ name: g.name, run: (i) => { callsPass.push(g.name); return g.run(i) } }))
+  const rPass = (() => { try { return runOuterGates(EV_PASS, { gates: spyPass }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+  ok(rPass?.ok === true, `EV-9：证据够 + 四闸放行时必须整体通过；实得 ${fmt(rPass)}`)
+  arrEq(rPass?.trace, OUTER_LOOP_GATE_ORDER, 'EV-9：trace 必须逐字等于 OUTER_LOOP_GATE_ORDER（证据在最前；把证据闸排到最后会红）')
+  eq(rPass?.trace?.[0], 'evidence', 'EV-9：第一个被执行的闸必须是 evidence')
+  eq(callsPass.length, 4, 'EV-9：注入的是四道 §6.2 闸 → 每道各跑一次（证据闸由 runOuterGates 自己插入，不靠调用方）')
+
+  /* ② 证据不足：后续四闸**零调用**（短路在证据闸） */
+  const callsFail = []
+  const spyFail = DEFAULT_GATES.map((g) => ({ name: g.name, run: (i) => { callsFail.push(g.name); return g.run(i) } }))
+  const rFail = (() => { try { return runOuterGates({ evidenceCount: EV_MIN_COUNT - 1, spanDays: 30 }, { gates: spyFail }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+  eq(rFail?.failedAt, 'evidence', 'EV-9：证据不足时 failedAt 必须是 evidence')
+  arrEq(rFail?.trace, ['evidence'], 'EV-9：证据不足时 trace 只能有 evidence 一项（后面的闸不得出现在 trace 里）')
+  eq(callsFail.length, 0, 'EV-9：证据不足时 §6.2 的四道闸必须**零调用**（用调用计数断，不看返回值）')
+
+  /* ③ 逐个后续闸失败：trace 仍是"evidence 起头的正确前缀" */
+  for (const name of DOC_GATES) {
+    const spy = DEFAULT_GATES.map((g) => ({ name: g.name, run: () => (g.name === name ? { ok: false, reason: `fail@${name}` } : { ok: true }) }))
+    const r = (() => { try { return runOuterGates(EV_PASS, { gates: spy }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+    arrEq(r?.trace, ['evidence', ...DOC_GATES.slice(0, DOC_GATES.indexOf(name) + 1)],
+      `EV-9：${name} 失败时 trace 必须是「evidence + 到 ${name} 为止」，证据闸不许沉到最后`)
+  }
+
+  /* ④ 反向鉴别：证据与语法**同时**不合格时必须先停在 evidence（把证据闸挪到最后/或塞进 GATE_ORDER 都会红） */
+  const rBoth = (() => { try { return runOuterGates({ syntaxOk: false, evidenceCount: 0, spanDays: 0 }, { gates: DEFAULT_GATES }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+  eq(rBoth?.failedAt, 'evidence', 'EV-9：证据与语法同时不合格时，必须先停在 evidence（顺序表的第 0 位真的生效）')
+  arrEq(rBoth?.trace, ['evidence'], 'EV-9：同时不合格时 trace 只能有 evidence（语法闸不得先跑）')
+
+  /* ⑤ 入口一致性：`self.commit` 的拒绝消息必须点名证据闸（证明 API 真的走了外环顺序，不是只在内环跑） */
+  const apiBad = evCommit({ evidenceCount: 2, spanDays: 30 })
+  ok(String(apiBad.message ?? '').includes('evidence'), 'EV-9：self.commit 的拒绝必须点名 evidence（API 入口真的走了 runOuterGates）')
+  ok(!String(apiBad.message ?? '').includes('approval'),
+    'EV-9：证据不足时拒绝不得来自 approval（审批策略已由构造期 not_required 固定；混进来 = 顺序搞反）')
+}
+
+/* ── 12.5 EV-10：单一来源 —— GATE_ORDER 仍是 §6.2 的四道，证据只在外环顺序里 ── */
+{
+  eq(GATE_ORDER.length, 4, 'EV-10：GATE_ORDER 必须恰好 4 道（§6.2），不得为了省事把 evidence 塞进去')
+  arrEq(GATE_ORDER, DOC_GATES, 'EV-10：GATE_ORDER 必须逐字等于文档四闸 syntax → consistency → budget → approval')
+  ok(!GATE_ORDER.includes('evidence'),
+    'EV-10：GATE_ORDER **不得**含 evidence（否则"提交闸"变成"所有提交都要证据"，§6.2 的四闸口径就没了）')
+  ok(OUTER_LOOP_GATE_ORDER.includes('evidence'), 'EV-10：OUTER_LOOP_GATE_ORDER 必须含 evidence')
+  arrEq(OUTER_LOOP_GATE_ORDER, ['evidence', ...GATE_ORDER],
+    'EV-10：OUTER_LOOP_GATE_ORDER 必须是「evidence + GATE_ORDER」（同源派生，不得另写一份顺序表）')
+  eq(OUTER_LOOP_GATE_ORDER[0], EVIDENCE_GATE?.name, 'EV-10：外环首位必须就是 EVIDENCE_GATE 本身（同一来源，不是同名另一份）')
+  arrEq(DEFAULT_GATES.map((g) => g?.name), GATE_ORDER, 'EV-10：DEFAULT_GATES 仍是四道且顺序同 GATE_ORDER')
+  ok(!DEFAULT_GATES.some((g) => g?.name === 'evidence'), 'EV-10：DEFAULT_GATES 不得含 evidence（外环顺序才是唯一接线处）')
+
+  /* 可执行鉴别：**同一份 gates**，用 §6.2 顺序跑时证据闸不执行；用外环顺序跑时它第一个执行。
+   * 这正是第八轮 A 组"传进去的闸 ≠ 被执行"那个坑的形态：顺序表决定谁被执行。 */
+  const map = Object.fromEntries(DEFAULT_GATES.map((g) => [g.name, g.run]))
+  const inner = (() => { try { return runGates({ evidenceCount: 0, spanDays: 0, approvalOk: true }, { gates: map }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+  eq(inner?.ok, true, 'EV-10：§6.2 口径（runGates + GATE_ORDER + 四道闸全放行）必须整体通过——普通提交不该被证据闸拦')
+  ok(!(inner?.trace ?? []).includes('evidence'),
+    'EV-10：§6.2 口径下证据闸**不得被执行**（trace 里不许出现 evidence；出现了 = 两个顺序搞混）')
+  const outer = (() => { try { return runOuterGates({ evidenceCount: EV_MIN_COUNT, spanDays: EV_MIN_SPAN, approvalOk: true }, { gates: map }) } catch (e) { return { __threw: String(e?.message ?? e) } } })()
+  eq(outer?.trace?.[0], 'evidence', 'EV-10：同一份 gates 走 runOuterGates 时，证据闸必须第一个执行（顺序表真的生效，不是摆设）')
+}
+
+/* ═══════════════════════════ 13. 汇总 ═══════════════════════════ */
 
 /* 结构性防空转（审核 v2 N-01 的通用形态）：声明了的节，必须真的产出过断言。
  * 之前 S7 整块因 `freeDims` 恒空而不执行，门禁却全绿——就是缺这一条。 */

@@ -3141,6 +3141,11 @@ t('TRIGGER_OWN：登记的 table 与 when 子句必须与 DDL 块一致（名称
 })
 
 t('§6.6 五道闸·反向：无审批输入 / 只给 `approved:true` / `approved:false` 一律拒（默认放行已废除）', () => {
+  // §6.6（E111 默认开）之后，`self.commit` 默认走外环：证据闸排在四闸**之前**。
+  // 本条的题材是**审批闸**（"缺少审批输入 ≠ 审批通过"），所以必须先把证据闸满足掉
+  // （≥3 条跨 ≥7 天，数字取自 §6.6 正文）——否则"被拒"会由证据闸给出，
+  // 这条断言就退化成空转：绿着，但鉴别力没了。证据闸自己的判据见 batch9-locks 的 S12（EV-1…EV-10）。
+  const EVIDENCE_OK = { evidenceCount: 3, spanDays: 8 }
   const api = API.createApi({ db: db2 })
   const cases = [
     ['什么都不给', {}],
@@ -3153,9 +3158,11 @@ t('§6.6 五道闸·反向：无审批输入 / 只给 `approved:true` / `approve
   for (const [label, meta] of cases) {
     const cand = api['self.propose']({ dim: 'warmth', value: 60 }, { idempotency_key: `gp${(seq += 1)}` }).data.candidateId
     let err = null
-    try { api['self.commit'](cand, { idempotency_key: `gc${(seq += 1)}`, ...meta }) } catch (e) { err = e }
+    try { api['self.commit'](cand, { idempotency_key: `gc${(seq += 1)}`, ...EVIDENCE_OK, ...meta }) } catch (e) { err = e }
     if (!err) bad.push(`${label}: 竟然通过了`)
     else if (err.code !== 'POLICY_DENIED') bad.push(`${label}: 拒绝码是 ${err.code}`)
+    // 归因：证据已给足，所以拒绝**必须**来自审批（含 evidence 说明证据闸抢走了失败）
+    else if (/evidence/i.test(String(err.message ?? ''))) bad.push(`${label}: 拒绝来自证据闸而不是审批闸（${err.message}）`)
   }
   ok(bad.length === 0, `${bad.join('；')}（缺少审批输入 ≠ 审批通过）`)
 })
@@ -3163,8 +3170,11 @@ t('§6.6 五道闸·正向：**策略层构造期**判定 not_required 时，正
   // Q1：审批策略只能由本地策略层决定（构造期配置），调用方/模型自报不算 —— 反向用例在同名"反向"那条里
   const api = API.createApi({ db: db2, approvalPolicy: 'not_required' })
   const cand = api['self.propose']({ dim: 'humor', value: 55 }, { idempotency_key: `hp${(seq += 1)}` }).data.candidateId
-  const r = api['self.commit'](cand, { idempotency_key: `hc${(seq += 1)}` })
-  ok(r && r.ok === true, '策略层判定"不需要审批"后仍被拦 —— 闸误伤正常路径')
+  // §6.6 的正向 = **五道闸**都过：证据（≥3 条跨 ≥7 天）+ 策略层 not_required + 其余三闸。
+  // 这里给真证据而**不用** `outerLoop:false` 绕过：标题说的就是"五道闸正向"，
+  // 用绕过开关就变成了"四道闸正向"，判据会名不副实（要放过它就没必要写这条）。
+  const r = api['self.commit'](cand, { idempotency_key: `hc${(seq += 1)}`, evidenceCount: 3, spanDays: 8 })
+  ok(r && r.ok === true, '策略层判定"不需要审批"且证据足够后仍被拦 —— 闸误伤正常路径')
   eq(typeof r.data.version, 'number', 'version 类型')
 })
 

@@ -255,9 +255,15 @@ const gateMapOf = (gates) => {
  * 何时改为默认强制需要一次判据基线迁移，属待办，**不得据此宣称 E111 已关闭**。
  */
 export function runOuterGates(input = {}, opts = {}) {
-  const gates = Array.isArray(opts.gates) ? opts.gates : []
-  const withEvidence = gates.some((g) => g && g.name === 'evidence') ? gates : [EVIDENCE_GATE, ...gates]
-  return runGates(input, { ...opts, gates: withEvidence })
+  // runGates 认两种形态（数组 / {name: gate} 对象），这里必须一致地归一化 ——
+  // 否则对象形态会被 `Array.isArray(...)?...:[]` 吃成空数组，退化成 GATE_MISSING（判据作者 D3）。
+  const src = opts.gates
+  const asArray = Array.isArray(src)
+    ? src
+    : (src && typeof src === 'object' ? Object.entries(src).map(([k, v]) => ({ name: k, ...(v || {}) })) : [])
+  const hasEvidence = asArray.some((g) => g && g.name === 'evidence')
+  const withEvidence = hasEvidence ? asArray : [EVIDENCE_GATE, ...asArray]
+  return runGates(input, { ...opts, gates: withEvidence, order: OUTER_LOOP_GATE_ORDER })
 }
 
 export function runGates(input = {}, opts = {}) {
@@ -272,13 +278,15 @@ export function runGates(input = {}, opts = {}) {
   let reason = null
 
 
-  for (const name of GATE_ORDER) {
+  // 顺序可注入（§6.6 外环需要在最前面加证据闸）；默认仍是 §6.2 的 GATE_ORDER
+  const order = Array.isArray(opts.order) && opts.order.length ? opts.order : GATE_ORDER
+  for (const name of order) {
     const g = gates[name]
     if (!g || typeof g.run !== 'function') {
       detail.push({ name, ran: false, ok: false, reason: 'GATE_MISSING' })
       return { ok: false, failedAt: name, reason: 'GATE_MISSING', trace, detail }
     }
-    const raw = g.run(input, { order: GATE_ORDER })
+    const raw = g.run(input, { order })
     const r = raw === true ? { ok: true } : raw === false ? { ok: false, reason: 'GATE_FALSE' } : (raw ?? { ok: false, reason: 'GATE_NO_RESULT' })
     trace.push(name)
     detail.push({ name, ran: true, ok: r.ok === true, reason: r.reason ?? null })

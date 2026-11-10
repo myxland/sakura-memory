@@ -5,7 +5,7 @@ import { assertConsolidatableEpistemic } from './epistemic.js'
 import { recordRelationshipEvent, applyRelationEvent } from './relation.js'
 import { applyDrift } from './persona.js'
 import { recordStumble, solidifySkill } from './learn.js'
-import { runOuterGates } from './locks.js'
+import { runOuterGates, EVIDENCE_GATE } from './locks.js'
 import { normalizeText, deriveEvidence } from './claims.js'
 import { runGates, DEFAULT_GATES, lockOfDim, TRAIT_DIMS } from './locks.js'
 import { passesGate as decayPassesGate, strengthAtT, lifecycleState } from './decay.js'
@@ -1201,6 +1201,19 @@ export function createApi(options = {}) {
     'self.commit'(candidateId, meta = {}) {
       ensureMeta(meta, true)
       if (!candidateId) throw mindErr(codeOf('NOT_FOUND', 'VALIDATION_ERROR'), '候选不存在', { reason: 'FIELD_OUT_OF_RANGE' })
+      // §6.6（E111）：证据闸**独立复核**，两个理由（判据作者 D1 / D4 实测）：
+      //   ① 防绕过：调用方可以注入 gates（含一个假的 evidence 闸）→ 若只靠注入的闸，等于没闸；
+      //   ② 防吃票：必须在**审批票原子消费之前**——否则"证据不足被拒"时票已被 status=used。
+      if (meta.outerLoop !== false) {
+        const giEv = meta.gateInputs ?? meta
+        const evVerdict = EVIDENCE_GATE.run({
+          evidenceCount: Number(giEv.evidenceCount ?? 0),
+          spanDays: Number(giEv.spanDays ?? 0),
+        })
+        if (evVerdict.ok !== true) {
+          throw mindErr('POLICY_DENIED', `闸门未过：evidence（${evVerdict.reason}）`)
+        }
+      }
 
       // §6.2 / §6.6：候选若指明**特质维**，走 persona.applyDrift（它是漂移的唯一写入路径，
       // 内部已按 §6.2 过五锁、按 §6.6 过漂移预算与成长弧），再落版本
@@ -1297,7 +1310,9 @@ export function createApi(options = {}) {
           evidenceCount: Number(meta.evidenceCount ?? gi.evidenceCount ?? 0),
           spanDays: Number(meta.spanDays ?? gi.spanDays ?? 0),
         }
-        const gr = meta.outerLoop === true
+        // §6.6（E111）：外环五道闸**默认开**；调用方若明确声明"本次不是外环提交"（`outerLoop: false`）
+        // 可跳过证据闸——但那是显式声明，不是默认行为（不得靠"忘了传证据"蒙过去）。
+        const gr = (meta.outerLoop !== false)
           ? runOuterGates(gateInput, { gates: meta.gates ?? DEFAULT_GATES })
           : runGates(gateInput, { gates: meta.gates ?? DEFAULT_GATES })
         if (gr.ok !== true) {

@@ -692,8 +692,11 @@ const METHOD_FIXTURES = {
   'self.commit': (c) => {
     // Q1：提交必须真票 → 票据相关字段要透传到 meta（`self.commit(candidateId, meta)` 的第二个实参）
     const extra = { candidateId: c.candidateId ?? 'cand_1' }
+    // §6.6（E111 默认开）：证据闸排在四闸之前，所以"合法输入"的夹具必须能表达**证据**
+    // （evidenceCount / spanDays）以及"本次不在外环"的显式声明（outerLoop:false）——
+    // 不透传这两组字段，夹具就表达不出 §6.6 的触发条件（= 正常路径被证据闸拦下 = 假失败）。
     for (const k of ['dim', 'requested', 'current', 'approvalTicket', 'actionHash', 'memoryIds',
-      'approved', 'gateInputs', 'gates', 'approvalLegacyOk']) {
+      'approved', 'gateInputs', 'gates', 'approvalLegacyOk', 'evidenceCount', 'spanDays', 'outerLoop']) {
       if (c[k] !== undefined) extra[k] = c[k]
     }
     if (c.commitTicket !== undefined && extra.approvalTicket === undefined) extra.approvalTicket = c.commitTicket
@@ -1123,9 +1126,14 @@ for (const m of DOC_METHODS.methods) {
     budget: { total: 2650 }, meta: APPROVAL_META(), ...makeSeam({ mode: 'ok' }),
   }
   // Q1 裁决：self.commit 必须真票 → 正常路径也要插一张票（不再有"不带闸输入即可提交"的通道）
+  // §6.6（E111 默认开）：`self.commit` 默认走**外环**，I-self.commit 说的就是"合法输入的正常路径"，
+  // 所以这里给**真证据**（≥3 条跨 ≥7 天，数字取自 §6.6 正文）——不用 `outerLoop:false` 绕过，
+  // 否则"正常路径必须成功"就变成了"绕过证据闸才成功"（那是另一回事，见 batch9-locks 的 S12）。
   if (name === 'self.commit') {
     insertCommitTicket(db, { id: 'ap_commit_i', candidateId: 'cand_1' })
     ctx.commitTicket = 'ap_commit_i'
+    ctx.evidenceCount = 3
+    ctx.spanDays = 8
   }
   const inv = invoke(name, ctx)
   apiOutcomes.set(name, inv)
@@ -2659,10 +2667,18 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
   }
   // C-10：§6.6「外环五道闸 → 提交」——闸必须在入口上真的跑（M-08 改成"始终跑闸"后，这条才有意义）
   {
+    /* §6.6（E111 默认开）之后的夹具口径：证据闸排在四闸**之前**，所以本块每条夹具都必须先满足
+     * 证据闸（≥3 条跨 ≥7 天），否则：
+     *   · C-10 / C-10d / C-10f 会因为"证据不足"红（红在证据上，不是红在票/策略上）；
+     *   · 更糟的是 C-10b/c/g/h / N-1…N-6 这些"审批必须拒"的断言会**空转**——它们照样是
+     *     POLICY_DENIED，但拒绝来自证据闸而不是审批闸（断言绿着，鉴别力没了）。
+     * 所以证据在这里是**前置条件**（固定掉），变量只留"票 / 策略"。证据闸自己的判据在
+     * batch9-locks 的 S12（EV-1…EV-10），本文件不重复锁它的阈值。 */
+    const EVIDENCE_OK = { evidenceCount: 3, spanDays: 8 }
     const commitWith = (extra) => {
       const db = freshDb()
       return callApi('self.commit',
-        [{ db, candidateId: 'cand_1', meta: { ...APPROVAL_META(), timestamp: T0, idempotency_key: `cm_${Object.keys(extra).join('_') || 'plain'}`, ...extra } }])
+        [{ db, candidateId: 'cand_1', meta: { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: `cm_${Object.keys(extra).join('_') || 'plain'}`, ...extra } }])
     }
     const plain = commitWith({})
     // ── Q1 裁决：提交必须真票。「不带闸输入即可提交成功」的预期**已删除**（人类原话：
@@ -2679,7 +2695,7 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
       const db = freshDb()
       const t = create ? insertCommitTicket(db, { id, ...ticketOpts }) : { id, actionHash: null }
       const meta = {
-        ...APPROVAL_META(), timestamp: T0, idempotency_key: `ct_${id}_${Object.keys(metaExtra).join('_') || 'x'}`,
+        ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: `ct_${id}_${Object.keys(metaExtra).join('_') || 'x'}`,
         approvalTicket: id, ...metaExtra,
       }
       const r = callApi('self.commit', [{ db, candidateId: 'cand_1', meta }])
@@ -2695,7 +2711,7 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
         const db = freshDb()
         if (typeof APIMOD.createApi !== 'function') return { missing: true, db }
         const inst = ctorPolicy === undefined ? APIMOD.createApi({ db }) : APIMOD.createApi({ db, approvalPolicy: ctorPolicy })
-        const meta = { ...APPROVAL_META(), timestamp: T0, idempotency_key: `cp_${ctorPolicy ?? 'none'}_${Object.keys(metaExtra).join('_') || 'x'}`, ...metaExtra }
+        const meta = { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: `cp_${ctorPolicy ?? 'none'}_${Object.keys(metaExtra).join('_') || 'x'}`, ...metaExtra }
         try { return { value: inst['self.commit']('cand_1', meta), db } } catch (e) { return { err: e, db } }
       }
       const pol = rawCommit('not_required')
@@ -2723,7 +2739,7 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
       const db = freshDb()
       const r = callApi('self.commit', [{
         db, candidateId: 'cand_1',
-        meta: { ...APPROVAL_META(), timestamp: T0, idempotency_key: 'ct_legacy', approvalLegacyOk: true },
+        meta: { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: 'ct_legacy', approvalLegacyOk: true },
       }])
       check(CAT.MISMATCH, 'C-10f 过渡开关 approvalLegacyOk=true → 放行（显式、可审计的一次性迁移路径；默认不认见 C-10g）',
         outcomeCode(r) === null, `code=${show(outcomeCode(r))}`)
@@ -2731,9 +2747,9 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     // 负向 ①：假票（布尔 / 空对象）
     {
       const db = freshDb()
-      const boolTicket = callApi('self.commit', [{ db, candidateId: 'cand_1', meta: { ...APPROVAL_META(), timestamp: T0, idempotency_key: 'ct_bool', approvalTicket: true } }])
+      const boolTicket = callApi('self.commit', [{ db, candidateId: 'cand_1', meta: { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: 'ct_bool', approvalTicket: true } }])
       check(CAT.MISMATCH, 'N-1 Q1：假票（`approvalTicket: true`）→ POLICY_DENIED', outcomeCode(boolTicket) === 'POLICY_DENIED', `code=${show(outcomeCode(boolTicket))}`)
-      const emptyTicket = callApi('self.commit', [{ db: freshDb(), candidateId: 'cand_1', meta: { ...APPROVAL_META(), timestamp: T0, idempotency_key: 'ct_empty', approvalTicket: {} } }])
+      const emptyTicket = callApi('self.commit', [{ db: freshDb(), candidateId: 'cand_1', meta: { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: 'ct_empty', approvalTicket: {} } }])
       check(CAT.MISMATCH, 'N-1b Q1：假票（空对象）→ POLICY_DENIED', outcomeCode(emptyTicket) === 'POLICY_DENIED', `code=${show(outcomeCode(emptyTicket))}`)
     }
     // 负向 ②：票不存在
@@ -2751,7 +2767,7 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
     {
       const db = freshDb()
       insertCommitTicket(db, { id: 'ap_twice' })
-      const m = (k) => ({ ...APPROVAL_META(), timestamp: T0, idempotency_key: k, approvalTicket: 'ap_twice' })
+      const m = (k) => ({ ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: k, approvalTicket: 'ap_twice' })
       const first = callApi('self.commit', [{ db, candidateId: 'cand_1', meta: m('ct_tw1') }])
       const second = callApi('self.commit', [{ db, candidateId: 'cand_1', meta: m('ct_tw2') }])
       check(CAT.MISMATCH, 'N-4 Q1：同一张票第二次提交 → POLICY_DENIED（单次使用）',
@@ -2763,7 +2779,7 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
       const t = insertCommitTicket(db, { id: 'ap_ah', actionHash: 'self.commit:cand_1:-:-' })
       const changed = callApi('self.commit', [{
         db, candidateId: 'cand_1',
-        meta: { ...APPROVAL_META(), timestamp: T0, idempotency_key: 'ct_ah', approvalTicket: 'ap_ah', actionHash: 'self.commit:cand_1:humor:0.46' },
+        meta: { ...APPROVAL_META(), ...EVIDENCE_OK, timestamp: T0, idempotency_key: 'ct_ah', approvalTicket: 'ap_ah', actionHash: 'self.commit:cand_1:humor:0.46' },
       }])
       const row = db.prepare('SELECT status FROM approval_requests WHERE id = ?').get('ap_ah')
       check(CAT.MISMATCH, 'N-5 Q1：action_hash 与本次提交动作不一致 → POLICY_DENIED', outcomeCode(changed) === 'POLICY_DENIED', `code=${show(outcomeCode(changed))}（票 hash=${show(t.actionHash)}）`)
