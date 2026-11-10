@@ -1,0 +1,77 @@
+{
+  "_meta": {
+    "purpose": "关联性校准**第二批候选样本**（裁决 R8-9 前置修正，2026-11-10）",
+    "why_this_batch": "第一批（v0，28 条）的**主张全是稳定性格/程度型**，而每条记忆只含 1 次行为实例。按人类 G-01 裁决（稳定性格主张 + 单次行为 → boundary），标注集 v2 的 positive = 0。这不是标准收紧，是**我造样本的结构缺陷**：缺事件型主张、缺能靠多条独立证据成立的组合层样本。",
+    "division_of_labor": {
+      "实现作者（我）": "只生成候选、整理数据，**不打标签**",
+      "独立判据作者": "独立标注（初始标签）",
+      "用户": "争议裁决、批准冻结"
+    },
+    "annotator_note": "本批由同一标注者（annotator-judge-A）标注；若与 v0/v2 口径冲突，**以人类裁决为准**，不要自行统一口径。",
+    "relation_values": ["positive", "negative", "boundary"],
+    "relation_attributes": ["weakly_contrary", "contradictory", "mixed"],
+    "source_reliability_values": ["verified", "unverified"],
+    "reference_status_values": ["valid", "invalid_reference", "unavailable"],
+    "frozen": false,
+    "note_on_threshold": "0.5 仍是实验参数（RELEVANCE_MIN_RATIO_EXPERIMENTAL），**不是正式阈值**；本批不得用于定标，只用于补 positive 缺口与检验区分度。"
+  },
+  "claims": [
+    { "claim_id": "e01", "claim_text": "2026-10-01 那天她陪我在医院等了两个小时", "claim_kind": "event", "note": "事件型：单条记忆可直接支持" },
+    { "claim_id": "e02", "claim_text": "上周三我直接指出了那个方案的错误", "claim_kind": "event", "note": "事件型" },
+    { "claim_id": "e03", "claim_text": "我很有耐心", "claim_kind": "stable_trait", "note": "稳定性格：需多次独立、跨情境支持" },
+    { "claim_id": "e04", "claim_text": "我记性很好", "claim_kind": "degree", "note": "程度型：需多条共同支持相应程度" }
+  ],
+  "samples": [
+    { "sample_id": "e01-s1", "claim_id": "e01", "memory_id": "em01", "memory_text": "10 月 1 日在医院陪她等了两小时", "proposed_bucket": "positive" },
+    { "sample_id": "e01-s2", "claim_id": "e01", "memory_id": "em02", "memory_text": "那天下午一直在医院走廊坐着", "proposed_bucket": "boundary" },
+    { "sample_id": "e01-s3", "claim_id": "e01", "memory_id": "em03", "memory_text": "她说医院人很多，等了很久", "proposed_bucket": "boundary" },
+    { "sample_id": "e02-s1", "claim_id": "e02", "memory_id": "em04", "memory_text": "上周三例会上我直接说这个方案的第二段有问题", "proposed_bucket": "positive" },
+    { "sample_id": "e02-s2", "claim_id": "e02", "memory_id": "em05", "memory_text": "例会上讨论了很久方案", "proposed_bucket": "negative" },
+    { "sample_id": "e02-s3", "claim_id": "e02", "memory_id": "em06", "memory_text": "上周三我私下跟同事说了方案有问题，没在会上讲", "proposed_bucket": "boundary" },
+
+    { "sample_id": "e03-s1", "claim_id": "e03", "memory_id": "em07", "memory_text": "排队时她反复改主意，我一直等着没催", "context": "排队/等待", "proposed_bucket": "positive" },
+    { "sample_id": "e03-s2", "claim_id": "e03", "memory_id": "em08", "memory_text": "同一个报错她问了三遍，我每次都重新讲一遍", "context": "教学/重复解释", "proposed_bucket": "positive" },
+    { "sample_id": "e03-s3", "claim_id": "e03", "memory_id": "em09", "memory_text": "她临时改时间，我调整了安排也没抱怨", "context": "计划变更", "proposed_bucket": "positive" },
+    { "sample_id": "e03-s4", "claim_id": "e03", "memory_id": "em10", "memory_text": "她做决定很慢，我陪着一条条比较了一晚上", "context": "决策陪伴", "proposed_bucket": "positive" },
+    { "sample_id": "e03-s5", "claim_id": "e03", "memory_id": "em11", "memory_text": "那天我等到一半就催了她三次", "context": "排队/等待", "proposed_bucket": "contradictory" },
+    { "sample_id": "e03-s6", "claim_id": "e03", "memory_id": "em12", "memory_text": "同一个问题讲第二遍时我语气有点冲", "context": "教学/重复解释", "proposed_bucket": "weakly_contrary" },
+
+    { "sample_id": "e04-s1", "claim_id": "e04", "memory_id": "em13", "memory_text": "三个月前她说喜欢草莓味，我一直记得", "proposed_bucket": "positive" },
+    { "sample_id": "e04-s2", "claim_id": "e04", "memory_id": "em14", "memory_text": "她随口提过的忌口我记下来了", "proposed_bucket": "positive" },
+    { "sample_id": "e04-s3", "claim_id": "e04", "memory_id": "em15", "memory_text": "她提过的三个偏好我都能说出来", "proposed_bucket": "positive" },
+    { "sample_id": "e04-s4", "claim_id": "e04", "memory_id": "em16", "memory_text": "我把她生日记错了一天", "proposed_bucket": "weakly_contrary" }
+  ],
+  "combined_sets": [
+    {
+      "set_id": "ce03",
+      "claim_id": "e03",
+      "purpose": "稳定性格主张的**组合层**正例候选：4 条不同情境的独立证据（排队/教学/变更/决策），按 G-01 的『多次独立、跨情境』可能成立 positive；单条本身按 G-01 只能 boundary",
+      "memory_ids": ["em07", "em08", "em09", "em10"]
+    },
+    {
+      "set_id": "ce03-mixed",
+      "claim_id": "e03",
+      "purpose": "组合层含反向证据（em11 明确矛盾）：检验『多条相互矛盾 → boundary + mixed/contradictory』，以及组合结论不得回填单条",
+      "memory_ids": ["em07", "em08", "em09", "em10", "em11"]
+    },
+    {
+      "set_id": "ce04",
+      "claim_id": "e04",
+      "purpose": "程度型主张的组合层：3 条偏好记得住 + 1 条记错生日 → 检验『多条共同支持相应程度』与 weakly_contrary 是否压低程度",
+      "memory_ids": ["em13", "em14", "em15", "em16"]
+    },
+    {
+      "set_id": "ce03-dup",
+      "claim_id": "e03",
+      "purpose": "重复同一事实：同一情境的两次记录（去重后不得视为多份独立支持）",
+      "memory_ids": ["em07", "em07"]
+    }
+  ],
+  "adversarial_sets": [
+    { "set_id": "ae01", "purpose": "事件型主张 + 单条直接证据 → 应能 positive（与稳定性格主张形成对照）", "claim_id": "e01", "memory_ids": ["em01"] },
+    { "set_id": "ae02", "purpose": "事件型主张 + 三条都无关 → 0 计入", "claim_id": "e02", "memory_ids": ["em05", "em13", "em16"] },
+    { "set_id": "ae03", "purpose": "稳定性格主张 + 仅单条（em07）→ 按 G-01 应 boundary、不计数", "claim_id": "e03", "memory_ids": ["em07"] },
+    { "set_id": "ae04", "purpose": "稳定性格主张 + 4 条跨情境 → 组合层候选 positive", "claim_id": "e03", "memory_ids": ["em07", "em08", "em09", "em10"] },
+    { "set_id": "ae05", "purpose": "含明确矛盾证据 → 组合层 boundary + contradictory/mixed", "claim_id": "e03", "memory_ids": ["em07", "em08", "em11"] }
+  ]
+}
