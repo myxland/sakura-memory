@@ -180,6 +180,18 @@ export function toErrorResponse(err, { requestId = null } = {}) {
   return { http: e.http, body: e.toResponse() }
 }
 
+/**
+ * §9.3 失败信封（**五字段齐全**）：{ code, reason_code, message, retryable, request_id }
+ * 为什么单独有这一层：`toErrorResponse` 面向 HTTP（带 http 状态），
+ * 而插件内调用返回 `{ok:false, data:null, error:{...}}`。两者必须**同源**，不许各写一份。
+ */
+export function failEnvelope(err, { requestId = null, includeDetails = true } = {}) {
+  const { http, body } = toErrorResponse(err, { requestId })
+  const out = { ok: false, data: null, error: { ...body }, http }
+  if (!includeDetails) delete out.error.details
+  return out
+}
+
 /** §9.3「公共码新增必须版本化」——目录版本标识 */
 export const ERROR_CODE_VERSION = '9.3/v3.2.6'
 export const PUBLIC_CODE_VERSION = ERROR_CODE_VERSION

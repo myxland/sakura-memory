@@ -549,6 +549,18 @@ export const RESERVED_EXPORTS = Object.freeze({
   'registry.js:API_TIERS': 'Q4 裁决登记：13 个方法的三档公开边界（口径常量，供宿主与判据读）',
   'registry.js:API_TIER_STATUS': 'Q4 裁决的三态（decided / implementation pending / verification pending），供状态台账读',
   'api.js:WRITE_METHODS': '口径清单：有副作用的方法（8 个带 key + H-10 的 maintain），供宿主/判据核对权限与审计面',
+  // 备份保留期与墓碑重放（A-10 加严）：只读规划，不写库
+  'backup.js:planRestore': '恢复计划（可恢复/被墓碑挡住/超期），纯规划不写库；由管理员恢复流程调用',
+  'backup.js:replayTombstones': '墓碑重放：回答"备份里哪些 id 已被删除"，只读',
+  'backup.js:backupAgeState': '备份年龄与超期判定（保留期 30 天，逻辑时钟）',
+  'backup.js:BACKUP_RETENTION_DAYS': 'A-10：备份保留期天数（运维常量，不是 §11 的 16 键）',
+  'backup.js:BACKUP_RETENTION_SOURCE': '保留期策略来源（指向 security.js 的唯一定义，避免同名导出两份）',
+  // 最小 HTTP 层（A1）：只承诺 GET /api/diag/boot
+  'server.js:createServer': '创建只读诊断 HTTP server（不 listen，由调用方决定端口与生命周期）',
+  'server.js:listenEphemeral': '测试用：listen 到 127.0.0.1:0 并返回 {server,url,close}',
+  'server.js:authorize': '鉴权：有 token 时校验 Bearer；无 token 时只允许回环地址',
+  'server.js:DIAG_ROUTE': '唯一对外路由的声明（与 route-diag.ROUTES 同源）',
+  'embedding.js:backfill': 'B4：补算缺失向量（异步；assemble/maintain 都是同步的，故单独入口）',
   // V（向量）通道的本地推理供给层：以下导出**由宿主/维护任务调用**，core 内部只用到 loadEmbeddings
   'embedding.js:embedText': '文本 → 512 维归一向量（本地 ONNX 模型；assemble 是同步函数，queryVector 由调用方先算）',
   'embedding.js:embedTexts': '批量版本（顺序执行，失败项为 null 而不是零向量）',

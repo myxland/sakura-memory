@@ -171,3 +171,23 @@ export function missingEmbeddingIds(db, model = MODEL_ID, limit = 200) {
     ORDER BY m.id LIMIT ?`).all(model, Number(limit) || 200)
   return rows.map((r) => String(r.id))
 }
+
+/**
+ * B4：补算缺失向量（**异步**，由宿主/调度调用；`assembleContext` 与 `memory.maintain` 都是同步的，不能在里面 await）。
+ *
+ * @returns {{ scanned:number, embedded:number, failed:number, model:string }}
+ */
+export async function backfill(db, { limit = 200, model = MODEL_ID, at = new Date(0).toISOString(), textOf = null } = {}) {
+  const ids = missingEmbeddingIds(db, model, limit)
+  let embedded = 0
+  let failed = 0
+  for (const id of ids) {
+    const row = (() => { try { return db.prepare('SELECT id, gist, detail FROM memories WHERE id = ?').get(id) } catch { return null } })()
+    const text = textOf ? textOf(row) : `${String(row?.gist ?? '')}\n${String(row?.detail ?? '')}`.trim()
+    const v = await embedText(text || id)
+    if (!v) { failed += 1; continue }
+    saveEmbeddings(db, [{ memoryId: id, vec: v }], model, at)
+    embedded += 1
+  }
+  return { scanned: ids.length, embedded, failed, model }
+}

@@ -100,6 +100,8 @@ const nowOf = (p) => p.now ?? p.at ?? new Date(Number(p.nowMs ?? 0)).toISOString
 
 /** 统一返回信封（§9.1） */
 export const okEnvelope = (data) => ({ ok: true, data, error: null })
+/** §9.3 失败信封（与 okEnvelope 同源；A2 裁决要求五字段齐全，判据可断 K-08c） */
+export { failEnvelope } from './errors.js'
 
 /** 幂等表：有副作用的方法（§9.1） */
 export const IDEMPOTENT_METHODS = Object.freeze([
@@ -137,7 +139,7 @@ const API_CATALOG_META = Object.freeze({
   // 因此不要求 `idempotency_key`（它不会因为重跑而产生重复副作用）。
   'memory.maintain': Object.freeze({
     input: ['nowMs'],
-    output: ['at', 'nowMs', 'checked', 'transitioned', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
+    output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'weakest', 'pack', 'steps', 'degraded', 'ok'],
     // **天然幂等**（同 db + 同 nowMs 结果确定）→ 与 8 个写方法同列 `idempotent:true`；
     // 但**不要求** `idempotency_key`（`requiresIdempotencyKey:false`），因此不进"缺 key 必须报错"那 8 个的检查。
     idempotent: true,
@@ -752,11 +754,21 @@ export function createApi(options = {}) {
         push('rebuild_indexes', true, 'skipped:not_requested')
       }
 
+      // ⑥b B4：向量缺口只**报告**不代算（embedText 是异步的，本方法是同步的；
+      // 真正的补算入口是 `core/embedding.js#backfill`，由宿主/调度调用）。
+      let embeddingsMissing = null
+      try {
+        const row = db.prepare("SELECT COUNT(*) c FROM memories m LEFT JOIN memory_embeddings e ON e.memory_id = m.id WHERE e.memory_id IS NULL AND m.status IN ('active','dormant')").get()
+        embeddingsMissing = Number(row?.c ?? 0)
+        push('embeddings_scan', true, `missing=${embeddingsMissing}`)
+      } catch (e2) { push('embeddings_scan', false, String(e2.message)); embeddingsMissing = null }
+
       // ⑦ 维护状态可观测（state_kv）
       const result = {
         at, nowMs: clock,
         checked: rows.length,
         transitioned: { dormant: moved.toDormant, archived: moved.toArchived },
+        embeddingsMissing,
         weakest: scored.slice().sort((a, b) => a.strength - b.strength).slice(0, 5)
           .map((x) => ({ id: x.id, strength: Number(x.strength.toFixed(6)), stateAt: x.stateAt })),
         pack,
