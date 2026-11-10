@@ -957,7 +957,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
       contextComplete: true,
       layers: segments.map((s) => SEGMENT_LAYERS[s.key] ?? s.key), refs, excluded,
       prefix: prefixText, tail: tailText, text, segments, cuts,
-      compaction, cutTrace: ladderTrace, g2Aggregate, recalledTouched: touched.counted,
+      compaction, cutTrace: ladderTrace, g2Aggregate, accessGate, recalledTouched: touched.counted,
       cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated,
       budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
       contentBudgetExceeded, segmentQuotaExceeded,
@@ -1058,6 +1058,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     // E-1：裁剪账本 + 配额/内容预算的分离记账（裁决③）
     cutTrace: ladderTrace,
     g2Aggregate,
+    accessGate,
     recalledTouched: touched.counted,
     cutSummary, budgetStatus, budgetOk: budgetStatus === 'within', protectedIntact, protectedDisplayTruncated, snapshotItemFailures, snapshotCommitted,
     budgetSplit: { quotaSum: Number(budget.quotaSum ?? 0), contentBudget, used: finalUsed },
