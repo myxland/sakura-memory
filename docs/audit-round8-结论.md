@@ -125,6 +125,6 @@ SELF_CHECK_CAPABILITIES.profile_valid = {
 | §6.5 习惯链 | ✅ 命中证据化（routine+reward）、防重放、升格可达 |
 | §6.6 自我声称激活 | ✅ 证据化 + **R8-2 裁决**：`evidence_refs` + 派生计数 + 关联性/有效性两道校验 |
 | §8.2 反复踩坑→固化技能 | ✅ stumbles 闭环 |
-| **E111 证据闸** | ⚠️ **部分关闭**：闸对象已补（`EVIDENCE_GATE` + `OUTER_LOOP_GATE_ORDER` + `runOuterGates`），`self.commit` 支持 `meta.outerLoop` 启用；**默认强制仍未开**（需判据基线迁移） |
+| **E111 证据闸** | ✅ **已关闭**：`EVIDENCE_GATE` + `OUTER_LOOP_GATE_ORDER` + `runOuterGates`；`runGates` 支持注入顺序（原来按固定 GATE_ORDER 迭代 → 证据闸永不执行）；`self.commit` **默认走外环**，证据闸在开头独立复核且先于票消费；EV-1…EV-10（88 条）｜修掉 D1–D4 |
 | §12.6 24 项文档一致性 | ⏳ 未做 |
 | 177 个零调用者导出 | ⚠️ 已出逐条处置（A 58 / B 20 / C 77 / D 22），D 桶与 W-1/W-2/W-4 已处理一部分 |
