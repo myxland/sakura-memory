@@ -101,6 +101,7 @@ const UNDECIDED = [
   '【登记·待裁决（OB 节发现，2026-11-10）】`memory.maintain` 的出参键集出现**两套口径**：文档 §9.1 第 14 行只给 10 键（`at, nowMs, checked, transitioned, embeddingsMissing, weakest, pack, steps, degraded, ok`）；实现 `API_CATALOG_META["memory.maintain"].output` 现在声明 **13 键**（多 `reinforced` / `outbox` / `outboxResult`），且这三键放在 `output`（=文档键集位）而**不是** `extraOutput`（本项目"文档外键必须走 extraOutput"的纪律）。同时判据侧 `I-<方法>` 循环用的是 `DOC_EXPECT[name]`（不含 maintain）→ 对第 14 个方法走的是"文档未定义键集"分支，只校验"声明=实际"，于是**"文档键集"这条线对 maintain 完全空转**。三选一：① 文档 §9.1 补这 3 键；② 实现把它们移到 `extraOutput`；③ 判据把 `DOC_EXPECT_AUTHORIZED` 接进 `I-` 循环（会立刻红）。OB-10b/c/g 只锁"出参真的带 outbox/outboxResult 且被显式声明"，不替你选。',
   '【登记·docStatus: self_declared（T 节，2026-11-10）】**"ctx / meta / turn 三者都不给时间"落 `1970-01-01T00:00:00.000Z`**：文档 §9.1 只说"逻辑时刻由宿主给"，未规定"一个都不给"该怎么办；实现取 `?? new Date(0).toISOString()` 静默兜底。T-5 如实锁这个**自设口径**（写成绿、消息里标明"这是自设口径、非文档规定"），T-5c 另锁"epoch 证据不得骗过声称激活"（陈旧行守卫）。要不要改成抛 `VALIDATION_ERROR`（fail-closed）属裁决项：抛错的代价是"宿主没给时间"从静默降级变成整轮 encode 失败；不抛的代价是"1970 行"会永久留在库里。判据不替你选，两种都已被 T-5/T-5c 区分得开（变异 M4 实测：改成抛错 → 只 T-5 一条红）。',
   '【登记·已知局限（T 节）】`encode` 判定"ctx 有没有给时间"用的是**哨兵比较**：`fromCtx !== "1970-01-01T00:00:00.000Z"` 才认 ctx 的值（`core/api.js` encode 的 `at`）。后果：调用方**显式**把 `ctx.now` 设成 epoch（=1970）时，会被当成"没给"，从而被 `meta.timestamp` 覆盖。这个口子在"不允许无声回落 epoch"的语义下是自洽的（显式 epoch 与缺省 epoch 无法区分本身就是实现选择），但它意味着「`ctx.now` 严格优先于 `meta.timestamp`」有一个例外。T-3 只锁"ctx 与 meta 都给**真实时刻**时的优先级"，不锁 epoch 这个特例 —— 若将来改成"显式给了就用哨兵之外的方式记录"，T-3 不需改。',
+  '【登记·已知不一致（T 节，2026-11-10）】`claims.refValidityOf` 声明"四态无效"（deleted / forgotten / tombstoned / quarantined），但 `schema.sql` 的 `memories.status` CHECK 只允许 `candidate / active / dormant / superseded / archived / deleted` 六值 → **后三态当前不可由 schema 产生**（那三个分支是防御性死分支；被拒的候选进 `quarantine` 表，不会变成 status=quarantined 的记忆）。T-12a 用 `PRAGMA ignore_check_constraints` 绕过 CHECK 锁"实现声明的契约"，T-12d 如实登记这一不一致。两条出路：① `status` CHECK 补上这三值（若将来真有这些生命周期）；② `refValidityOf` 收窄到 `deleted` 并注明其余为预留。',
   '【登记·已知局限（OB 节）】§9.2 默认消费路径：`processOutbox` 对**没有 handler** 的类型是"记 `unhandled` + 直接标 `done`"（`events.js` 的 `typeof h !== "function"` 分支）。后果：`outboxStats()` 的 `done` **混计**了"真的投递成功"与"根本没人处理"，且 `unhandled` 只存在于**当次** `outboxResult` 里，事后（换一个进程再看库）无法区分。OB-11 只锁"不得静默丢弃（必须能在当次出参里归因）"；若要事后可查，应写 `last_error=no_handler` 或给一个独立状态。',
 ]
 
@@ -4003,6 +4004,91 @@ boundsCheck('memory.decay', 'reviewDiscount', 0, 1, '§5.3「折扣」∈ [0,1]'
       check(CAT.MISMATCH, 'T-10c 关联性可复算：相关文本 ratio ≥0.5 判定 ok、无关文本 ratio=0 判定不 ok（口径唯一来源 claims.js）',
         relOk?.ok === true && Number(relOk?.ratio) >= 0.5 && relBad?.ok === false && Number(relBad?.ratio) === 0,
         `相关=${show(relOk)} 无关=${show(relBad)}`)
+    })
+
+    // T-11 关联性阈值的边界（含等号）：minRatio = 0.5 是**自设**阈值，不是文档数字
+    // 为什么必须钉边界：0.5 一旦被"顺手改成 >"，"正好过半"的证据会静默失格；
+    // 而它又没有文档出处（§6.6 只说"关联性校验"，没给比例）→ 判据既锁边界也标注来源。
+    tBlock('T-11', '关联性阈值边界', () => {
+      // claim「我很有耐心」→ 4 个 bigram：我很 / 很有 / 有耐 / 耐心
+      const half = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很很有')      // 命中 2/4 = 0.5（正好一半）
+      const quarter = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很')        // 命中 1/4 = 0.25
+      const strict = CLAIMS_T.relevanceOf(CLAIM_TEXT, '我很很有', { minRatio: 0.5001 })
+      check(CAT.MISMATCH, 'T-11a 边界含等号：ratio 恰好 0.5（2/4）→ ok = true（阈值比较是 >=，不是 >）',
+        Number(half?.ratio) === 0.5 && half?.ok === true, `ratio=${show(half?.ratio)} ok=${show(half?.ok)}`)
+      check(CAT.MISMATCH, 'T-11b 边界另一侧：ratio 0.25（1/4）→ ok = false（"过半"不是"有一点就算"）',
+        Number(quarter?.ratio) === 0.25 && quarter?.ok === false, `ratio=${show(quarter?.ratio)} ok=${show(quarter?.ok)}`)
+      check(CAT.MISMATCH, 'T-11c 严格小于不通过：同一个 ratio=0.5 的文本，minRatio 抬到 0.5001 → ok = false',
+        Number(strict?.ratio) === 0.5 && strict?.ok === false, `ratio=${show(strict?.ratio)} ok=${show(strict?.ok)}`)
+      check(CAT.MISMATCH, 'T-11d 默认阈值（不传 minRatio）就是 0.5 → 0.5 过 / 0.25 不过（口径标注：minRatio=0.5 是**实现自设阈值**、非文档规定，§6.6 未给比例；判据只锁"边界含等号 + 可复算"）',
+        half?.ok === true && quarter?.ok === false,
+        `默认阈值实测：0.5 → ${show(half?.ok)}，0.25 → ${show(quarter?.ok)} ｜ 来源：core/claims.js relevanceOf 的默认参数 { minRatio = 0.5 }`)
+    })
+
+    // T-12 引用有效性：deleted / forgotten / tombstoned / quarantined **四态都算无效**
+    // 实现里是四个字符串并列；判据逐态点名，删掉其中任何一个都会红（否则"已删除的证据"能继续凑数）。
+    // 注意（实测发现的不一致）：schema 的 `status` CHECK 只有
+    //   candidate / active / dormant / superseded / archived / deleted 六值
+    // → `forgotten` / `tombstoned` / `quarantined` 目前**原生写不进去**（那三个分支是防御性死分支）。
+    // 判据的处理：用 `PRAGMA ignore_check_constraints` 绕过 CHECK，锁"实现声明的契约"；
+    // 并把"三态当前不可达"单列 T-12d 如实登记 —— 不因为死分支就假装它被覆盖了。
+    tBlock('T-12', '引用有效性四态', () => {
+      const db = freshDb()
+      const STATES = ['deleted', 'forgotten', 'tombstoned', 'quarantined']
+      // ① 先核"能不能原生写进去"（这条同时是"死分支"的证据）
+      const nativeWritable = []
+      for (const st of ['forgotten', 'tombstoned', 'quarantined']) {
+        try { insertMemory(db, { id: `nat_${st}`, status: st }); nativeWritable.push(st) } catch { /* CHECK 拦下 = 预期 */ }
+      }
+      // ② 绕过 CHECK，逐态核契约
+      db.exec('PRAGMA ignore_check_constraints = ON')
+      const bad = []
+      for (const st of STATES) {
+        const id = `seed_${st}`
+        insertMemory(db, { id, gist: '很有耐心地解释了三遍', detail: '耐心', status: st, created_at: iso(T_A), updated_at: iso(T_A) })
+        const v = CLAIMS_T.refValidityOf(db, id)
+        const dv = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: id }])
+        if (v?.ok !== false || !v?.reason || Number(dv?.count) !== 0) {
+          bad.push(`${st}: refValidityOf=${show(v)} deriveCount=${show(dv?.count)}`)
+        }
+      }
+      // ③ 反向对照：同样内容但 status='active' → 必须有效且计入（证明"是状态拦的，不是内容拦的"）
+      insertMemory(db, { id: 'seed_ok', gist: '很有耐心地解释了三遍', detail: '耐心', created_at: iso(T_A), updated_at: iso(T_A) })
+      const okV = CLAIMS_T.refValidityOf(db, 'seed_ok')
+      const okD = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_ok' }])
+      db.exec('PRAGMA ignore_check_constraints = OFF')
+
+      check(CAT.MISMATCH, 'T-12a deleted / forgotten / tombstoned / quarantined 四态逐态无效（ok=false + 有 reason + deriveEvidence 不计入）',
+        bad.length === 0, bad.join(' ｜ '))
+      check(CAT.MISMATCH, 'T-12b 反向对照：同样文本、status=active → 有效且计入 1（拦下四态的是状态，不是内容）',
+        okV?.ok === true && Number(okD?.count) === 1, `refValidityOf=${show(okV)} count=${show(okD?.count)}`)
+      // 第五态：引用指向**不存在**的记忆
+      const ghost = CLAIMS_T.refValidityOf(db, 'seed_不存在')
+      const ghostD = CLAIMS_T.deriveEvidence(db, CLAIM_TEXT, [{ memory_id: 'seed_不存在' }])
+      check(CAT.MISMATCH, 'T-12c 引用指向不存在的记忆 → 无效、不计入（裁决："引用指向不存在…不计入"）',
+        ghost?.ok === false && Number(ghostD?.count) === 0, `refValidityOf=${show(ghost)} count=${show(ghostD?.count)}`)
+      check(CAT.SELF, 'T-12d 登记：forgotten / tombstoned / quarantined **三态当前不可由 schema 产生**（status CHECK 只允许六值）→ 实现里那三个分支是防御性死分支；要么 schema 补值、要么 claims.js 收窄（本判据用 PRAGMA 锁契约，不因此判红）',
+        nativeWritable.length === 0, `原生可写进去的三态=${show(nativeWritable)}（空 = 三态都写不进去）`)
+    })
+
+    // T-13 旧数据迁移（docs/R8-2-迁移与兼容策略.md）：R8-2 之前的行没有 evidence_refs，
+    // 只有历史 evidence_count。这类行**不得**因为"历史 count=3 且跨度 8 天"就被激活。
+    // 这是"升级不误激活"的唯一保障，也是"派生 vs 独立事实"最尖锐的一处。
+    tBlock('T-13', '旧数据（evidence_refs 为空但 evidence_count>0）', () => {
+      const db = freshDb()
+      const api = tApi(db)
+      db.prepare(`INSERT INTO self_claims (id, text, evidence_count, first_seen_at, last_seen_at, weight, active)
+                  VALUES (?,?,?,?,?,0,0)`).run('sc_legacy', CLAIM_TEXT, 3, iso(T_A), iso(T_B))
+      const before = db.prepare("SELECT * FROM self_claims WHERE id = 'sc_legacy'").get()
+      const m = api['memory.maintain'](T_B + 3600000, {})
+      const after = db.prepare("SELECT * FROM self_claims WHERE id = 'sc_legacy'").get()
+      check(CAT.MISMATCH, 'T-13a 旧行（refs=[] / 历史 count=3 / 跨度 8 天）→ maintain 后 active = 0（升级不得误激活）',
+        Number(after?.active) === 0 && Number(m?.data?.claimsActivated) === 0,
+        `active=${show(after?.active)} claimsActivated=${show(m?.data?.claimsActivated)} span=${show(spanOf(after))}`)
+      check(CAT.MISMATCH, 'T-13b 旧行的 evidence_count 被重算成 0（历史数字不再是事实来源）',
+        Number(after?.evidence_count) === 0, `evidence_count 前=${show(before?.evidence_count)} 后=${show(after?.evidence_count)}`)
+      check(CAT.MISMATCH, 'T-13c 旧行的 evidence_refs 仍为空数组（没凭空编造引用）',
+        same(refsOf(after), []) && String(after?.evidence_refs) === '[]', `evidence_refs=${show(after?.evidence_refs)}`)
     })
   }
 }

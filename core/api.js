@@ -274,9 +274,14 @@ export function createApi(options = {}) {
       // 逻辑时刻：优先 ctx/meta 的显式值；**不能无声回落到 epoch**
       // （实测过：宿主只给 meta.timestamp 时 `nowOf(ctx)` 得到 1970，
       //  习惯/声称的证据时间全错 → "跨 ≥7 天"这类判定永远不成立，接线了但不发生）
+      // 判据作者指出的一处自洽例外：原来用"哨兵字符串比较"判断 ctx 有没有给时间，
+      // 于是调用方**显式**把 ctx.now 设成 1970 会被当成"没给"。现在改成**按存在性**判断。
       const at = (() => {
-        const fromCtx = nowOf(ctx)
-        if (fromCtx && fromCtx !== '1970-01-01T00:00:00.000Z') return String(fromCtx)
+        const ctxHasTime = ctx && (Object.hasOwn(ctx, 'now') || Object.hasOwn(ctx, 'at') || ctx.nowMs != null)
+        if (ctxHasTime) {
+          const v = nowOf(ctx)
+          if (v) return String(v)
+        }
         const fromMeta = meta.at ?? meta.timestamp
         if (fromMeta) return String(fromMeta)
         return String(nowOf(turn) ?? new Date(0).toISOString())

@@ -52,7 +52,17 @@ export function relevanceOf(claimText, memoryText, { minRatio = 0.5 } = {}) {
   return { ok: ratio >= minRatio, ratio: Number(ratio.toFixed(4)), hit, need: claim.length }
 }
 
-/** 记忆是否"当前有效"（存在、未删除、未隔离、可访问） */
+/**
+ * 记忆是否"当前有效证据"（存在、未删除、未被取代、可访问）。
+ *
+ * 可达状态说明（判据作者 T-12d 实测）：`schema.sql` 的 `memories.status` CHECK 只允许
+ * `candidate / active / dormant / superseded / archived / deleted` ——
+ * `forgotten / tombstoned / quarantined` **原生写不进去**（被拒候选进 `quarantine` 表）。
+ * 因此这里：
+ *   · 有效：active / dormant / archived（归档仍保留原文，可作证据）
+ *   · 无效：deleted（已删）、superseded（已被纠正，内容过时，不得当证据）、candidate（尚未成立）
+ *   · 其余三个名字保留在判断里（防御性），但**不可达**，不得据此宣称"覆盖了四态"。
+ */
 export function refValidityOf(db, memoryId) {
   try {
     const row = db.prepare('SELECT id, status, gist, detail FROM memories WHERE id = ?').get(String(memoryId))
@@ -62,6 +72,9 @@ export function refValidityOf(db, memoryId) {
       return { ok: false, reason: `MEMORY_${status.toUpperCase()}` }
     }
     if (status === 'quarantined') return { ok: false, reason: 'MEMORY_QUARANTINED' }
+    // superseded：原内容已被纠正覆盖 —— 拿它当证据等于用旧事实支撑新声称
+    if (status === 'superseded') return { ok: false, reason: 'MEMORY_SUPERSEDED' }
+    if (status === 'candidate') return { ok: false, reason: 'MEMORY_CANDIDATE' }
     return { ok: true, row }
   } catch {
     return { ok: false, reason: 'MEMORY_UNREADABLE' }
