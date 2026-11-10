@@ -2983,6 +2983,10 @@ function walkFiles(dir, out = []) {
     if (e.isDirectory()) {
       if (/^(node_modules|\.git|_attic|_backup|_inbox|test|dist|build)$/.test(e.name)) continue
       walkFiles(p, out)
+    } else if (/\.(pack|zip|gz|tar|bin)$/i.test(e.name)) {
+      // 排除的是**产物**（二进制/归档包），不是"归档目录"：见 T-03b 的分工说明。
+      // 注：本函数只收源码扩展名，`.pack` 原本就进不来；这里显式跳过，防止将来放宽扩展名时踩到。
+      continue
     } else if (/\.(js|mjs|cjs|ts|tsx)$/.test(e.name)) out.push(p)
   }
   return out
@@ -3031,6 +3035,28 @@ if (!FOUND.checkDecl) {
       + `"引用多个 key"的合法消费者不得误红｜定义处 ${definers.length} 个：`
       + `${fmt(definers.map((f) => path.relative(REPO, f)))}；定义出现次数 ${totalDefs}（应为 ${keys.length}，`
       + '多出来的就是第二份定义，哪怕在同一个文件里）')
+
+    // ── T-03b（分工，人类裁决）──────────────────────────────────────────────
+    // 排除的应当是**产物**（`*.pack`/`*.zip`…，见 walkFiles），而**不是**"归档目录"：
+    //   · 归档里是二进制/文本产物 → 不参与扫描，不误红；
+    //   · 归档里放进一份活动代码副本（如旧 `assembly.js`）→ **必须红**，那正是"第二份定义"。
+    // 所以这里不看目录名，只看"源码文件是否落在允许的目录里"。
+    {
+      const srcRel = files.map((f) => path.relative(REPO, f).replace(/\\/g, '/'))
+      const outsideCore = srcRel.filter((rel) => !/^(core|test|scripts)\//.test(rel))
+      ok('T-03b', outsideCore.length === 0,
+        `§12.6 #14 源码只允许出现在 core/（+ test/、scripts/）；其余位置出现源码即视为"活动代码副本"`
+        + `｜越界 ${outsideCore.length} 个：${fmt(outsideCore)}`
+        + '（产物 `*.pack` 已在 walkFiles 里按扩展名排除，与此条分工不同）')
+      // T-03c：允许存在的 scripts/ 不得成为"第二份定义"的藏身处
+      const scriptsDefs = files.filter((f) => /[\\/]scripts[\\/]/.test(f))
+        .reduce((a, f) => a + keys.reduce((x, k) => x + defCount(content.get(f) || '', k), 0), 0)
+      const hasScripts = files.some((f) => /[\\/]scripts[\\/]/.test(f))
+      ok('T-03c', scriptsDefs === 0,
+        `§12.6 #14 scripts/ 里不得定义自检清单（定义出现 ${scriptsDefs} 次；`
+        + `scripts/ ${hasScripts ? '存在' : '当前不存在，本条在它出现时生效'}）`
+        + '——T-03b 允许 scripts/ 存在，这条保证它不是放宽后的后门')
+    }
 
     // 诊断端点：提到 diag/boot 的文件分两类——
     //   · 注册/处理它的（必须引用同一入口，且不得自带第二份清单）
