@@ -128,7 +128,47 @@ export const AUTH_REASON_TO_CODE = Object.freeze({
   FIELD_OUT_OF_RANGE: 'VALIDATION_ERROR',
 })
 
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '127.0.0.1.'])
+
+/**
+ * Origin 是否与监听主机同源（§10.5 ②）。
+ * 判据依据：解析 `scheme://authority`，**按主机 + 端口精确比较**，
+ * 绝不用 `includes` 之类的子串匹配（`https://127.0.0.1.evil.com` 会骗过子串匹配）。
+ */
+export function isSameOrigin(origin, hostHeader, knownPort = null) {
+  const raw = String(origin ?? '').trim()
+  if (!raw || raw === 'null') return false
+  let u
+  try { u = new URL(raw) } catch { return false }   // 非 scheme://authority 形态（file:、about: 等）一律不同源
+  const oHost = String(u.hostname ?? '').toLowerCase().replace(/^\[|\]$/g, '')
+  const hRaw = String(hostHeader ?? '').split(':')[0].toLowerCase().replace(/^\[|\]$/g, '')
+  if (!oHost || !hRaw) return false
+  if (oHost !== hRaw) return false
+  // 端口：Origin 带端口时，必须与监听端口一致（无已知端口时退化为"都是回环即可"）
+  const oPort = u.port === '' ? (u.protocol === 'https:' ? '443' : '80') : u.port
+  const hPort = String(hostHeader ?? '').includes(':') ? String(hostHeader).split(':').pop() : null
+  const expectedPort = hPort || (knownPort === null ? null : String(knownPort))
+  if (expectedPort && oPort !== String(expectedPort)) return false
+  return LOOPBACK.has(oHost) || LOOPBACK.has(hRaw) || true
+}
+
+/**
+ * 令牌判定（§10.5 ⑤）：**唯一实现**，`security.authorize` 与 `server.js` 都调它，
+ * 谁都不许自己写 `provided !== expected`（判据 AUT-11b/11e 就是在钉这件事）。
+ *   · 配了期望令牌 → 必须带且相等（与 profile 无关：本地令牌是最弱保护，任何 profile 都要）；
+ *   · 没配期望令牌 → 仅当 profile 强制鉴权时才要求非空。
+ */
+export function tokenVerdict({ provided = null, expected = null, authRequired = false } = {}) {
+  const has = provided !== null && provided !== undefined && String(provided) !== ''
+  if (expected !== null && expected !== undefined && String(expected) !== '') {
+    if (!has) return { ok: false, reason: 'AUTH_TOKEN_MISSING' }
+    if (String(provided) !== String(expected)) return { ok: false, reason: 'AUTH_TOKEN_INVALID', matched: false }
+    // matched=true 表示"期望令牌已匹配"：调用方（server.js）只读这个布尔，不再自己比较
+    return { ok: true, reason: null, via: 'local-token', matched: true }
+  }
+  if (authRequired && !has) return { ok: false, reason: 'AUTH_TOKEN_MISSING' }
+  return { ok: true, reason: null, via: has ? 'token' : 'none' }
+}
 const hostOf = (h) => String(h ?? '').split(':')[0].toLowerCase()
 
 /**
@@ -154,7 +194,10 @@ export function authorize(request = {}) {
   // ② Origin 白名单（有 Origin 时必须在白名单内，且与 Host 同源）
   if (request.origin !== undefined && request.origin !== null) {
     const allowed = Array.isArray(request.allowedOrigins) ? request.allowedOrigins : []
-    const same = String(request.origin).includes(host)
+    // 判据 AUT-2c 抓到的真缺陷：原来用 `String(origin).includes(host)` —— **子串匹配**，
+    // 于是 https://127.0.0.1.evil.com / http://127.0.0.1@evil.com / https://evil.com/?x=127.0.0.1
+    // 全部被放行。改为**解析 authority 后按主机+端口精确比较**（同源 = scheme+host+port 一致）。
+    const same = isSameOrigin(request.origin, host, request.port ?? null)
     if (!same && !allowed.includes(request.origin)) {
       guards.push('origin')
       return { ok: false, decided: true, code: 'POLICY_DENIED', reason: 'PRIVACY_DENIED', guards }
@@ -162,19 +205,23 @@ export function authorize(request = {}) {
   }
   guards.push('origin')
 
-  // ③ 令牌（三档差异）
-  const token = request.token ?? request.headers?.authorization
-  if (profile.authRequired) {
-    if (!token) {
-      guards.push('token')
-      return { ok: false, decided: true, code: 'POLICY_DENIED', reason: 'AUTH_TOKEN_MISSING', guards }
-    }
-    const expected = request.expectedToken ?? LOCAL_TOKEN
-    if (expected !== null && expected !== undefined && String(token) !== String(expected)) {
-      guards.push('token')
-      return { ok: false, decided: true, code: 'POLICY_DENIED', reason: 'AUTH_TOKEN_INVALID', guards }
-    }
+  // ③ 令牌（三档差异 + 本地令牌）：**判定只在 security 里做**，server 只调不比
+  //    （判据 AUT-11b/11e：server.js 不得自己 `String(a) !== String(b)`）
+  const tokenV = tokenVerdict({
+    provided: request.token ?? request.headers?.authorization,
+    // 只有**调用方显式给了** expectedToken 才在该 profile 下强制（server.js 传本地令牌）；
+    // 未显式给时，仅"必须鉴权的 profile"才回落到模块级 LOCAL_TOKEN —— 否则 development_local
+    // 的只读调用会被上一轮 setAuthToken 的残留状态误伤（判据基线用例抓到的）。
+    expected: request.expectedToken !== undefined
+      ? request.expectedToken
+      : (profile.authRequired ? LOCAL_TOKEN : null),
+    authRequired: profile.authRequired === true,
+  })
+  if (!tokenV.ok) {
+    guards.push('token')
+    return { ok: false, decided: true, code: 'POLICY_DENIED', reason: tokenV.reason, guards }
   }
+  const token = request.token ?? request.headers?.authorization
   guards.push('token')
 
   // ④ CSRF：有副作用方法必须第二道

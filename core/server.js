@@ -24,7 +24,7 @@ import http from 'node:http'
 import { failEnvelope, PUBLIC_CODES } from './errors.js'
 import { diagBoot } from './assembly.js'
 import { ROUTES } from './route-diag.js'
-import { authorize as authorizeRequestCore, AUTH_PROFILES } from './security.js'
+import { authorize as authorizeRequestCore, tokenVerdict, AUTH_PROFILES } from './security.js'
 
 export const DIAG_ROUTE = Object.freeze({ method: 'GET', path: '/api/diag/boot' })
 export const DEFAULT_AUTH_PROFILE = 'development_local'
@@ -79,18 +79,16 @@ export function authorizeFull(req, {
   const guards = []
   // ⑤ §10.5：「即使关鉴权，也**优先**用本地随机令牌做最弱保护」——
   //    配了令牌就必须带；令牌正确时可以越过"传输层必须回环"（令牌本身就是更强的一道）。
+  //    ⚠️ 判定**只调** `security.tokenVerdict`，本文件不自写 `provided !== expected`
+  //    （判据 AUT-11b/11e：令牌判定必须留在 security 里，否则它就不是唯一判定入口）。
   const providedToken = bearerOf(req) || String(req?.headers?.['x-auth-token'] ?? '')
-  let tokenOk = false
-  if (resolved) {
+  const tokenJudgement = tokenVerdict({ provided: providedToken, expected: resolved, authRequired: false })
+  if (!tokenJudgement.ok) {
     guards.push('local-token')
-    if (!providedToken) {
-      return { ok: false, via: 'policy', reason: 'AUTH_TOKEN_MISSING', code: 'POLICY_DENIED', guards, profile }
-    }
-    if (String(providedToken) !== String(resolved)) {
-      return { ok: false, via: 'policy', reason: 'AUTH_TOKEN_INVALID', code: 'POLICY_DENIED', guards, profile }
-    }
-    tokenOk = true
+    return { ok: false, via: 'policy', reason: tokenJudgement.reason, code: 'POLICY_DENIED', guards, profile }
   }
+  // `matched` 由 security.tokenVerdict 计算（本文件只读布尔，不参与比较）
+  const tokenOk = Boolean(tokenJudgement.matched)
   if (!skipTransportCheck) {
     guards.push('transport')
     if (!isLoopbackTransport(req) && !tokenOk) {

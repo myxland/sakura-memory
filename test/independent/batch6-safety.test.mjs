@@ -44,6 +44,9 @@
 */
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
+import http from 'node:http'
+import net from 'node:net'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { loadPinnedDoc, PINNED_DOC_VERSION, section } from '../_doc.mjs'
@@ -2257,6 +2260,558 @@ head('§12 注册表：PRAGMA 反推（列 / 索引双向）+ registryProblems()
       t('BK-6 replayTombstones 只回被删的 id（m1 在、m2 不在；source 与 tombstoneOf 同源）',
         Array.isArray(r) && r.length === 1 && String(r[0].id) === 'm1' && String(r[0].source) === String(tM1.source),
         { cat: 'impl_mismatch', detail: JSON.stringify(r) })
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+head('§10.5 接线（P0-3）：五条浏览器防护 + 三档鉴权的真实链路（AUT-1…AUT-12）')
+{
+  const SRV = MODS.get('server.js') || {}
+  const SEC = MODS.get('security.js') || {}
+  const RC = sym('REASON_CODES') ?? {}
+  const PC = sym('PUBLIC_CODES') ?? {}
+  const NEED = ['authorizeFull', 'resolveLocalToken', 'isLoopbackTransport', 'createServer', 'listenEphemeral', 'authorize']
+  const missingFns = NEED.filter((n) => typeof SRV[n] !== 'function')
+  t('AUT-0 接线入口齐备（authorizeFull/resolveLocalToken/isLoopbackTransport/createServer/listenEphemeral/authorize）',
+    missingFns.length === 0, { cat: 'impl_missing', detail: `缺：${missingFns.join(',') || '无'}` })
+
+  // ── 夹具：raw http.request（**只有它能改 Host**；fetch 会丢弃 Host → 必假绿）──
+  const reqRaw = (port, { method = 'GET', headers = {}, pathName = '/api/diag/boot' } = {}) => new Promise((resolve) => {
+    let done = false
+    const fin = (v) => { if (!done) { done = true; resolve(v) } }
+    let req = null
+    try {
+      req = http.request({ host: '127.0.0.1', port, method, path: pathName, headers: { ...headers, connection: 'close' }, agent: false }, (res) => {
+        const chunks = []
+        res.on('data', (c) => chunks.push(c))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8')
+          let body = null
+          try { body = JSON.parse(text) } catch { body = null }
+          fin({ status: res.statusCode, headers: res.headers, text, body })
+        })
+      })
+    } catch (e) { return fin({ status: null, headers: {}, text: '', body: null, err: e.message }) }
+    req.on('error', (e) => fin({ status: null, headers: {}, text: '', body: null, err: e.message }))
+    req.setTimeout(8000, () => { try { req.destroy() } catch {} ; fin({ status: null, headers: {}, text: '', body: null, err: 'timeout' }) })
+    req.end()
+  })
+  // 空 Host / 无 Host 只能靠**逐字节**写（http.request 会把空 Host 头"修好"，测不出来）
+  // 末尾统一补 `Connection: close`：只为让"响应结束"可观测（否则 keep-alive 要等到超时），不影响 Host/Origin 语义。
+  const reqWire = (port, headText) => new Promise((resolve) => {
+    let done = false
+    let timer = null
+    const fin = (v) => { if (!done) { done = true; try { clearTimeout(timer) } catch { /* 忽略 */ } resolve(v) } }
+    const parse = () => {
+      const m = buf.match(/^HTTP\/1\.[01] (\d{3})/)
+      const i = buf.indexOf('\r\n\r\n')
+      let body = null
+      try { body = JSON.parse(buf.slice(i + 4)) } catch { body = null }
+      return { status: m ? Number(m[1]) : null, text: buf, body }
+    }
+    const sock = net.connect({ host: '127.0.0.1', port }, () => sock.write(`${headText}\r\nConnection: close\r\n\r\n`))
+    let buf = ''
+    sock.setEncoding('utf8')
+    sock.on('data', (c) => { buf += c })
+    sock.on('end', () => { if (buf.includes('\r\n\r\n')) fin(parse()) })
+    sock.on('close', () => fin(parse()))
+    sock.on('error', () => fin({ status: null, text: buf, body: null }))
+    timer = setTimeout(() => { try { sock.destroy() } catch { /* 忽略 */ } fin(parse()) }, 8000)
+  })
+  const DDLTEXT = fs.readFileSync(path.join(CORE, 'schema.sql'), 'utf8')
+  const mkDb = () => { const d = new DatabaseSync(':memory:'); d.exec(DDLTEXT); return d }
+  const hardClose = async (s) => {
+    try { s.server.closeAllConnections?.() } catch { /* 忽略 */ }
+    await new Promise((r) => { try { s.server.close(() => r()) } catch { r() } })
+  }
+  const withSrvOf = async (mod, opts, fn) => {
+    if (typeof mod?.listenEphemeral !== 'function') return null
+    let s = null
+    // 端口偶发占用不应当成"实现不符"：失败重试一次（判据只认行为，不认运气）
+    for (let attempt = 0; attempt < 2 && !s; attempt += 1) {
+      try { s = await mod.listenEphemeral(opts) } catch (e) { if (attempt === 1) return { __listenErr: e.message } }
+    }
+    try { return await fn(s.server.address().port, s) } finally { await hardClose(s) }
+  }
+  const withSrv = (opts, fn) => withSrvOf(SRV, opts, fn)
+  const isOk = (r) => r && r.status === 200 && r.body?.ok === true
+  const is403 = (r) => r && r.status === 403 && r.body?.ok === false
+  const fmt = (r) => (r ? (r.err ? `ERR:${r.err}` : `${r.status}/${r.body?.error?.reason_code ?? (r.body?.ok === true ? 'ok' : '?')}`) : 'null')
+
+  // ── AUT-1 Host 白名单（§10.5「只接受 127.0.0.1[:port] / localhost[:port]，防 DNS rebinding」）──
+  // 用 token:null：配了令牌时"缺令牌"先于 Host 判（401），会把 Host 缺陷盖成 401 → 假绿。
+  {
+    const r = await withSrv({ db: mkDb(), nowMs: 0, token: null }, async (port) => {
+      const P = `:${port}`
+      const allow = [`127.0.0.1${P}`, `localhost${P}`, 'localhost', '127.0.0.1', `LOCALHOST${P}`]
+      const deny = ['evil.com', 'evil.com:80', '10.0.0.5:8080', `127.0.0.1.evil.com${P}`, '127.0.0.1.evil.com', `127.1${P}`, '0x7f.0.0.1']
+      const a = []
+      for (const h of allow) a.push([h, await reqRaw(port, { headers: { Host: h } })])
+      const d = []
+      for (const h of deny) d.push([h, await reqRaw(port, { headers: { Host: h } })])
+      const emptyHost = await reqWire(port, `GET /api/diag/boot HTTP/1.1\r\nHost: `)
+      const noHost = await reqWire(port, 'GET /api/diag/boot HTTP/1.1')
+      return { a, d, emptyHost, noHost }
+    })
+    if (!r) { t('AUT-1 夹具不可用（listenEphemeral 缺失）', false, { cat: 'impl_missing' }) } else if (r.__listenErr) {
+      t('AUT-1 夹具不可用（listen 失败）', false, { cat: 'impl_missing', detail: r.__listenErr })
+    } else {
+      const badAllow = r.a.filter(([, x]) => !isOk(x)).map(([h, x]) => `${h}→${fmt(x)}`)
+      t('AUT-1a 合法 Host 五种形态全部 200（127.0.0.1[:port] / localhost[:port] / LOCALHOST）', badAllow.length === 0,
+        { cat: 'impl_mismatch', detail: badAllow.join(' ｜ ') })
+      const badDeny = r.d.filter(([, x]) => !is403(x)).map(([h, x]) => `${h}→${fmt(x)}`)
+      t('AUT-1b 非法 Host 七种形态全部 403（evil.com / evil.com:80 / 10.0.0.5:8080 / 127.0.0.1.evil.com[:port] / 127.1 / 0x7f.0.0.1）',
+        badDeny.length === 0, { cat: 'impl_mismatch', detail: badDeny.join(' ｜ ') })
+      const rb = r.d.filter(([h]) => h.startsWith('127.0.0.1.evil.com'))
+      t('AUT-1c DNS rebinding 判别点单独锁：Host=127.0.0.1.evil.com[:port] 必须 403（不得因"以 127.0.0.1 开头"放行）',
+        rb.length === 2 && rb.every(([, x]) => is403(x)), { cat: 'impl_mismatch', detail: rb.map(([h, x]) => `${h}→${fmt(x)}`).join(' ｜ ') })
+      t('AUT-1d 空 Host（线上字节 `Host: `）→ 403（fail-closed，不得回退成 localhost 放行）',
+        is403(r.emptyHost), { cat: 'impl_mismatch', detail: fmt(r.emptyHost) })
+      t('AUT-1e 完全无 Host 头 → 不得 200（HTTP/1.1 缺 Host 由解析器/守卫拒掉，400 或 403 均可）',
+        r.noHost.status !== 200, { cat: 'impl_mismatch', detail: fmt(r.noHost) })
+    }
+  }
+
+  // ── AUT-2 Origin 白名单（§10.5「对带 Origin 的请求做白名单；不在白名单 → 拒绝」）──
+  {
+    const r = await withSrv({ db: mkDb(), nowMs: 0, token: null }, async (port) => {
+      const O = `http://127.0.0.1:${port}`
+      const same = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: O } })
+      const none = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } })
+      const cross = []
+      for (const o of ['https://evil.com', 'null', 'file://', 'http://evil.example']) {
+        cross.push([o, await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: o } })])
+      }
+      // 子串命中绕过（Origin 里只要含 host 本体就放行 → 跨站可绕）
+      const bypass = []
+      for (const o of ['https://127.0.0.1.evil.com', 'http://127.0.0.1@evil.com', 'https://evil.com/?x=127.0.0.1']) {
+        bypass.push([o, await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: o } })])
+      }
+      const hostLocal = await reqRaw(port, { headers: { Host: `localhost:${port}`, Origin: 'https://localhost.evil.com' } })
+      const hostLocalOk = await reqRaw(port, { headers: { Host: `localhost:${port}`, Origin: `http://localhost:${port}` } })
+      return { same, none, cross, bypass, hostLocal, hostLocalOk }
+    })
+    if (!r || r.__listenErr) { t('AUT-2 夹具不可用', false, { cat: 'impl_missing', detail: String(r && r.__listenErr) }) } else {
+      t('AUT-2a 同源 Origin → 200；完全不带 Origin → 200（非浏览器调用不受 Origin 白名单误伤）',
+        isOk(r.same) && isOk(r.none), { cat: 'impl_mismatch', detail: `同源=${fmt(r.same)} 无Origin=${fmt(r.none)}` })
+      const badCross = r.cross.filter(([, x]) => !is403(x)).map(([o, x]) => `${o}→${fmt(x)}`)
+      t('AUT-2b 跨站 Origin 四种（evil.com / null / file:// / evil.example）全部 403', badCross.length === 0,
+        { cat: 'impl_mismatch', detail: badCross.join(' ｜ ') })
+      const badBypass = r.bypass.filter(([, x]) => !is403(x)).map(([o, x]) => `${o}→${fmt(x)}`)
+      if (r.hostLocal.status !== 403) badBypass.push(`https://localhost.evil.com(Host=localhost)→${fmt(r.hostLocal)}`)
+      t('AUT-2c Origin 白名单不得被"子串含 host"绕过：127.0.0.1.evil.com / 127.0.0.1@evil.com / 含 127.0.0.1 的路径 / localhost.evil.com 全必须 403',
+        badBypass.length === 0, { cat: 'impl_mismatch', detail: `放行了：${badBypass.join(' ｜ ')}（security.authorize 用 String(origin).includes(host) 判同源）` })
+      t('AUT-2d 反向对照：Host=localhost 时同源 http://localhost:port → 200（2c 的拒绝不是因为"一律拒 Origin"）',
+        isOk(r.hostLocalOk), { cat: 'impl_mismatch', detail: fmt(r.hostLocalOk) })
+    }
+    const r2 = await withSrv({ db: mkDb(), nowMs: 0, token: null, allowedOrigins: ['https://ok.example'] }, async (port) => {
+      const ok = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: 'https://ok.example' } })
+      const bad = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: 'https://bad.example' } })
+      return { ok, bad }
+    })
+    if (r2 && !r2.__listenErr) {
+      t('AUT-2e 显式 allowedOrigins 生效：白名单内 → 200，名单外 → 403', isOk(r2.ok) && is403(r2.bad),
+        { cat: 'impl_mismatch', detail: `ok=${fmt(r2.ok)} bad=${fmt(r2.bad)}` })
+    } else t('AUT-2e 显式 allowedOrigins 生效：白名单内 → 200，名单外 → 403', false, { cat: 'impl_missing' })
+  }
+
+  // ── AUT-3 CORS 不得 `*`（§10.5「不得用 * 开放写接口；默认不返回跨域许可」）──
+  {
+    const all = []
+    const r = await withSrv({ db: mkDb(), nowMs: 0, token: null }, async (port) => {
+      const O = `http://127.0.0.1:${port}`
+      all.push(['200 无 Origin', await reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } })])
+      all.push(['200 同源 Origin', await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: O } })])
+      all.push(['403 错 Host', await reqRaw(port, { headers: { Host: 'evil.com' } })])
+      all.push(['403 错 Origin', await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.com' } })])
+      all.push(['404', await reqRaw(port, { pathName: '/api/nope', headers: { Host: `127.0.0.1:${port}` } })])
+      all.push(['405 POST', await reqRaw(port, { method: 'POST', headers: { Host: `127.0.0.1:${port}` } })])
+      all.push(['405 OPTIONS', await reqRaw(port, { method: 'OPTIONS', headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.com' } })])
+      return all
+    })
+    const withTok = await withSrv({ db: mkDb(), nowMs: 0, token: 'tk1' }, async (port) => reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } }))
+    if (withTok) all.push(['401 无令牌', withTok])
+    const r3 = await withSrv({ db: mkDb(), nowMs: 0, token: null, allowedOrigins: ['https://ok.example'] },
+      async (port) => reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: 'https://ok.example' } }))
+    if (r3) all.push(['200 白名单 Origin', r3])
+    if (!r) { t('AUT-3 夹具不可用', false, { cat: 'impl_missing' }) } else {
+      const acao = (x) => x?.headers?.['access-control-allow-origin']
+      const star = all.filter(([, x]) => String(acao(x) ?? '') === '*' || String(acao(x) ?? '').includes('*')).map(([k, x]) => `${k}→${acao(x)}`)
+      t('AUT-3a 任何响应（200/401/403/404/405）都不得出现 access-control-allow-origin 含 `*`', star.length === 0,
+        { cat: 'impl_mismatch', detail: star.join(' ｜ ') })
+      const present = all.filter(([, x]) => acao(x) !== undefined).map(([k, x]) => `${k}→${acao(x)}`)
+      t('AUT-3b 默认不返回跨域许可：所有上述响应的 ACAO 头都不存在（含同源请求；理想形态）', present.length === 0,
+        { cat: 'impl_mismatch', detail: `出现了 ACAO：${present.join(' ｜ ')}` })
+      const cred = all.filter(([, x]) => String(x?.headers?.['access-control-allow-credentials'] ?? '') === 'true'
+        && String(acao(x) ?? '') === '*').map(([k]) => k)
+      t('AUT-3c 不得出现 "ACAO: *  +  allow-credentials: true" 组合', cred.length === 0, { cat: 'impl_mismatch', detail: cred.join(',') })
+      const methods = all.filter(([, x]) => x?.headers?.['access-control-allow-methods'] !== undefined).map(([k]) => k)
+      t('AUT-3d 不得声明 access-control-allow-methods（声明了就等于宣告跨域写入口）', methods.length === 0,
+        { cat: 'impl_mismatch', detail: methods.join(',') })
+    }
+  }
+
+  // ── AUT-4 OPTIONS 预检（不得被当成跨域放行信号）──
+  {
+    const r = await withSrv({ db: mkDb(), nowMs: 0, token: null }, async (port) => {
+      const pre = await reqRaw(port, {
+        method: 'OPTIONS',
+        headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.com', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization' },
+      })
+      const preSame = await reqRaw(port, { method: 'OPTIONS', headers: { Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${port}` } })
+      const preNoOrigin = await reqWire(port, `OPTIONS /api/diag/boot HTTP/1.1\r\nHost: 127.0.0.1:${port}`)
+      return { pre, preSame, preNoOrigin }
+    })
+    if (!r || r.__listenErr) { t('AUT-4 夹具不可用', false, { cat: 'impl_missing' }) } else {
+      t('AUT-4a OPTIONS → 405（不得 200/204；预检绝不能被当成放行信号）',
+        r.pre.status === 405 && r.preSame.status === 405 && r.preNoOrigin.status === 405,
+        { cat: 'impl_mismatch', detail: `跨站=${fmt(r.pre)} 同源=${fmt(r.preSame)} 无Origin=${fmt(r.preNoOrigin)}` })
+      const acao = [r.pre, r.preSame, r.preNoOrigin].map((x) => x?.headers?.['access-control-allow-origin'])
+      t('AUT-4b OPTIONS 响应不得带 ACAO / ACAM / allow-credentials（任何形态都不行）',
+        acao.every((v) => v === undefined)
+        && [r.pre, r.preSame, r.preNoOrigin].every((x) => x?.headers?.['access-control-allow-methods'] === undefined)
+        && [r.pre, r.preSame, r.preNoOrigin].every((x) => x?.headers?.['access-control-allow-credentials'] === undefined),
+        { cat: 'impl_mismatch', detail: JSON.stringify(acao) })
+      t('AUT-4c OPTIONS 的拒信是 §9.3 信封（有 code/reason_code/retryable，不是空体）',
+        !!r.pre.body?.error && typeof r.pre.body.error.code === 'string' && Object.hasOwn(PC, r.pre.body.error.code)
+        && typeof r.pre.body.error.retryable === 'boolean',
+        { cat: 'impl_mismatch', detail: JSON.stringify(r.pre.body?.error) })
+    }
+  }
+
+  // ── AUT-5 CSRF（有副作用方法必须有第二道；本服务只挂 GET，所以对判定入口做单测）──
+  {
+    const af = (req, opt) => { try { return SRV.authorizeFull ? SRV.authorizeFull(req, opt) : { __missing: true } } catch (e) { return { __threw: e.message } } }
+    const H = '127.0.0.1:55999'
+    const O = 'http://127.0.0.1:55999'
+    const mk = (over = {}) => ({ method: 'GET', headers: { host: H }, socket: { remoteAddress: '127.0.0.1' }, ...over })
+    const withOrigin = (extra = {}) => mk({ method: 'POST', headers: { host: H, origin: O, ...extra } })
+    const base = af(withOrigin({ 'x-csrf-token': 'c1' }), { token: null })
+    const noCsrf = af(withOrigin(), { token: null })
+    const tokNoCsrf = af(mk({ method: 'POST', headers: { host: H, authorization: 'Bearer tk1' } }), { token: 'tk1' })
+    const tokCsrf = af(mk({ method: 'POST', headers: { host: H, authorization: 'Bearer tk1', 'x-csrf-token': 'c1' } }), { token: 'tk1' })
+    const getNoCsrf = af(mk({ method: 'GET', headers: { host: H, origin: O } }), { token: null })
+    const others = ['PUT', 'PATCH', 'DELETE'].map((m) => [m, af(mk({ method: m, headers: { host: H, origin: O } }), { token: null })])
+    const xsrf = af(withOrigin({ 'x-xsrf-token': 'c1' }), { token: null })
+    const emptyCsrf = af(withOrigin({ 'x-csrf-token': '' }), { token: null })
+    t('AUT-5a 基线：development_local + 同源 Origin + 有副作用 POST + CSRF 头 → 允许', base?.ok === true,
+      { cat: 'impl_mismatch', detail: JSON.stringify(base) })
+    t('AUT-5b 有副作用 POST 缺 CSRF 第二道 → 拒（令牌不能替代 CSRF）', noCsrf?.ok === false,
+      { cat: 'impl_mismatch', detail: JSON.stringify(noCsrf) })
+    t('AUT-5c 配了令牌 + 正确 Bearer 的 POST，缺 CSRF → 仍必须拒（否则"带令牌就能被跨站写"）',
+      tokNoCsrf?.ok === false, { cat: 'impl_mismatch', detail: JSON.stringify(tokNoCsrf) })
+    t('AUT-5d 反向对照：配令牌 + 正确 Bearer + CSRF 头 → 允许（5c 的拒绝不是"一律拒 POST"）', tokCsrf?.ok === true,
+      { cat: 'impl_mismatch', detail: JSON.stringify(tokCsrf) })
+    t('AUT-5e 只读 GET 带同源 Origin 且无 CSRF → 允许（不得把只读请求也当副作用）', getNoCsrf?.ok === true,
+      { cat: 'impl_mismatch', detail: JSON.stringify(getNoCsrf) })
+    const badOthers = others.filter(([, v]) => v?.ok !== false).map(([m, v]) => `${m}→${JSON.stringify(v).slice(0, 60)}`)
+    t('AUT-5f 副作用方法集 PUT/PATCH/DELETE 缺 CSRF 也全拒（不得只防 POST）', badOthers.length === 0,
+      { cat: 'impl_mismatch', detail: badOthers.join(' ｜ ') })
+    t('AUT-5g 冒充不算数：x-xsrf-token / 空 x-csrf-token 都不满足第二道', xsrf?.ok === false && emptyCsrf?.ok === false,
+      { cat: 'impl_mismatch', detail: `xsrf=${JSON.stringify(xsrf)} empty=${JSON.stringify(emptyCsrf)}` })
+    const viaOld = (() => { try { return SRV.authorize(withOrigin(), { token: null }) } catch (e) { return { __threw: e.message } } })()
+    t('AUT-5h 旧签名 authorize(req,{token}) 与 authorizeFull 同一判定（POST 缺 CSRF 同样拒）', viaOld?.ok === false,
+      { cat: 'impl_mismatch', detail: JSON.stringify(viaOld) })
+  }
+
+  // ── AUT-6 本地令牌优先级（§10.5 ⑤ dataDir/approval-token.txt 优先）──
+  {
+    const RL = SRV.resolveLocalToken
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aut6-'))
+    try {
+      const p = path.join(dir, 'approval-token.txt')
+      fs.writeFileSync(p, '  file-token-9  \n')
+      const fileWin = RL ? RL({ dataDir: dir, env: { PERSONAL_MEMORY_TOKEN: 'env-token' } }) : { __missing: true }
+      t('AUT-6a 文件优先：approval-token.txt 存在时返回文件值（去空白），source 指向该文件',
+        String(fileWin?.token ?? '') === 'file-token-9' && /approval-token\.txt/.test(String(fileWin?.source ?? ''))
+        && String(fileWin?.path ?? '').replace(/\\/g, '/').endsWith('approval-token.txt'),
+        { cat: 'impl_mismatch', detail: JSON.stringify(fileWin) })
+      fs.unlinkSync(p)
+      const envOnly = RL ? RL({ dataDir: dir, env: { PERSONAL_MEMORY_TOKEN: 'env-token' } }) : { __missing: true }
+      t('AUT-6b 删文件后回落到环境变量（source 指向 env）',
+        String(envOnly?.token ?? '') === 'env-token' && /env|PERSONAL_MEMORY_TOKEN/i.test(String(envOnly?.source ?? '')),
+        { cat: 'impl_mismatch', detail: JSON.stringify(envOnly) })
+      const none = RL ? RL({ dataDir: dir, env: {} }) : { __missing: true }
+      t('AUT-6c 两者都没有 → token 为 null（不得返回空串/占位值冒充令牌）',
+        none?.token === null, { cat: 'impl_mismatch', detail: JSON.stringify(none) })
+      fs.writeFileSync(p, '   \n')
+      const blank = RL ? RL({ dataDir: dir, env: { PERSONAL_MEMORY_TOKEN: 'env-token' } }) : { __missing: true }
+      t('AUT-6d 文件只有空白 → 视为无令牌并回落 env（不得把空串当令牌：那等于"人人都有令牌"）',
+        String(blank?.token ?? '') === 'env-token', { cat: 'impl_mismatch', detail: JSON.stringify(blank) })
+      fs.unlinkSync(p)
+      fs.writeFileSync(p, 'from-file')
+      const integ = await withSrv({ db: mkDb(), nowMs: 0, dataDir: dir, env: { PERSONAL_MEMORY_TOKEN: 'env-token' } }, async (port) => {
+        const noneTok = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } })
+        const fileTok = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, authorization: 'Bearer from-file' } })
+        const envTok = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, authorization: 'Bearer env-token' } })
+        return { noneTok, fileTok, envTok }
+      })
+      t('AUT-6e 接线：createServer({dataDir}) 真的用文件里的令牌（无令牌 401 / 文件令牌 200 / env 令牌 401）',
+        !!integ && !integ.__listenErr && integ.noneTok.status === 401 && integ.fileTok.status === 200 && integ.envTok.status === 401,
+        { cat: 'impl_mismatch', detail: integ && !integ.__listenErr ? `无=${fmt(integ.noneTok)} 文件令牌=${fmt(integ.fileTok)} env令牌=${fmt(integ.envTok)}` : JSON.stringify(integ) })
+    } finally { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* 忽略 */ } }
+  }
+
+  // ── AUT-7 令牌必带（401 而不是 403；不得泄漏令牌值）──
+  {
+    const TK = 'tk_secret_value_7'
+    const r = await withSrv({ db: mkDb(), nowMs: 0, token: TK }, async (port) => {
+      const H = { Host: `127.0.0.1:${port}` }
+      return {
+        none: await reqRaw(port, { headers: H }),
+        wrong: await reqRaw(port, { headers: { ...H, authorization: 'Bearer nope' } }),
+        good: await reqRaw(port, { headers: { ...H, authorization: `Bearer ${TK}` } }),
+        lower: await reqRaw(port, { headers: { ...H, authorization: `bearer ${TK}` } }),
+      }
+    })
+    if (!r || r.__listenErr) { t('AUT-7 夹具不可用', false, { cat: 'impl_missing' }) } else {
+      const e = r.none.body?.error ?? {}
+      t('AUT-7a 无令牌 → 401，信封 POLICY_DENIED / PRIVACY_DENIED / retryable=false',
+        r.none.status === 401 && e.code === 'POLICY_DENIED' && e.reason_code === 'PRIVACY_DENIED' && e.retryable === false,
+        { cat: 'impl_mismatch', detail: `${r.none.status} ${JSON.stringify(e)}` })
+      t('AUT-7b 错令牌 → 401（不得 403，也不得 200）', r.wrong.status === 401, { cat: 'impl_mismatch', detail: fmt(r.wrong) })
+      t('AUT-7c 正确 Bearer → 200 且返回 diag 体', isOk(r.good) && Array.isArray(r.good.body?.body?.checks),
+        { cat: 'impl_mismatch', detail: `${fmt(r.good)} checks=${Array.isArray(r.good.body?.body?.checks) ? r.good.body.body.checks.length : '—'}` })
+      t('AUT-7d 401 响应体不得回显期望令牌值（也不得回显所提供的错令牌）',
+        !String(r.none.text).includes(TK) && !String(r.wrong.text).includes('nope') && !String(r.wrong.text).includes(TK),
+        { cat: 'impl_mismatch', detail: String(r.none.text).slice(0, 200) })
+      t('AUT-7e Bearer 方案大小写不敏感（RFC 7235：scheme 大小写无关）', isOk(r.lower), { cat: 'impl_mismatch', detail: fmt(r.lower) })
+    }
+  }
+
+  // ── AUT-8 令牌可越过传输层（令牌比"必须回环"更强），但不得越过 Host/Origin ──
+  {
+    const AF = SRV.authorizeFull
+    const req = (over = {}) => ({ method: 'GET', headers: { host: '127.0.0.1:1', ...(over.headers ?? {}) }, socket: { remoteAddress: '127.0.0.1' }, ...over })
+    const remote = { remoteAddress: '10.0.0.5' }
+    const noTokRemoteNoCfg = AF ? AF(req({ socket: remote }), { token: null }) : { __missing: true }
+    const noTokRemoteCfg = AF ? AF(req({ socket: remote }), { token: 'tk' }) : { __missing: true }
+    const withTokRemote = AF ? AF(req({ headers: { authorization: 'Bearer tk' }, socket: remote }), { token: 'tk' }) : { __missing: true }
+    const withTokRemoteBadHost = AF ? AF(req({ headers: { authorization: 'Bearer tk', host: 'evil.com' }, socket: remote }), { token: 'tk' }) : { __missing: true }
+    const loopLocal = AF ? AF(req(), { token: null }) : { __missing: true }
+    t('AUT-8a 非回环 + 未配令牌 + 无令牌 → 拒，reason=TOKEN_REQUIRED，guards 含 transport',
+      noTokRemoteNoCfg?.ok === false && String(noTokRemoteNoCfg?.reason) === 'TOKEN_REQUIRED'
+      && Array.isArray(noTokRemoteNoCfg?.guards) && noTokRemoteNoCfg.guards.includes('transport'),
+      { cat: 'impl_mismatch', detail: JSON.stringify(noTokRemoteNoCfg) })
+    t('AUT-8b 非回环 + 配了令牌 + 无令牌 → 拒（reason ∈ {AUTH_TOKEN_MISSING, TOKEN_REQUIRED}，不得放行）',
+      noTokRemoteCfg?.ok === false && ['AUTH_TOKEN_MISSING', 'TOKEN_REQUIRED'].includes(String(noTokRemoteCfg?.reason)),
+      { cat: 'impl_mismatch', detail: JSON.stringify(noTokRemoteCfg) })
+    t('AUT-8c 非回环 + 正确 Bearer → 放行（令牌越过"传输层必须回环"），via=token',
+      withTokRemote?.ok === true && String(withTokRemote?.via) === 'token', { cat: 'impl_mismatch', detail: JSON.stringify(withTokRemote) })
+    t('AUT-8d 令牌**不得**越过 Host 校验：非回环 + 正确 Bearer + Host=evil.com → 仍拒',
+      withTokRemoteBadHost?.ok === false, { cat: 'impl_mismatch', detail: JSON.stringify(withTokRemoteBadHost) })
+    t('AUT-8e 反向对照：回环 + 未配令牌 + 无令牌 → 放行（8a 的拒绝不是"一律拒"）', loopLocal?.ok === true,
+      { cat: 'impl_mismatch', detail: JSON.stringify(loopLocal) })
+    const LB = SRV.isLoopbackTransport
+    const lb = (a) => (LB ? LB({ socket: { remoteAddress: a } }) : null)
+    const yes = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
+    const no = ['10.0.0.5', '192.168.1.2', '::ffff:10.0.0.5']
+    t('AUT-8f isLoopbackTransport 矩阵：IPv4/IPv6 回环 true，私网/公网 false（逐条）',
+      yes.every((a) => lb(a) === true) && no.every((a) => lb(a) === false),
+      { cat: 'impl_mismatch', detail: `true 侧=${yes.map((a) => `${a}:${lb(a)}`).join(',')} false 侧=${no.map((a) => `${a}:${lb(a)}`).join(',')}` })
+  }
+
+  // ── AUT-9 三档 profile（§10.5 表）──
+  {
+    const AF = SRV.authorizeFull
+    const req = (over = {}) => ({ method: 'GET', headers: { host: '127.0.0.1:1', ...(over.headers ?? {}) }, socket: { remoteAddress: '127.0.0.1' }, ...over })
+    const dev = AF ? AF(req(), { token: null, profile: 'development_local' }) : { __missing: true }
+    const sec = AF ? AF(req(), { token: null, profile: 'single_user_secure' }) : { __missing: true }
+    const rem = AF ? AF(req(), { token: null, profile: 'remote_or_multi_user' }) : { __missing: true }
+    const secTok = AF ? AF(req({ headers: { authorization: 'Bearer tk' } }), { token: 'tk', profile: 'single_user_secure' }) : { __missing: true }
+    const remTok = AF ? AF(req({ headers: { authorization: 'Bearer tk' } }), { token: 'tk', profile: 'remote_or_multi_user' }) : { __missing: true }
+    const unknown = AF ? AF(req(), { token: null, profile: 'no_such_profile' }) : { __missing: true }
+    t('AUT-9a development_local + 无令牌 → 放行（默认关）', dev?.ok === true, { cat: 'impl_mismatch', detail: JSON.stringify(dev) })
+    t('AUT-9b single_user_secure / remote_or_multi_user + 无令牌 → 拒，reason=AUTH_TOKEN_MISSING',
+      sec?.ok === false && rem?.ok === false && String(sec?.reason) === 'AUTH_TOKEN_MISSING' && String(rem?.reason) === 'AUTH_TOKEN_MISSING',
+      { cat: 'impl_mismatch', detail: `secure=${JSON.stringify(sec)} remote=${JSON.stringify(rem)}` })
+    t('AUT-9c 反向对照：两档 + 正确令牌 → 放行（9b 的拒绝不是"高两档一律拒"）',
+      secTok?.ok === true && remTok?.ok === true, { cat: 'impl_mismatch', detail: `secure=${JSON.stringify(secTok)} remote=${JSON.stringify(remTok)}` })
+    t('AUT-9d 未知 profile → 拒，且 code/reason 均属已登记目录（FIELD_OUT_OF_RANGE / VALIDATION_ERROR）',
+      unknown?.ok === false && String(unknown?.code) === 'VALIDATION_ERROR' && String(unknown?.reason) === 'FIELD_OUT_OF_RANGE'
+      && Object.hasOwn(RC, String(unknown?.reason)) && Object.hasOwn(PC, String(unknown?.code)),
+      { cat: 'impl_mismatch', detail: JSON.stringify(unknown) })
+    const apA = SRV.AUTH_PROFILES
+    const apB = SEC.AUTH_PROFILES
+    t('AUT-9e server.js 与 security.js 的 AUTH_PROFILES 同源（键集一致，不得各写一份）',
+      !!apA && !!apB && JSON.stringify(Object.keys(apA).sort()) === JSON.stringify(Object.keys(apB).sort()),
+      { cat: 'impl_mismatch', detail: `${JSON.stringify(Object.keys(apA ?? {}))} vs ${JSON.stringify(Object.keys(apB ?? {}))}` })
+  }
+
+  // ── AUT-10 鉴权失败不得写库（§10.5 [规范]）──
+  {
+    const db = mkDb()
+    const TABLES = ['memories', 'quarantine', 'audit_logs', 'outbox']
+    const j = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? String(x) : x))
+    const dumpOf = (d) => Object.fromEntries(TABLES.map((tb) => [tb, j(d.prepare(`SELECT * FROM ${tb}`).all())]))
+    const changesOf = (d) => Number(d.prepare('SELECT total_changes() AS c').get().c)
+    const before = dumpOf(db)
+    const c0 = changesOf(db)
+    const seen = []
+    const rNull = await withSrv({ db, nowMs: 0, token: null }, async (port) => {
+      const H = { Host: `127.0.0.1:${port}` }
+      seen.push(['错 Host', await reqRaw(port, { headers: { Host: 'evil.com' } })])
+      seen.push(['错 Origin', await reqRaw(port, { headers: { ...H, Origin: 'https://evil.com' } })])
+      seen.push(['404 路径', await reqRaw(port, { pathName: '/api/nope', headers: H })])
+      seen.push(['405 方法', await reqRaw(port, { method: 'POST', headers: H })])
+      seen.push(['405 OPTIONS', await reqRaw(port, { method: 'OPTIONS', headers: { ...H, Origin: 'https://evil.com' } })])
+      return seen
+    })
+    const rTok = await withSrv({ db, nowMs: 0, token: 'tk1' }, async (port) => {
+      const bad = await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, authorization: 'Bearer wrong' } })
+      seen.push(['401 错令牌', bad])
+      return bad
+    })
+    const after = dumpOf(db)
+    const c1 = changesOf(db)
+    const changed = TABLES.filter((tb) => before[tb] !== after[tb])
+    const statuses = seen.map(([k, x]) => `${k}:${x?.status}`).join(' ')
+    if (!rNull || !rTok) { t('AUT-10 夹具不可用', false, { cat: 'impl_missing' }) } else {
+      t('AUT-10a 被拒请求（错 Host / 错 Origin / 404 / 405×2 / 401 错令牌）后四表逐行 dump 完全不变',
+        changed.length === 0 && seen.every(([, x]) => x?.status >= 400),
+        { cat: 'impl_mismatch', detail: `变化表=${changed.join(',') || '无'} ｜ ${statuses}` })
+      t('AUT-10b 连接级 total_changes 全程不增（抓"写回同一个值"这类 dump 看不出的写）', c0 === c1,
+        { cat: 'impl_mismatch', detail: `${c0}→${c1}` })
+      t('AUT-10c 成功请求（GET /api/diag/boot）也不写库（只读诊断不得产生副作用）',
+        (() => { const d2 = dumpOf(db); return TABLES.every((tb) => d2[tb] === after[tb]) })(),
+        { cat: 'impl_mismatch' })
+      // 检测器自证：**真的写一次，四张表都必须被看见**
+      db.prepare("INSERT INTO memories (id,memory_type,gist,status,created_at) VALUES ('aut10','semantic','g','active','2026-01-01T00:00:00Z')").run()
+      db.prepare("INSERT INTO quarantine (id,reason,payload_hash,raw_path,chars,created_at) VALUES ('q-aut10','x','h','p',1,'2026-01-01T00:00:00Z')").run()
+      db.prepare("INSERT INTO audit_logs (at,action,target_type,target_id) VALUES ('2026-01-01T00:00:00Z','aut10','memory','aut10')").run()
+      db.prepare("INSERT INTO outbox (id,type,payload,created_at) VALUES ('ob-aut10','turn.ended','{}','2026-01-01T00:00:00Z')").run()
+      const after2 = dumpOf(db)
+      const moved = TABLES.filter((tb) => after2[tb] !== after[tb])
+      t('AUT-10d 检测器自证：手工各插 1 行后四张表的 dump **都**会变（说明 10a 的"不变"不是检测器失灵）',
+        moved.length === 4 && changesOf(db) > c1, { cat: 'impl_mismatch', detail: `只变了 ${moved.join(',') || '无'}` })
+    }
+  }
+
+  // ── AUT-11 单一判定入口（security.authorize 必须真被调用，且不得另写一份）──
+  {
+    const src = fs.readFileSync(path.join(CORE, 'server.js'), 'utf8')
+    const importHit = src.includes("from './security.js'") || /from\s+['"]\.\/security\.js['"]/.test(src)
+    const callIdx = src.indexOf('authorizeRequestCore(')
+    const call = callIdx >= 0 ? src.slice(callIdx, callIdx + 700) : ''
+    const callHasFields = /host:/.test(call) && /origin:/.test(call) && /method:/.test(call) && /profile/.test(call)
+    t('AUT-11a 静态：server.js 导入 security.js 且**真的调用**判定入口，并把 host/origin/method/profile 传进去',
+      importHit && callIdx >= 0 && callHasFields,
+      { cat: 'impl_mismatch', detail: `import=${importHit} 调用点=${callIdx} 传参齐全=${callHasFields}` })
+    // 自写令牌比较：把 `=== null` / `=== undefined` / `=== ''` / `=== 数字` 这类"判空"先抠掉，剩下算自写比较
+    const cmpRe = /(===|!==|(?<![=!<>])(?:==|!=)(?!=))/
+    const tokRe = /(?:\bprovidedToken\b|\bexpectedToken\b|\bresolved\b|\bbearerOf\b|\btoken\b|\bToken\b)/
+    const cmpLines = src.split('\n').map((l, i) => [i + 1, l])
+      .filter(([, l]) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+      .map(([n, l]) => [n, l.replace(/(===|!==|==|!=)\s*(null|undefined|''|""|\d+)/g, ' CMP_NULL ')])
+      .filter(([, l]) => cmpRe.test(l) && tokRe.test(l))
+    t('AUT-11b 静态：server.js 不得自写令牌比较（令牌判定只许在 security.js；此处把判空比较排除后仍应无命中）',
+      cmpLines.length === 0,
+      { cat: 'impl_mismatch', detail: cmpLines.map(([n, l]) => `L${n}: ${l.trim()}`).join(' ｜ ') })
+
+    // 动态反向验证：把 security.authorize 换成 `()=>({ok:true})` 的桩 → 被拒用例必须变绿
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aut11-'))
+    let STUB = null
+    let wiring = []
+    try {
+      const urlOf = (f) => pathToFileURL(path.join(CORE, f)).href
+      let patched = src
+      for (const f of ['errors.js', 'assembly.js', 'route-diag.js']) {
+        const from = `from './${f}'`
+        if (!patched.includes(from)) wiring.push(f)
+        patched = patched.split(from).join(`from '${urlOf(f)}'`)
+      }
+      const stubPath = path.join(tmp, 'security-stub.mjs')
+      const secFrom = "from './security.js'"
+      if (!patched.includes(secFrom)) wiring.push('security.js')
+      patched = patched.split(secFrom).join(`from '${pathToFileURL(stubPath).href}'`)
+      fs.writeFileSync(path.join(tmp, 'server-stub.mjs'), patched, 'utf8')
+      // 桩模块：**其余导出原样转发**（将来 server.js 从 security.js 多取任何一个名字，桩都不会因"缺导出"而炸——
+      // 否则"桩化后没变绿"可能只是 import 失败，把链路证明变成假红），只把"判定类"导出换成恒真。
+      fs.writeFileSync(stubPath, [
+        `import * as REAL from '${urlOf('security.js')}'`,
+        `export * from '${urlOf('security.js')}'`,
+        'export const AUTH_PROFILES = REAL.AUTH_PROFILES',
+        'export function authorize() { return { ok: true, decided: true, code: null, reason: null, guards: [\'STUB\'] } }',
+        'export const authorizeRequest = authorize',
+        'export const checkAuth = authorize',
+        'export function tokenVerdict() { return { ok: true, guarded: true, reason: null } }',
+      ].join('\n'), 'utf8')
+      try { STUB = await import(pathToFileURL(path.join(tmp, 'server-stub.mjs')).href) } catch (e) { STUB = { __importErr: e.message } }
+    } catch (e) { STUB = { __importErr: e.message } }
+    t('AUT-11c 反向验证夹具可搭：server.js 的四个相对 import 都定位得到（否则下面的桩化证明不成立）',
+      wiring.length === 0, { cat: 'impl_mismatch', detail: `未命中：${wiring.join(',')}` })
+    if (!STUB || STUB.__importErr) {
+      t('AUT-11d 桩化后 Host 拒绝必须变绿（证明 Host 判定真的走 security.authorize）', false, { cat: 'impl_missing', detail: String(STUB?.__importErr) })
+      t('AUT-11e 桩化后令牌缺失必须变绿（证明令牌判定也在 security.authorize 链路上，而不是 server.js 自写）', false, { cat: 'impl_missing' })
+    } else {
+      const ctl = await withSrv({ db: mkDb(), nowMs: 0, token: null }, (port) => reqRaw(port, { headers: { Host: 'evil.com' } }))
+      const stubbed = await withSrvOf(STUB, { db: mkDb(), nowMs: 0, token: null }, async (port) => ({
+        host: await reqRaw(port, { headers: { Host: 'evil.com' } }),
+        origin: await reqRaw(port, { headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.com' } }),
+        ok: await reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } }),
+        csrf: (() => { try { return STUB.authorizeFull({ method: 'POST', headers: { host: '127.0.0.1:1', origin: 'http://127.0.0.1:1' }, socket: { remoteAddress: '127.0.0.1' } }, { token: null }) } catch (e) { return { __threw: e.message } } })(),
+      }))
+      const tokStub = await withSrvOf(STUB, { db: mkDb(), nowMs: 0, token: 'tk1' }, (port) => reqRaw(port, { headers: { Host: `127.0.0.1:${port}` } }))
+      t('AUT-11d 桩化后 Host/Origin/CSRF 的拒绝**全部变绿**，而未桩化时同样请求被拒（证明三条判定真的走 security.authorize，不是另写一份）',
+        is403(ctl) && stubbed && isOk(stubbed.host) && isOk(stubbed.origin) && stubbed.csrf?.ok === true,
+        { cat: 'impl_mismatch', detail: `真实=${fmt(ctl)} 桩化Host=${fmt(stubbed?.host)} 桩化Origin=${fmt(stubbed?.origin)} 桩化CSRF=${JSON.stringify(stubbed?.csrf)}` })
+      t('AUT-11e 桩化后"无令牌"也必须变绿：令牌判定必须同属 security.authorize（现在它留在 server.js 里 → 保持 401 即缺陷）',
+        tokStub && tokStub.status === 200,
+        { cat: 'impl_mismatch', detail: `桩化后无令牌=${fmt(tokStub)}（若仍 401，说明令牌比较在 server.js 自写，11b 是同一根因）` })
+    }
+    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* 忽略 */ }
+  }
+
+  // ── AUT-12 拒信的 reason_code 必须是已登记码（防野码进信封）──
+  {
+    const collected = []
+    const r1 = await withSrv({ db: mkDb(), nowMs: 0, token: null }, async (port) => {
+      const H = { Host: `127.0.0.1:${port}` }
+      collected.push(['403 host', await reqRaw(port, { headers: { Host: 'evil.com' } })])
+      collected.push(['403 origin', await reqRaw(port, { headers: { ...H, Origin: 'https://evil.com' } })])
+      collected.push(['404', await reqRaw(port, { pathName: '/api/nope', headers: H })])
+      collected.push(['405', await reqRaw(port, { method: 'POST', headers: H })])
+      collected.push(['405 options', await reqRaw(port, { method: 'OPTIONS', headers: H })])
+      return collected
+    })
+    const r2 = await withSrv({ db: mkDb(), nowMs: 0, token: 'tk1' }, async (port) => {
+      const H = { Host: `127.0.0.1:${port}` }
+      collected.push(['401 none', await reqRaw(port, { headers: H })])
+      collected.push(['401 wrong', await reqRaw(port, { headers: { ...H, authorization: 'Bearer nope' } })])
+      return collected
+    })
+    if (!r1 || !r2) { t('AUT-12 夹具不可用', false, { cat: 'impl_missing' }) } else {
+      const bad = collected.filter(([, r]) => {
+        const e = r?.body?.error
+        return !e || !Object.hasOwn(RC, String(e.reason_code)) || !Object.hasOwn(PC, String(e.code))
+      }).map(([k, r]) => `${k}→${JSON.stringify(r?.body?.error)}`)
+      t('AUT-12a 每条被拒响应的 reason_code 都在 REASON_CODES 目录里、code 都在 13 公共码里（无野码）',
+        bad.length === 0, { cat: 'impl_mismatch', detail: bad.join(' ｜ ') })
+      const crossed = collected.filter(([, r]) => {
+        const e = r?.body?.error
+        return e && Object.hasOwn(RC, String(e.reason_code)) && RC[String(e.reason_code)] !== e.code
+      }).map(([, r]) => `${r.body.error.reason_code}→${r.body.error.code}`)
+      t('AUT-12b reason_code → code 的映射与 REASON_CODES 逐条一致（不得把原因码挂到别的公共码下）',
+        crossed.length === 0, { cat: 'impl_mismatch', detail: crossed.join(',') })
+      const shapeBad = collected.filter(([, r]) => {
+        const e = r?.body?.error
+        return !e || typeof e.code !== 'string' || typeof e.reason_code !== 'string' || typeof e.message !== 'string'
+          || typeof e.retryable !== 'boolean' || !Object.hasOwn(e, 'request_id')
+      }).map(([k]) => k)
+      t('AUT-12c 拒信五字段齐全（code/reason_code/message/retryable/request_id）+ retryable 为布尔',
+        shapeBad.length === 0, { cat: 'impl_mismatch', detail: shapeBad.join(',') })
+      const leaky = collected.filter(([, r]) => /AUTH_TOKEN_INVALID|TOKEN_REQUIRED|SCOPE_FORBIDDEN|FIELD_OUT_OF_RANGE/.test(String(r?.body?.error?.reason_code ?? '')))
+        .map(([k, r]) => `${k}→${r.body.error.reason_code}`)
+      t('AUT-12d 内部判据名不得作为 reason_code 落进信封（可以出现在 message 里做归因）', leaky.length === 0,
+        { cat: 'impl_mismatch', detail: leaky.join(',') })
+      const statusMap = [['401 none', 401, 'POLICY_DENIED'], ['401 wrong', 401, 'POLICY_DENIED'], ['403 host', 403, 'POLICY_DENIED'], ['403 origin', 403, 'POLICY_DENIED'], ['404', 404, 'NOT_FOUND']]
+      const wrongStatus = statusMap.filter(([k, st, code]) => {
+        const r = collected.find(([kk]) => kk === k)?.[1]
+        return !r || r.status !== st || r.body?.error?.code !== code
+      }).map(([k]) => k)
+      t('AUT-12e HTTP 状态 × 公共码 对照：401/403→POLICY_DENIED、404→NOT_FOUND（逐条）', wrongStatus.length === 0,
+        { cat: 'impl_mismatch', detail: wrongStatus.join(',') })
     }
   }
 }
