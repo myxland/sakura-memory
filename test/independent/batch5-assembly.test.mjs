@@ -969,26 +969,39 @@ if (isObj(AVAIL)) {
   ok('W-01d', implyBad.length === 0,
     `P-7 status 与 implemented 必须互相蕴含（违规：${fmt(implyBad.map(([k, v]) => `${k} status=${v.status} implemented=${v.implemented}`))}）`)
 
-  // W-02 禁用通道不得伪装：V/G 必须 disabled + implemented=false
-  const mustDisable = ['V', 'G']
-  const fakeEnabled = mustDisable.filter((k) => !(AVAIL[k] && AVAIL[k].status === 'disabled' && AVAIL[k].implemented === false))
-  ok('W-02', fakeEnabled.length === 0,
-    `P-7「绝不宣称六路已全部实现」：V/G 必须登记为 disabled + implemented=false`
-    + `（伪装成可用的：${fmt(fakeEnabled)}）`)
+  // W-02（P-7 后续：V/G 已真接线 → 期望**反向**）：
+  // V/G 必须登记为 enabled + implemented=true，且必须出现在 ACTIVE_CHANNELS 里。
+  // 反向的牙齿：谁把 V 或 G 退回 disabled，本条必红——那等于谎报"这一路没实现"。
+  // （旧版要求"必须 disabled + implemented=false"，在接线完成后会反过来要求实现方虚报未实现，故改。）
+  const mustActive = ['V', 'G']
+  const activeSet = new Set(arr(ACTIVE).map(norm))
+  const fakeDisabled = mustActive.filter((k) => !(AVAIL[k] && AVAIL[k].status === 'enabled' && AVAIL[k].implemented === true))
+  const notInActive = mustActive.filter((k) => !activeSet.has(k))
+  ok('W-02', fakeDisabled.length === 0 && notInActive.length === 0,
+    'P-7 后续：V/G 已真接线 ⇒ 必须 enabled + implemented=true 且必须在 ACTIVE_CHANNELS 里'
+    + `（退回 disabled 的：${fmt(fakeDisabled)}；不在 ACTIVE_CHANNELS 里的：${fmt(notInActive)}`
+    + `；ACTIVE_CHANNELS=${fmt(arr(ACTIVE))}）`
+    + '——把 V/G 退回 disabled 等于谎报"没实现"，本条必红')
 
-  // W-03 原因与启用条件可读（禁用通道必须能解释"为什么没有"和"什么条件下会有"）
-  const reasonBad = mustDisable.filter((k) => {
+  // W-03（P-7 后续）：enabled 的通道靠 enableWhen 说明"什么输入下才有命中"；reason 必须为空
+  const enableWhenBad = mustActive.filter((k) => String((AVAIL[k] || {}).enableWhen ?? '').trim() === '')
+  ok('W-03', enableWhenBad.length === 0,
+    `P-7 后续：V/G 已 enabled，必须给出非空 enableWhen 说明"输入前提"（缺：${fmt(enableWhenBad)}）`, 'contract')
+  // W-03b：不许"既 enabled 又留着 disabled 的理由"（两种状态的理由混在一处，读数的人无法判断现状）
+  const staleReason = mustActive.filter((k) => {
     const v = AVAIL[k] || {}
-    return String(v.reason ?? '').trim() === '' || String(v.enableWhen ?? '').trim() === ''
+    return v.status === 'enabled' && v.reason !== null && String(v.reason ?? '').trim() !== ''
   })
-  ok('W-03', reasonBad.length === 0,
-    `P-7 禁用通道必须给出 reason 与 enableWhen（缺：${fmt(reasonBad)}）`, 'contract')
+  ok('W-03b', staleReason.length === 0,
+    `P-7 后续：enabled 的通道 reason 必须为 null（不得同时留着"为什么没有"的旧理由）：`
+    + `违规 ${fmt(staleReason.map((k) => `${k} reason=${fmt((AVAIL[k] || {}).reason)}`))}`)
 } else {
   ok('W-01b', false, '登记表缺失，六路与状态无从核对', 'impl')
   ok('W-01c', false, '同上', 'impl')
   ok('W-01d', false, '同上', 'impl')
   ok('W-02', false, '同上', 'impl')
   ok('W-03', false, '同上', 'impl')
+  ok('W-03b', false, '同上', 'impl')
 }
 
 // W-04 ACTIVE_CHANNELS 必须与登记表**双向一致**（不得手写一份"看起来对"的清单）
@@ -997,20 +1010,31 @@ if (isObj(AVAIL) && Array.isArray(ACTIVE)) {
     .filter(([, v]) => v.status === 'enabled' && v.implemented === true).map(([k]) => k).sort()
   eq('W-04', ACTIVE.slice().sort(), expected,
     'P-7 ACTIVE_CHANNELS 必须等于"登记为 enabled 且 implemented"的通道集（双向；手写清单会与登记漂移）')
-  const leaks = ACTIVE.filter((k) => ['V', 'G'].includes(k))
-  ok('W-04b', leaks.length === 0,
-    `P-7 禁用通道不得出现在 ACTIVE_CHANNELS（混入：${fmt(leaks)}）`)
+  // W-04b（P-7 后续）：双向相等用 setDiff 再查一遍（eq 只看"排序后数组"，漏掉重复项这类型形状），
+  // 且登记的 disabled 必须为空——六路都接线了，"有人被禁用"本身就是陈旧登记。
+  {
+    const d = setDiff(arr(ACTIVE).map(norm), expected)
+    ok('W-04b', d.missing.length === 0 && d.extra.length === 0,
+      'P-7 后续：ACTIVE_CHANNELS 与"登记里 enabled∧implemented 的集合"必须**双向相等**'
+      + `（漏 ${fmt(d.missing)}；多 ${fmt(d.extra)}）`)
+    const disabledNow = Object.entries(AVAIL).filter(([, v]) => v.status === 'disabled').map(([k]) => k).sort()
+    ok('W-04c', disabledNow.length === 0,
+      `P-7 后续：六路（L/T/A/P/V/G）都已接线，登记的 disabled 必须为空（实得 ${fmt(disabledNow)}）`)
+  }
 } else {
   ok('W-04', false, 'ACTIVE_CHANNELS 缺失，激活集无从核对', 'impl')
   ok('W-04b', false, '同上', 'impl')
+  ok('W-04c', false, '同上', 'impl')
 }
 
-// W-05 六路整体状态：不得 verified，且必须与登记自洽（改成 verified 必红）
+// W-05 六路整体状态：**恒为 partial**（不是"与登记换算"——六路全 enabled 也不许 verified）
 if (isObj(SIXST) && isObj(AVAIL)) {
-  const allOn = SIX.every((k) => AVAIL[k] && AVAIL[k].status === 'enabled' && AVAIL[k].implemented === true)
-  const wantOverall = allOn ? 'verified' : 'partial'          // 期望值由登记**换算**，不写死
-  eq('W-05', String(SIXST.overall ?? ''), wantOverall,
-    `P-7 整体状态必须与登记自洽：六路全可用才允许 'verified'，否则 'partial'（实得 ${fmt(SIXST.overall)}）`)
+  // P-7 明文：整体六路召回不得标记 verified，直到判据通过 + 独立审查。
+  // 所以期望值**写死 partial**，不随登记表换算：旧版"六路全可用 ⇒ verified"的换算在 V/G 接线后
+  // 会主动要求实现方写 verified，与本裁决直接冲突。
+  eq('W-05', String(SIXST.overall ?? ''), 'partial',
+    "P-7 明文「整体六路召回不得标记 verified，直到判据通过 + 独立审查」：overall 必须**恒为** 'partial'"
+    + '（六路已全部 enabled 也**不许**改成 verified —— 接线 ≠ 验收）')
   ok('W-05b', String(SIXST.overall) !== 'verified',
     `P-7 明文「整体六路召回不得标记 verified」——任何人改成 verified 本条必红`)
   eq('W-05c', arr(SIXST.active).slice().sort(), arr(ACTIVE).slice().sort(),
@@ -1023,7 +1047,9 @@ if (isObj(SIXST) && isObj(AVAIL)) {
   eq('W-05f', arr(SIXST.declared).slice().sort(), SIX.slice().sort(),
     '§5.6.1 六路声明必须双向等于 L/V/G/T/A/P（少一路=缩水，多一路=编造）')
 } else {
-  for (const id of ['W-05', 'W-05b', 'W-05c', 'W-05d', 'W-05e']) ok(id, false, 'SIX_CHANNEL_STATUS 或登记表缺失', 'impl')
+  for (const id of ['W-05', 'W-05b', 'W-05c', 'W-05d', 'W-05e', 'W-05f']) {
+    ok(id, false, 'SIX_CHANNEL_STATUS 或登记表缺失', 'impl')
+  }
 }
 
 // ═══════════════════════════ 9. 夹具（时间一律写死，纪律 10）═══════════════════════════
@@ -1174,6 +1200,255 @@ const refContent = (x) => {
 const excludedOf = (res) => arr(pick(res, ['excluded', 'dropped', 'gated', 'rejected', 'filtered']))
 const exclId = (e) => norm(pick(e, ['id', 'refId', 'memoryId', 'ref_id']))
 const exclGate = (e) => norm(pick(e, ['gate', 'by', 'stage', 'reason', 'why'])).toUpperCase()
+
+// ═══════════════════ 9.5 P-7 通道登记（续）：V / G 的**行为**断言 ═══════════════════
+// 上面的 W-* 只能证明"声明"。这里每条都改坏**行为**就必红：
+//   · V：queryVector（调用方算好）+ memory_embeddings（候选向量）两侧齐备 → 真命中且按**余弦**定名次；
+//        任一侧缺失 → "开着但无命中"，**不得**按 0 分参与（否则会稀释 W_max 分母）；
+//        坏行（维度不符）必须被忽略。
+//   · G：种子只能是"词面命中的候选"（把未命中项塞进种子，它会因"种子自身跳过"而永远带不进来）；
+//        边权 < GRAPH_EDGE_MIN 截断；参数 memory.retrieval.graphHops 缺省 0，在**组装路径**解释为 1 跳。
+// 向量一律用 mock（Array(512) 的归一/正交向量），**不做真实模型推理**——只留一条"模型文件存在"的存在性断言（M-1）。
+sec('P-7-通道登记')
+
+const VG_SYM = (k) => (SYMS.get(k) || {}).value
+const VG_EMB_DIM = Number(VG_SYM('EMBEDDING_DIM'))
+const VG_EMB_MODEL = VG_SYM('MODEL_ID')
+const VG_SAVE = VG_SYM('saveEmbeddings')
+const VG_LOAD = VG_SYM('loadEmbeddings')
+const VG_RUN = VG_SYM('runChannels')
+const VG_EDGE_MIN = Number(VG_SYM('GRAPH_EDGE_MIN'))
+const VG_GET_PARAM = VG_SYM('getParam')
+const VG_MODEL_STATUS = VG_SYM('localModelStatus')
+
+/** 512 维（EMBEDDING_DIM）单位向量：全 1/√512 */
+const VG_UNIT = () => Array(VG_EMB_DIM).fill(1 / Math.sqrt(VG_EMB_DIM))
+/** 与 VG_UNIT **正交**的单位向量（只有前两维 ±1/√2） */
+const VG_ORTH = () => {
+  const v = Array(VG_EMB_DIM).fill(0)
+  v[0] = 1 / Math.SQRT2
+  v[1] = -1 / Math.SQRT2
+  return v
+}
+/** 组装载荷：query 用纯 ASCII 且**不与任何夹具词面相交**，好让 V/G 单独暴露（L 不掺进来） */
+const VG_PAYLOAD = (db, extra = {}) => ({
+  db, query: 'zzzqqq', nowMs: T0, model: 'test-model', sessionId: 'sess-1',
+  ownerUserId: 'u1', reqOwner: 'u1', ...extra,
+})
+const VG_CHANS = (r) => arr(pick(r, ['channels', 'matchedChannels'])).map(norm)
+const VG_FUSED = (r) => Number(pick(r, ['fused', 'fusedScore']) ?? 0)
+const VG_BY_ID = (res) => new Map(refsOf(res).map((x) => [refId(x), x]))
+const VG_ORDER = (res) => refsOf(res).map(refId)
+/** refs 的完整签名（id|channels|fused，**有序**）：两个库"等价"必须逐项相同 */
+const VG_SIG = (res) => refsOf(res).map((x) => `${refId(x)}|${fmt(VG_CHANS(x))}|${fmt(VG_FUSED(x))}`)
+
+// M-1：本地模型文件存在性（不做推理——太慢且 CI 未必有模型）
+{
+  const onnx = path.join(REPO, 'models', 'bge-small-zh-onnx', 'onnx', 'model_quantized.onnx')
+  ok('M-1', fs.existsSync(onnx),
+    `V 通道的本地模型权重必须就位：${onnx}（缺了 V 只能"开着但永不命中"，且 embedText 恒返回 null）`)
+  const st = isFn(VG_MODEL_STATUS) ? VG_MODEL_STATUS() : null
+  ok('M-1b', isObj(st) && st.available === true && Number(st.dim) === 512 && st.reason === null,
+    'V 通道必须自报"本地模型可用 + 512 维"且无失败原因（实得 '
+    + `${fmt(st && { available: st.available, dim: st.dim, reason: st.reason })}）；本条只查存在性与声明`, 'contract')
+}
+
+// ── V-1：两侧齐备 → 余弦近的那条真拿到 'V'，且名次按余弦排 ────────────────────
+if (!isFn(VG_SAVE) || !isFn(VG_LOAD) || !(VG_EMB_DIM > 0) || VG_EMB_MODEL === undefined) {
+  for (const id of ['V-1a', 'V-1b', 'V-1c', 'V-1d', 'V-2a', 'V-2b', 'V-2c', 'V-3a', 'V-3b', 'V-3c']) {
+    ok(id, false, '缺 saveEmbeddings / loadEmbeddings / EMBEDDING_DIM / MODEL_ID：V 的写读通路不存在', 'impl')
+  }
+} else {
+  {
+    // 夹具：两条候选，**id 顺序与余弦顺序故意相反**（zz-near 的 id 更大）。
+    // 这样"按 id / 插入序排名"的假实现会把名次弄反 → V-1c 必红。
+    const db = seedIdentity(freshDb())
+    insertMemory(db, { id: 'zz-near', gist: '甲 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 1 * DAY })
+    insertMemory(db, { id: 'aa-far', gist: '乙 资料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 2 * DAY })
+    const wrote = VG_SAVE(db, [{ memoryId: 'zz-near', vec: VG_UNIT() }, { memoryId: 'aa-far', vec: VG_ORTH() }], VG_EMB_MODEL, iso(T0))
+    const stored = VG_LOAD(db, ['zz-near', 'aa-far'], VG_EMB_MODEL)
+    ok('V-1a', wrote === 2 && stored.size === 2 && [...stored.values()].every((v) => Array.isArray(v) && v.length === VG_EMB_DIM),
+      `夹具自证：saveEmbeddings 必须真写进 ${fmt(VG_EMB_DIM)} 维向量且 loadEmbeddings 读得回来`
+      + `（写入 ${fmt(wrote)} 条、读回 ${stored.size} 条）——否则"没命中"与"没数据"不可区分`, 'contract')
+    const rV = await callAssemble(VG_PAYLOAD(db, { queryVector: VG_UNIT() }))
+    const rNoQv = await callAssemble(VG_PAYLOAD(db))
+    db.close()
+    if (rV.error || rNoQv.error) {
+      for (const id of ['V-1b', 'V-1c', 'V-1d']) ok(id, false, `V 夹具组装抛错：${(rV.error || rNoQv.error).message}`, 'impl')
+    } else {
+      const m = VG_BY_ID(rV.value)
+      const near = m.get('zz-near'); const far = m.get('aa-far')
+      ok('V-1b', isObj(near) && VG_CHANS(near).includes('V'),
+        'P-7 后续：给出 queryVector 且 memory_embeddings 有候选向量后，余弦接近的那条必须在 channels 里带 \'V\''
+        + `（实得 ${fmt(near && VG_CHANS(near))}）`)
+      ok('V-1c', isObj(near) && isObj(far) && VG_FUSED(near) > VG_FUSED(far),
+        'P-7 后续：V 的名次必须由**余弦**决定，接近项 fused 必须严格高于正交项'
+        + `（near=${fmt(near && VG_FUSED(near))}｜far=${fmt(far && VG_FUSED(far))}）；`
+        + '夹具 id 顺序与余弦顺序相反，按 id/插入序排名的假实现必红')
+      const chansNone = refsOf(rNoQv.value).flatMap(VG_CHANS)
+      ok('V-1d', chansNone.length === 0 && VG_FUSED(VG_BY_ID(rNoQv.value).get('zz-near') ?? {}) === 0,
+        'P-7 后续 对照：**完全不给 queryVector** 时 refs 的 channels 必须全空'
+        + `（实得 ${fmt([...new Set(chansNone)])}）——否则 V-1b 的 'V' 可能来自别的代理分`)
+    }
+  }
+
+  // ── V-2：只给 queryVector、**不给候选向量** → 开着但无命中，不得按 0 分参与 ──────────
+  {
+    const db = seedIdentity(freshDb())
+    const mk = (id, day) => insertMemory(db, {
+      id, gist: `${id} 无关词`, detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + day * DAY,
+    })
+    mk('z-old', 1); mk('a-mid', 2); mk('m-new', 3)     // id 升序 = a-mid,m-new,z-old ≠ 近的优先
+    const rQv = await callAssemble(VG_PAYLOAD(db, { queryVector: VG_UNIT() }))
+    const rNoQv = await callAssemble(VG_PAYLOAD(db))
+    db.close()
+    if (rQv.error || rNoQv.error) {
+      for (const id of ['V-2a', 'V-2b', 'V-2c']) ok(id, false, `V-2 夹具组装抛错：${(rQv.error || rNoQv.error).message}`, 'impl')
+    } else {
+      const chans = refsOf(rQv.value).flatMap(VG_CHANS)
+      ok('V-2a', !chans.includes('V'),
+        'P-7 后续：只有 queryVector、没有候选向量 ⇒ V 必须"开着但无命中"（channels 里不得出现 \'V\'）'
+        + `（实得 ${fmt([...new Set(chans)])}）`)
+      ok('V-2b', JSON.stringify(VG_ORDER(rQv.value)) === JSON.stringify(VG_ORDER(rNoQv.value)),
+        'P-7 后续：候选向量缺失时，候选**顺序**必须与"完全没有 queryVector"逐项相同'
+        + `（给向量 ${fmt(VG_ORDER(rQv.value))} vs 不给 ${fmt(VG_ORDER(rNoQv.value))}）；`
+        + '若把缺向量的候选按 0 分塞进 V，就会按 id 排序（a-mid,m-new,z-old），本条必红')
+      ok('V-2c', refsOf(rQv.value).every((x) => VG_FUSED(x) === 0),
+        'P-7 后续：缺候选向量时 fused 必须全 0（不得按 0 分参与融合）'
+        + `（实得 ${fmt(refsOf(rQv.value).map(VG_FUSED))}）`)
+    }
+  }
+
+  // ── V-3：memory_embeddings 里的**维度不符坏行**必须被忽略（不抛、不当 0 分参与）────────
+  {
+    const mk3 = () => {
+      const d = seedIdentity(freshDb())
+      insertMemory(d, { id: 'zz-near', gist: '甲 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 1 * DAY })
+      insertMemory(d, { id: 'aa-far', gist: '乙 资料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 2 * DAY })
+      insertMemory(d, { id: 'mm-bad', gist: '戊 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 3 * DAY })
+      insertMemory(d, { id: 'nn-bad', gist: '庚 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 4 * DAY })
+      VG_SAVE(d, [{ memoryId: 'zz-near', vec: VG_UNIT() }, { memoryId: 'aa-far', vec: VG_ORTH() }], VG_EMB_MODEL, iso(T0))
+      return d
+    }
+    const dbBad = mk3()
+    const dbClean = mk3()
+    const insBad = dbBad.prepare('INSERT INTO memory_embeddings (memory_id, model, dim, vec, created_at) VALUES (?,?,?,?,?)')
+    // 坏行两种形态都要覆盖（存储格式可能是 JSON 文本，也可能是 float32 BLOB）：
+    insBad.run('mm-bad', VG_EMB_MODEL, 3, JSON.stringify([0.1, 0.2, 0.3]), iso(T0))          // 3 维 JSON 文本
+    insBad.run('nn-bad', VG_EMB_MODEL, 3, Buffer.from(new Float32Array([0.1, 0.2, 0.3]).buffer), iso(T0))  // 3 维 float32 BLOB
+    const badRows = Number(dbBad.prepare("SELECT COUNT(*) AS n FROM memory_embeddings WHERE memory_id IN ('mm-bad','nn-bad')").get().n)
+    const rBad = await callAssemble(VG_PAYLOAD(dbBad, { queryVector: VG_UNIT() }))
+    const rClean = await callAssemble(VG_PAYLOAD(dbClean, { queryVector: VG_UNIT() }))
+    dbBad.close(); dbClean.close()
+    ok('V-3a', badRows === 2 && !rBad.error,
+      `夹具自证：两条 3 维坏行必须真在库里（行数 ${fmt(badRows)}，JSON 文本 + float32 BLOB 各一条），且组装**不得抛**`
+      + `（错误：${fmt(rBad.error && rBad.error.message)}）`, 'contract')
+    if (rBad.error) {
+      for (const id of ['V-3b', 'V-3c']) ok(id, false, 'V-3 夹具组装抛错', 'impl')
+    } else {
+      const mb = VG_BY_ID(rBad.value)
+      const badChans = ['mm-bad', 'nn-bad'].map((id) => (mb.get(id) ? [`${id}=${fmt(VG_CHANS(mb.get(id)))}`] : []).flat())
+      ok('V-3b', ['mm-bad', 'nn-bad'].every((id) => isObj(mb.get(id)) && !VG_CHANS(mb.get(id)).includes('V')),
+        `P-7 后续：维度不符的向量行必须被忽略（两个坏候选都不得拿到 'V' 命中）｜实得 ${fmt(badChans)}`)
+      ok('V-3c', JSON.stringify(VG_SIG(rBad.value)) === JSON.stringify(VG_SIG(rClean.value)),
+        'P-7 后续：坏行存在与"根本没这两行"必须完全等价（refs 顺序/channels/fused 逐项相同）'
+        + `（有坏行 ${fmt(VG_SIG(rBad.value))} vs 无坏行 ${fmt(VG_SIG(rClean.value))}）`)
+    }
+  }
+}
+
+// ── G-1 / G-2 / G-3 / G-4：图通道的行为 ────────────────────────────────────────
+if (!isFn(VG_RUN) || !(VG_EDGE_MIN > 0)) {
+  for (const id of ['G-1a', 'G-1b', 'G-1c', 'G-2a', 'G-2b', 'G-2c', 'G-3a', 'G-3b', 'G-4a', 'G-4b', 'G-4c']) {
+    ok(id, false, '缺 runChannels / GRAPH_EDGE_MIN：图通道行为无从核对', 'impl')
+  }
+} else {
+  {
+    // ── G-1：强边（0.8）带进目标；弱边（0.2 < GRAPH_EDGE_MIN）不得产生 G 命中 ──
+    ok('G-1c', VG_EDGE_MIN > 0.2 && VG_EDGE_MIN <= 0.8,
+      `夹具自证：GRAPH_EDGE_MIN 必须落在 (0.2, 0.8] 内（实得 ${fmt(VG_EDGE_MIN)}），否则强弱两条边不可区分`, 'contract')
+    const db = seedIdentity(freshDb())
+    insertMemory(db, { id: 'g-a', gist: '知世 樱花', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 1 * DAY })
+    insertMemory(db, { id: 'g-b', gist: '丙 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 2 * DAY })
+    insertMemory(db, { id: 'g-c', gist: '丁 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 3 * DAY })
+    const relSt = db.prepare('INSERT INTO memory_relations (id, from_memory_id, to_memory_id, relation, weight, created_at) VALUES (?,?,?,?,?,?)')
+    relSt.run('r1', 'g-a', 'g-b', 'related', 0.8, iso(T0))     // 强边（≥ GRAPH_EDGE_MIN）
+    relSt.run('r2', 'g-a', 'g-c', 'related', 0.2, iso(T0))     // 弱边（< GRAPH_EDGE_MIN）
+    const rG = await callAssemble(VG_PAYLOAD(db, { query: '知世' }))
+    db.close()
+    if (rG.error) {
+      for (const id of ['G-1a', 'G-1b']) ok(id, false, `G-1 夹具组装抛错：${rG.error.message}`, 'impl')
+    } else {
+      const m = VG_BY_ID(rG.value)
+      ok('G-1a', isObj(m.get('g-b')) && VG_CHANS(m.get('g-b')).includes('G'),
+        'P-7 后续：从词面命中项出发的**强边**（weight 0.8 ≥ GRAPH_EDGE_MIN）必须把目标带进来（channels 含 \'G\'）'
+        + `（g-b 实得 ${fmt(m.get('g-b') && VG_CHANS(m.get('g-b')))}）`)
+      ok('G-1b', isObj(m.get('g-c')) && !VG_CHANS(m.get('g-c')).includes('G'),
+        `§5.6.1 边权 < GRAPH_EDGE_MIN(${fmt(VG_EDGE_MIN)}) 必须截断：弱边 0.2 不得产生 G 命中`
+        + `（g-c 实得 ${fmt(m.get('g-c') && VG_CHANS(m.get('g-c')))}）`)
+    }
+  }
+
+  {
+    // ── G-2：**没有任何关系边**时，G 仍是"开着但无命中"（≠ 未启用）──────────────
+    const db = seedIdentity(freshDb())
+    insertMemory(db, { id: 'g-s', gist: '知世 樱花', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + DAY })
+    const hops1 = VG_RUN({ db, query: '知世', seeds: ['g-s'], graphHops: 1, items: [] })
+    const hops0 = VG_RUN({ db, query: '知世', seeds: ['g-s'], graphHops: 0, items: [] })
+    db.close()
+    const ch1 = isObj(hops1) && isObj(hops1.channels) ? hops1.channels.G : null
+    const ch0 = isObj(hops0) && isObj(hops0.channels) ? hops0.channels.G : null
+    ok('G-2a', arr(hops1 && hops1.enabled).map(norm).includes('G'),
+      `§5.6.2 ③ 有种子且 hops≥1 ⇒ G 必须算"开着"（enabled 实得 ${fmt(arr(hops1 && hops1.enabled))}）`)
+    ok('G-2b', isObj(ch1) && ch1.enabled === true && arr(ch1.hits).length === 0,
+      '§5.6.2 ③「enabled 是通道开着，不等于有命中」：memory_relations 为空时必须是 {enabled:true, hits:[]}'
+      + `（实得 ${fmt(ch1)}）——否则"开着但没命中"与"未启用"不可区分`)
+    ok('G-2c', !arr(hops0 && hops0.enabled).map(norm).includes('G') && isObj(ch0) && ch0.enabled === false,
+      `对照：hops=0 ⇒ G 必须算"未启用"（enabled:false），不得与"开着但无命中"混为一谈（实得 ${fmt(ch0)}）`)
+  }
+
+  {
+    // ── G-3 / G-4：种子只能是词面命中项；参数 graphHops=0 在组装路径解释为 1 跳 ────
+    const db = seedIdentity(freshDb())
+    insertMemory(db, { id: 'h-a', gist: '知世 樱花', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 1 * DAY })
+    insertMemory(db, { id: 'h-b', gist: '己 材料', detail: '正文', importance: 0.5, strength: 1, occurredAt: T0 + 2 * DAY })
+    db.prepare('INSERT INTO memory_relations (id, from_memory_id, to_memory_id, relation, weight, created_at) VALUES (?,?,?,?,?,?)')
+      .run('r3', 'h-a', 'h-b', 'related', 0.9, iso(T0))
+    // 自证：把 b 也塞进种子，图通道会因"种子自身跳过"把 b 排除 → 这正是"种子集合被放大"时的症状
+    const seedsBoth = VG_RUN({ db, query: '知世', seeds: ['h-a', 'h-b'], graphHops: 1, items: [] })
+    const rDef = await callAssemble(VG_PAYLOAD(db, { query: '知世' }))
+    const rZero = await callAssemble(VG_PAYLOAD(db, { query: '知世', graphHops: 0 }))
+    db.close()
+
+    const hopsParam = (() => {
+      try { const p = isFn(VG_GET_PARAM) ? VG_GET_PARAM('memory.retrieval') : null; return Number(p && p.graphHops) } catch { return NaN }
+    })()
+    ok('G-4a', hopsParam === 0,
+      `夹具自证：参数 memory.retrieval.graphHops 缺省必须是 0（实得 ${fmt(hopsParam)}）`
+      + '——若参数已被改成 1，本条对"组装路径把 0 解释为 1 跳"就失去区分力', 'contract')
+
+    ok('G-3b', isObj(seedsBoth) && isObj(seedsBoth.channels) && arr(seedsBoth.channels.G && seedsBoth.channels.G.hits).length === 0,
+      '夹具自证：把未命中项 b 也放进种子，G 不得把 b 带进来（graphChannel 对本就"种子自身"跳过）'
+      + `（实得 ${fmt(seedsBoth && seedsBoth.channels && seedsBoth.channels.G)}）`
+      + '——所以若实现的种子集合被放大成"所有候选"，下一条必红')
+
+    if (rDef.error || rZero.error) {
+      for (const id of ['G-3a', 'G-4b', 'G-4c']) ok(id, false, `G-3/G-4 夹具组装抛错：${(rDef.error || rZero.error).message}`, 'impl')
+    } else {
+      const defB = VG_BY_ID(rDef.value).get('h-b')
+      const zeroB = VG_BY_ID(rZero.value).get('h-b')
+      ok('G-3a', isObj(defB) && VG_CHANS(defB).includes('G'),
+        'P-7 后续：种子**只能**是词面命中项——"命中项 a 有强边指向未命中项 b"时 b 必须由 G 带进来'
+        + `（h-b 实得 ${fmt(defB && VG_CHANS(defB))}）`)
+      ok('G-4b', isObj(defB) && JSON.stringify(VG_CHANS(defB)) === JSON.stringify(['G']),
+        'P-7 后续：参数 graphHops=0 在**组装路径**必须被解释为 1 跳 ⇒ 有强边时 b 只靠图这一路被带进来'
+        + `（channels 恰好 ['G']，实得 ${fmt(defB && VG_CHANS(defB))}）；把 0 原样传下去本条必红`)
+      ok('G-4c', isObj(zeroB) && !VG_CHANS(zeroB).includes('G'),
+        '对照：调用方**显式**给 graphHops=0 时 G 必须关闭（"0 解释为 1 跳"只发生在参数缺省分支）'
+        + `（h-b 实得 ${fmt(zeroB && VG_CHANS(zeroB))}）`)
+    }
+  }
+}
 
 // ═══════════════════════════ 10. 组装结果的形状（§9.1 / §7.4 步骤 11）═══════════════════════════
 sec('组装形状')

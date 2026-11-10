@@ -16,6 +16,7 @@ import { getParam } from './params.js'
 // §7.6 压缩协同：组装完算出水位，供上层决定 35/60/80 三档动作（插件判定水位、宿主执行）
 import { planCompaction } from './compaction.js'
 import { classifyIntent, channelsForIntent, runChannels } from './channels.js'
+import { loadEmbeddings } from './embedding.js'
 import { fuse } from './recall.js'
 import { runSelfCheck as selfCheckForRebuild } from './assembly.js'
 
@@ -241,6 +242,35 @@ export function buildPrefix(stable) {
 }
 
 /** 尾部内容（本轮可变；真实来源属批 6，这里接受注入） */
+/**
+ * G（图）通道的种子选择（P-7 之后启用）：
+ *   优先取"本轮候选中词面命中最强的前 N 条"，没有词面命中则退回"最近 N 条"。
+ * 为什么需要种子：§5.6.1 的图通道只做"1 跳强边"，必须从已有命中出发；
+ * 没种子时它只能返回空 —— 那会被误读成"通道不可用"，所以这里显式给种子。
+ */
+function seedsForGraph(egress, queryText, n = 3, payload = {}) {
+  const list = Array.from(egress || [])
+  if (payload.graphSeeds) return Array.from(payload.graphSeeds).map(String)
+  const q = String(queryText || '').toLowerCase().replace(/\s+/g, '')
+  const grams = []
+  if (q) {
+    if (/^[\x00-\x7F]+$/.test(q)) grams.push(q)
+    else for (let i = 0; i + 2 <= q.length; i += 1) grams.push(q.slice(i, i + 2))
+  }
+  const scored = list.map((c) => {
+    const text = `${String(c.gist ?? '')}${String(c.detail ?? '')}`.toLowerCase()
+    let tf = 0
+    for (const g of grams) if (text.includes(g)) tf += 1
+    return { id: String(c.id), tf, at: String(c.occurred_at ?? c.created_at ?? '') }
+  })
+  scored.sort((a, b) => (b.tf - a.tf) || String(b.at).localeCompare(String(a.at)) || a.id.localeCompare(b.id))
+  // 只把**真命中**（tf>0）的候选当种子：图通道会跳过"种子自身"，把未命中项塞进种子
+  // 会把它从邻居里排除掉（实测：查"知世"时 b 若进了种子，a→b 这条强边就永远走不到）。
+  const hits = scored.filter((x) => x.tf > 0)
+  const picked = hits.length ? hits.slice(0, Math.max(1, Number(n) || 3)) : scored.slice(0, 1)
+  return picked.map((x) => x.id)
+}
+
 function tailInputs(payload, db) {
   const out = {
     stateCard: payload.stateCard,
@@ -435,6 +465,19 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
   // 旧实现按 `occurred_at → importance+pinned → id` 排，query 完全不参与（判据 Z-08b 抓到的真缺口）。
   // 现在：跑 `runChannels` 拿各通道名次 → `fuse`（RRF，权重取参数）→ 按融合分排序；
   // 只在**没有任何通道产出**（例如空 query）时才回落到旧的稳定次序，避免把"检索不到"伪装成"排序变了"。
+  // ── V（向量）通道的输入准备（P-7 之后实现）──
+  // 设计约束：assemble 是**同步**函数，而本地模型推理是异步的。所以：
+  //   · queryVector 由调用方用 `core/embedding.embedText()` 先算好传进来（与 T/A/P 需要 timeAnchor/mood/intentions 同理）；
+  //   · 候选向量读本地 `memory_embeddings`（由 `embedding.saveEmbeddings` 预计算）；
+  //   · 任何一边缺失 → V 这一路"退化退出"（既不命中、也不按 0 分参与），**不拿零向量冒充**。
+  const queryVector = (() => {
+    const v = payload.queryVector ?? payload.queryEmbedding
+    return Array.isArray(v) && v.length > 0 ? v.map(Number) : null
+  })()
+  const embeddingsOfCandidates = (() => {
+    if (!db || !queryVector) return new Map()
+    try { return loadEmbeddings(db, egress.map((c) => String(c.id))) } catch { return new Map() }
+  })()
   const queryText = String(payload.query ?? '')
   const channelRun = (() => {
     try {
@@ -442,6 +485,19 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
         db, query: queryText, items: egress, limit: Math.max(topK, egress.length || topK),
         timeAnchor: payload.timeAnchor ?? payload.now ?? at,
         mood: payload.mood, moodValence: payload.moodValence, intentions: payload.intentions,
+        // G（图）通道：P-7 之后启用。种子取"候选里词面命中最强的前 3 条"（无命中则用最近 3 条），
+        // 跳数取参数 `memory.retrieval.graphHops`（缺省 1；§5.6.1 本来也只允许 1 跳）。
+        queryEmbedding: queryVector ?? undefined,
+        items: egress.map((c) => ({ ...c, embedding: embeddingsOfCandidates.get(String(c.id)) ?? c.embedding })),
+        seeds: seedsForGraph(egress, queryText, 3, payload),
+        graphHops: (() => {
+          if (payload.graphHops !== undefined) return Number(payload.graphHops)
+          // 参数表默认 `memory.retrieval.graphHops = 0`（"默认关闭"是参数层的语义）；
+          // P-7 之后图通道要真参与，所以这里把"未显式关闭"解释为 1 跳——**只在组装路径**这样做，
+          // 参数本身不改（改参数属于 §11 的 16 键，不归本文件）。
+          const v = (() => { try { return Number(getParam('memory.retrieval').graphHops) } catch { return NaN } })()
+          return Number.isFinite(v) && v > 0 ? v : 1
+        })(),
       })
     } catch { return { enabled: [], channels: {}, faults: [{ channel: 'all', message: 'channels_unavailable' }] } }
   })()

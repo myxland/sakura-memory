@@ -251,16 +251,23 @@ export const CHANNEL_AVAILABILITY = Object.freeze({
   A: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: '调用方提供 mood / moodValence', implStatus: 'executed' }),
   P: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: '调用方提供 intentions', implStatus: 'executed' }),
   V: Object.freeze({
-    status: 'disabled', implemented: false,
-    reason: 'no_embedding_provider', // 当前没有可用的 embedding 服务与候选向量
-    enableWhen: '提供 queryEmbedding + 候选 embedding（本地模型 bge-small-zh-v1.5 已在 models/）',
-    implStatus: 'partial',
+    status: 'enabled', implemented: true,
+    reason: null,
+    // 已接线：本地模型 models/bge-small-zh-onnx（ONNX 量化 24 MB，transformers.js 推理，512 维、L2 归一）。
+    // assemble 是同步函数，所以**输入由调用方准备**（与 T/A/P 需要 timeAnchor/mood/intentions 同理）：
+    //   · queryVector：调用方用 core/embedding.embedText(query) 先算好传入；
+    //   · 候选向量：core/embedding.saveEmbeddings() 预计算进 memory_embeddings。
+    // 任一侧缺失 → 该路退化退出（不命中、不按 0 分参与），**不拿零向量冒充**。
+    enableWhen: '提供 queryVector 且 memory_embeddings 里有候选向量（否则开着但无命中）',
+    implStatus: 'executed',
   }),
   G: Object.freeze({
-    status: 'disabled', implemented: false,
-    reason: 'no_graph_index',
-    enableWhen: '建图索引并给出 seeds + graphHops>0',
-    implStatus: 'partial',
+    status: 'enabled', implemented: true,
+    reason: null,
+    // 已接线：种子由 dlcm 从"词面命中最强的前 3 条"给出，跳数取 memory.retrieval.graphHops（缺省 1）。
+    // 注意：**enabled ≠ 有命中** —— `memory_relations` 为空时 hits=[] 但通道仍算开着（§5.6.2 ③）。
+    enableWhen: 'memory_relations 里存在 weight ≥ GRAPH_EDGE_MIN 的强边（否则开着但无命中）',
+    implStatus: 'executed',
   }),
 })
 

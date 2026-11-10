@@ -165,6 +165,9 @@ export const TABLE_LEDGER = [
   { name: 'learning_observations', logical: false, mvp: false, docRef: '§8.2', reason: '观察期 7 天的逐次判定（before/after/verdict）' },
   { name: 'learning_rollbacks', logical: false, mvp: false, docRef: '§8.2', reason: '回滚留痕：候选/证据/diff/判据数值（§8.2 失败留痕）' },
   { name: 'stumbles', logical: false, mvp: false, docRef: '§8.2', reason: '反复踩坑计数（≥3 次才固化技能）' },
+
+  // §5.6.1 V（向量）通道的候选向量存储（文档未在 §4.3 建表 → 文档外表，登记在此）
+  { name: 'memory_embeddings', logical: false, mvp: false, docRef: '§5.6.1', reason: 'V 通道的候选向量（model/dim/vec），支持多模型与只重建向量' },
   { name: 'memories', logical: true, mvp: true, docRef: '§4.3' },
   { name: 'memory_sources', logical: true, mvp: true, docRef: '§4.3' },
   { name: 'memory_relations', logical: true, mvp: true, docRef: '§4.3' },
@@ -213,7 +216,7 @@ export const TABLE_LEDGER = [
 ]
 
 /** 文档外新增的表（必须显式声明回写状态） */
-export const EXTRA_TABLES = ['memory_events', 'outbox', 'learnings', 'learning_observations', 'learning_rollbacks', 'stumbles']
+export const EXTRA_TABLES = ['memory_events', 'outbox', 'learnings', 'learning_observations', 'learning_rollbacks', 'stumbles', 'memory_embeddings']
 
 /** 台账卫生：这套登记本身是否自洽（缺字段 / 重复 / 互相矛盾） */
 /**
@@ -366,7 +369,8 @@ export const DATA_OWNERSHIP = Object.freeze([
     tables: ['constitution', 'persona_versions', 'traits', 'trait_history', 'state_kv', 'locks', 'affect_events', 'persons', 'relationship_events', 'habits', 'habit_events', 'self_claims', 'milestones'] }),
   // §2.2 第 2 行：记忆正文 / 索引 / 归档 → MEM
   Object.freeze({ data: '记忆正文/索引/归档', owner: 'MEM', readers: ['PER', 'DLCM'], docRef: '§2.2',
-    tables: ['memories', 'memory_sources', 'memory_relations', 'memory_revisions', 'memory_conflicts', 'memory_conflict_items', 'facts', 'memory_gram', 'memory_fts', 'memory_fts_tri', 'access_log', 'intentions'] }),
+    reason: 'memory_embeddings 是 memories 的派生索引（V 通道候选向量），随 MEM 域一起管',
+    tables: ['memories', 'memory_sources', 'memory_relations', 'memory_revisions', 'memory_conflicts', 'memory_conflict_items', 'facts', 'memory_gram', 'memory_fts', 'memory_fts_tri', 'access_log', 'intentions', 'memory_embeddings'] }),
   // §2.2 第 3 行：信念 / 目标 / 计划 → COG
   Object.freeze({ data: '信念/目标/计划', owner: 'COG', readers: ['DLCM'], docRef: '§2.2',
     tables: ['beliefs', 'belief_evidence', 'goals', 'plans', 'plan_steps', 'decisions'] }),
@@ -545,6 +549,19 @@ export const RESERVED_EXPORTS = Object.freeze({
   'registry.js:API_TIERS': 'Q4 裁决登记：13 个方法的三档公开边界（口径常量，供宿主与判据读）',
   'registry.js:API_TIER_STATUS': 'Q4 裁决的三态（decided / implementation pending / verification pending），供状态台账读',
   'api.js:WRITE_METHODS': '口径清单：有副作用的方法（8 个带 key + H-10 的 maintain），供宿主/判据核对权限与审计面',
+  // V（向量）通道的本地推理供给层：以下导出**由宿主/维护任务调用**，core 内部只用到 loadEmbeddings
+  'embedding.js:embedText': '文本 → 512 维归一向量（本地 ONNX 模型；assemble 是同步函数，queryVector 由调用方先算）',
+  'embedding.js:embedTexts': '批量版本（顺序执行，失败项为 null 而不是零向量）',
+  'embedding.js:cosine': '余弦相似度（库函数，判据与诊断用）',
+  'embedding.js:localModelStatus': '本地模型是否就位（只看文件，供登记/诊断）',
+  'embedding.js:embeddingRuntimeStatus': '运行时加载失败原因（不抛，供诊断）',
+  'embedding.js:saveEmbeddings': '把候选向量写入 memory_embeddings（宿主维护任务调用）',
+  'embedding.js:missingEmbeddingIds': '缺向量的记忆 id（宿主补算用）',
+  'embedding.js:MODEL_ID': '模型标识（写进 memory_embeddings.model，换模型时可区分）',
+  'embedding.js:EMBEDDING_DIM': '向量维度（512，落库前校验）',
+  'embedding.js:MODEL_DIR': '本地模型目录（诊断用）',
+  'embedding.js:REPO_ROOT': '仓库根（模型路径解析基准）',
+
   'channels.js:SIX_CHANNEL_STATUS': 'P-7 裁决要求的状态登记：{declared, active, disabled, overall}；'
     + 'overall 恒为 partial（V/G 未实现），**不允许**写入 verified；供台账与判据读"哪些通道真参与融合"',
 })

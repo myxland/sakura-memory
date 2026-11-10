@@ -572,6 +572,19 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
 
 -- ══════════════ 重写版新增（不在 43 张逻辑目录内，需回写文档 §4.3）══════════════
 -- 诚实记账：以下 2 张是新实现需要的，文档 §4.3 尚未登记。
+-- §5.6.1 V（向量）通道的候选向量存储（文档未在 §4.3 建表 → 文档外表，登记在 registry.EXTRA_TABLES）
+-- 设计决策：**不往 memories 加列**（每行会胖 ~2 KB，且换模型要重写业务表），
+-- 单独一张小表支持"多模型/多版本 + 只重建向量"。
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+  memory_id  TEXT NOT NULL,
+  model      TEXT NOT NULL,           -- 例：bge-small-zh-v1.5
+  dim        INTEGER NOT NULL,
+  vec        BLOB NOT NULL,           -- float32 小端连续存储（512 维 = 2048 B）；比 JSON 文本小 5 倍、读快 4–17 倍（实测见 docs）
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (memory_id, model)
+);
+CREATE INDEX IF NOT EXISTS idx_memb_model ON memory_embeddings(model);
+
 CREATE TABLE IF NOT EXISTS memory_events (
   id TEXT PRIMARY KEY,
   memory_id TEXT NOT NULL,

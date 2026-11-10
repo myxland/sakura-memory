@@ -2700,6 +2700,11 @@ const APPEND_ONLY_TABLES = ['audit_logs', 'memory_events', 'outbox']
 const MODULE_OF = {
   'persona.js': 'PER', 'emotion.js': 'PER', 'locks.js': 'PER', 'relation.js': 'PER',
   'memory.js': 'MEM', 'epistemic.js': 'MEM', 'events.js': 'MEM', 'archive.js': 'MEM', // 归档属"记忆正文/索引/归档"域（§2.2 该行 owner = MEM）
+  // embedding.js（V 通道的本地推理供给层）**只写 `memory_embeddings`**（saveEmbeddings 的 upsert）：
+  // 该表是 memories 的派生索引（候选向量），registry.DATA_OWNERSHIP 的 MEM 行已把它列在 MEM 名下，
+  // 所以按"写入的是记忆域派生索引"归 MEM。归 MEM 不等于免检：一旦它去写别的域的表，
+  // §2.2「写语句的模块必须与表 owner 一致」仍会红（分类只解决"谁的地盘"，不豁免越界）。
+  'embedding.js': 'MEM',
   'cog.js': 'COG', 'learn.js': 'LEARN', // §8.2 学习模块是独立模块（LEARN），不是 COG 的子模块
   'dlcm.js': 'DLCM', 'assembly.js': 'DLCM',
   'security.js': 'CORE',
