@@ -85,13 +85,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const NEXT = path.resolve(HERE, '..', '..')             // mind-persona/next
 const ROOT = path.resolve(HERE, '..', '..', '..', '..')  // DshMemory（设计文档所在）
 const CORE = path.join(NEXT, 'core')
 const DOC_NAME = '心智系统-总体设计-v3.2.6.md' // 钉死；不许"挑目录里最大版本"
-const DOC_PATH = path.join(ROOT, DOC_NAME)
+const DOC_PATH = loadPinnedDoc().path
 const AMB_PATH = path.join(CORE, 'doc-ambiguities.md')
 const SCHEMA_PATH = path.join(CORE, 'schema.sql')
 

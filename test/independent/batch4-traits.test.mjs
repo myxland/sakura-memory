@@ -39,6 +39,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 // ════════════════════════════════════════════════════════════════════
 // 0. 断言引擎（自带计数）
@@ -122,7 +123,7 @@ const WORKSPACE = path.resolve(REPO, '..')
 const CORE_ARG = process.argv.find((a) => a.startsWith('--core='))
 const CORE = CORE_ARG ? path.resolve(CORE_ARG.slice(7)) : path.join(NEXT, 'core')
 const DOC_VERSION = 'v3.2.6'
-const DOC_PATH = path.join(WORKSPACE, `心智系统-总体设计-${DOC_VERSION}.md`)
+const DOC_PATH = loadPinnedDoc().path
 /** 逻辑时间基准（纪律 10：不读墙钟，时间一律经载荷传入） */
 const AT = '2026-11-09T12:00:00Z'
 const AT_PLUS_1H = '2026-11-09T13:00:00Z'

@@ -70,6 +70,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
@@ -80,12 +81,8 @@ const WORKSPACE = path.resolve(CORE, '..', '..', '..')
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 const PINNED = '心智系统-总体设计-v3.2.6.md'
-const DOC_PATH = path.join(WORKSPACE, PINNED)
-if (!fs.existsSync(DOC_PATH)) {
-  console.error(`✗ 钉死的设计文档不存在：${DOC_PATH}（不允许自动改挑其它版本）`)
-  process.exit(1)
-}
-const DOC = fs.readFileSync(DOC_PATH, 'utf8')
+const DOC_PATH = loadPinnedDoc().path
+const DOC = loadPinnedDoc().text
 
 function slice(text, start, end) {
   const i = text.indexOf(start)

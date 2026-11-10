@@ -71,6 +71,7 @@ import { rowToMemory, dedupeOrMerge } from '../../core/memory.js'
 import { lifecycleState, lifecycleAnchorMs, decayFactor } from '../../core/decay.js'
 import * as EV from '../../core/events.js'
 import { ENUM_OWN } from '../../core/registry.js'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
@@ -140,12 +141,8 @@ function deepFreeze(o) {
 }
 
 // ═══════════════════════ 文档 ═══════════════════════
-const DOC_PATH = path.join(WORKSPACE, PINNED_DOC)
-if (!fs.existsSync(DOC_PATH)) {
-  console.error(`钉死的设计文档不存在：${DOC_PATH}（不允许自动改挑其它版本）`)
-  process.exit(1)
-}
-const DOC = fs.readFileSync(DOC_PATH, 'utf8')
+const DOC_PATH = loadPinnedDoc().path
+const DOC = loadPinnedDoc().text
 
 function section(startMarker, endMarker) {
   const i = DOC.indexOf(startMarker)

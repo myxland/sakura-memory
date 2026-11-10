@@ -42,11 +42,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 // ════════════════════════════════════════════════════════════ 0. 基础设施
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '../../core')
-const DOC_PATH = path.resolve(HERE, '../../../../心智系统-总体设计-v3.2.6.md')
+const DOC_PATH = loadPinnedDoc().path
 const DAY = 86400000
 
 class Failed extends Error {

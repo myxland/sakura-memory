@@ -64,6 +64,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
 import * as V from '../../core/values.js'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
@@ -117,13 +118,7 @@ const pick = (o, keys) => {
 const isObj = (v) => v !== null && typeof v === 'object'
 
 // ═══════════════════════════ 1. 文档锚（钉死 v3.2.6）═══════════════════════════
-function loadPinnedDoc() {
-  const arg = process.argv.find((a) => a.startsWith('--doc='))
-  const p = arg ? arg.slice(6) : path.join(WORKSPACE, '心智系统-总体设计-v3.2.6.md')
-  if (!fs.existsSync(p)) throw new Error(`钉死的设计文档不存在：${p}（不允许自动改挑其它版本）`)
-  return { path: p, text: fs.readFileSync(p, 'utf8') }
-}
-
+// 文档定位统一走 test/_doc.mjs（本文件不再自己算路径）
 const DOC = loadPinnedDoc()
 
 /** 章节切片：start .. end（不含 end） */

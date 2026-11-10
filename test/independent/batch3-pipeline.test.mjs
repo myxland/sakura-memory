@@ -46,10 +46,11 @@ import * as PRM from '../../core/params.js'
 import * as VAL from '../../core/values.js'
 import * as CST from '../../core/constants.js'
 import * as MEM from '../../core/memory.js'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CORE_DIR = join(HERE, '..', '..', 'core')
-const DOC_PATH = 'E:\\WorkSpace\\DshMemory\\心智系统-总体设计-v3.2.6.md'
+const DOC_PATH = loadPinnedDoc().path
 const EPS = 1e-9
 
 /* ══════════════════ 计数与断言原语 ══════════════════ */

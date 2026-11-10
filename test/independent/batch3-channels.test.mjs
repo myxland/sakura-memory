@@ -41,6 +41,7 @@ import { CHANNEL_WEIGHTS as CONST_CHANNEL_WEIGHTS } from '../../core/constants.j
 import { getParam } from '../../core/params.js'
 import { wMax } from '../../core/recall.js'
 import { VIEW_ALIAS } from '../../core/memory.js'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 // ════════════════════════════════════════════════════════════════
 // 0. 基础设施：文档加载 / 解析、断言计数、DB 夹具
@@ -104,10 +105,8 @@ function sameIdSetQuiet(actual, expected) {
 }
 
 function loadDoc() {
-  const arg = process.argv.find((a) => a.startsWith('--doc='))
-  const p = arg ? arg.slice(6) : path.join(WORKSPACE, PINNED_DOC)
-  if (!fs.existsSync(p)) throw new Error(`设计文档不存在：${p}`)
-  return { path: p, name: path.basename(p), text: fs.readFileSync(p, 'utf8') }
+  // 统一走 test/_doc.mjs（单一真源）；这里只做命名适配
+  return loadPinnedDoc()
 }
 
 function slice(text, startMarker, endMarker) {

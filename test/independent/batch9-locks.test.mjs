@@ -50,6 +50,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 /* ═══════════════════════════ 0. 结果账本（自带计数） ═══════════════════════════ */
 
@@ -100,18 +101,9 @@ const NOW_ISO = new Date(NOW_MS).toISOString()
 
 /* ═══════════════════════════ 1. 文档：唯一权威（并解析期望值） ═══════════════════════════ */
 
-const DOC_CANDIDATES = [
-  new URL('../../../../心智系统-总体设计-v3.2.6.md', import.meta.url),
-  ...(process.env.DSH_MIND_DOC ? [pathToFileURL(process.env.DSH_MIND_DOC)] : []),
-  pathToFileURL('E:/WorkSpace/DshMemory/心智系统-总体设计-v3.2.6.md'),
-]
-let DOC = null
-let DOC_PATH = null
-for (const u of DOC_CANDIDATES) {
-  try {
-    if (fs.existsSync(u)) { DOC = fs.readFileSync(u, 'utf8').replace(/^\uFEFF/, ''); DOC_PATH = u.pathname; break }
-  } catch { /* 试下一个 */ }
-}
+// 文档定位统一走 test/_doc.mjs（单一真源）
+const DOC_PATH = loadPinnedDoc().path
+const DOC = loadPinnedDoc().text.replace(/^\uFEFF/, '')
 
 sect('S0 文档锚（期望值必须有出处）')
 ok(DOC !== null, '必须能读到设计文档 v3.2.6（唯一权威）')

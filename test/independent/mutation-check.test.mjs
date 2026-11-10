@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
  * 独立性变异检验（mutation check）—— v88。
  *   v1：判据 = 实现者自己写的 7 个测试（B 级）
@@ -35,14 +35,13 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REAL_NEXT = path.resolve(HERE, '..', '..')          // …/mind-persona/next
 /** 允许 --doc=<钉死文档路径> 覆盖（从副本/其它布局运行时必须显式传，别靠本机路径侥幸） */
 const DOC_ARG = (process.argv.find((a) => a.startsWith('--doc=')) || '').slice(6)
-const REAL_DOC = DOC_ARG
-  ? path.resolve(DOC_ARG)
-  : path.resolve(REAL_NEXT, '..', '..', '心智系统-总体设计-v3.2.6.md')
+const REAL_DOC = loadPinnedDoc().path // 统一走 test/_doc.mjs（沙箱里也能定位到钉死文档；--doc= 由它处理）
 const DOC_NAME = path.basename(REAL_DOC)
 
 const RUN_TIMEOUT_MS = 180_000

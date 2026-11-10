@@ -27,9 +27,10 @@ import * as P from '../../core/params.js'
 import * as E from '../../core/errors.js'
 import * as DECAY from '../../core/decay.js'
 import * as PEND from '../../core/pending.js'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const DOC_PATH = path.resolve(HERE, '../../../../心智系统-总体设计-v3.2.6.md')
+const DOC_PATH = loadPinnedDoc().path
 const SCHEMA_PATH = path.resolve(HERE, '../../core/schema.sql')
 const CORE = path.resolve(HERE, '../../core')
 

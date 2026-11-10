@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 第 5 批判据（A 级 · 独立撰写）：§7.4 组装 11 步 + §7.3 CUT-P0..P5 裁剪 + §7.5 自检 10 项与写入熔断
  *
  * 唯一权威：`E:\WorkSpace\DshMemory\心智系统-总体设计-v3.2.6.md`（钉死 v3.2.6，不自动挑版本）
@@ -93,11 +93,12 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CORE = path.resolve(HERE, '..', '..', 'core')
-const REPO = path.resolve(CORE, '..', '..')              // …\mind-persona
-const WORKSPACE = path.resolve(REPO, '..')               // …\DshMemory
+const REPO = path.resolve(CORE, '..')                    // 仓库根（新仓 PersonalMemory；旧布局是 mind-persona/next）
+const WORKSPACE = REPO                                     // 兼容旧名：仓库根
 
 // ═══════════════════════════ 0. 计数与断言 ═══════════════════════════
 const R = { pass: 0, fail: 0, rows: [], secs: {} }
@@ -194,12 +195,7 @@ function okAllSame(id, pairs, msg, cls = 'wrong') {
 }
 
 // ═══════════════════════════ 1. 文档锚（钉死 v3.2.6）═══════════════════════════
-function loadPinnedDoc() {
-  const arg = process.argv.find((a) => a.startsWith('--doc='))
-  const p = arg ? arg.slice(6) : path.join(WORKSPACE, '心智系统-总体设计-v3.2.6.md')
-  if (!fs.existsSync(p)) throw new Error(`钉死的设计文档不存在：${p}（不允许自动改挑其它版本）`)
-  return { path: p, text: fs.readFileSync(p, 'utf8') }
-}
+// 文档定位统一走 test/_doc.mjs（本文件不再自己算路径）
 const DOC = loadPinnedDoc()
 
 function sliceDoc(startMarker, endMarker) {
@@ -3085,5 +3081,3 @@ console.log('')
 console.log(`结果：${R.pass} 通过 / ${R.fail} 失败`
   + (skippedBlocks ? `（另有 ${skippedBlocks} 块未执行）` : ''))
 process.exit(R.fail ? 1 : 0)
-
-

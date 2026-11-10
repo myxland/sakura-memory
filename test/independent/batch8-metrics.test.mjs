@@ -44,6 +44,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -120,21 +121,11 @@ function p95By(method, xs) {
 const rep = (v, n) => Array.from({ length: n }, () => v)
 
 // ─────────────────────────── 文档 ───────────────────────────
-const DOC_CANDIDATES = [
-  process.env.MIND_DOC,
-  'E:\\WorkSpace\\DshMemory\\心智系统-总体设计-v3.2.6.md',
-  path.resolve(here, '../../../../心智系统-总体设计-v3.2.6.md'),
-  path.resolve(here, '../../../心智系统-总体设计-v3.2.6.md'),
-].filter(Boolean)
-
-let DOC = null
-let DOC_PATH = null
-for (const p of DOC_CANDIDATES) {
-  try {
-    if (fs.existsSync(p)) { DOC = fs.readFileSync(p, 'utf8'); DOC_PATH = p; break }
-  } catch { /* 继续试下一个 */ }
-}
-const LINES = DOC ? DOC.split(/\r?\n/) : []
+// 文档定位统一走 test/_doc.mjs（单一真源）；MIND_DOC 环境变量保留在 _doc.mjs 里由 --doc= 表达
+const DOC_PATH = loadPinnedDoc().path
+const DOC = loadPinnedDoc().text
+const DOC_CANDIDATES = [DOC_PATH]
+const LINES = DOC.split(/\r?\n/)
 
 function blockAfter(startRe) {
   const out = []

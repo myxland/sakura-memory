@@ -26,17 +26,15 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { loadPinnedDoc } from '../_doc.mjs'
 
 // ───────────────────────────── 路径 ─────────────────────────────
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const NEXT = path.resolve(HERE, '../..')          // .../mind-persona/next
 const PERSONA = path.resolve(NEXT, '..')          // .../mind-persona
 const CORE = path.join(NEXT, 'core')
-const DOC_CANDIDATES = [
-  'E:/WorkSpace/DshMemory/心智系统-总体设计-v3.2.6.md',
-  path.resolve(PERSONA, '..', '心智系统-总体设计-v3.2.6.md'),
-]
-const DOC_PATH = DOC_CANDIDATES.find((p) => fs.existsSync(p)) || null
+const DOC_PATH = loadPinnedDoc().path
+const DOC_CANDIDATES = [DOC_PATH]
 
 // ───────────────────────────── 计数器 ─────────────────────────────
 let pass = 0
