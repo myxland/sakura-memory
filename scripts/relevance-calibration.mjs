@@ -62,6 +62,8 @@ if (!IS_MAIN) {
     'docs/关联性校准-候选样本-v1.json',
     'docs/关联性校准-候选样本-勘误与补充-blind.json',
     'docs/关联性校准-候选样本-勘误与补充-v1.json',
+    'docs/关联性校准-候选样本-第三批-v1.json',
+    'docs/关联性校准-候选样本-矩阵v1.json',
   ]
   const claimTextById = new Map()
   for (const rel of CANDIDATE_FILES) {
