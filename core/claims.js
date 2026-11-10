@@ -395,6 +395,8 @@ function evaluateRefRaw(db, claimText, memoryId, {
   // E-3 情形②：正文可读但**来源链无法核验** → uncertain/source_uncertain，
   // 与词面相似度无关（相似度高也不得判 valid，相似度低也不得当成"无关"）
   if (sourceReliability === 'unverified') {
+    // 1.10.3：source_uncertain 要求**存在词面痕迹**；零痕迹说明与主张毫无交集 → 无关，不是"来源不确定"
+    if (r === 0) return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: r, decision_model: 'three_state' }
     return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SOURCE_UNCERTAIN, ratio: r, decision_model: 'three_state' }
   }
   if (r < lo) {
@@ -514,6 +516,9 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
         context_category: ctx.contextCategory,
         source_reliability: ctx.sourceReliability,
       },
+      // 3S-H5f 缺口修复：fact_identity 必须落库，否则 resolveCrossEvidence 的
+      // same_fact_not_contradiction 规则**在生产路径永远不可达**（只有单元层能构造）
+      fact_identity: raw.fact_identity ?? null,
       status_history: history,
     })
     if (now.status === REF_STATUS.VALID) seenValid.add(mid)
