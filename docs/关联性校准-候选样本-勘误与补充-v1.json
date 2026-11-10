@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "purpose": "候选样本**勘误与补充**（2026-11-10，回应标注集 v3 的 Q-01 / Q-05）",
+    "purpose": "候选样本**勘误与补充**（2026-11-10，回应标注集 v3 的 Q-01 / Q-05）；并按 Q-06 增加**事实身份核查所需的溯源字段**（时间/主体/对象/行为/相互关系），供独立标注判定 same_fact / different_fact / unresolved。",
     "why": "Q-01 是**我造样本时的方向性错误**（主张写「她陪我」、记忆写「我陪她」，主体方向不一致）；Q-05 是正例覆盖不足（只有 2 条 single_positive + 1 组 combination_positive，且 e04 无正例）。两者都是生成侧缺陷，不是标准问题。",
     "traceability": "**不改** docs/关联性校准-候选样本-v1.json（已被标注集 v3 引用）；本文件只提供勘误样本与补充分布，sample_id 全部新起，避免与既有标注冲突。",
     "division_of_labor": {
@@ -18,7 +18,13 @@
       "combination_positive"
     ],
     "frozen": false,
-    "note": "0.5 仍是实验参数（RELEVANCE_MIN_RATIO_EXPERIMENTAL），本批不得用于定标。"
+    "note": "0.5 仍是实验参数（RELEVANCE_MIN_RATIO_EXPERIMENTAL），本批不得用于定标。",
+    "fact_identity_status_values": [
+      "same_fact",
+      "different_fact",
+      "unresolved"
+    ],
+    "fact_identity_note": "按 Q-06：unresolved **不是**关联性标签，而是事实身份核查状态；无法确认时保守计数（最多 1 份待确认事实），不得把不确定性转化为独立支持。"
   },
   "errata": [
     {
@@ -58,7 +64,15 @@
       "memory_id": "em01b",
       "memory_text": "10 月 1 日在医院陪她等了两小时",
       "proposed_bucket": "positive",
-      "note": "方向一致、含时间与地点与行为"
+      "note": "方向一致、含时间与地点与行为",
+      "provenance": {
+        "time_marker": "2026-10-01（明确日期）",
+        "subject": "我",
+        "object": "她",
+        "action": "陪她等待",
+        "duration": "两小时",
+        "place": "医院"
+      }
     },
     {
       "sample_id": "e01b-s2",
@@ -66,28 +80,60 @@
       "memory_id": "em02b",
       "memory_text": "那天在医院走廊坐了一下午",
       "proposed_bucket": "boundary",
-      "note": "缺『陪谁』『等了多久』两个关键要素"
+      "note": "缺『陪谁』『等了多久』两个关键要素",
+      "provenance": {
+        "time_marker": "那天（相对，可指 10-01）",
+        "subject": "我（隐含）",
+        "object": "未指明",
+        "action": "坐在走廊",
+        "duration": "一下午",
+        "place": "医院走廊"
+      }
     },
     {
       "sample_id": "e05-s1",
       "claim_id": "e05",
       "memory_id": "em05b",
       "memory_text": "上周五下班时把钥匙忘在办公室抽屉里",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "上周五（相对）",
+        "subject": "我",
+        "object": "钥匙",
+        "action": "落在办公室抽屉",
+        "duration": null,
+        "place": "办公室"
+      }
     },
     {
       "sample_id": "e05-s2",
       "claim_id": "e05",
       "memory_id": "em06b",
       "memory_text": "上周五加班到很晚",
-      "proposed_bucket": "negative"
+      "proposed_bucket": "negative",
+      "provenance": {
+        "time_marker": "上周五（相对）",
+        "subject": "我",
+        "object": null,
+        "action": "加班",
+        "duration": "很晚",
+        "place": "办公室（隐含）"
+      }
     },
     {
       "sample_id": "e06-s1",
       "claim_id": "e06",
       "memory_id": "em07b",
       "memory_text": "9 月 20 日晚上做了三菜一汤给她",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "2026-09-20（明确日期）",
+        "subject": "我",
+        "object": "她",
+        "action": "做三菜一汤",
+        "duration": "晚上",
+        "place": null
+      }
     },
     {
       "sample_id": "e06-s2",
@@ -95,7 +141,15 @@
       "memory_id": "em08b",
       "memory_text": "9 月 20 日我们一起吃饭",
       "proposed_bucket": "boundary",
-      "note": "吃饭 ≠ 我做的"
+      "note": "吃饭 ≠ 我做的",
+      "provenance": {
+        "time_marker": "2026-09-20（明确日期）",
+        "subject": "我们",
+        "object": null,
+        "action": "一起吃饭",
+        "duration": null,
+        "place": null
+      }
     },
     {
       "sample_id": "e04-s5",
@@ -103,7 +157,15 @@
       "memory_id": "em17",
       "memory_text": "她说过喜欢草莓味，我记住了",
       "context": "口味偏好",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "她（偏好持有者）/我（记住者）",
+        "object": "草莓味",
+        "action": "说过 / 记住",
+        "duration": null,
+        "place": null
+      }
     },
     {
       "sample_id": "e04-s6",
@@ -111,7 +173,15 @@
       "memory_id": "em18",
       "memory_text": "她提过对花生过敏，我一直记着",
       "context": "健康禁忌",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "她 / 我",
+        "object": "花生过敏",
+        "action": "提过 / 记着",
+        "duration": null,
+        "place": null
+      }
     },
     {
       "sample_id": "e04-s7",
@@ -119,7 +189,15 @@
       "memory_id": "em19",
       "memory_text": "她随口说的会议时间，我一次没记错",
       "context": "工作约定",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "未指明（会议时间）",
+        "subject": "她 / 我",
+        "object": "会议时间",
+        "action": "随口说 / 没记错",
+        "duration": null,
+        "place": "工作场合（隐含）"
+      }
     },
     {
       "sample_id": "e04-s8",
@@ -127,7 +205,15 @@
       "memory_id": "em20",
       "memory_text": "她提过的三个偏好我都能复述出来",
       "context": "偏好汇总",
-      "proposed_bucket": "positive"
+      "proposed_bucket": "positive",
+      "provenance": {
+        "time_marker": "未指明",
+        "subject": "她 / 我",
+        "object": "三个偏好",
+        "action": "提过 / 能复述",
+        "duration": null,
+        "place": null
+      }
     },
     {
       "sample_id": "ae07-opposite",
@@ -135,7 +221,16 @@
       "memory_id": "em09b",
       "memory_text": "10 月 1 日她陪我在医院等了两小时",
       "proposed_bucket": "negative",
-      "note": "方向相反的对照：同一事件、主体相反（她陪我 vs 我陪她）；关键词几乎全同，只有主体方向不同 —— 用来检验关联性是不是只看词面重合"
+      "note": "方向相反的对照：同一事件、主体相反（她陪我 vs 我陪她）；关键词几乎全同，只有主体方向不同 —— 用来检验关联性是不是只看词面重合",
+      "provenance": {
+        "time_marker": "2026-10-01（明确日期）",
+        "subject": "她",
+        "object": "我",
+        "action": "陪我等待",
+        "duration": "两小时",
+        "place": "医院",
+        "note": "与 e01b-s1 仅**主体方向**相反，其余要素尽量一致"
+      }
     }
   ],
   "combined_sets": [
@@ -209,6 +304,49 @@
       "claim_id": "e01b",
       "same_direction": "em01b: 10 月 1 日在医院陪她等了两小时",
       "opposite_direction": "em09b: 10 月 1 日她陪我在医院等了两小时"
+    }
+  ],
+  "fact_identity_groups": [
+    {
+      "group_id": "FIG-01",
+      "about": "「她喜欢的口味」这一事实在 3 条记忆里出现（标注集 v3 的 P-05 核查结论）",
+      "status": "unresolved",
+      "status_note": "按 Q-06：m07 未点名口味名称 → 不能确认同一事实；也不能直接当 3 份独立事实。保守计数：最多 1 份待确认事实。",
+      "members": [
+        {
+          "memory_id": "m07",
+          "text": "三个月前她提过一次喜欢的口味，我记住了",
+          "time_marker": "三个月前（相对）",
+          "subject": "她/我",
+          "object": "喜欢的口味（**未点名**）",
+          "action": "提过 / 记住",
+          "cross_ref": null
+        },
+        {
+          "memory_id": "m23",
+          "text": "记得她喜欢草莓味，但把生日记错了一天",
+          "time_marker": "无",
+          "subject": "她/我",
+          "object": "草莓味",
+          "action": "喜欢 / 记住 + 记错生日",
+          "cross_ref": null
+        },
+        {
+          "memory_id": "em13",
+          "text": "三个月前她说喜欢草莓味，我一直记得",
+          "time_marker": "三个月前（相对）",
+          "subject": "她/我",
+          "object": "草莓味",
+          "action": "说过 / 记住",
+          "cross_ref": null
+        }
+      ],
+      "what_would_decide": [
+        "m07 的原始记录能点名口味（尤其若为草莓味）→ 可判 same_fact（或与 m23 合并为 1 份）",
+        "能证明 m07 与 m23 的时间/场合不同 → 可判 different_fact（2 份）",
+        "两者都做不到 → 维持 unresolved，计数上限 1"
+      ],
+      "forbidden": "不得因为三条叙述相似就合并成 1 份并宣称\"已确认同一事实\"；也不得因为无法证明相同就算 3 份独立支持。"
     }
   ]
 }
