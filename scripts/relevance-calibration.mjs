@@ -114,10 +114,11 @@ if (!IS_MAIN) {
         expectedKind: s.positive_kind ?? null,
         source: s.source_reliability ?? null,
         attributes: Array.isArray(s.relation_attributes) ? s.relation_attributes : [],
-        got: r.status,
+        got: r.decision_state ?? r.status,          // 权威：decision_state（null = 不可评估）
+        evaluationStatus: r.evaluation_status ?? 'evaluable',
         reason: r.reason ?? null,
         ratio: r.ratio,
-        counted: r.status === claims.REF_STATUS.VALID,
+        counted: (r.decision_state ?? r.status) === 'valid',
       }
     })
   }
@@ -131,7 +132,11 @@ if (!IS_MAIN) {
       return 'unknown'
     }
     const bucket = { pos: [], neg: [], bnd: [], unknown: [] }
-    for (const r of rows) bucket[cls(r)].push(r)
+    const notEvaluable = []
+    for (const r of rows) {
+      if (r.evaluationStatus === 'not_evaluable') { notEvaluable.push(r); continue }   // 不进任何分母
+      bucket[cls(r)].push(r)
+    }
     const rate = (n, d) => (d === 0 ? null : Number((n / d).toFixed(4)))
     // 误激活：**只数 negative**（RES-02 第 2 条：boundary 不进入误激活率/漏激活率的分子或分母）
     const falseAct = bucket.neg.filter((r) => r.counted).length
@@ -140,6 +145,12 @@ if (!IS_MAIN) {
     const missed = bucket.pos.filter((r) => !r.counted).length
     return {
       minRatio: null,
+      notEvaluable: {
+        n: notEvaluable.length,
+        rate: rows.length ? Number((notEvaluable.length / rows.length).toFixed(4)) : null,
+        reasons: [...new Set(notEvaluable.map((r) => r.reason ?? '-'))],
+        sample_ids: notEvaluable.map((r) => r.sample_id),
+      },
       counts: { positive: bucket.pos.length, negative: bucket.neg.length, boundary: bucket.bnd.length, unknown: bucket.unknown.length },
       falseActivation: { n: falseAct, d: falseActDen, rate: rate(falseAct, falseActDen) },
       missedActivation: { n: missed, d: bucket.pos.length, rate: rate(missed, bucket.pos.length) },
@@ -149,7 +160,7 @@ if (!IS_MAIN) {
         const b = bucket.bnd
         const asValid = b.filter((r) => r.got === 'valid')
         const asIrrelevant = b.filter((r) => r.got === 'irrelevant')
-        const asBoundary = b.filter((r) => r.got === 'boundary')
+        const asBoundary = b.filter((r) => r.got === 'uncertain')   // 三态里"不确定"= uncertin
         const byAttr = {}
         for (const r of b) {
           for (const a of (r.attributes?.length ? r.attributes : ['(none)'])) {
@@ -157,7 +168,7 @@ if (!IS_MAIN) {
             byAttr[a].n += 1
             if (r.got === 'valid') byAttr[a].asValid += 1
             else if (r.got === 'irrelevant') byAttr[a].asIrrelevant += 1
-            else if (r.got === 'boundary') byAttr[a].asBoundary += 1
+            else if (r.got === 'uncertain') byAttr[a].asBoundary += 1
           }
         }
         return {
@@ -222,6 +233,8 @@ if (!IS_MAIN) {
     console.log(`  minRatio = ${out.baseline.minRatio}（EXPERIMENTAL，非正式阈值）`)
     console.log(`  误激活率（negative 被判 valid；boundary 不进分子分母）：${fmt(out.baseline.falseActivation)}`)
     console.log(`  漏激活率（positive 未判 valid）：${fmt(out.baseline.missedActivation)}`)
+    const ne = out.baseline.notEvaluable
+    console.log(`  not_evaluable（\u4e0d\u8fdb\u4efb\u4f55\u5206\u6bcd\uff0c\u5355\u72ec\u62a5\u544a\uff09\uff1a${ne.n} \u6761 / ${out.baseline.counts.positive + out.baseline.counts.negative + out.baseline.counts.boundary + ne.n} ${ne.n ? '\uff5c\u539f\u56e0\uff1a' + ne.reasons.join(',') : ''}`)
     console.log(`  其中 negative 被判计入：${fmt(out.baseline.negativePassAsCounted)}`)
     console.log(`  其中 boundary 被判计入：${fmt(out.baseline.boundaryPassAsCounted)}（按 Q-04 不应计入）`)
     const br = out.baseline.boundaryReport
