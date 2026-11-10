@@ -214,7 +214,7 @@ export function fragmentsOf(text) {
   return String(text ?? '').split(/[，。；、,;.!?！？\n]+/).map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
-const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次)/
+const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|难得|并不|很少会|偶尔才)/
 
 /**
  * 片段级事实关系（层 1 的一部分，**必须先于相似度区间**）：
@@ -283,7 +283,7 @@ export function evaluateRef(db, claimText, memoryId, {
     // 因此统一走 irrelevant；若日后加入整段证据语义判断，此分支需重新裁决。
     return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: UNCERTAIN_REASON.DIRECTION_CONFLICT, ratio: null, direction: dir.verdict, decision_model: 'three_state' }
   }
-  if (dir.verdict === 'missing' && dir.claim) {
+  if ((dir.verdict === 'missing' || dir.verdict === 'unknown') && dir.claim) {
     // 方向信息不足：**不得**判 valid（X-01 第二行）；也不因词面相似而判 valid。
     // 只要主张本身带方向词、而证据读不出方向，且相似度达下界 → 归 direction_missing（专属原因码）。
     const rel0 = relevanceOf(claimText, memText)
@@ -371,7 +371,7 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
     if (isLegacyRow) {
       history.push({ at: raw.at ?? firstSeenAt, from: null, to: 'legacy', status: 'legacy', reason: raw.reason ?? null, trigger: 'migration' })
     }
-    const now = evaluateRef(db, claimText, mid, { minRatio })
+    const now = evaluateRef(db, claimText, mid, {})   // 注：evaluateRef 用的是 lo/hi，不是 minRatio（原来传 minRatio 是死参数）
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
     if (changed) {
       // 人类裁决：历史**不能只记状态名** —— 至少保留变更时间、**前后状态**、原因与**触发来源**
@@ -397,8 +397,9 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
       // 判定依据是**来源**，不是"raw 是否为空"：
       //   · 来自 existing（历史记录）且缺 decision_model → legacy_binary
       //   · 来自本次 incoming（新尝试）或历史里已带字段 → three_state
-      decision_model: (fromExistingById.get(mid) === true && raw.decision_model === undefined)
-        ? 'legacy_binary'
+      decision_model: (raw.decision_model === 'legacy_binary'
+        || (fromExistingById.get(mid) === true && raw.decision_model === undefined))
+        ? 'legacy_binary'   // 粘性：记录"这条最初由二态算法产出"，重评不改写（历史在 status_history 里）
         : 'three_state',
       status_history: history,
     })
