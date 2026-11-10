@@ -30,7 +30,7 @@ import { evalParamsNow } from './eval.js'
 import { appraise as appraiseEvent, classifyEmotion } from './emotion.js'
 import { recordEvent, recordAccess, emitOutbox, applyLifecycle, processOutbox, outboxStats } from './events.js'
 import { reinforceMemory } from './decay.js'
-import { decayHabits, habitPromotion, habitTier, habitHit } from './persona.js'
+import { decayHabits, habitPromotion, habitTier, habitHit, personalityScore } from './persona.js'
 import { writePack, verifyPack, rebuildIndexes } from './archive.js'
 import { runDeletion, consumeApproval } from './security.js'
 import { applyPrecision } from './retrieval.js'
@@ -150,7 +150,8 @@ const API_CATALOG_META = Object.freeze({
     requiresIdempotencyKey: false,
     naturalIdempotent: true,
   }),
-  'self.state': Object.freeze({ input: [], output: ['emotion', 'pad', 'card', 'affect'], idempotent: false }),
+  // §9.1 只给 4 键；后 3 个是"读真实数据"后新增的扩展，用 extraOutput 显式标出
+  'self.state': Object.freeze({ input: [], output: ['emotion', 'pad', 'card', 'affect', 'personalityScore', 'traitDims', 'at'], extraOutput: ['personalityScore', 'traitDims', 'at'], idempotent: false }),
   'self.appraise': Object.freeze({ input: ['event'], output: ['emotion', 'intensity'], idempotent: true }),
   'self.propose': Object.freeze({ input: ['change'], output: ['candidateId'], idempotent: true }),
   'self.commit': Object.freeze({ input: ['candidateId'], output: ['version', 'diff'], idempotent: true }),
@@ -968,10 +969,42 @@ export function createApi(options = {}) {
     },
 
     /** self.state() — 状态卡 */
-    'self.state'() {
-      const emotion = 'contentment'
-      const affect = { valence: 0.6, arousal: 0.3, stress: 0.2, curiosity: 0.5, confidence: 0.6, social_warmth: 0.6 }
-      return okEnvelope({ emotion, pad: { P: 0.6, A: 0.3, D: 0.7 }, card: '平静', affect })
+    'self.state'(meta = {}) {
+      // 第八轮 A 组判定：这里原来是**硬编码**（emotion='contentment'、affect/pad 全是字面量），
+      // "状态卡"与库里的真实情绪/特质毫无关系 —— 典型"有接口没实现"。
+      // 现在读真实数据：最近一条 affect_events + traits 19 维 → personalityScore（wires persona.personalityScore）
+      const latest = (() => {
+        try { return db.prepare('SELECT emotion, valence, arousal FROM affect_events ORDER BY at DESC LIMIT 1').get() } catch { return null }
+      })()
+      const v = Number(latest?.valence ?? 0)
+      const a = Number(latest?.arousal ?? 0)
+      const affect = {
+        valence: v,
+        arousal: a,
+        stress: Math.max(0, -v),
+        curiosity: Math.max(0, a),
+        confidence: 0.5,
+        social_warmth: Math.max(0, v),
+      }
+      const dims = (() => {
+        const out = {}
+        try { for (const r of db.prepare('SELECT dim, value FROM traits').all()) out[String(r.dim)] = Number(r.value) } catch { /* 表缺失 */ }
+        return out
+      })()
+      const score = (() => { try { return Number(personalityScore(dims).toFixed(6)) } catch { return null } })()
+      const pad = { P: v, A: a, D: Number(affect.confidence) }
+      const card = pad.P >= 0.4 ? (pad.A >= 0.5 ? '兴奋' : '平静')
+        : (pad.P <= -0.4 ? (pad.A >= 0.5 ? '焦躁' : '低落') : '平缓')
+      return okEnvelope({
+        emotion: String(latest?.emotion ?? 'neutral'),
+        pad,
+        card,
+        affect,
+        // 扩展出参（catalog 的 extraOutput 已声明）
+        personalityScore: score,
+        traitDims: Object.keys(dims).length,
+        at: nowOf(meta),
+      })
     },
 
     /** self.appraise(event) */
@@ -994,8 +1027,33 @@ export function createApi(options = {}) {
             return { familiarity: 0.5, closeness: 0.5, trust: 0.5, moodDebt: 0 }
           })()
           const delta = applyRelationEvent(baseState, { kind, payload: event.appraisal ?? {} })
-          recordRelationshipEvent(db, { personId: event.personId, kind, at: nowOf(ctx), delta })
-          relation = { kind, delta }
+          // 判据作者实测的**下游断链**：`relationStage` 的"亲近→依赖"要求 `evidence.milestones ≥ 1`，
+          // 但这里原先不传 evidence → milestones 恒 0 → 生产上"依赖"档**永不出现**。
+          // 现在把真实证据传下去：里程碑数、社交事件数、记忆数、跨度天数（都从库里读，不编造）。
+          const evidence = (() => {
+            const one = (sql) => { try { return Number(db.prepare(sql).get()?.c ?? 0) } catch { return 0 } }
+            return {
+              milestones: one('SELECT COUNT(*) AS c FROM milestones'),
+              socialEvents: one("SELECT COUNT(*) AS c FROM relationship_events WHERE person_id = '" + String(event.personId).replace(/'/g, "''") + "'"),
+              count: one("SELECT COUNT(*) AS c FROM relationship_events WHERE person_id = '" + String(event.personId).replace(/'/g, "''") + "'"),
+              socialMemories: one("SELECT COUNT(*) AS c FROM memories WHERE memory_type = 'social'"),
+              spanDays: (() => {
+                try {
+                  const row = db.prepare('SELECT MIN(at) a, MAX(at) b FROM relationship_events WHERE person_id = ?').get(String(event.personId))
+                  const a = Date.parse(String(row?.a ?? '')); const b = Date.parse(String(row?.b ?? ''))
+                  return Number.isFinite(a) && Number.isFinite(b) ? Math.floor((b - a) / 86400000) : 0
+                } catch { return 0 }
+              })(),
+            }
+          })()
+          // evidenceId 必须**每次不同**：`recordRelationshipEvent` 用 (person_id, evidence_id, kind) 去重，
+          // 不传就是空串 → 第二次起全被判"重复" → 关系只涨一次、stage 永不推进（实测过）。
+          // 用本轮幂等键当证据 id（同一轮重试仍然幂等，不同轮不会互相吞掉）。
+          recordRelationshipEvent(db, {
+            personId: event.personId, kind, at: nowOf(ctx), delta, evidence,
+            evidenceId: String(meta.idempotency_key ?? event.evidenceId ?? `ev_${Date.now()}`),
+          })
+          relation = { kind, delta, evidence }
         } catch { /* 无 persons/关系表时不阻断情绪路径 */ }
       }
       return okEnvelope({
