@@ -171,7 +171,7 @@ export function evaluateRef(db, claimText, memoryId, { minRatio = RELEVANCE_MIN_
  * - 旧格式（v1：只有 {memory_id, at, relevance}）自动升级：补 status/reason/history（起点头记 'legacy'）；
  * - 返回 { refs, count }，count = status === 'valid' 的**不同** memory_id 数。
  */
-export function refreshRefs(db, claimText, existing = [], incoming = [], { at = null, minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
+export function refreshRefs(db, claimText, existing = [], incoming = [], { at = null, minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL, trigger = 'unknown' } = {}) {
   const nowAt = at ?? new Date().toISOString()
   const byId = new Map()
   const order = []
@@ -190,14 +190,36 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
     const prevStatus = raw.status ?? null
     const prevReason = raw.reason ?? null
     const firstSeenAt = raw.first_seen_at ?? raw.at ?? nowAt
-    const history = Array.isArray(raw.status_history) ? [...raw.status_history] : []
-    // v1 旧格式没有 status → 记一条 legacy 起点，保证"原来的拒绝原因"不丢
-    if (prevStatus === null && history.length === 0) {
-      history.push({ status: 'legacy', reason: raw.reason ?? null, at: raw.at ?? firstSeenAt })
+    const history = (Array.isArray(raw.status_history) ? raw.status_history : []).map((h) => ({
+      at: h?.at ?? null,
+      from: h?.from ?? null,
+      to: h?.to ?? h?.status ?? null,   // 兼容早期只写 status 的条目
+      // `status` 与 `to` 是同一个事实的两种叫法，两个都写：
+      //   · 便于旧判据/工具按 `status` 读（避免"结构升级导致判据读不到"）
+      //   · `to` 用于表达"迁移到哪一状态"，配合 `from` 形成前后状态对
+      status: h?.to ?? h?.status ?? null,
+      reason: h?.reason ?? null,
+      trigger: h?.trigger ?? 'unknown',
+    }))
+    // 只有**真·v1 旧数据**才补 legacy 起点（有 at/relevance 但没有 status）；
+    // 全新引用不需要 legacy —— 直接由下面的 changed 分支记第一条状态。
+    const isLegacyRow = prevStatus === null && history.length === 0 && (raw.at !== undefined || raw.relevance !== undefined)
+    if (isLegacyRow) {
+      history.push({ at: raw.at ?? firstSeenAt, from: null, to: 'legacy', status: 'legacy', reason: raw.reason ?? null, trigger: 'migration' })
     }
     const now = evaluateRef(db, claimText, mid, { minRatio })
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
-    if (changed) history.push({ status: now.status, reason: now.reason ?? null, at: nowAt })
+    if (changed) {
+      // 人类裁决：历史**不能只记状态名** —— 至少保留变更时间、**前后状态**、原因与**触发来源**
+      history.push({
+        at: nowAt,
+        from: prevStatus,
+        to: now.status,
+        status: now.status,
+        reason: now.reason ?? null,
+        trigger: String(trigger),
+      })
+    }
     refs.push({
       memory_id: mid,
       status: now.status,

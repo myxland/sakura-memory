@@ -491,7 +491,7 @@ export function createApi(options = {}) {
             // 裁决 R8-8（方案 2）：**保留全部引用尝试**（有效/无关/不可用/无效），带状态、原因与历史；
             // count 仍只数 status==='valid' 的不同 memory_id。
             const incoming = refsIn.map((r) => (typeof r === 'object' ? { ...r } : { memory_id: r }))
-            const refreshed = refreshRefs(db, claimRaw, prev, incoming, { at: String(at) })
+            const refreshed = refreshRefs(db, claimRaw, prev, incoming, { at: String(at), trigger: 'encode' })
             const refsJson = JSON.stringify(refreshed.refs)
             const derived = { count: refreshed.count }
             const activeFlag = 0 // 激活只由 maintain 判定（按当前有效引用重算），写入侧不置 1
@@ -966,7 +966,7 @@ export function createApi(options = {}) {
             // ⚠️ 检查时刻必须来自**已解析的逻辑时刻**（rawMs：位置参数 → meta.nowMs → ctx.nowMs → meta.timestamp），
             // 不是 meta.timestamp —— 否则宿主只给位置参数时 last_checked_at 会落到**墙钟**（判据作者实测）。
             const refsCheckedAt = Number.isFinite(Number(rawMs)) ? new Date(Number(rawMs)).toISOString() : null
-            const refreshedNow = refreshRefs(db, String(row.text ?? ''), refsNow, [], { at: refsCheckedAt })
+            const refreshedNow = refreshRefs(db, String(row.text ?? ''), refsNow, [], { at: refsCheckedAt, trigger: 'maintain' })
             const evidenceCountNow = refreshedNow.count
             const first = Date.parse(String(row.first_seen_at ?? ''))
             const last = Date.parse(String(row.last_seen_at ?? ''))
