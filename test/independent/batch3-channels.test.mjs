@@ -42,7 +42,7 @@ import { CHANNEL_WEIGHTS as CONST_CHANNEL_WEIGHTS } from '../../core/constants.j
 import { getParam } from '../../core/params.js'
 import { wMax } from '../../core/recall.js'
 import { VIEW_ALIAS } from '../../core/memory.js'
-import { loadPinnedDoc } from '../_doc.mjs'
+import { loadPinnedDoc, PINNED_DOC_VERSION } from '../_doc.mjs'
 
 // ════════════════════════════════════════════════════════════════
 // 0. 基础设施：文档加载 / 解析、断言计数、DB 夹具
@@ -53,8 +53,9 @@ const NEXT = path.resolve(HERE, '..', '..')            // mind-persona/next
 const CORE = path.join(NEXT, 'core')
 const WORKSPACE = path.resolve(NEXT, '..', '..')        // DshMemory
 
-/** 钉死的设计版本：换基准必须显式改这一行，不允许"自动挑最新 md" */
-const PINNED_DOC = '心智系统-总体设计-v3.2.7.md'
+/** 钉死的设计版本：**从 test/_doc.mjs 的 PINNED_DOC_VERSION 派生**（换基准只改那一处），
+ *  不允许"自动挑最新 md"，也不在这里写死版本号（写死的那次在切锚后立刻变成硬编码过期断言） */
+const PINNED_DOC = `心智系统-总体设计-${PINNED_DOC_VERSION}.md`
 
 let PASS = 0
 let FAIL = 0

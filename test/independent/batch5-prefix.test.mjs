@@ -2,7 +2,8 @@
 /**
  * 第 5 批 · 独立判据（A 级）：§7.2 稳定前缀 + §7.3 预算分配
  * ════════════════════════════════════════════════════════════════════════
- * 唯一权威：`心智系统-总体设计-v3.2.7.md`（钉死 v3.2.7；换基准必须显式改 DOC_NAME）
+ * 唯一权威：`心智系统-总体设计-<PINNED_DOC_VERSION>.md`（版本由 `test/_doc.mjs` 的
+ * `PINNED_DOC_VERSION` 钉死；判据内不写死版本号，换基准只改 `_doc.mjs` 一处）
  *
  * 本文件**只判**，不实现、不修改 next/core/ 下任何文件。
  *
@@ -86,13 +87,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { loadPinnedDoc } from '../_doc.mjs'
+import { loadPinnedDoc, PINNED_DOC_VERSION } from '../_doc.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const NEXT = path.resolve(HERE, '..', '..')             // mind-persona/next
 const ROOT = path.resolve(HERE, '..', '..', '..', '..')  // DshMemory（设计文档所在）
 const CORE = path.join(NEXT, 'core')
-const DOC_NAME = '心智系统-总体设计-v3.2.7.md' // 钉死；不许"挑目录里最大版本"
+const DOC_NAME = `心智系统-总体设计-${PINNED_DOC_VERSION}.md` // 钉死（期望值来自 _doc.mjs）；不许"挑目录里最大版本"
 const DOC_PATH = loadPinnedDoc().path
 const AMB_PATH = path.join(CORE, 'doc-ambiguities.md')
 const SCHEMA_PATH = path.join(CORE, 'schema.sql')
@@ -558,9 +559,14 @@ const guards = {
  * G0 · 文档解析自检（判据自己先"能失败"，纪律 8）
  * ════════════════════════════════════════════════════════════════════ */
 
-await check('D-01', '[§7] 设计文档按 v3.2.7 钉死可读', CAT.DOC, () => {
+await check('D-01', `[§7] 设计文档按 ${PINNED_DOC_VERSION} 钉死可读`, CAT.DOC, () => {
   if (DOC_ERR) return `读不到 ${DOC_PATH}：${DOC_ERR.message}`
-  return DOC.includes('心智系统 · 总体设计 v3.2.7') ? true : '文档首行不是 v3.2.7'
+  // 只看**首行 H1**，且期望版本号来自 `_doc.mjs` 的 pin（不写死）。
+  // 取全文 `includes` 会被"版本格里引用上一版"带成假绿：v3.2.8 的首段就写着"在 v3.2.7 基础上追加 R8-2"。
+  const firstLine = (DOC.replace(/^\uFEFF/, '').split(/\r?\n/).find((l) => l.trim()) || '')
+  return firstLine.includes(`心智系统 · 总体设计 ${PINNED_DOC_VERSION}`)
+    ? true
+    : `文档首行不是 ${PINNED_DOC_VERSION}：${JSON.stringify(firstLine.slice(0, 60))}`
 })
 await check('D-02', '[§7.3] 代码块解析出 7 段配额', CAT.DOC, () => {
   const got = DOC_SEGS.map((s) => `${s.label}=${s.quota}`)

@@ -27,7 +27,7 @@ export const REPO = path.resolve(HERE, '..')
 export const WORKSPACE = REPO
 
 /** 钉死的设计版本：换基准必须显式改这里，不允许"取最大版本" */
-export const PINNED_DOC_VERSION = 'v3.2.7'
+export const PINNED_DOC_VERSION = 'v3.2.8'
 
 /** 会依次尝试的路径（顺序即优先级；报错时原样列出，便于换环境排查） */
 function candidatePaths() {

@@ -55,7 +55,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadPinnedDoc } from '../_doc.mjs'
+import { loadPinnedDoc, PINNED_DOC_VERSION } from '../_doc.mjs'
 
 // ════════════════════════════════════════════════════════════════
 // 0. 计数骨架（#13）
@@ -117,7 +117,7 @@ function num(v) { return typeof v === 'number' ? v : Number(v) }
 const HERE = path.dirname(fileURLToPath(import.meta.url))          // …/mind-persona/next/test/independent
 const CORE = path.resolve(HERE, '../../core')                       // …/mind-persona/next/core
 const ROOT = path.resolve(HERE, '../../../..')                      // …/DshMemory
-const DOC_NAME = '心智系统-总体设计-v3.2.7.md'
+const DOC_NAME = `心智系统-总体设计-${PINNED_DOC_VERSION}.md` // 期望值来自 _doc.mjs 的 pin，不写死版本号
 const DOC_PATH = loadPinnedDoc().path
 
 section('0 装载与版本钉')
