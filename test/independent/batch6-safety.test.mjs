@@ -40,7 +40,8 @@
  *   台账探针        : PENDING_IMPLEMENTATIONS 每条必须自报 probeExport/probeSource（纪律 12）
  *
  * 退出：失败 process.exit(1)；末行固定 `结果：N 通过 / M 失败`
- */
+  * 断言 id 前缀 = SF —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

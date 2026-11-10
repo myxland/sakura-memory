@@ -1220,7 +1220,9 @@ const HANDLER_MAP = {
       ms, opts, { ...meta, nowMs: meta.nowMs ?? ms }, { nowMs: ms },
     )
   },
-  'self.state': (a) => createApi({ db: a.db })['self.state'](),
+  // 第八轮判据作者发现的实现缺口：这里原来只传 { db }，把 RequestMeta 丢了，
+  // 于是 14 个方法里只有 self.state 的 trace_id 恒 null（其余都由出口包装补齐）。
+  'self.state': (a) => createApi({ db: a.db })['self.state'](a.named?.meta ?? a.named ?? {}),
   'self.appraise': (a) => createApi({ db: a.db })['self.appraise'](
     a.named.event ?? (Object.keys(scatterOf(a.named)).length ? scatterOf(a.named) : (a.pos[0] ?? {})),
     metaOf(a, 1),

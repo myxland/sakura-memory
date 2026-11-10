@@ -19,7 +19,8 @@
  * 由实现方补接口或由判据方按文档裁决，**不许把期望语义改松**）。
  *
  * 运行：node --no-warnings batch2-strength.test.mjs
- */
+  * 断言 id 前缀 = ST —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'

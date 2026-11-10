@@ -2,7 +2,7 @@
 /**
  * 第 7 批判据（A 级）—— §12 三指标 + 评测参数 + 报告
  * =====================================================================
- * 唯一权威：`心智系统-总体设计-v3.2.6.md`
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（不写死版本号）
  *   §5.8.2 回放硬规则 / §5.8.3 历史可用时间与覆盖率 / §5.8.4 两套评测与三指标 /
  *   §5.8.6 事件重放 ≠ 算法模拟 / §11 参数唯一真源（evaluation.*）/ §12.2 指标与目标 /
  *   §12.2.1 L0/L1 独立对照 / §12.2.3 基线统计口径 / §12.2.4 分子分母口径
@@ -68,7 +68,8 @@
  *  D §11 三键真实读者（setParam 差分 + 复位对照）
  *  Q §12.2.1 生命周期损失归因（L0/L1 只差一个开关）
  *  X 无副作用 / 确定性 / 不依赖墙钟
- */
+  * 断言 id 前缀 = M7 —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -672,7 +673,7 @@ API.runEvaluation = pickFn(discovery.mod, ['runEvaluation', 'evaluate', 'runEval
 API.computeMetrics = pickFn(discovery.mod, ['computeMetrics', 'computeEvalMetrics', 'aggregateMetrics', 'compute'])
 API.lifecycleFilterLoss = pickFn(discovery.mod, ['lifecycleFilterLoss', 'lifecycleFilterLossAt5', 'lifecycleLoss'])
 
-console.log(`§12 三指标判据 —— 设计文档 v3.2.6`)
+console.log('§12 三指标判据 —— 基准文档见 test/_doc.mjs 的 PINNED_DOC_VERSION（判据内不写死版本号）')
 console.log(`被检查模块：${discovery.file ? `core/${discovery.file}` : '未发现（要求 core/eval.js 或任一导出 EVAL_METRICS 的 core/*.js）'}`)
 if (!discovery.file) {
   console.log(`  尝试记录：${discovery.tried.map((t) => `${t.file}${t.ok ? '(有注册表)' : ''}${t.error ? `(${t.error})` : ''}`).join(' ; ') || '无'}`)

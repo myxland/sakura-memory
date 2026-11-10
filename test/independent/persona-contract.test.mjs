@@ -15,7 +15,8 @@
  *      这类检查失败同样有意义（漂移）。
  *
  * 运行：node next/test/independent/persona-contract.test.mjs
- */
+  * 断言 id 前缀 = PC —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'

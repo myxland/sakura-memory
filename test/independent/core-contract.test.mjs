@@ -27,7 +27,8 @@
  * 其余成对在对应批次补；作业层断言一律用**独立 in-memory 库**，不污染共享夹具。
  *
  * 运行：node next/test/independent/core-contract.test.mjs
- */
+  * 断言 id 前缀 = CC —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -2493,31 +2494,242 @@ t('PARAM-CONSUMED 自证：空扫描根必红、调用点数量达标、预留�
   ok(stale.length === 0, `预留白名单陈旧（键不存在，或其实已被读取却没移出）：${stale.join(',')}`)
 })
 
-/* ══ 0 调用者哨兵：任何导出都必须有调用点，或登记为"宿主侧/库函数" ══ */
+/* ══ 0 调用者哨兵：任何导出都必须有**生产**调用点，或登记为"宿主侧/库函数" ══ */
+/**
+ * 第八轮 A 组 §18.1（最严重的一条判据缺陷）：
+ * 旧口径把 `test/**` 里的引用也算作"调用点" → 20+ 个实现函数靠"在判据里被调用"逃过零调用者检查。
+ * **判据调用它 ≠ 生产路径调用它**：后者才是 §2.1 职责表要的接线证据。
+ *
+ * 新口径（只收生产侧）：
+ *   · `core/**`：其它 core 文件 + 本文件内部（扣掉声明/再导出）的引用 —— 算调用点；
+ *   · `scripts/**`：构建/运维脚本里的引用 —— 算调用点（脚本是生产侧的宿主）；
+ *   · `test/**`：**一律不算**（既不算代码引用，也不算"名字探测"）。
+ * 一个导出若只在判据里被调用 → 报"零生产调用者"，只能靠登记豁免：
+ *   · 上游台账 `registry.RESERVED_EXPORTS`（core 侧唯一豁免来源）；
+ *   · 判据侧补登台账 `RESERVED_EXPORTS_JUDGE`（本文件，带"不得陈旧"的双向锁，
+ *     因为 core 侧台账不能由判据改；接线后必须删除，否则红）。
+ */
 const RESERVED_EXPORTS = REG.RESERVED_EXPORTS ?? {}
 const TEST_DIR = path.resolve(CORE, '..', 'test')
-const TEST_SRC = (() => {
-  const out = []
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name)
+const SCRIPTS_DIR = path.resolve(CORE, '..', 'scripts')
+/** 读某个目录下全部 .mjs/.js（不存在 → 空表，不抛错；随后有"非空"前提断言兜底） */
+function readTree(dir) {
+  const out = new Map()
+  const walk = (d) => {
+    if (!fs.existsSync(d)) return
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name)
       if (e.isDirectory()) walk(p)
-      else if (e.name.endsWith('.mjs')) out.push(fs.readFileSync(p, 'utf8'))
+      else if (e.name.endsWith('.mjs') || e.name.endsWith('.js')) out.set(path.relative(path.resolve(CORE, '..'), p).replace(/\\/g, '/'), fs.readFileSync(p, 'utf8'))
     }
   }
-  walk(TEST_DIR)
+  walk(dir)
   return out
-})()
+}
+const TEST_SRC = readTree(TEST_DIR)
+const SCRIPTS_SRC = readTree(SCRIPTS_DIR)
+/**
+ * 判据侧补登台账（§18.1 加严后必需）。**登记 = 承认当前没人调，不是"已实现好了"**。
+ * 为什么在判据侧而不是 core/registry.js：core 是"实现"，改判据的人不许动实现；
+ * 上游 `registry.RESERVED_EXPORTS` 才是唯一来源，条目迁过去后这里必须删（否则同一条语义两份来源，rule 18）。
+ * 双向锁：登记集合必须**恰好**等于"零生产调用者"集合 —— 少一条（漏登记）或多一条（陈旧/已接线）都红。
+ */
+/** 判据侧补登台账的两类理由（同一事实只写一份文本，逐条指向它；§18.1 加严后产生） */
+const RJ_JUDGE_ONLY = '只在判据里被引用（§18.1：判据里的代码与字符串都不算生产调用点）。登记 = 承认当前没人调，不是「已接线」；接线或上游 registry 登记后必须删除本条'
+const RJ_NO_REF = '判据与生产代码都无引用（§18.1 加严后暴露：core 与 scripts 里都没有调用点）。登记 = 承认当前没人调，不是「已接线」；接线或上游 registry 登记后必须删除本条'
+const RESERVED_EXPORTS_JUDGE = Object.freeze({
+  // ── A. 只在判据里被引用（旧口径把这些当成了调用点 → 本轮 §18.1 修掉的主要对象）──
+  'api.js:API_CATALOG': RJ_JUDGE_ONLY,
+  'api.js:API_CATALOG_CALLABLE': RJ_JUDGE_ONLY,
+  'api.js:API_METHODS': RJ_JUDGE_ONLY,
+  'api.js:READONLY_METHODS': RJ_JUDGE_ONLY,
+  'archive.js:corruptEntries': RJ_JUDGE_ONLY,
+  'archive.js:readArchivedQuote': RJ_JUDGE_ONLY,
+  'assembly.js:ASSEMBLY_STEP_COUNT': RJ_JUDGE_ONLY,
+  'assembly.js:applyCuts': RJ_JUDGE_ONLY,
+  'assembly.js:checkDecl': RJ_JUDGE_ONLY,
+  'assembly.js:segmentDecl': RJ_JUDGE_ONLY,
+  'cog.js:beliefInjection': RJ_JUDGE_ONLY,
+  'cog.js:classifyHorizon': RJ_JUDGE_ONLY,
+  'consolidation.js:canReconsolidate': RJ_JUDGE_ONLY,
+  'consolidation.js:semanticize': RJ_JUDGE_ONLY,
+  'constants.js:AUTH_FAILURE_NO_BODY': RJ_JUDGE_ONLY,
+  'constants.js:HABIT_GAIN': RJ_JUDGE_ONLY,
+  'constants.js:HIGH_AROUSAL': RJ_JUDGE_ONLY,
+  'constants.js:REINFORCE_GAIN': RJ_JUDGE_ONLY,
+  'constants.js:REVIEW_DISCOUNT': RJ_JUDGE_ONLY,
+  'constants.js:R_FLOOR': RJ_JUDGE_ONLY,
+  'constants.js:SPACING_SCALE': RJ_JUDGE_ONLY,
+  'constants.js:S_BUMP': RJ_JUDGE_ONLY,
+  'constants.js:S_PROTECTION_ALPHA': RJ_JUDGE_ONLY,
+  'decay.js:USER_ACCESS_EXTENDS_DECAY': RJ_JUDGE_ONLY,
+  'dlcm.js:REBUILD_STEP_LABELS': RJ_JUDGE_ONLY,
+  'dlcm.js:segmentTable': RJ_JUDGE_ONLY,
+  'epistemic.js:approveEpistemic': RJ_JUDGE_ONLY,
+  'errors.js:PENDING_REASONS': RJ_JUDGE_ONLY,
+  'errors.js:reasonsOf': RJ_JUDGE_ONLY,
+  'eval.js:EVAL_METRIC_REGISTRY': RJ_JUDGE_ONLY,
+  'eval.js:EXPERIMENT_B_FLAGS': RJ_JUDGE_ONLY,
+  'eval.js:METRICS': RJ_JUDGE_ONLY,
+  'eval.js:replayLifecycleStateAt': RJ_JUDGE_ONLY,
+  'eval.js:runEvaluation': RJ_JUDGE_ONLY,
+  'eval.js:runExperiment': RJ_JUDGE_ONLY,
+  'events.js:restore': RJ_JUDGE_ONLY,
+  'learn.js:decideDegradation': RJ_JUDGE_ONLY,
+  'learn.js:observe': RJ_JUDGE_ONLY,
+  'learn.js:stumble': RJ_JUDGE_ONLY,
+  'locks.js:changeConstitution': RJ_JUDGE_ONLY,
+  'params.js:assertRegistryConsistent': RJ_JUDGE_ONLY,
+  'params.js:assertSingleSource': RJ_JUDGE_ONLY,
+  'params.js:dumpForStorage': RJ_JUDGE_ONLY,
+  'params.js:getAllParams': RJ_JUDGE_ONLY,
+  'params.js:loadFromStorage': RJ_JUDGE_ONLY,
+  'params.js:paramHistory': RJ_JUDGE_ONLY,
+  'params.js:resetParams': RJ_JUDGE_ONLY,
+  'params.js:rollbackParam': RJ_JUDGE_ONLY,
+  'params.js:setParam': RJ_JUDGE_ONLY,
+  'pending.js:DOC_SELF_INCONSISTENCIES': RJ_JUDGE_ONLY,
+  'pending.js:anchorMissingIds': RJ_JUDGE_ONLY,
+  'pending.js:ledgerProblems': RJ_JUDGE_ONLY,
+  'pending.js:overdue': RJ_JUDGE_ONLY,
+  'pending.js:ownerBatchOf': RJ_JUDGE_ONLY,
+  'pending.js:pendingByBatch': RJ_JUDGE_ONLY,
+  'pending.js:pendingById': RJ_JUDGE_ONLY,
+  'pending.js:pendingIds': RJ_JUDGE_ONLY,
+  'persona.js:addMilestone': RJ_JUDGE_ONLY,
+  'persona.js:applyTraitDelta': RJ_JUDGE_ONLY,
+  'persona.js:decayHabits': RJ_JUDGE_ONLY,
+  'persona.js:habitHit': RJ_JUDGE_ONLY,
+  'persona.js:habitPromotion': RJ_JUDGE_ONLY,
+  'persona.js:habitTier': RJ_JUDGE_ONLY,
+  'persona.js:personalityScore': RJ_JUDGE_ONLY,
+  'persona.js:selfClaimActivation': RJ_JUDGE_ONLY,
+  'persona.js:swapValuesRank': RJ_JUDGE_ONLY,
+  'recall.js:nextTier': RJ_JUDGE_ONLY,
+  'registry.js:APPEND_ONLY_TABLES': RJ_JUDGE_ONLY,
+  'registry.js:DOC_DIRECTIONAL_CONFLICTS': RJ_JUDGE_ONLY,
+  'registry.js:INFRA_TABLES': RJ_JUDGE_ONLY,
+  'registry.js:PUBLIC_METHODS_DECIDED': RJ_JUDGE_ONLY,
+  'registry.js:RESERVED_EXPORTS': RJ_JUDGE_ONLY,
+  'registry.js:RESERVED_TABLES': RJ_JUDGE_ONLY,
+  'registry.js:TRIGGER_OWN': RJ_JUDGE_ONLY,
+  'registry.js:UNBUILT_TABLES': RJ_JUDGE_ONLY,
+  'registry.js:registryProblems': RJ_JUDGE_ONLY,
+  'relation.js:decayRelation': RJ_JUDGE_ONLY,
+  'relation.js:relationFallback': RJ_JUDGE_ONLY,
+  'security.js:CLOUD_POLICIES': RJ_JUDGE_ONLY,
+  'security.js:RECEIPT_STATES': RJ_JUDGE_ONLY,
+  'security.js:derive': RJ_JUDGE_ONLY,
+  // ── B. 判据与生产代码都无引用（连「名字探测」都没有：纯零调用者）──
+  'api.js:ERROR_TRIGGERS': RJ_NO_REF,
+  'api.js:PARAM_EXTRA_KEYS': RJ_NO_REF,
+  'api.js:buildApi': RJ_NO_REF,
+  'api.js:createMindApi': RJ_NO_REF,
+  'api.js:createRuntime': RJ_NO_REF,
+  'api.js:createServices': RJ_NO_REF,
+  'assembly.js:BREAKER_POLICY': RJ_NO_REF,
+  'assembly.js:CIRCUIT_BREAKER': RJ_NO_REF,
+  'assembly.js:CUT_LEVELS': RJ_NO_REF,
+  'assembly.js:CUT_PRIORITIES': RJ_NO_REF,
+  'assembly.js:CUT_PRIORITY': RJ_NO_REF,
+  'assembly.js:CUT_P_LADDER': RJ_NO_REF,
+  'assembly.js:assembleForTurn': RJ_NO_REF,
+  'assembly.js:continuitySelfCheck': RJ_NO_REF,
+  'assembly.js:selfChecks': RJ_NO_REF,
+  'channels.js:CHANNEL_HIT_FIELDS': RJ_NO_REF,
+  'channels.js:bm25Channel': RJ_NO_REF,
+  'channels.js:channelsFor': RJ_NO_REF,
+  'channels.js:cosineChannel': RJ_NO_REF,
+  'channels.js:cosineTopK': RJ_NO_REF,
+  'channels.js:evaluateChannels': RJ_NO_REF,
+  'channels.js:expandGraph': RJ_NO_REF,
+  'channels.js:graphExpand': RJ_NO_REF,
+  'channels.js:graphNeighbors': RJ_NO_REF,
+  'channels.js:graphRank': RJ_NO_REF,
+  'channels.js:lexicalRank': RJ_NO_REF,
+  'channels.js:lexicalSearch': RJ_NO_REF,
+  'channels.js:rankVectors': RJ_NO_REF,
+  'channels.js:retrieveChannels': RJ_NO_REF,
+  'channels.js:searchChannels': RJ_NO_REF,
+  'channels.js:searchLexicalChannel': RJ_NO_REF,
+  'channels.js:selectChannels': RJ_NO_REF,
+  'channels.js:vectorRank': RJ_NO_REF,
+  'cog.js:GOAL_HORIZONS': RJ_NO_REF,
+  'cog.js:HORIZON_VALUES': RJ_NO_REF,
+  'cog.js:addDecision': RJ_NO_REF,
+  'cog.js:addPlan': RJ_NO_REF,
+  'cog.js:closePlan': RJ_NO_REF,
+  'cog.js:completeGoal': RJ_NO_REF,
+  'cog.js:createBelief': RJ_NO_REF,
+  'cog.js:createGoal': RJ_NO_REF,
+  'cog.js:decide': RJ_NO_REF,
+  'cog.js:finishGoal': RJ_NO_REF,
+  'cog.js:horizonFromDueAt': RJ_NO_REF,
+  'cog.js:injectBelief': RJ_NO_REF,
+  'cog.js:openGoal': RJ_NO_REF,
+  'cog.js:openPlan': RJ_NO_REF,
+  'cog.js:recordBelief': RJ_NO_REF,
+  'cog.js:retirePlan': RJ_NO_REF,
+  'dlcm.js:ANCHOR_SOURCES': RJ_NO_REF,
+  'dlcm.js:ESTIMATOR': RJ_NO_REF,
+  'dlcm.js:PREFIX_SEGMENTS': RJ_NO_REF,
+  'dlcm.js:TAIL_SEGMENTS': RJ_NO_REF,
+  'dlcm.js:computeAvailableBudget': RJ_NO_REF,
+  'eval.js:filterLossAt5': RJ_NO_REF,
+  'eval.js:lifecycleFilterLossAt5': RJ_NO_REF,
+  'eval.js:lifecycleFilterLossAtK': RJ_NO_REF,
+  'eval.js:recallAt5': RJ_NO_REF,
+  'learn.js:AUTO_UPDATE_LEVELS': RJ_NO_REF,
+  'learn.js:DEGRADE_RULES': RJ_NO_REF,
+  'learn.js:LEARN_PIPELINE': RJ_NO_REF,
+  'learn.js:PIPELINE': RJ_NO_REF,
+  'learn.js:SAMPLE_STRATA': RJ_NO_REF,
+  'learn.js:STRATA': RJ_NO_REF,
+  'learn.js:checkDegradation': RJ_NO_REF,
+  'learn.js:checkObservation': RJ_NO_REF,
+  'learn.js:drawSample': RJ_NO_REF,
+  'learn.js:learnSkill': RJ_NO_REF,
+  'learn.js:mayAutoUpdate': RJ_NO_REF,
+  'learn.js:maybeSolidifySkill': RJ_NO_REF,
+  'learn.js:noteStumble': RJ_NO_REF,
+  'learn.js:permissionOf': RJ_NO_REF,
+  'learn.js:revertLearning': RJ_NO_REF,
+  'learn.js:revertSkill': RJ_NO_REF,
+  'learn.js:rollbackSkillVersion': RJ_NO_REF,
+  'learn.js:runPipeline': RJ_NO_REF,
+  'learn.js:sampleSegments': RJ_NO_REF,
+  'persona.js:traitOf': RJ_NO_REF,
+  'retrieval.js:CHANNEL_IMPL': RJ_NO_REF,
+  'retrieval.js:INTENTION_BONUS': RJ_NO_REF,
+  'retrieval.js:PIPELINE_ORDER': RJ_NO_REF,
+  'retrieval.js:RERANK_FEATURES': RJ_NO_REF,
+  'retrieval.js:affectChannel': RJ_NO_REF,
+  'retrieval.js:moodCongruenceOf': RJ_NO_REF,
+  'retrieval.js:prospectiveChannel': RJ_NO_REF,
+  'retrieval.js:timeChannel': RJ_NO_REF,
+  'retrieval.js:timeFitOf': RJ_NO_REF,
+  'security.js:AUTH_REASON_TO_CODE': RJ_NO_REF,
+  'security.js:authorizeRequest': RJ_NO_REF,
+  'security.js:checkAuth': RJ_NO_REF,
+  'security.js:cloudPolicyFor': RJ_NO_REF,
+  'security.js:configureAuth': RJ_NO_REF,
+  'security.js:derivePolicy': RJ_NO_REF,
+  'security.js:policyFor': RJ_NO_REF,
+  'security.js:setLocalToken': RJ_NO_REF,
+  'security.js:withinBackupRetention': RJ_NO_REF,
+})
+const isReserved = (key) => Object.hasOwn(RESERVED_EXPORTS, key) || Object.hasOwn(RESERVED_EXPORTS_JUDGE, key)
 
 /**
- * 0 调用者哨兵（J-3 补严）。
+ * 0 调用者哨兵（J-3 补严 + §18.1）。
  *
  * 旧版拿**原始文本**数出现次数 → 注释里提到名字就算"有调用点"（`events.emitOutbox` 就是这样逃掉的）。
- * 新版三条口径：
+ * 新版四条口径：
  *   ① **只数代码**：用 `stripForCount`（去注释、去字符串、保留模板插值）—— 注释与字符串里的名字不算引用；
  *   ② **声明点与引用点分开**：先在定义文件里数"声明/再导出"的次数，再从总命中里扣掉，
  *      不再用 `occurrences - decls` 这种近似（它对 `export { a as b }` 会错）；
- *   ③ **可注入源码**：便于负向测试（注释/字符串里出现但代码里没有调用 → 必须报孤儿）。
+ *   ③ **生产侧才算**：`core/**` + `scripts/**`；`test/**` 不参与（§18.1）；
+ *   ④ **可注入源码**：便于负向测试（注释/字符串/判据里出现但代码里没有调用 → 必须报孤儿）。
  */
 /**
  * 源码切分（J-3）：返回 `{ code, strings }`
@@ -2599,16 +2811,19 @@ function countDeclsIn(text, name) {
   const asList = (text.match(new RegExp(`^\\s*export\\s*\\{[^}]*?(?<![\\w$])${esc}(?![\\w$])[^}]*?\\}`, 'gm')) || []).length
   return asDecl + asList
 }
-function scanOrphanExports({ sources = CORE_SRC, tests = TEST_SRC, files = null } = {}) {
+function scanOrphanExports({ sources = CORE_SRC, prod = SCRIPTS_SRC, tests = TEST_SRC, files = null } = {}) {
   const fileList = files ?? [...sources.keys()]
   const orphans = []
   const all = []
+  const prodRefs = new Map()          // key → 生产侧引用次数（不含声明；用于"台账不得陈旧"）
+  const judgeOnly = []                // 只在 test/** 里被引用的导出（信息性清单，进失败消息便于核对）
   const analyzed = new Map()
   for (const [k, v] of sources) analyzed.set(k, analyzeSource(v))
-  const testAnalyzed = tests.map((x) => analyzeSource(x))
+  for (const [k, v] of prod) analyzed.set(`scripts:${k}`, analyzeSource(v))
+  const testAnalyzed = (tests instanceof Map ? [...tests.values()] : [...tests]).map((x) => analyzeSource(x))
+  // "名字探测式"引用只看生产侧字符串：判据里的字符串同样不算证据（§18.1）
   const allStrings = []
   for (const a of analyzed.values()) allStrings.push(...a.strings)
-  for (const a of testAnalyzed) allStrings.push(...a.strings)
   const stringSet = new Set(allStrings.map((s) => s.trim()))
   for (const f of fileList) {
     const raw = sources.get(f)
@@ -2621,23 +2836,33 @@ function scanOrphanExports({ sources = CORE_SRC, tests = TEST_SRC, files = null 
     for (const name of names) {
       const key = `${f}:${name}`
       all.push(key)
-      if (Object.hasOwn(RESERVED_EXPORTS, key)) continue
       let refs = 0
-      for (const [g, a] of analyzed) if (g !== f) refs += countNameIn(a.code, name)
-      for (const a of testAnalyzed) refs += countNameIn(a.code, name)
+      for (const [g, a] of analyzed) {
+        if (g === f) continue
+        if (g.startsWith('scripts:')) { refs += countNameIn(a.code, name); continue }
+        refs += countNameIn(a.code, name)
+      }
       const own = analyzed.get(f)
       refs += Math.max(0, countNameIn(own.code, name) - countDeclsIn(own.code, name))
+      prodRefs.set(key, refs)
       // "名字探测式"引用：某处字符串字面量**整串等于**该符号名（不算注释，也不算带前缀的登记键）
       const probed = stringSet.has(name)
+      const testRefs = testAnalyzed.reduce((n, a) => n + countNameIn(a.code, name), 0)
+      if (refs === 0 && testRefs > 0) judgeOnly.push(key)
+      if (isReserved(key)) continue
       if (refs === 0 && !probed) orphans.push(key)
     }
   }
-  return { ok: fileList.length > 0 && all.length > 0 && orphans.length === 0, orphans, all }
+  return {
+    ok: fileList.length > 0 && all.length > 0 && orphans.length === 0,
+    orphans, all, prodRefs, judgeOnly,
+  }
 }
 
-t('ORPHAN-EXPORTS：core 的每个导出都必须有调用点，或在 `RESERVED_EXPORTS` 登记为"宿主侧/库函数"', () => {
+t('ORPHAN-EXPORTS：core 的每个导出都必须有**生产**调用点，或在 `RESERVED_EXPORTS` 登记为"宿主侧/库函数"', () => {
   const r = scanOrphanExports()
-  ok(r.ok, `零调用者导出（${r.orphans.length} 个）：${r.orphans.join(', ')}`)
+  ok(r.ok, `零生产调用者导出（${r.orphans.length} 个）：${r.orphans.join(', ')}`
+    + (r.judgeOnly.length ? `｜只在判据里被引用的（${r.judgeOnly.length} 个，必须登记或接线）：${r.judgeOnly.join(', ')}` : ''))
 })
 t('ORPHAN-EXPORTS 负向测试：名字只出现在注释/字符串里（代码里没有调用）必须被判为孤儿', () => {
   const fake = new Map([[
@@ -2649,24 +2874,53 @@ t('ORPHAN-EXPORTS 负向测试：名字只出现在注释/字符串里（代码�
       'const t = `模板里的 ghostSymbol 也不是调用`',
     ].join('\n'),
   ]])
-  const r = scanOrphanExports({ sources: fake, tests: [], files: ['fake.js'] })
-  ok(r.orphans.includes('fake.js:ghostSymbol'), `注释/字符串里的名字被当成了调用点：${JSON.stringify(r)}`)
+  const r = scanOrphanExports({ sources: fake, prod: new Map(), tests: [], files: ['fake.js'] })
+  ok(r.orphans.includes('fake.js:ghostSymbol'), `注释/字符串里的名字被当成了调用点：${JSON.stringify(r.orphans)}`)
 })
-t('ORPHAN-EXPORTS 正向对照：代码里真有调用时不得判孤儿（防止哨兵把所有东西都报孤儿）', () => {
+t('ORPHAN-EXPORTS 反向自证（§18.1）：只在 test/** 里被调用的导出，必须判"零生产调用者"', () => {
+  // 这是本轮最严重判据缺陷的反向钉：旧口径把判据里的调用算作调用点 → 这里会绿（错）。
+  const fake = new Map([['fake3.js', 'export function onlyInJudge() { return 1 }\nexport function wiredInCore() { return 2 }\nconst y = wiredInCore()']])
+  const testSrc = ['onlyInJudge()', 'const x = onlyInJudge(1)', 'wiredInCore()'].join('\n')
+  const r = scanOrphanExports({ sources: fake, prod: new Map(), tests: [testSrc], files: ['fake3.js'] })
+  ok(r.orphans.includes('fake3.js:onlyInJudge'),
+    `判据里的调用被当成了生产调用点（§18.1 回归）：${JSON.stringify(r.orphans)}｜应报孤儿：fake3.js:onlyInJudge`)
+  ok(r.judgeOnly.includes('fake3.js:onlyInJudge') && !r.judgeOnly.includes('fake3.js:wiredInCore'),
+    `"只在判据里被引用"清单必须精确（实得 ${JSON.stringify(r.judgeOnly)}）`)
+  // 判据里的字符串同样不算"名字探测"（否则 check('onlyInJudge') 就能豁免）
+  const r2 = scanOrphanExports({ sources: fake, prod: new Map(), tests: ["check('onlyInJudge')"], files: ['fake3.js'] })
+  ok(r2.orphans.includes('fake3.js:onlyInJudge'), '判据里的字符串被当成了"名字探测"证据')
+})
+t('ORPHAN-EXPORTS 正向对照：生产侧（core 内部 / scripts）真有调用时不得判孤儿', () => {
   const fake = new Map([[
     'fake2.js',
-    ['export function usedSymbol() { return 1 }', 'const v = usedSymbol()', 'export function other() { return 2 }'].join('\n'),
+    ['export function usedSymbol() { return 1 }', 'const v = usedSymbol()', 'export function other() { return 2 }',
+      'export function usedByScript() { return 3 }', 'export function other2() { return 4 }'].join('\n'),
   ]])
-  const r = scanOrphanExports({ sources: fake, tests: [], files: ['fake2.js'] })
-  ok(!r.orphans.includes('fake2.js:usedSymbol'), '有真实调用却被判孤儿（反向误报）')
-  ok(r.orphans.includes('fake2.js:other'), `没被调用的 other 没被判孤儿：${JSON.stringify(r.orphans)}`)
+  const r = scanOrphanExports({
+    sources: fake, files: ['fake2.js'],
+    prod: new Map([['build.mjs', 'import { usedByScript } from "../core/fake2.js"\nusedByScript()']]),
+    tests: [],
+  })
+  ok(!r.orphans.includes('fake2.js:usedSymbol'), 'core 内部有真实调用却被判孤儿（反向误报）')
+  ok(!r.orphans.includes('fake2.js:usedByScript'), 'scripts/** 里的调用必须算生产调用点（否则运维入口被误报）')
+  ok(r.orphans.includes('fake2.js:other') && r.orphans.includes('fake2.js:other2'),
+    `没被调用的导出没被判孤儿：${JSON.stringify(r.orphans)}`)
 })
-t('ORPHAN-EXPORTS 自证：空扫描根必红、导出总数达标、白名单不得陈旧', () => {
+t('ORPHAN-EXPORTS 自证：空扫描根必红、导出总数达标、两侧白名单都不得陈旧', () => {
   ok(scanOrphanExports({ files: [] }).ok === false, '扫描根为空却判 ok —— 哨兵可被"扫不到"伪装成通过')
   const r = scanOrphanExports()
   ok(r.all.length >= 400, `只枚举到 ${r.all.length} 个导出（<400 说明解析失效）`)
   const stale = Object.keys(RESERVED_EXPORTS).filter((k) => !r.all.includes(k))
-  ok(stale.length === 0, `白名单陈旧（这些导出已不存在）：${stale.join(',')}`)
+  ok(stale.length === 0, `上游白名单陈旧（这些导出已不存在）：${stale.join(',')}`)
+  // 判据侧台账"不得陈旧"是**双向**的：键必须还在，且必须仍然零生产调用点（接线后必须删登记）
+  const judgeKeys = Object.keys(RESERVED_EXPORTS_JUDGE)
+  const missing = judgeKeys.filter((k) => !r.all.includes(k))
+  const wired = judgeKeys.filter((k) => r.all.includes(k) && (r.prodRefs.get(k) ?? 0) > 0)
+  const thin = judgeKeys.filter((k) => !String(RESERVED_EXPORTS_JUDGE[k] ?? '').trim())
+  ok(missing.length === 0, `判据侧台账陈旧（导出已不存在）：${missing.join(',')}`)
+  ok(wired.length === 0, `判据侧台账陈旧（这些导出已经有生产调用点了，必须删登记）：${wired.join(',')}`)
+  ok(thin.length === 0, `判据侧台账缺理由（登记=承认没人调，必须写清为什么可接受）：${thin.join(',')}`)
+  ok(SCRIPTS_SRC.size > 0, 'scripts/** 一个文件都没扫到 —— "生产侧调用点"实际只有 core 内部，口径会悄悄变窄')
 })
 
 /* ══════════════════════════ §2.2 数据所有权（越界即 bug） ══════════════════════════ */

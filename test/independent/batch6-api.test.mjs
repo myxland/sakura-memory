@@ -2,7 +2,7 @@
 /**
  * 第 6 批判据：§9 接口与错误码 + §11 参数（独立判据，**只判不实现**）
  *
- * 依据（唯一权威，钉死 v3.2.7）：`心智系统-总体设计-v3.2.7.md`
+ * 依据（唯一权威）：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（判据内不写死版本号）
  *   §9.1  三层接口（13 个内部方法、RequestMeta、幂等、统一返回）
  *   §9.3  错误码：13 公共 + 内部原因（逐码 http / 可重试 / 响应格式）
  *   §11   参数体系（唯一真源，16 键；改参数 = 新版本 + 回滚点 + 审计事件）
@@ -44,7 +44,8 @@
  *   23 差分优先 → 每个读取点一条"改输入 → 行为变"
  *   24 名额守恒 → topK / finalMin / restore 上限做数量守恒
  *   25 反向对照 → 每条触发都跑"好输入"
- */
+  * 断言 id 前缀 = I/S/G/C/Q/U/T/D/K（I/S/G/C 已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -91,7 +92,7 @@ const UNDECIDED = [
   '错误体里的 details 键：§9.3 响应格式只列 5 个键，未说是否允许附加字段 → 判据只约束"不得含 stack / 内部表名"，并把 details 记为自设',
   'restore 拒绝 deleted 时该用 POLICY_DENIED 还是 VALIDATION_ERROR：§9.1 表只写「禁止恢复 deleted」→ 判据取 POLICY_DENIED（策略禁止），登记为待裁决',
   'actor=system 是否算"自动抽取写入"：§11 只写「只挡自动抽取写入」，§9.1 给 actor:system 但未把它与配额挂钩 → 判据优先读 QUOTA_SCOPE.systemActor，未声明时按 §9.1 的 system 语义取 true，并在失败信息里标明口径来源',
-  '【登记·docStatus: self_declared】热路径显著性门的输入取 `turn.memory_strength`（强度当"已算好的 salience"直传），**不是** §5.1 的加权 sal = .30·novelty+.25·affect+.20·goal+.15·self+.10·social；理由：§5.1 的五维输入在 `memory.encode(turn)` 的入参里不存在，实现只能拿强度兜底。判据按此锁行为（G-06 用 0.44/0.45/0.46 三点夹逼 + G-05 抬门槛差分），并不把它冒充成 §5.1 的 salience。',
+  '【登记·第八轮 A 组缺陷③ 已修，判据侧同步改口径】§5.1 显著性门 = 五要素加权 sal = .30·novelty+.25·affect+.20·goal+.15·self+.10·social（`decay.salience` 单源）；`memory_strength` **不参与**判门（G-08 反向锁）；"一个要素都不给"= 显式编码豁免（G-07），"要素明确为 0"= 低显著（G-07c）。旧口径（把 `memory_strength` 当 sal 直传）正是 A 组判定的 P0 缺陷，判据不再按它锁行为。',
   '【登记·[未决]】§9.1「24 工具 → 13 方法映射」：文档自标 `[未决]`，且**全文没有列出 24 个工具名** → 判据不发明工具名，改成**登记驱动**：映射缺席时必须在 `pending.js` 台账里留着 `P6-TOOL-METHOD-MAP`（docStatus=undecided，docRef=§9.1）；一旦导出 `TOOL_METHOD_MAP`，则按文档原文"每个工具至少映射到一个方法"双向校验，并且**必须删掉那条欠条**（实现完还挂欠条 = 台账说谎）。',
   '【登记·已知局限】§6.6 审批闸的过渡开关 `approvalLegacyOk=true` 会放行提交，但响应体只有 `{version, diff}`，**没有 `via` 字段** → "某次提交走了过渡开关"事后无法从响应审计。C-10f 只锁"显式 true 才认、默认不认"（C-10g），可审计性登记为已知局限；若要闭合，应在响应或 audit_logs 里带 `via: policy|ticket|legacy_boolean`。',
   '【登记·docStatus: self_declared】§7.5 重建十步的**英文标识符**（`REBUILD_STEPS`）是实现命名，文档只有中文十步；判据不替它发明英文名，只要求：项数=10、互不相同、与 `rebuild` 出参同源（G-12a…d），并且中文名逐字等于文档（G-12e2，错一个字即红）——中文名才是裁决锚，英文名靠 G-12f 与之一一对应。',
@@ -1122,8 +1123,6 @@ for (const m of DOC_METHODS.methods) {
   }
   const inv = invoke(name, ctx)
   apiOutcomes.set(name, inv)
-  if (process.env.PM_DEBUG_FORMS) console.log('FORM', name, inv.form, inv.err ? 'ERR' : '', JSON.stringify(inv.value?.trace_id))
-  if (process.env.PM_DEBUG_FORMS) console.log('BIND', name, API.boundFrom.get(name), API.catalogSource, JSON.stringify(Object.keys(API.catalog.get(name) ?? {})))
   if (inv.missing) {
     check(CAT.MISSING, `I-${name} 可调用`, false, '方法未找到')
     continue
@@ -1197,18 +1196,46 @@ for (const m of DOC_METHODS.methods) {
   if (spec.emotionInDoc) check(CAT.MISMATCH, `I-${name}.emotion ∈ §6.4 十二类`, VALUES.EMOTIONS.includes(payload.emotion), show(payload.emotion))
 }
 
-// ── 6.1 §9.1 统一返回信封 ──
+// ── 6.1 §9.1 统一返回信封（**双向**；第八轮 A 组 §18.2 修）
+// 旧口径只查"没有多余键" → 14 个方法全缺 trace_id 仍然全绿（审计 E163）。
+// 新口径三件事，缺一不可：
+//   ① 信封键集**恰好** = {ok, data, error, trace_id}（缺 trace_id 也红：设计 §9.1 L1307 明文包含它）；
+//   ② 14 个方法**逐个**断言 trace_id === 调用时 meta.trace_id（不是"存在即可"：null/串号都算错）；
+//   ③ 不夹带额外键（原口径保留）。
 {
-  const envBad = []
+  const ENV_KEYS = ['ok', 'data', 'error', 'trace_id']
+  const envBad = []      // 多余键
+  const envMissing = []  // 缺键（含缺 trace_id）
+  const envTrace = []    // trace_id ≠ meta.trace_id
+  const seen = []
   for (const [name, inv] of apiOutcomes) {
     if (!inv.value || typeof inv.value !== 'object') continue
+    if (typeof inv.value.ok !== 'boolean' || !('data' in inv.value)) continue
+    seen.push(name)
     const keys = Object.keys(inv.value)
-    if (typeof inv.value.ok === 'boolean' && 'data' in inv.value) {
-      const extra = keys.filter((k) => !['ok', 'data', 'error', 'trace_id'].includes(k))
-      if (extra.length) envBad.push(`${name}: 多出 ${extra.join(',')}`)
-    }
+    const extra = keys.filter((k) => !ENV_KEYS.includes(k))
+    if (extra.length) envBad.push(`${name}: 多出 ${extra.join(',')}`)
+    const missing = ENV_KEYS.filter((k) => !keys.includes(k))
+    if (missing.length) envMissing.push(`${name}: 缺 ${missing.join(',')}`)
+    const want = APPROVAL_META().trace_id
+    if (inv.value.trace_id !== want) envTrace.push(`${name}: ${show(inv.value.trace_id)} ≠ ${show(want)}`)
   }
-  check(CAT.MISMATCH, 'I-env 统一返回信封 {ok, data, error?, trace_id} 不夹带额外键（§9.1 统一返回）', envBad.length === 0, envBad.join(' ｜ '))
+  check(CAT.MISMATCH, 'I-env 统一返回信封 {ok, data, error, trace_id} 不夹带额外键（§9.1 统一返回）',
+    envBad.length === 0, envBad.join(' ｜ '))
+  check(CAT.MISMATCH, `I-env-b 统一返回信封**必须**含 trace_id（§9.1 L1307：缺 ${envMissing.join(',') || '无'}）`,
+    envMissing.length === 0, envMissing.join(' ｜ '))
+  // 逐个方法断言（14 条）：不是"存在即可"，而是"等于这次调用的 meta.trace_id"
+  for (const name of seen) {
+    const inv = apiOutcomes.get(name)
+    const want = APPROVAL_META().trace_id
+    const got = inv.value?.trace_id
+    check(CAT.MISMATCH, `I-trace ${name}：信封 trace_id === 调用时 meta.trace_id`,
+      got === want, `实际=${show(got)} 期望=${show(want)}`)
+  }
+  // 前提断言：至少要真的检查到 14 个方法（否则"逐个断言"会因为 seen 为空而一条不跑）
+  check(CAT.SELF, 'I-env-c 前提：I-trace 的逐个断言覆盖到文档 14 个方法（实际覆盖数）',
+    seen.length === DOC_METHODS.methods.length,
+    `覆盖 ${seen.length}/${DOC_METHODS.methods.length}：${show(seen)}`)
 }
 const catFor = (name) => (API.methods.has(name) ? CAT.MISMATCH : CAT.MISSING)
 // ── 6.2 反向语义：forget 的 hard 决定 mode（同一语义两个方向） ──
@@ -2071,8 +2098,8 @@ for (const s of SHAPE_BAD) {
 //   ① 「未通过校验的候选进 quarantine，**不得丢弃**」→ 必须走 memory.encode 看 quarantine 表
 //   ② 显著性门必须在热路径上被走到 → 抬 memory.gate.threshold，入口行为必须随之变
 // 这一段全部经 `memory.encode` 入口，不调 `decay.passesGate`（避免"测了实现的一部分，没测它是否被走到"）。
-// 登记（判据侧，docStatus: 'self_declared'）：热路径门输入 = `turn.memory_strength`，不是 §5.1 的加权 sal；
-//   理由见文件顶部 UNDECIDED 清单同名条目（§5.1 五维输入不在 encode 入参里）。G-06 三点夹逼 = 它的行为锚。
+// 口径（第八轮 A 组缺陷③ 修后）：热路径门输入 = §5.1 的五要素加权 sal（`decay.salience` 单源），
+//   `memory_strength` **不参与**判门；"无要素信号"= 显式编码（豁免），"要素明确为 0"= 低显著（G-07/G-07c/G-08）。
 {
   const enc = API.methods.get('memory.encode')
   const cnt = (db, t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n
@@ -2110,41 +2137,106 @@ for (const s of SHAPE_BAD) {
       `memories=${cnt(db, 'memories')} quarantine=${cnt(db, 'quarantine')} code=${show(outcomeCode(ok1))}`)
   }
   // ② G-05：抬/放 memory.gate.threshold，**入口行为**必须随之变（门必须真的在热路径上）
-  const gateRun = (threshold, strength) => {
+  //   第八轮 A 组缺陷③ 修（判据侧同步改口径）：门比较的标量 = §5.1 的**五要素加权 sal**，
+  //   不是 `turn.memory_strength`。旧夹具给 strength 造 0.44/0.45/0.46 三点是在测"强度门"，
+  //   正是 A 组判定要修掉的口径 —— 这里改成给五要素，期望值由 `decay.salience` 自己算（G-00 自证）。
+  const DECAY_MOD = MODS.get('decay.js')
+  const SAL = DECAY_MOD?.salience
+  /** 五要素夹具：目标 sal 一律经 §5.1 公式换算（不手写"0.45 就是 0.45"这种自证循环） */
+  const FACTORS = {
+    s50: { novelty: 1, affect: 0.8 },          // .30·1 + .20 = .50
+    s45: { novelty: 1, self: 1 },              // .30·1 + .15·1 = .45
+    s44: { novelty: 0.8, goal: 1 },            // .24 + .20 = .44
+    s46: { novelty: 1, goal: 0.8 },            // .30 + .16 = .46
+    s95: { novelty: 1, affect: 1, goal: 1, self: 1, social: 0.5 }, // .50+.25+.20+.15+.05
+  }
+  const salOf = (k) => (typeof SAL === 'function' ? SAL(FACTORS[k]) : NaN)
+  check(CAT.SELF, 'G-00 夹具自证：五要素夹具按 §5.1 公式算出的 sal 恰为 .50/.45/.44/.46/.95（decay.salience 缺失或权重变了都红）',
+    salOf('s50') === 0.5 && salOf('s45') === 0.45 && salOf('s44') === 0.44 && salOf('s46') === 0.46 && salOf('s95') === 0.95,
+    `实得 ${show({ s50: salOf('s50'), s45: salOf('s45'), s44: salOf('s44'), s46: salOf('s46'), s95: salOf('s95') })}`)
+
+  let gSeq = 0
+  /** 用**入口**跑一次编码：threshold 为 null 时不改参数（走默认 0.45） */
+  const gateRun = (threshold, extra) => {
     P.resetParams()
-    if (threshold !== null && !trySet('memory.gate', { threshold }).ok) return { bad: true, dm: -1, dq: -1 }
+    const r = { dm: -1, dq: -1, code: null, bad: false }
+    if (threshold !== null && !trySet('memory.gate', { threshold }).ok) { r.bad = true; return r }
     const db = freshDb()
     const m0 = cnt(db, 'memories')
     const q0 = cnt(db, 'quarantine')
-    callEnc(db, {
-      turnId: `gs_${threshold}_${strength}`, text: '我住在杭州，今天下雨', quote: '我住在杭州',
-      gist: '住在杭州', memory_strength: strength,
-    }, M(`gs_${threshold}_${strength}`))
-    const r = { dm: cnt(db, 'memories') - m0, dq: cnt(db, 'quarantine') - q0 }
+    gSeq += 1
+    const out = callEnc(db, {
+      turnId: `gs_${gSeq}`, text: '我住在杭州，今天下雨', quote: '我住在杭州',
+      gist: '住在杭州', ...extra,
+    }, M(`gs_${gSeq}`))
+    r.dm = cnt(db, 'memories') - m0
+    r.dq = cnt(db, 'quarantine') - q0
+    r.code = outcomeCode(out)
+    db.close()
     P.resetParams()
     return r
   }
   {
-    const hi = gateRun(0.9, 0.5)
-    const lo = gateRun(0.45, 0.5)
-    const hiStrong = gateRun(0.9, 0.95)
-    const detail = `threshold=0.9&strength=0.5 → 入库${hi.dm}/quarantine${hi.dq} ｜ threshold=0.45&strength=0.5 → 入库${lo.dm}/quarantine${lo.dq} ｜ threshold=0.9&strength=0.95 → 入库${hiStrong.dm}`
-    check(CAT.MISMATCH, 'G-05 门槛抬到 0.9 时低强度候选（0.5）必须被挡：不入库、落 quarantine 1 行',
+    const hi = gateRun(0.9, FACTORS.s50)
+    const lo = gateRun(0.45, FACTORS.s50)
+    const hiStrong = gateRun(0.9, FACTORS.s95)
+    const d = (r) => `入库${r.dm}/quarantine${r.dq}`
+    const detail = `sal=.50 & threshold=0.9 → ${d(hi)} ｜ sal=.50 & threshold=0.45 → ${d(lo)} ｜ sal=.95 & threshold=0.9 → ${d(hiStrong)}`
+    check(CAT.MISMATCH, 'G-05 门槛抬到 0.9 时低显著候选（sal=.50）必须被挡：不入库、落 quarantine 1 行',
       hi.dm === 0 && hi.dq === 1, detail)
     check(CAT.MISMATCH, 'G-05b 门槛回到 0.45 时同一候选必须入库（G-05 的反向对照，差分而非读值）',
       lo.dm === 1 && lo.dq === 0, detail)
-    check(CAT.MISMATCH, 'G-05c 门槛抬到 0.9 时高强度候选（0.95）仍入库（门是比较，不是"抬门槛=一律挡"）',
+    check(CAT.MISMATCH, 'G-05c 门槛抬到 0.9 时高显著候选（sal=.95）仍入库（门是比较，不是"抬门槛=一律挡"）',
       hiStrong.dm === 1, detail)
   }
-  // ③ G-06：门比较的标量就是 turn.memory_strength（含等号，§5.1）
+  // ③ G-06：门比较的标量是 §5.1 的五要素 sal（含等号），三点夹逼
   {
-    const at = gateRun(null, 0.45)
-    const below = gateRun(null, 0.44)
-    const above = gateRun(null, 0.46)
-    const detail = `strength=0.45 → 入库${at.dm}/q${at.dq} ｜ 0.44 → 入库${below.dm}/q${below.dq} ｜ 0.46 → 入库${above.dm}/q${above.dq}（门槛 0.45）`
-    check(CAT.MISMATCH, 'G-06 §5.1「sal ≥ threshold 通过（**含等号**）」：strength=0.45 恰好通过', at.dm === 1 && at.dq === 0, detail)
-    check(CAT.MISMATCH, 'G-06b 0.44 必须被挡（下侧夹逼）', below.dm === 0 && below.dq === 1, detail)
-    check(CAT.MISMATCH, 'G-06c 0.46 必须通过（上侧夹逼）', above.dm === 1 && above.dq === 0, detail)
+    const at = gateRun(null, FACTORS.s45)
+    const below = gateRun(null, FACTORS.s44)
+    const above = gateRun(null, FACTORS.s46)
+    const d = (r) => `入库${r.dm}/q${r.dq}`
+    const detail = `sal=.45 → ${d(at)} ｜ .44 → ${d(below)} ｜ .46 → ${d(above)}（默认门槛 0.45）`
+    check(CAT.MISMATCH, 'G-06 §5.1「sal ≥ threshold 通过（**含等号**）」：sal=0.45 恰好通过', at.dm === 1 && at.dq === 0, detail)
+    check(CAT.MISMATCH, 'G-06b sal=0.44 必须被挡（下侧夹逼）', below.dm === 0 && below.dq === 1, detail)
+    check(CAT.MISMATCH, 'G-06c sal=0.46 必须通过（上侧夹逼）', above.dm === 1 && above.dq === 0, detail)
+  }
+  // ④ G-07：**显式编码豁免**——"一个要素都没给"≠"要素全为 0"
+  //   无信号 = 宿主主动要求记住 → 必须入库；给了明确为 0 的信号 = 显著性确实低 → 必须 quarantine。
+  //   两条一起才把"没信号"与"信号都是 0"分开（否则实现可以用"一律按 0 算"糊过去）。
+  {
+    const noSignal = gateRun(null, {})
+    const noSignalHi = gateRun(0.9, {})
+    const zeros = gateRun(null, { novelty: 0, goal: 0 })
+    const d = (r) => `入库${r.dm}/q${r.dq}（code=${show(r.code)}）`
+    const detail = `无要素 → ${d(noSignal)} ｜ 无要素&threshold=0.9 → ${d(noSignalHi)} ｜ 显式 novelty:0,goal:0 → ${d(zeros)}`
+    check(CAT.MISMATCH, 'G-07 显式编码豁免：一个要素都不给（无显著性信号）时 memory.encode 必须入库', noSignal.dm === 1 && noSignal.dq === 0, detail)
+    check(CAT.MISMATCH, 'G-07b 豁免与阈值无关：threshold=0.9 且无要素时仍入库（豁免不是"恰好过线"）', noSignalHi.dm === 1 && noSignalHi.dq === 0, detail)
+    check(CAT.MISMATCH, 'G-07c 反向对照：「明确为 0 的信号」（novelty:0,goal:0）必须 quarantine——"没信号"不得与"信号都是 0"混为一谈',
+      zeros.dm === 0 && zeros.dq === 1, detail)
+  }
+  // ⑤ G-08：`memory_strength` **不得**参与判门（防止旧口径被改回来）
+  //   同一组五要素下只改 memory_strength：低显著（.44）配 0.99 仍须被挡；高显著（.46）配 0.01 仍须入库。
+  {
+    const lowStrong = gateRun(null, { ...FACTORS.s44, memory_strength: 0.99 })
+    const highWeak = gateRun(null, { ...FACTORS.s46, memory_strength: 0.01 })
+    const detail = `sal=.44 & strength=0.99 → 入库${lowStrong.dm}/q${lowStrong.dq} ｜ sal=.46 & strength=0.01 → 入库${highWeak.dm}/q${highWeak.dq}`
+    check(CAT.MISMATCH, 'G-08 §5.1：只改 memory_strength 不得改变判门结果（sal=.44 + strength=0.99 必须仍被挡）',
+      lowStrong.dm === 0 && lowStrong.dq === 1, detail)
+    check(CAT.MISMATCH, 'G-08b §5.1：sal=.46 + strength=0.01 必须仍入库（强度不是显著性的替代品）',
+      highWeak.dm === 1 && highWeak.dq === 0, detail)
+  }
+  // ⑥ G-09：公式**单源**——api.js 必须经 decay 的 passesGate/salience 判门，不得内联第二份加权公式
+  {
+    const coreFiles = fs.readdirSync(CORE).filter((f) => f.endsWith('.js'))
+    const srcOf = (f) => fs.readFileSync(path.join(CORE, f), 'utf8')
+    const apiSrc = srcOf('api.js')
+    // 权重**字面量**只许出现在 values.js：别的文件若要引用，只能 `...V.SALIENCE_WEIGHTS` 复制
+    // （constants.js 的 `Object.freeze({ ...V.SALIENCE_WEIGHTS })` 是派生别名，不算第二份公式）
+    const inlineDefs = coreFiles.filter((f) => /SALIENCE_WEIGHTS[^\n]*=\s*\{[^}\n]*novelty\s*:\s*[0-9.]/.test(srcOf(f)))
+    const viaDecay = /from\s*'\.\/decay\.js'/.test(apiSrc) && /\bpassesGate\b/.test(apiSrc)
+    check(CAT.MISMATCH, 'G-09 §5.1 判门公式单源：api.js 经 decay.passesGate 判门；权重字面量只在 values.js（其余文件只许 ...V.SALIENCE_WEIGHTS 派生）',
+      viaDecay && !/SALIENCE_WEIGHTS/.test(apiSrc) && inlineDefs.length === 1 && inlineDefs[0] === 'values.js',
+      `api.js 经 decay 判门=${viaDecay}；api.js 内联权重=${/SALIENCE_WEIGHTS/.test(apiSrc)}；权重字面量定义处=${show(inlineDefs)}（应为 ["values.js"]）`)
   }
 }
 

@@ -1,7 +1,7 @@
 /**
  * 第 5 批判据（A 级 · 独立撰写）：§7.4 组装 11 步 + §7.3 CUT-P0..P5 裁剪 + §7.5 自检 10 项与写入熔断
  *
- * 唯一权威：`E:\WorkSpace\PersonalMemory\心智系统-总体设计-v3.2.6.md`（钉死 v3.2.6，不自动挑版本）
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（不自动挑版本、不写死版本号）
  * 定位走 `../_doc.mjs` 的 `loadPinnedDoc()`（仓库根 = `test/` 的上一级；`--doc=` 可显式覆盖）
  * 本文件**只写判据**，不实现、不修改 `next/core/` 下任何文件。
  *
@@ -88,7 +88,8 @@
  * 11 同一常量重复时用"聚合 every + 违规者清单"（不用逐条 no-dup 掩盖第 5 个坏值）
  * 12 文档未定义的不发明期望值 → 断言"实现必须显式声明"
  * 13 单文件、自带计数、末尾 `结果：N 通过 / M 失败`、有失败 `process.exit(1)`
- */
+  * 断言 id 前缀 = A/C/K/P/X/O/E1/A5（已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -408,6 +409,15 @@ for (const { name, mod } of MODS) {
 function findSym(aliases) {
   for (const a of aliases) if (SYMS.has(a)) return { ...SYMS.get(a), alias: a }
   return null
+}
+/**
+ * "装配包装层"探测（P-11e 的 else 分支用，第八轮 A 组 §18.3）：
+ * 输入一组**函数**导出名，返回"像包装层但没被 SYM.wrap 认出"的那些。
+ * 纯函数（只吃名字），所以可以拿合成名字做反向自证——自证见 P-11e-自证。
+ */
+function scanThirdExit(fnNames) {
+  const WRAPISH = /^(assemble|wrap|package|build)\w*(turn|withsteps|wrapped|wrapper|forcall)/i
+  return fnNames.filter((n) => !SYM.wrap.includes(n) && WRAPISH.test(String(n)))
 }
 
 const SYM = {
@@ -1884,7 +1894,28 @@ if (!A0.normal) {
           `§7.4 同一事实的第三个出口（${FOUND.wrap.alias}）必须透传 body_hash，不得另算`
           + `（包装层 ${fmt(ftHash)} vs 组装结果 ${fmt(resHash)}${ftErr ? `；调用抛错：${ftErr.message}` : ''}）`, 'contract')
       } else {
-        ok('P-11e', true, '实现未提供装配包装层（assembleForTurn 等），body_hash 只有两个出口，无需第三处核对')
+        // P-11e（第八轮 A 组 §18.3 修：原先这里是字面量 `true`，恒真）。
+        // else 分支的原意是"**确实没有**第三个出口"，所以它必须判"有没有第三出口"，而不是自报"没有"：
+        //   做法 = 拿 core 的全部**函数**导出名，凡形如包装层（assemble/wrap/package + turn/wrap/step）
+        //   而又没被 SYM.wrap 认出的，就是"存在第三出口但判据看不见"——两种原因都必须红：
+        //   ① 实现偷偷加了包装层（body_hash 的第三处出口没人守）；
+        //   ② 别名表漏认（P-11e 的正向分支永远不会被走到 ⇒ 等价于没写这条）。
+        const fnNames = [...SYMS.entries()].filter(([, v]) => typeof v.value === 'function').map(([k]) => k)
+        const third = scanThirdExit(fnNames)
+        ok('P-11e', third.length === 0,
+          `§7.4 body_hash 的第三个出口不得静默存在：core 里的函数导出 ${fmt(third)} 形状上是装配包装层`
+          + `（assemble/wrap/package + turn/wrap/step）却未被 SYM.wrap 认出（已认别名：${fmt(SYM.wrap)}）`
+          + '——要么把它接进 P-11e 的正向分支，要么证明它不是第三出口', 'contract')
+      }
+      // P-11e-自证（判据自身的鉴别力）：正例必须被认出、非包装层名字不得被误报。
+      // 没有这条，"P-11e 永远绿"就无法与"P-11e 真的在判"区分（纪律 8：夹具必须自证区分力）。
+      {
+        const pos = scanThirdExit(['wrapForTurn', 'packageWithSteps', 'assembleContext', 'buildContext'])
+        const neg = scanThirdExit(['assembleContext', 'buildContext', 'wrapText', 'buildPrefix'])
+        ok('P-11e-自证', pos.length === 2 && pos.includes('wrapForTurn') && pos.includes('packageWithSteps')
+          && neg.length === 0,
+          `P-11e 的探测必须双向：包装层形状的名字要被抓（实得 ${fmt(pos)}，期望 wrapForTurn/packageWithSteps），`
+          + `非包装层不得误报（实得 ${fmt(neg)}，期望 []）`)
       }
       if (typeof row.text === 'string') {
         eq('P-12', row.text, txt, '§7.4/registry：快照 text 就是组装出的正文（body_hash 是它的哈希）')
@@ -2843,10 +2874,14 @@ const itemNo = (it) => Number(pick(it, ['n', 'no', 'index', 'order', 'num']))
 const itemName = (it) => norm(pick(it, ['name', 'title', 'docName', 'label']))
 
 if (!requireSym('selfCheck', 'S-20', '自检入口（runSelfCheck 等）')) {
-  // skip
+  // 缺入口时也不能让断言消失（#52：条件覆盖必须带前提断言）
+  for (const id of ['S-31a', 'S-31b', 'S-31c', 'S-31d', 'S-31e']) {
+    ok(id, false, '自检入口缺失 ⇒ §7.5 #4 的"能由数据失败"不可测（判实现缺失）', 'impl')
+  }
 } else {
   const db = seedIdentity(freshDb())
-  const base = await callSelfCheck({ db, nowMs: T0 })
+  const SELFBODY = '称呼：阿岚；禁忌：别提旧工作。'   // §7.5 #4：注入正文要含档案关键串，否则该项恒 false
+  const base = await callSelfCheck({ db, nowMs: T0, body: SELFBODY })
   if (base.error) {
     ok('S-21', false, `runSelfCheck 抛错/不可解析：${base.error.message}`, 'impl')
   } else {
@@ -2868,7 +2903,7 @@ if (!requireSym('selfCheck', 'S-20', '自检入口（runSelfCheck 等）')) {
     // 每项都能失败（§7.5「每项都必须能失败；永远不会 fail 的自检等于没写」）
     const notFail = []
     for (const k of keys) {
-      const rr = await callSelfCheck({ db, nowMs: T0, faults: { [k]: true } })
+      const rr = await callSelfCheck({ db, nowMs: T0, body: SELFBODY, faults: { [k]: true } })
       if (rr.error) { notFail.push(`${k}(调用失败:${rr.error.message})`); continue }
       const target = rr.value.items.find((it) => itemKey(it) === k)
       if (!target || itemOk(target) !== false) { notFail.push(k); continue }
@@ -2937,7 +2972,7 @@ if (!requireSym('selfCheck', 'S-20', '自检入口（runSelfCheck 等）')) {
         + `（实得 基线=${fmt(bomBase)} → 带 BOM=${fmt(bomAfter)}）`)
 
       // S-29（P0）：空 faults 调用失败时必须**显式判红**，不得让断言消失
-      const cleanFaults = await callSelfCheck({ db, nowMs: T0, faults: {} })
+      const cleanFaults = await callSelfCheck({ db, nowMs: T0, body: SELFBODY, faults: {} })
       if (cleanFaults.error) {
         ok('S-29', false, `§7.5 对照：空 faults 调用失败（${cleanFaults.error.message}）——失败分支必须判红，不得静默跳过`)
       } else {
@@ -2950,8 +2985,143 @@ if (!requireSym('selfCheck', 'S-20', '自检入口（runSelfCheck 等）')) {
     const failCount = items.filter((it) => itemLevel(it) === 'fail').length
     eq('S-30', failCount, DOC_CHECKS.filter((c) => c.level === 'fail').length,
       '§7.5 fail 级项数必须等于文档（fail 触发写入熔断，多一个会误熔断、少一个会漏熔断）')
+
+    // ── S-31a…e（第八轮 A 组 §18.4，实现换载体后重写）§7.5 #4 必须能**由数据**失败 ────────
+    // 历史：旧实现查不存在的 `personas(status,is_current)`，`catch → []` 让它恒 ok:true（A 组判定的
+    //   实现缺失）。实现已换成**真实存在**的两个载体并给出三条可失败的判定：
+    //     ① `constitution.text` 必须存在且非空；
+    //     ② 库里有档案（`persons.name` 非空）时，注入正文不得为空；
+    //     ③ 注入正文必须包含档案关键身份串。
+    // 判据钉的是**行为**（经 runSelfCheck 的公开入参）：四组夹具必须产出 true/false 两种结果。
+    // ⚖️ 登记（判据侧，docStatus: self_declared）：§7.5 #4 的设计原文是"过期/被取代/撤回的档案
+    //    **没有**被标记为当前有效"，而实现把它读作"注入的稳定锚必须与库里当前档案一致"。
+    //    两者**不是同一句话**；文档没给"档案状态"的数据载体，判据按实现口径锁行为，
+    //    差异记在这里，不冒充文档口径（若人类裁决要求按原文，本块要整块换掉）。
+    {
+      const pvItem = items.find((it) => itemKey(it) === 'profile_valid')
+        ?? items.find((it) => /档案|profile/i.test(itemName(it)))
+      const pvKey = itemKey(pvItem ?? {})
+      const PV_CONST = '宪法：不许编造；不许越权。'
+      const PV_NAME = '知世'
+      /** 建一个"真实载体"库：宪法（可空可缺）+ 档案（可空可缺），不走 seedIdentity（避免它的默认值掩盖分支） */
+      const pvDb = ({ constitution = PV_CONST, person = PV_NAME } = {}) => {
+        const d = freshDb()
+        if (constitution !== null) {
+          d.prepare('INSERT INTO constitution (id,text,hash,version,updated_at) VALUES (?,?,?,?,?)')
+            .run('c-pv', String(constitution), 'h-pv', 1, iso(T0))
+        }
+        if (person !== null) {
+          d.prepare('INSERT INTO persons (id,name,relation,updated_at) VALUES (?,?,?,?)')
+            .run('p-pv', String(person), 'friend', iso(T0))
+        }
+        return d
+      }
+      const pvRun = async (opts, body) => {
+        const d = pvDb(opts)
+        const rr = await callSelfCheck({ db: d, nowMs: T0, body })
+        d.close()
+        if (rr.error) return { err: String(rr.error.message ?? rr.error) }
+        const it = rr.value.items.find((x) => itemKey(x) === pvKey) ?? null
+        return { ok: it ? itemOk(it) : undefined }
+      }
+      const hit = await pvRun({}, `${PV_NAME} 喜欢草莓`)          // ③ 命中关键串
+      const miss = await pvRun({}, '完全无关的一段话')             // ③ 不含关键串
+      const empty = await pvRun({}, '')                            // ② 空注入
+      const noConst = await pvRun({ constitution: '' }, `${PV_NAME} 喜欢草莓`) // ① 宪法空
+      const f = (r) => fmt(r.err ? `调用失败:${r.err}` : r.ok)
+      ok('S-31a', hit.ok === true,
+        `§7.5 #4 注入正文含档案关键串（"${PV_NAME}"）→ 必须 ok=true（实得 ${f(hit)}）`, 'impl')
+      ok('S-31b', miss.ok === false,
+        `§7.5 #4 注入正文**不含**档案关键串 → 必须 ok=false（实得 ${f(miss)}）——恒 true 说明这条检查没在跑`, 'impl')
+      ok('S-31c', empty.ok === false,
+        `§7.5 #4 库里有档案时注入正文为空 → 必须 ok=false（档案没进上下文）（实得 ${f(empty)}）`, 'impl')
+      ok('S-31d', noConst.ok === false,
+        `§7.5 #4 宪法缺失/为空 → 必须 ok=false（实得 ${f(noConst)}）`, 'impl')
+      // S-31e：自证夹具真的有区分力（防"永远 true / 永远 false"：四组结果里两种都必须出现过）
+      const vals = [hit.ok, miss.ok, empty.ok, noConst.ok]
+      ok('S-31e', vals.includes(true) && vals.includes(false),
+        `S-31 夹具自证：四组数据必须同时产出 true 与 false（实得 ${fmt(vals)}）——只有一种值说明该项恒真/恒假，`
+        + '此时 a–d 里必有一条是"蒙对"', 'contract')
+    }
   }
   db.close()
+}
+
+// ═══════════════════════════ 15b. §7.5「永远不会 fail 的自检等于没写」═══════════════════════════
+// 第八轮 A 组 §18.3：`core/dlcm.js` 第 5 步的 `ok: excluded.length >= 0` 恒真 ⇒ "第 5 步真的跑过"
+// 这个证据是空的。§7.5 L1146「每项都必须**能失败**（可用反例触发）；永远不会 fail 的自检等于没写」
+// 同理适用于**每一步的执行记录**：`ok` 字段若是恒真表达式的结果，等于没记录。
+//
+// 判据可判的边界（写清楚，不含糊）：
+//   ✅ 可判 = 数值比较类恒真（长度恒 ≥0 / 恒 >−1 / "同一数组的 isFinite(len) && isArray(x)" 这类等价改写）；
+//   ⛔ 不可判（本判据**不判**，也不放宽成"必须 ok:true 才合法"）= 语义恒真（例如步骤记录里直接写
+//      `ok: true`：它可能表示"走到这一步必然成功"，属设计未定义的表达，无法用静态规则区分真假）。
+//      这类条目由"能失败"的行为断言（S-26 注入反例 + S-28b/S-28c 数据路径）负责，不在这里判。
+sec('§7.5-恒真自检')
+
+/** 去注释（`//` 与块注释），保留其余文本：ok 表达式的判定只看代码，不看注释里的举例 */
+function stripCmtForOk(src) {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    const d = src[i + 1]
+    if (c === '/' && d === '/') { while (i < src.length && src[i] !== '\n') i += 1; continue }
+    if (c === '/' && d === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
+    out += c
+    i += 1
+  }
+  return out
+}
+/** 恒真表达式模式（每条都自带"为什么恒真"；反向自证见 OK-1b） */
+const TAUT_OK = [
+  { id: 'len-ge-0', re: /\.length\s*>=\s*0(?![\d.])/, why: '长度恒 ≥ 0' },
+  { id: 'len-gt-neg1', re: /\.length\s*>\s*-1(?![\d.])/, why: '长度恒 > −1' },
+  // `Number.isFinite(x.length) && Array.isArray(x)`：前项对同一数组恒真 ⇒ 整个 && 退化成后项
+  { id: 'finite-len-and-isArray', re: /Number\.isFinite\(\s*([A-Za-z_$][\w$.]*?)\.length\s*\)\s*&&\s*Array\.isArray\(\s*\1\s*\)/, why: '同一数组的长度必有限，前半句恒真' },
+  { id: 'isArray-and-finite-len', re: /Array\.isArray\(\s*([A-Za-z_$][\w$.]*?)\s*\)\s*&&\s*Number\.isFinite\(\s*\1\.length\s*\)/, why: '同上（书写顺序颠倒的等价改写）' },
+]
+/** 扫 core 源码里的 `ok:` 字段值（一行一条，足够覆盖步记录/自检记录的写法） */
+function scanTautologicalOk(srcByFile) {
+  const hits = []
+  for (const [file, src] of srcByFile) {
+    const lines = stripCmtForOk(src).split('\n')
+    lines.forEach((line, i) => {
+      const m = /(?<![\w$.])ok\s*:\s*([^,}\n]+)/.exec(line)
+      if (!m) return
+      const expr = m[1].trim()
+      for (const p of TAUT_OK) {
+        if (p.re.test(expr)) hits.push(`${file}:${i + 1} ` + '`ok: ' + expr + '` ← ' + p.id + `（${p.why}）`)
+      }
+    })
+  }
+  return hits
+}
+{
+  const coreSrc = new Map(fs.readdirSync(CORE).filter((x) => x.endsWith('.js'))
+    .map((f) => [f, fs.readFileSync(path.join(CORE, f), 'utf8')]))
+  const hits = scanTautologicalOk(coreSrc)
+  ok('OK-1', hits.length === 0,
+    `§7.5「永远不会 fail 的自检等于没写」：这些 ok 字段是恒真表达式的结果（判定等于空的）：${fmt(hits)}`
+    + '——改成由真实执行结果驱动（例如"过滤后条数 < 候选条数"或"excluded 非空），不得用恒真比较', 'impl')
+  // OK-1b：判据自证（正例必须抓、负例不得误报）——否则 OK-1 绿了也说明不了它真的在判
+  const fake = new Map([['fake.js', [
+    "const steps = [",
+    "  { no: 5, ok: excluded.length >= 0 },",
+    "  { no: 6, ok: Number.isFinite(excluded.length) && Array.isArray(excluded) },",
+    "  { no: 7, ok: excluded.length > 0 },",
+    "  { no: 8, ok: kept.length >= 1 && kept.length <= budget },",
+    "  { no: 9, ok: true },",
+    "]",
+  ].join('\n')]])
+  const fakeHits = scanTautologicalOk(fake)
+  ok('OK-1b', fakeHits.length === 2
+    && fakeHits.some((h) => h.includes('fake.js:2'))
+    && fakeHits.some((h) => h.includes('fake.js:3') && h.includes('finite-len-and-isArray'))
+    && !fakeHits.some((h) => h.includes('excluded.length > 0'))
+    && !fakeHits.some((h) => h.includes('ok: true')),
+    `OK-1 的探测必须双向：恒真必须抓（实得 ${fmt(fakeHits)}，期望 2 条：length>=0 与 isFinite&&isArray），`
+    + '真实比较（`>0`）与语义常量（`ok: true`，本判据声明为不可判）不得误报', 'contract')
 }
 
 // ═══════════════════════════ 16. 写入熔断（§7.5 规范 + §10.3）═══════════════════════════
@@ -3146,8 +3316,12 @@ if (!requireSym('breaker', 'K-00', '写入熔断入口（createWriteBreaker 等�
       // 「全部通过」这一档必须有**真的全绿**基线：§7.5 的 #7（习惯定时器）/ #8（语义索引）在干净库上
       // 本来就是 warn 失败，若不补齐，K-16c 测到的是"warn 中性"而不是"全通过 → recordSuccess"。
       db.prepare('INSERT INTO state_kv (k,v,updated_at) VALUES (?,?,?)').run('habit.timer', 'registered', iso(T0))
+      // §7.5 #4（换载体后）：库里有档案（persons.name）时，注入正文必须包含档案关键串，
+      // 否则 profile_valid 恒 false，"全通过档"根本造不出来（K-16d 会红）。
+      // 这里给一份**真实形状**的稳定锚（与 seedIdentity 的 profile.stable 同源）。
+      const INJECTED_ANCHOR = '称呼：阿岚；禁忌：别提旧工作。'
       db.prepare('INSERT INTO state_kv (k,v,updated_at) VALUES (?,?,?)').run('semantic.degraded', '1', iso(T0))
-      const baseline = await callSelfCheck({ db, nowMs: T0 })
+      const baseline = await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR })
       const baselineFails = baseline.error ? [`调用失败:${baseline.error.message}`]
         : baseline.value.items.filter((it) => itemOk(it) !== true).map(itemKey)
       ok('K-16d', baselineFails.length === 0,
@@ -3166,34 +3340,34 @@ if (!requireSym('breaker', 'K-00', '写入熔断入口（createWriteBreaker 等�
       const faultSet = (items) => Object.fromEntries(items.map((c) => [chKey(c), true]))
 
       const s1 = spyBreak()
-      const r1 = await callSelfCheck({ db, nowMs: T0, faults: faultSet(failItems.slice(0, 3)), breaker: s1 })
+      const r1 = await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: faultSet(failItems.slice(0, 3)), breaker: s1 })
       ok('K-15', !r1.error && s1.__s.failure === 1,
         `P-2「一次自检最多计一次失败」：同时注入 ${Math.min(3, failItems.length)} 个 fail 项，`
         + `breaker 只能收到 1 次 recordFailure（实得 ${fmt(s1.__s.failure)}${r1.error ? `；调用失败 ${r1.error.message}` : ''}）`)
 
       const s2 = spyBreak()
-      const r2 = await callSelfCheck({ db, nowMs: T0, faults: faultSet(warnItems.slice(0, 1)), breaker: s2 })
+      const r2 = await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: faultSet(warnItems.slice(0, 1)), breaker: s2 })
       ok('K-16', !r2.error && s2.__s.failure === 0 && s2.__s.success === 0,
         `P-2「只有 warn 失败不计入、也不清零」：recordFailure=${fmt(s2.__s.failure)}、`
         + `recordSuccess=${fmt(s2.__s.success)}（两者都必须为 0）`)
 
       const s3 = spyBreak()
-      const r3 = await callSelfCheck({ db, nowMs: T0, faults: faultSet([failItems[0], warnItems[0]]), breaker: s3 })
+      const r3 = await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: faultSet([failItems[0], warnItems[0]]), breaker: s3 })
       ok('K-16b', !r3.error && s3.__s.failure === 1 && s3.__s.success === 0,
         `P-2「fail 与 warn 同现仍计一次」：recordFailure=${fmt(s3.__s.failure)}、recordSuccess=${fmt(s3.__s.success)}`)
 
       const s4 = spyBreak()
-      const r4 = await callSelfCheck({ db, nowMs: T0, faults: {}, breaker: s4 })
+      const r4 = await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: {}, breaker: s4 })
       ok('K-16c', !r4.error && s4.__s.failure === 0 && s4.__s.success === 1,
         `P-2「全部通过 → 一次 recordSuccess（归零）」：recordSuccess=${fmt(s4.__s.success)}`)
 
       // 阈值：连续 N 次自检失败才熔断（N = 实现声明的 maxConsecutiveFailures）
       const bReal = V_('breaker')({ maxConsecutiveFailures: breakerMax, threshold: breakerMax })
       for (let i = 1; i <= breakerMax - 1; i++) {
-        await callSelfCheck({ db, nowMs: T0, faults: faultSet(failItems.slice(0, 2)), breaker: bReal })
+        await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: faultSet(failItems.slice(0, 2)), breaker: bReal })
       }
       const beforeN = isFn(bReal.isOpen) ? bReal.isOpen() === true : false
-      await callSelfCheck({ db, nowMs: T0, faults: faultSet(failItems.slice(0, 2)), breaker: bReal })
+      await callSelfCheck({ db, nowMs: T0, body: INJECTED_ANCHOR, faults: faultSet(failItems.slice(0, 2)), breaker: bReal })
       const atN = isFn(bReal.isOpen) ? bReal.isOpen() === true : false
       ok('K-15b', beforeN === false && atN === true,
         `P-2「连续 N 次（N=${breakerMax}）才熔断」：第 N−1 次后 open=${fmt(beforeN)}（应为 false），`

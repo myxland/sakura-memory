@@ -158,8 +158,23 @@ function checkItem(check, ctx) {
     }
     case 'profile_valid': {
       if (!db) return true
-      const bad = all("SELECT id FROM personas WHERE status IN ('expired','superseded','withdrawn') AND is_current = 1")
-      return bad.length === 0
+      // §7.5 #4「注入档案合法」：**注入的稳定锚必须与库里的当前档案一致**（不得注入过期/半截档案）。
+      // 第八轮 A 组缺陷：原来查的是不存在的 `personas` 表（status/is_current），
+      // `catch → []` 让它**恒真**（这条检查从来没有真的跑过）。
+      // 现在用真实载体：`persons`（当前档案）+ `constitution`（宪法），三条都能被造坏：
+      //   ① 宪法必须存在且非空；
+      //   ② 库里有档案时，注入文本不得为空（空注入 = 档案没进上下文）；
+      //   ③ 注入文本必须包含该档案的关键身份串。
+      const p = q('SELECT id, name FROM persons ORDER BY updated_at DESC LIMIT 1')
+      const c = q('SELECT text FROM constitution ORDER BY version DESC LIMIT 1')
+      if (!c || !String(c.text ?? '').trim()) return false
+      const injected = String(text ?? '')
+      if (p && String(p.name ?? '').trim()) {
+        if (!injected.trim()) return false
+        const kw = String(p.name).trim().slice(0, 24)
+        return injected.includes(kw)
+      }
+      return true // 库中无人档案 → 只需宪法可读
     }
     case 'inject_unique': {
       if (!db) return true

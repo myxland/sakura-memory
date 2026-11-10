@@ -2,7 +2,7 @@
 /**
  * 批 2 独立判据 —— 记忆核心
  *
- * 唯一权威：E:\WorkSpace\DshMemory\心智系统-总体设计-v3.2.6.md
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（不自动挑版本号）
  * 覆盖：§4.4 / §4.5 / §5.3.1 / §5.6 / §5.6.1 / §5.6.2 / §5.6.3 / §5.7 / §5.8.1–5.8.6 / §11 / §12.7
  *
  * 本文件**只写判据**：不实现被测逻辑、不修改 next/core/ 下任何文件。
@@ -36,7 +36,8 @@
  *   recordAccess(db, {memoryId,actor,accessSource,at})                       §4.4
  *   lifecycleState(row, nowMs) -> status                                     §5.7（批 1 已存在）
  *   applyLifecycle(db, nowMs) -> {toDormant,toArchived}                      §5.7 作业（真库路径）
- */
+  * 断言 id 前缀 = S1..S7（已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'

@@ -29,7 +29,8 @@
  *   常量  CHANNEL_HIT_FIELDS（可选；不导出则 hit 只允许 DB 列 / camelCase / 冻结别名表）
  *
  * 通过 `node batch3-channels.test.mjs` 运行；`--doc=<路径>` 可换基准文档（会破锚，慎用）。
- */
+  * 断言 id 前缀 = CH —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'

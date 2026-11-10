@@ -951,7 +951,7 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     { no: 2, name: '取档案(稳定锚 + 动态偏好)', ok: true, detail: `anchor=${pre.anchor.length}字 prefs=${tails.prefs.length}字` },
     { no: 3, name: '取会话/任务', ok: true, detail: `session=${String(payload.sessionId ?? 'sess_local')} task=${tails.task.length}字` },
     { no: 4, name: '判意图', ok: true, detail: `intent=${intent} 通道=${intentChannels.join('') || '(不检索)'}` },
-    { no: 5, name: 'G1 候选合法性过滤(在打分之前)', ok: Number.isFinite(excluded.length) && Array.isArray(excluded) && Array.isArray(candidates), detail: `excluded=${excluded.length}` },
+    { no: 5, name: 'G1 候选合法性过滤(在打分之前)', ok: legal.length + excluded.length === candidates.length, detail: `legal=${legal.length} excluded=${excluded.length} candidates=${candidates.length}（不得有候选静默丢失）` },
     { no: 6, name: '召回：六路 → 融合排序 → 三档分流', ok: true, detail: `refs=${refs.length}` },
     { no: 7, name: '按意图取详情档', ok: true, detail: `intent=${intent} tiers=${[...new Set(tiers.map((t) => t.tier))].join('/') || 'gist'}` },
     { no: 8, name: '表达：生成状态卡', ok: true, detail: `stateCard=${tails.stateCard.length}字` },

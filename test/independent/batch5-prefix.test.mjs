@@ -79,7 +79,8 @@
  *  13 单文件自带计数，末尾 `结果：N 通过 / M 失败`
  *
  * 运行：node next/test/independent/batch5-prefix.test.mjs
- */
+  * 断言 id 前缀 = PF —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'

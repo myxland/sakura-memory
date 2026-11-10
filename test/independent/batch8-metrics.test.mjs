@@ -2,7 +2,7 @@
 /**
  * 批 8 独立判据 —— §12.2 指标表补课（16 行里的 13 项）+ 性能类（§2.3 / §5.7）+ 门槛口径
  *
- * 唯一权威：`心智系统-总体设计-v3.2.6.md`
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（不写死版本号）
  *   §12.2     指标表 16 行（指标 / 定义 / 目标）
  *   §12.2.2   衰减鲁棒性必须拆成三个指标：answer_accuracy / uncertainty_calibration / unsupported_assertion_rate
  *   §12.2.4   每个指标的分子 / 分母 / 判分者 / 样本最小量 + 三条边界（privacy 零容忍、人工项、极性反转）
@@ -39,7 +39,8 @@
  *     contextBuild:[ms…], memoryRetrieval:[ms…], policyGate:[ms…] }
  *
  * 本文件只读实现，不改任何东西；不依赖墙钟；无跳过分支（缺能力 = 失败，不是 skip）。
- */
+  * 断言 id 前缀 = M8 —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'

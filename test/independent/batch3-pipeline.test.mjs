@@ -6,7 +6,7 @@
  *   §5.6.2  管线串联顺序（融合 → 准入 → 干扰 → MMR → finalMin → topK）
  *   §5.6.3  三档精度（gist / detail / quote 的体积、配额、降档顺序）
  *
- * 唯一权威：E:\WorkSpace\DshMemory\心智系统-总体设计-v3.2.6.md
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（不自动挑版本号）
  * 本文件**只写判据**，不实现、不修改 `next/core/` 任何文件。
  *
  * ── 预期：初次运行会大面积失败 ──
@@ -35,7 +35,8 @@
  *   · 行为类断言允许"超集载荷"（同一对象里放多种命名），避免把判据写成命名考试；
  *   · 但**声明类**断言（CHANNEL_IMPL / RERANK_FEATURES / PIPELINE_ORDER）要求
  *     机器可读、frozen、可逐项核对——这正是纪律 4/5 的用法。
- */
+  * 断言 id 前缀 = PL —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

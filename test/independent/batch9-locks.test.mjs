@@ -3,7 +3,7 @@
  * 批 9 判据 —— §6.2 宪法与锁（五种锁 × 四道闸 + 宪法变更 + locks.kind 枚举）
  * ============================================================================
  *
- * 唯一权威：`心智系统-总体设计-v3.2.6.md` 第 818 行（§6.2），逐字三句：
+ * 唯一权威：`test/_doc.mjs` 的 `PINNED_DOC_VERSION` 指向的那份设计文档（§6.2 节），逐字三句：
  *   ① 五种锁（HARD / ANCHOR / clamp / ratchet / freeze）
  *   ② × 四道闸（语法 → 一致性 → 预算 → 审批）
  *   ③ 宪法变更只能人工 + 解锁令牌，并留版本与理由。
@@ -46,11 +46,12 @@
  *
  * 当前状态：`locks.js` 尚未落地 → 本文件**大面积失败是预期**。
  * 运行：<node> next/test/independent/batch9-locks.test.mjs
- */
+  * 断言 id 前缀 = S0/S11/HARD/P0（已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { loadPinnedDoc } from '../_doc.mjs'
+import { loadPinnedDoc, PINNED_DOC_VERSION } from '../_doc.mjs'
 
 /* ═══════════════════════════ 0. 结果账本（自带计数） ═══════════════════════════ */
 
@@ -101,12 +102,18 @@ const NOW_ISO = new Date(NOW_MS).toISOString()
 
 /* ═══════════════════════════ 1. 文档：唯一权威（并解析期望值） ═══════════════════════════ */
 
-// 文档定位统一走 test/_doc.mjs（单一真源）
-const DOC_PATH = loadPinnedDoc().path
-const DOC = loadPinnedDoc().text.replace(/^\uFEFF/, '')
+/**
+ * 权威设计 = `test/_doc.mjs` 里 `PINNED_DOC_VERSION` 指向的那一份（**不在判据里写死版本号**：
+ * 换锚只改 `_doc.mjs` 一处，写死版本号的文案会立刻过期 —— 第八轮 A 组 §18.5 就是这么过期的）。
+ */
+const DOC_LOADED = loadPinnedDoc()
+const DOC_PATH = DOC_LOADED.path
+const DOC = DOC_LOADED.text.replace(/^\uFEFF/, '')
 
 sect('S0 文档锚（期望值必须有出处）')
-ok(DOC !== null, '必须能读到设计文档 v3.2.6（唯一权威）')
+ok(DOC.length > 0 && DOC_PATH.includes(PINNED_DOC_VERSION)
+  && DOC_PATH.endsWith(`心智系统-总体设计-${PINNED_DOC_VERSION}.md`),
+  `必须能读到权威设计文档（PINNED_DOC_VERSION=${PINNED_DOC_VERSION}；实读 ${DOC_PATH}）`)
 const doc = DOC ?? ''
 
 const i62 = doc.indexOf('\n### 6.2 ')

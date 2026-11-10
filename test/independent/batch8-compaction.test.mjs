@@ -49,7 +49,8 @@
  *       多处各写一份清单，等于多处各自与自己一致。
  *
  * 只读：本文件不修改 `next/core/` 任何内容，也不改其它判据。
- */
+  * 断言 id 前缀 = A-DOC/B（已有稳定 id） —— 第八轮 A 组 §18.1：本文件新增/改动的断言必须带此前缀（历史标签保留，不重命名）。
+*/
 
 import fs from 'node:fs'
 import path from 'node:path'
