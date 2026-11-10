@@ -229,7 +229,7 @@ export function negationScopeVerdict(claimText, fragment) {
   const hitClaim = tokensOf(f).some((t) => claimTokens.has(t))
   // ① 否定的否定 / 否定"缺乏类"谓词 → 语义翻转，**不算**反向
   // ① 双否 / 否定"缺乏类"谓词 → 语义翻转（判据 RV-3 实测：不是没有 / 并不是没有 也是同一类）
-  if (/(并不|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
+  if (/(并不|并非|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
 
   // ② 引用/假设/转述语境 → 不当事实陈述（人类：反问、转述、假设不能直接当事实）
   if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
@@ -407,6 +407,8 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
       status: h?.to ?? h?.status ?? null,
       reason: h?.reason ?? null,
       trigger: h?.trigger ?? 'unknown',
+      // A-151 / §十二：历史审计字段**不得被下一次归一化抹掉**
+      algorithm_version: h?.algorithm_version ?? null,
     }))
     // 只有**真·v1 旧数据**才补 legacy 起点（有 at/relevance 但没有 status）；
     // 全新引用不需要 legacy —— 直接由下面的 changed 分支记第一条状态。
