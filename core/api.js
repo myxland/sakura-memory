@@ -50,18 +50,14 @@ function noteFailure(db, code) {
   try { recordStumble(db, { signature: String(code ?? 'UNKNOWN'), at: new Date(0).toISOString() }) } catch { /* 记账失败不阻断业务 */ }
 }
 
-function mindErr(code, message, reason) {
-  const err = new Error(message)
+function mindErr(code, message, reason, requestId = null) {
+  // 第八轮 B 组缺陷①：原先造的是 **plain Error**（只把 name 设成 'MindError'），
+  // 于是 errors.toErrorResponse 里的 instanceof 判断失败 → 宿主永远拿到
+  // CONTEXT_BUILD_FAILED/500，真实公共码被吞。这里改成真实 MindError 实例。
+  const safeCode = has(code) ? code : 'VALIDATION_ERROR'
+  const safeReason = (reason && REASON_CODES[reason] === safeCode) ? reason : null
+  const err = new MindError(safeCode, message, { reason: safeReason, requestId: requestId ?? null })
   err.name = 'MindError'
-  err.code = has(code) ? code : 'VALIDATION_ERROR'
-  err.http = PUBLIC_CODES[err.code]?.http
-  err.retryable = PUBLIC_CODES[err.code]?.retryable
-  if (reason && REASON_CODES[reason] === err.code) err.reasonCode = reason
-  err.toResponse = () => {
-    const body = { code: err.code, message: err.message, retryable: err.retryable, request_id: null }
-    if (err.reasonCode) body.reason_code = err.reasonCode
-    return body
-  }
   return err
 }
 
@@ -830,11 +826,18 @@ export function createApi(options = {}) {
       let relation = null
       if (event.personId) {
         try {
-          const kind = String(event.relationEvent ?? 'positive_interaction')
-          const delta = applyRelationEvent(
-            { familiarity: 0.5, closeness: 0.5, trust: 0.5, moodDebt: 0 },
-            { kind, payload: event.appraisal ?? {} },
-          )
+          // 第八轮 B 组缺陷④：默认值 'positive_interaction' **不在 RELATION_DELTAS 里** →
+          // applyRelationEvent 返回空增量（有事件行、delta 恒 {}），且 before/after 用硬编码 0.5 基线（假值）。
+          // 改为：默认用已登记的 'interaction'；状态优先读库里的真实关系卡，读不到才用中性基线。
+          const kind = String(event.relationEvent ?? 'interaction')
+          const baseState = (() => {
+            try {
+              const row = db.prepare('SELECT familiarity, closeness, trust, mood_debt FROM relationships WHERE person_id = ?').get(String(event.personId))
+              if (row) return { familiarity: row.familiarity, closeness: row.closeness, trust: row.trust, moodDebt: row.mood_debt }
+            } catch { /* 表不存在时回落到中性基线 */ }
+            return { familiarity: 0.5, closeness: 0.5, trust: 0.5, moodDebt: 0 }
+          })()
+          const delta = applyRelationEvent(baseState, { kind, payload: event.appraisal ?? {} })
           recordRelationshipEvent(db, { personId: event.personId, kind, at: nowOf(ctx), delta })
           relation = { kind, delta }
         } catch { /* 无 persons/关系表时不阻断情绪路径 */ }
@@ -1004,7 +1007,20 @@ export function createApi(options = {}) {
       if (b <= 0) {
         throw mindErr('CONTEXT_BUILD_FAILED', '强制保留内容超出预算（§7.3 不得静默裁剪）')
       }
-      const r = assembleContext({ db, query: String(query ?? ''), privacyMode: privacyMode ?? 'external', now: nowOf(ctx), available: b })
+      const r = assembleContext({ db, query: String(query ?? ''), privacyMode: privacyMode ?? 'external', now: nowOf(ctx), available: b,
+        // 第八轮 B 组缺陷③：原先只传 {db,query,privacyMode,now,available}，
+        // 于是 V/T/A/P 四路从 API 入口永远拿不到输入（宿主塞 ctx.queryVector 也到不了）→ 实际只有 L+G 生效。
+        // 现在把通道输入一并透传（仍是"调用方提供"语义：缺了就退化，不伪造）。
+        queryVector: ctx.queryVector ?? ctx.queryEmbedding ?? ctx.meta?.queryVector,
+        queryEmbedding: ctx.queryVector ?? ctx.queryEmbedding ?? ctx.meta?.queryVector,
+        timeAnchor: ctx.timeAnchor ?? ctx.from ?? ctx.meta?.timeAnchor,
+        mood: ctx.mood ?? ctx.meta?.mood,
+        moodValence: ctx.moodValence ?? ctx.meta?.moodValence,
+        intentions: ctx.intentions ?? ctx.meta?.intentions,
+        graphSeeds: ctx.graphSeeds ?? ctx.meta?.graphSeeds,
+        graphHops: ctx.graphHops ?? ctx.meta?.graphHops,
+        topK: ctx.topK ?? ctx.meta?.topK,
+      })
       // §7.3 强制保留内容超预算 → 不得静默裁剪
       // §7.3 / A-5 裁决：宪法（含安全规则）超预算 → 不得静默裁剪，整次拒绝；
       // 稳定身份锚 >120 字走"截断 + `truncated:true`"（dlcm 已标记，不在此抛错）。

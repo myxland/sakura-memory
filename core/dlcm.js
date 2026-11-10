@@ -483,7 +483,11 @@ export function assembleContext(dbOrPayload, payloadMaybe = {}) {
     try {
       return runChannels({
         db, query: queryText, items: egress, limit: Math.max(topK, egress.length || topK),
-        timeAnchor: payload.timeAnchor ?? payload.now ?? at,
+        // T（时间）通道只在**调用方显式**给了时间锚/区间时才启用。
+        // 不能拿 `now` 当默认锚：那会让 T 永远开着、并按"离现在近"给每条候选打分，
+        // 等于把"时间过滤"变成"全都命中"，既污染融合分，又和 L/G 重复计票
+        // （第八轮 B 组之后实测：`?? payload.now ?? at` 会让空 query 也有 T 命中）。
+        timeAnchor: payload.timeAnchor ?? payload.from ?? payload.to,
         mood: payload.mood, moodValence: payload.moodValence, intentions: payload.intentions,
         // G（图）通道：P-7 之后启用。种子取"候选里词面命中最强的前 3 条"（无命中则用最近 3 条），
         // 跳数取参数 `memory.retrieval.graphHops`（缺省 1；§5.6.1 本来也只允许 1 跳）。

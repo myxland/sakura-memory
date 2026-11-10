@@ -247,9 +247,18 @@ export function graphChannel(payload, seedsMaybe) {
  */
 export const CHANNEL_AVAILABILITY = Object.freeze({
   L: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: null, implStatus: 'executed' }),
-  T: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: '调用方提供 timeAnchor / from / to', implStatus: 'executed' }),
-  A: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: '调用方提供 mood / moodValence', implStatus: 'executed' }),
-  P: Object.freeze({ status: 'enabled', implemented: true, reason: null, enableWhen: '调用方提供 intentions', implStatus: 'executed' }),
+  T: Object.freeze({ status: 'enabled', implemented: true, reason: null,
+    // producer 已真实现（按 |occurred_at − anchor| 排），不只是读 opts.timeHits（那是宿主/测试注入）
+    enableWhen: '调用方提供 timeAnchor / from / to；候选需有 occurred_at 或 created_at',
+    requiresInput: Object.freeze(['timeAnchor']), implStatus: 'executed' }),
+  A: Object.freeze({ status: 'enabled', implemented: true, reason: null,
+    // producer 已真实现（按 |memories.valence − moodValence| 排）
+    enableWhen: '调用方提供 moodValence；候选需有 valence 标注',
+    requiresInput: Object.freeze(['moodValence']), implStatus: 'executed' }),
+  P: Object.freeze({ status: 'enabled', implemented: true, reason: null,
+    // producer 已真实现：优先用未完成 intentions.memory_id 关联，再退回意图文本与 gist 词面相交
+    enableWhen: '库里有未完成 intentions（或调用方提供 intentions）；memory_id 关联优先',
+    requiresInput: Object.freeze(['intentions|intentions 表']), implStatus: 'executed' }),
   V: Object.freeze({
     status: 'enabled', implemented: true,
     reason: null,
@@ -339,9 +348,72 @@ export function runChannels(dbOrPayload, optsMaybe = {}) {
     return r.hits
   })
   put('G', graphHops > 0 && seeds.length > 0, () => graphChannel({ db, seeds, hops: graphHops }).hits)
-  put('T', Boolean(opts.timeAnchor ?? opts.from ?? opts.to), () => opts.timeHits ?? [])
-  put('A', (opts.mood !== undefined && opts.mood !== null) || Number.isFinite(Number(opts.moodValence)), () => opts.affectHits ?? [])
-  put('P', Array.isArray(opts.intentions), () => opts.prospectiveHits ?? [])
+
+  // ── T / A / P 的**真实 producer**（第八轮 B 组缺陷②）──
+  // 原来这三路只读 `opts.timeHits / affectHits / prospectiveHits` —— 全仓没有任何地方写它们，
+  // 于是"给全 timeAnchor+mood+intentions"也只是 `enabled:true, hits:[]`（假接线）。
+  // 现在：**显式注入优先**（宿主/测试可用），否则从候选/库里真算。
+  const toMs = (x) => {
+    if (x === undefined || x === null || x === '') return null
+    const t = typeof x === 'number' ? x : Date.parse(String(x))
+    return Number.isFinite(t) ? t : null
+  }
+  const withLimit = (arr) => arr.slice(0, Number(opts.limit ?? opts.topK ?? 5))
+  const candTime = (c) => toMs(c.occurred_at ?? c.occurredAt ?? c.created_at ?? c.createdAt)
+
+  // T（时间）：离 timeAnchor 越近越好；无 anchor 时不启用
+  put('T', toMs(opts.timeAnchor ?? opts.from ?? opts.to) !== null, () => {
+    if (Array.isArray(opts.timeHits)) return opts.timeHits
+    const anchor = toMs(opts.timeAnchor ?? opts.from ?? opts.to)
+    const scored = candidateList
+      .map((c) => ({ id: String(c.id), t: candTime(c) }))
+      .filter((x) => x.t !== null)
+      .map((x) => ({ id: x.id, gapDays: Math.abs(x.t - anchor) / 86400000 }))
+      .sort((a, b) => (a.gapDays - b.gapDays) || a.id.localeCompare(b.id))
+    return withLimit(scored.map((x) => ({ id: x.id, score: 1 / (1 + x.gapDays) })))
+  })
+
+  // A（情感）：候选的情感价 `memories.valence` 与当前 moodValence 越接近越好
+  put('A', Number.isFinite(Number(opts.moodValence)), () => {
+    if (Array.isArray(opts.affectHits)) return opts.affectHits
+    const want = Number(opts.moodValence)
+    const scored = candidateList
+      .map((c) => ({ id: String(c.id), v: Number(c.valence) }))
+      .filter((x) => Number.isFinite(x.v))
+      .map((x) => ({ id: x.id, gap: Math.abs(x.v - want) }))
+      .sort((a, b) => (a.gap - b.gap) || a.id.localeCompare(b.id))
+    return withLimit(scored.map((x) => ({ id: x.id, score: 1 / (1 + x.gap) })))
+  })
+
+  // P（前瞻/意图）：未完成 intentions 关联到的记忆优先；否则用意图文本与候选词面相交
+  put('P', Array.isArray(opts.intentions) || Boolean(db), () => {
+    if (Array.isArray(opts.prospectiveHits)) return opts.prospectiveHits
+    const ids = new Set()
+    if (db) {
+      try {
+        for (const r of db.prepare("SELECT memory_id, text FROM intentions WHERE status IN ('pending','open','active') AND memory_id IS NOT NULL").all()) {
+          ids.add(String(r.memory_id).slice(0, 0) + String(r.memory_id))
+        }
+      } catch { /* 表不存在时退回纯文本匹配 */ }
+    }
+    const scored = candidateList
+      .map((c) => {
+        const id = String(c.id)
+        if (ids.has(id)) return { id, score: 1 }
+        const told = Array.isArray(opts.intentions)
+          ? opts.intentions.map((i) => String(i?.text ?? i ?? '')).join(' ').toLowerCase()
+          : ''
+        if (!told) return null
+        const text = String(c.gist ?? '').toLowerCase()
+        let tf = 0
+        for (const w of told.split(/\s+/).filter(Boolean)) if (text.includes(w)) tf += 1
+        return tf > 0 ? { id, score: tf } : null
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.score - a.score) || a.id.localeCompare(b.id))
+    return withLimit(scored)
+  })
+
 
   return {
     enabled,
