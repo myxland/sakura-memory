@@ -214,7 +214,26 @@ export function fragmentsOf(text) {
   return String(text ?? '').split(/[，。；、,;.!?！？\n]+/).map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
-const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|难得|并不|很少会|偶尔才)/
+// 否定/弱化**候选**表达（只负责"发现候选"，**不直接决定三态** —— 人类裁决 2026-11-10）
+const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|并不|偶尔才)/
+// "难得"不批准为**无条件**否定标记（可表"罕见"，也可表"难能可贵"）→ 只在同时出现频率词时才作候选
+const WEAK_FREQ_RE = /(难得)/
+
+/** 否定作用域检查：命中词表只是候选，还要看否定**作用**在什么上面（人类要求） */
+export function negationScopeVerdict(claimText, fragment) {
+  const f = String(fragment ?? '')
+  const claimTokens = new Set(tokensOf(claimText))
+  const hitClaim = tokensOf(f).some((t) => claimTokens.has(t))
+  // ① 否定的否定 / 否定"缺乏类"谓词 → 语义翻转，**不算**反向
+  if (/(并不|不是|不)(缺乏|缺少|欠缺|差|会不|不)/.test(f)) return { adverse: false, why: 'double_negation_or_scope_flip' }
+  // ② 引用/假设/转述语境 → 不当事实陈述（人类：反问、转述、假设不能直接当事实）
+  if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
+  const cand = NEG_MARKER_RE.test(f) || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(f))
+  if (!cand) return { adverse: false, why: 'no_marker' }
+  // ③ 结构上有否定标记但**够不到主张关键词** → 作用于别的分句，不算反向
+  if (!hitClaim) return { adverse: false, why: 'scope_miss' }
+  return { adverse: true, why: 'marker_hits_claim' }
+}
 
 /**
  * 片段级事实关系（层 1 的一部分，**必须先于相似度区间**）：
@@ -231,7 +250,7 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
   for (const f of fragmentsOf(memText)) {
     const r = relevanceOf(claimText, f).ratio
     const d = directionRelation(claimText, f).verdict
-    const neg = NEG_MARKER_RE.test(f) && tokensOf(f).some((t) => claimTokens.has(t))
+    const neg = negationScopeVerdict(claimText, f).adverse
     if (neg) negation += 1
     if (d === 'conflict') { dirConflict += 1; continue }
     if (r >= hi && !neg) support += 1
@@ -334,7 +353,13 @@ export function evaluateRef(db, claimText, memoryId, {
  * - 旧格式（v1：只有 {memory_id, at, relevance}）自动升级：补 status/reason/history（起点头记 'legacy'）；
  * - 返回 { refs, count }，count = status === 'valid' 的**不同** memory_id 数。
  */
-export function refreshRefs(db, claimText, existing = [], incoming = [], { at = null, minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL, trigger = 'unknown' } = {}) {
+export function refreshRefs(db, claimText, existing = [], incoming = [], {
+  at = null,
+  trigger = 'unknown',
+  claimScope = null,
+  contextCategory = null,
+  sourceReliability = null,
+} = {}) {
   const nowAt = at ?? new Date().toISOString()
   const byId = new Map()
   const order = []
@@ -371,7 +396,14 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
     if (isLegacyRow) {
       history.push({ at: raw.at ?? firstSeenAt, from: null, to: 'legacy', status: 'legacy', reason: raw.reason ?? null, trigger: 'migration' })
     }
-    const now = evaluateRef(db, claimText, mid, {})   // 注：evaluateRef 用的是 lo/hi，不是 minRatio（原来传 minRatio 是死参数）
+    // 生产接线（人类裁决：三态条件必须在真实调用路径可达）：
+    // 优先用本次调用传入的上下文，其次用该引用历史上存过的上下文；都没有就**如实缺参**（不得伪装成"范围已核实"）。
+    const ctx = {
+      claimScope: claimScope ?? raw.context?.claim_scope ?? null,
+      contextCategory: contextCategory ?? raw.context?.context_category ?? null,
+      sourceReliability: sourceReliability ?? raw.context?.source_reliability ?? null,
+    }
+    const now = evaluateRef(db, claimText, mid, { ...ctx })
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
     if (changed) {
       // 人类裁决：历史**不能只记状态名** —— 至少保留变更时间、**前后状态**、原因与**触发来源**
@@ -384,6 +416,13 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
         trigger: String(trigger),
       })
     }
+    // 人类裁决 2：来源身份（粘性）与当前评估分开；`decision_model` 保留为
+    // **evaluation_origin 的兼容别名**（旧判据/旧数据读它），不再承担两种含义。
+    const evalOrigin = (raw.evaluation_origin === 'legacy_binary'
+      || raw.decision_model === 'legacy_binary'
+      || (fromExistingById.get(mid) === true && raw.evaluation_origin === undefined && raw.decision_model === undefined))
+      ? 'legacy_binary'
+      : 'three_state'
     refs.push({
       memory_id: mid,
       status: now.status,
@@ -391,16 +430,18 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], { at = 
       ratio: now.ratio,
       first_seen_at: firstSeenAt,
       last_checked_at: nowAt,
-      // 人类 §五：旧二态结果**不得伪装成三态输出** —— 缺字段的旧记录标 legacy_binary；
-      // 新写入/新重评标 three_state（历史仍保留在 status_history 里）
-      // 人类 §五：旧二态结果**不得伪装成三态输出**。
-      // 判定依据是**来源**，不是"raw 是否为空"：
-      //   · 来自 existing（历史记录）且缺 decision_model → legacy_binary
-      //   · 来自本次 incoming（新尝试）或历史里已带字段 → three_state
-      decision_model: (raw.decision_model === 'legacy_binary'
-        || (fromExistingById.get(mid) === true && raw.decision_model === undefined))
-        ? 'legacy_binary'   // 粘性：记录"这条最初由二态算法产出"，重评不改写（历史在 status_history 里）
-        : 'three_state',
+      // 人类裁决 2：**来源身份粘性**，但"重新评估"是另一件事 —— 两个维度分开记：
+      //   · evaluation_origin：这条结果最初由哪套算法产出（legacy_binary 一旦确定不再覆盖）
+      //   · current_evaluation：本次评估由哪套算法产出（三态 → three_state）
+      evaluation_origin: evalOrigin,
+      decision_model: evalOrigin,       // 兼容别名（= evaluation_origin）
+      current_evaluation: 'three_state',
+      // 上下文持久化：maintain 没有调用方上下文可传，必须能从记录里取回
+      context: {
+        claim_scope: claimScope ?? raw.context?.claim_scope ?? null,
+        context_category: contextCategory ?? raw.context?.context_category ?? null,
+        source_reliability: sourceReliability ?? raw.context?.source_reliability ?? null,
+      },
       status_history: history,
     })
     if (now.status === REF_STATUS.VALID) seenValid.add(mid)

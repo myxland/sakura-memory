@@ -491,7 +491,7 @@ export function createApi(options = {}) {
             // 裁决 R8-8（方案 2）：**保留全部引用尝试**（有效/无关/不可用/无效），带状态、原因与历史；
             // count 仍只数 status==='valid' 的不同 memory_id。
             const incoming = refsIn.map((r) => (typeof r === 'object' ? { ...r } : { memory_id: r }))
-            const refreshed = refreshRefs(db, claimRaw, prev, incoming, { at: String(at), trigger: 'encode' })
+            const refreshed = refreshRefs(db, claimRaw, prev, incoming, { at: String(at), trigger: 'encode', claimScope: turn.claimScope ?? turn.claim_scope ?? null, contextCategory: turn.contextCategory ?? turn.context_category ?? row?.context?.context_category ?? null, sourceReliability: turn.sourceReliability ?? turn.source_reliability ?? null })
             const refsJson = JSON.stringify(refreshed.refs)
             const derived = { count: refreshed.count }
             const activeFlag = 0 // 激活只由 maintain 判定（按当前有效引用重算），写入侧不置 1
