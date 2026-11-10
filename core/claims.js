@@ -158,7 +158,14 @@ export function evaluateRef(db, claimText, memoryId, { minRatio = RELEVANCE_MIN_
   if (!mid) return { memory_id: null, status: REF_STATUS.INVALID, reason: 'EMPTY_REF', ratio: null }
   const v = refValidityOf(db, mid)
   if (!v.ok) return { memory_id: mid, status: statusOfInvalidReason(v.reason), reason: v.reason, ratio: null }
-  const rel = relevanceOf(claimText, `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`, { minRatio })
+  const memText = `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`.trim()
+  // 「关联性**不明确 / 无法计算**」→ `boundary`，**不得**当成 irrelevant
+  // （裁决 R8-4 原文：「关联性不明确、无法计算或证据不足时，不得激活」）。
+  // 典型情形：记忆存在但正文为空 —— 没有可判定的文本，既不能说无关，也不能说支持。
+  if (memText === '') {
+    return { memory_id: mid, status: REF_STATUS.BOUNDARY, reason: 'RELEVANCE_UNCOMPUTABLE', ratio: null }
+  }
+  const rel = relevanceOf(claimText, memText, { minRatio })
   if (!rel.ok) return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: rel.ratio }
   return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: rel.ratio }
 }
