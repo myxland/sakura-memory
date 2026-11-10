@@ -174,7 +174,7 @@ const COVERAGE = [
   ['H2', '（裁决1）not_evaluable 不得被转换成 irrelevant/uncertain', ['3S-H2']],
   ['H3', '（裁决1）兼容字段 status 与 evaluation_status 不得冲突', ['3S-H3']],
   ['H4', '（裁决2）同一证据内支持+反向 → uncertain/mixed_evidence', ['3S-H4']],
-  ['H5', '（裁决2）跨证据同范围冲突 → uncertain/unresolved_contradiction（含 3 类排除项 + 可追溯性 + count 一致）', ['3S-H5', '3S-H5b', '3S-H5c', '3S-H5d', '3S-H5e', '3S-H5f', '3S-H5g', '3S-H5h']],
+  ['H5', '（裁决2）跨证据同范围冲突 → uncertain/unresolved_contradiction（含 3 类排除项 + 缺参守卫 + 可追溯性 + count 一致）', ['3S-H5', '3S-H5b', '3S-H5c', '3S-H5d', '3S-H5d2', '3S-H5e', '3S-H5g', '3S-H5h', '3S-H5i']],
   ['H6', '（裁决2）只有反向、无支持事实 → 不得 mixed_evidence（irrelevant + ADVERSE_ONLY）', ['3S-H6']],
   ['H7', '（裁决2）时间/情境范围可区分的正反事实 → 不得仅凭表面冲突判 unresolved_contradiction', ['3S-H7']],
   ['H8', '（裁决2）取消无条件否定优先：支持片段不得被反向片段简单覆盖', ['3S-H8']],
@@ -1113,18 +1113,59 @@ const ADVERSE_ONLY = 'ADVERSE_ONLY'
     cross3?.__err ? `refreshRefs 抛错：${cross3.__err}` : show({ 反向: dec(zNeg), trace: cross3?.cross_evidence_trace }))
 
   // ④ 反向那条是**同一事件转述**（fact_identity.independence_status='same_event_restatement'）→ 不得判矛盾
-  //    ⚠️ 走 resolveCrossEvidence 的**单元层**：refreshRefs 目前不把 fact_identity 落库（3S-H5f 登记该接线缺口），
-  //    所以这条规则在生产路径上暂时不可达 —— 规则本身必须正确，缺口另行登记，不假装端到端已通。
-  const uSup = { memory_id: 'h_unit_pos', status: ST.VALID, reason: null, context: { context_category: '工作', source_reliability: null }, status_history: [] }
-  const uAdv = { memory_id: 'h_unit_neg', status: ST.IRRELEVANT, reason: ADVERSE_ONLY, context: { context_category: '工作', source_reliability: null }, fact_identity: { independence_status: 'same_event_restatement' }, status_history: [] }
-  const uOut = (() => { try { return C.resolveCrossEvidence([uSup, uAdv]) } catch (e) { return { __err: String(e?.message ?? e) } } })()
+  //    ✅ 已升级为**端到端**：commit 2b4f90d 把 `fact_identity` 落库（refs.push 里 `raw.fact_identity ?? null`），
+  //    这条规则不再只活在单元层。链路：memory.encode 传 evidence_refs（带 fact_identity）
+  //      → 落库 → memory.maintain 按库里记录重评 → 读回 evidence_refs → 断言"没被判矛盾"且 fact_identity 仍在。
+  const dbFi = freshDb()
+  const apiFi = APIMOD.createApi({ db: dbFi })
+  seed(dbFi, 'h_fi_pos', CL)
+  seed(dbFi, 'h_fi_neg', '我没有耐心')
+  const fiErr = (() => {
+    try {
+      apiFi['memory.encode']({
+        gist: CL, text: CL, selfClaim: CL,
+        evidence_refs: [
+          { memory_id: 'h_fi_pos' },
+          { memory_id: 'h_fi_neg', fact_identity: { independence_status: 'same_event_restatement' } },
+        ],
+      }, { timestamp: iso(T_A), idempotency_key: 'k_h5d' }, {})
+      return null
+    } catch (e) { return String(e?.message ?? e) }
+  })()
+  const fiRefsAfterEncode = (() => {
+    try { return JSON.parse(String(dbFi.prepare('SELECT evidence_refs FROM self_claims').get()?.evidence_refs ?? '[]')) } catch { return [] }
+  })()
+  const fiNegEnc = fiRefsAfterEncode.find((r) => String(r?.memory_id) === 'h_fi_neg') ?? {}
+  const fiMaintErr = (() => { try { apiFi['memory.maintain'](T_A + HOUR, {}); return null } catch (e) { return String(e?.message ?? e) } })()
+  const fiRefs = (() => {
+    try { return JSON.parse(String(dbFi.prepare('SELECT evidence_refs FROM self_claims').get()?.evidence_refs ?? '[]')) } catch { return [] }
+  })()
+  const fiPos = fiRefs.find((r) => String(r?.memory_id) === 'h_fi_pos') ?? {}
+  const fiNeg = fiRefs.find((r) => String(r?.memory_id) === 'h_fi_neg') ?? {}
   check(CAT.MISSING, '3S-H5d',
-    '裁决2-③ 排除项③：反向那条 `fact_identity.independence_status === "same_event_restatement"`（同一事件的转述，不是独立来源）→ **不得**判跨证据矛盾，trace 必须记 same_fact_not_contradiction（单元层：resolveCrossEvidence 直接入参）',
-    !uOut.__err
-    && uOut.changed === false
-    && String(uOut.refs?.[1]?.status) === ST.IRRELEVANT && String(uOut.refs?.[1]?.reason) === ADVERSE_ONLY
-    && traceVerdicts(uOut.trace).includes('same_fact_not_contradiction'),
-    uOut.__err ? `resolveCrossEvidence 抛错：${uOut.__err}` : show({ changed: uOut.changed, refs: uOut.refs?.map((r) => `${r.memory_id}:${r.status}/${r.reason}`), trace: uOut.trace }))
+    '裁决2-③ 排除项③（**端到端·落库**）：反向那条带 `fact_identity.independence_status === "same_event_restatement"`（同一事件的转述，不是独立来源）→ 经 encode 落库、maintain 按库记录重评、读回 evidence_refs 后：**不得**判跨证据矛盾（仍是 irrelevant/ADVERSE_ONLY、无 cross_evidence、decision_state 不是 uncertain），`fact_identity` 必须随引用**落库**（否则这条规则在生产路径不可达），支持那条仍 valid',
+    fiErr === null && fiMaintErr === null
+    && String(fiNegEnc?.fact_identity?.independence_status) === 'same_event_restatement'
+    && String(fiNeg?.status) === ST.IRRELEVANT && String(fiNeg?.reason) === ADVERSE_ONLY
+    && fiNeg?.cross_evidence === undefined && String(fiNeg?.decision_state ?? '') !== ST.UNCERTAIN
+    && String(fiNeg?.fact_identity?.independence_status) === 'same_event_restatement'
+    && String(fiPos?.status) === ST.VALID,
+    fiErr || fiMaintErr ? `抛错：${fiErr ?? fiMaintErr}` : show({ 落库后: fiRefsAfterEncode.map((r) => [r.memory_id, r.status, r.fact_identity ?? '(缺)']), maintain后: fiRefs.map((r) => [r.memory_id, r.status, r.reason, r.decision_state ?? '-', r.fact_identity?.independence_status ?? '(缺)']) }))
+
+  // ④b trace 条目（trace 只在 refreshRefs 出参里，不落库 → 用同一入参形状的纯函数调用补这一半）
+  const fiExisting = [
+    { memory_id: 'h_fi_pos', status: ST.VALID, reason: null, context: { claim_scope: null, context_category: null, source_reliability: null }, fact_identity: null },
+    { memory_id: 'h_fi_neg', status: ST.IRRELEVANT, reason: ADVERSE_ONLY, context: { claim_scope: null, context_category: null, source_reliability: null }, fact_identity: { independence_status: 'same_event_restatement' } },
+  ]
+  const fiTrace = refresh(dbFi, CL, fiExisting, [], { at: iso(T_A + 2 * HOUR) })
+  const fiTraceNeg = (fiTrace?.__err ? [] : (fiTrace?.refs ?? [])).find((r) => String(r?.memory_id) === 'h_fi_neg') ?? {}
+  check(CAT.MISMATCH, '3S-H5d2',
+    '裁决2-③ 排除项③ 的**可审计理由**：同一事件转述那一对必须在 `cross_evidence_trace` 里留 `same_fact_not_contradiction`（不是"悄悄没判矛盾"——trace 是判定过程的一部分），且不得出现 contradiction_marked',
+    !fiTrace?.__err
+    && traceVerdicts(fiTrace?.cross_evidence_trace).includes('same_fact_not_contradiction')
+    && !traceVerdicts(fiTrace?.cross_evidence_trace).includes('contradiction_marked')
+    && String(fiTraceNeg?.status) === ST.IRRELEVANT && String(fiTraceNeg?.reason) === ADVERSE_ONLY,
+    fiTrace?.__err ? `refreshRefs 抛错：${fiTrace.__err}` : show({ 反向: dec(fiTraceNeg), trace: fiTrace?.cross_evidence_trace }))
 
   // ⑤ 只有反向、没有支持（单条）→ 仍 irrelevant/ADVERSE_ONLY，**不得**被跨证据层改成矛盾
   const cross5 = refresh(db, CL, [], [{ memory_id: 'h_x_neg' }], { at: iso(T_A + 3 * HOUR) })
@@ -1138,19 +1179,22 @@ const ADVERSE_ONLY = 'ADVERSE_ONLY'
     && !traceVerdicts(cross5?.cross_evidence_trace).includes('contradiction_marked'),
     cross5?.__err ? `refreshRefs 抛错：${cross5.__err}` : show({ 反向: dec(wNeg), count: cross5?.count, trace: cross5?.cross_evidence_trace }))
 
-  // ⑤b 接线缺口（静态）：fact_identity 未随 refreshRefs 落库 ⇒ 第 ④ 条规则在生产路径不可达
-  check(CAT.SELF, '3S-H5f',
-    '接线缺口登记：`refreshRefs` 落库的引用记录**不含 `fact_identity`**（claims.js 里 refs.push 只拷 status/reason/ratio/context/status_history）⇒ 3S-H5d 的"同一事件转述不得判矛盾"在真实链路上**暂不可达**。本条断言"当前确实不可达"；实现把 fact_identity 落库后本条会转红，届时请把 3S-H5d 升级为端到端断言',
-    (() => {
-      try {
-        const src = fs.readFileSync(path.join(CORE, 'claims.js'), 'utf8')
-        const pushStart = src.indexOf('refs.push({')
-        const pushEnd = src.indexOf('})', src.indexOf('status_history: history,', pushStart))
-        const body = pushStart >= 0 ? src.slice(pushStart, pushEnd > 0 ? pushEnd : pushStart + 2000) : ''
-        return body.length > 0 && !/fact_identity/.test(body)
-      } catch { return false }
-    })(),
-    '（静态扫描 claims.js 的 refs.push 记录字段）')
+  // ⑤b 缺参守卫：`fact_identity` 缺参（null）**不得**被当成"同一事实"
+  //    人类裁决口径："如实缺参"不等于"已知是同一事件"——缺参时该判的矛盾必须照判，
+  //    否则只要上游不传 fact_identity 就能把全部矛盾"洗白"（把"未知"当"同一事实"）。
+  const missGuard = refresh(db, CL, [], [{ memory_id: 'h_x_pos' }, { memory_id: 'h_x_neg' }], { at: iso(T_A + 4 * HOUR) })
+  const mgRefs = missGuard?.__err ? [] : (missGuard?.refs ?? [])
+  const mgNeg = mgRefs.find((r) => String(r?.memory_id) === 'h_x_neg') ?? {}
+  check(CAT.MISMATCH, '3S-H5i',
+    '缺参守卫：`fact_identity` 缺参时**必须**如实落 `null`（不得编造 independence_status），且**不得**触发 same_fact_not_contradiction —— 同范围支持+反向仍要判矛盾（reason=unresolved_contradiction、带 cross_evidence），trace 里不得出现 same_fact_not_contradiction',
+    !missGuard?.__err
+    && mgRefs.length === 2
+    && mgRefs.every((r) => Object.prototype.hasOwnProperty.call(r, 'fact_identity') && r.fact_identity === null)
+    && String(mgNeg?.status) === ST.UNCERTAIN
+    && String(mgNeg?.reason) === UR.UNRESOLVED_CONTRADICTION
+    && mgNeg?.cross_evidence?.verdict === 'same_scope_unresolvable_conflict'
+    && !traceVerdicts(missGuard?.cross_evidence_trace).includes('same_fact_not_contradiction'),
+    missGuard?.__err ? `refreshRefs 抛错：${missGuard.__err}` : show({ 反向: dec(mgNeg), fact_identity: mgRefs.map((r) => [r.memory_id, r.fact_identity ?? '(字段缺)']), trace: missGuard?.cross_evidence_trace }))
 
   // ⑥ 可追溯性：判定为矛盾时必须带完整结构 + status_history 追加 cross_evidence 条目（含算法版本）
   const ce = xNeg?.cross_evidence ?? {}
@@ -1356,7 +1400,7 @@ const UNDECIDED = [
   '【已关闭·人类裁决 2（2026-11-10 23:5x）】原登记"支持 + 否定并存到底落 mixed 还是 unresolved_contradiction、文档两条口径重叠未给优先级"已由裁决关闭：**同一证据内**支持+反向 = `mixed_evidence`（3S-6c / 3S-H4 / 3S-H8）；**只有**反向无支持 = `irrelevant` + `ADVERSE_ONLY`（3S-5f / 3S-H6）；**跨证据**同范围冲突才用 `unresolved_contradiction`。"否定优先"这一旧优先级被明确取消。',
   '【已关闭·人类裁决 1（2026-11-10 23:5x）】三字段分离落地：`decision_state`（权威关联性结果）/ `evaluation_status`（是否具备评估条件）/ `evaluation_origin`（历史来源身份，粘性）；`status` 降级为**兼容别名**（= decision_state）。判据在 3S-H1～H3、H10 上锁"not_evaluable 时 decision_state 必须 null、不得伪装成 irrelevant/uncertain、compat 字段不得与之冲突、且必须可单独报告数量/比例/原因"。',
   '【已关闭·跨证据缺口（2026-11-11，commit ba06f2c）】原"本轮实现没有跨证据比对层 ⇒ 3S-H5 跳过 + 3S-H5t tripwire"的处置已随实现落地而关闭：`resolveCrossEvidence(refs)` 在 `refreshRefs` 内对**同一 claim 的引用集合**做同适用范围比对，判矛盾时把反向那条降为 `uncertain` + `unresolved_contradiction` 并写 `cross_evidence` 结构与 `trigger: cross_evidence` 历史条目。本判据已翻成 8 条正向硬断言（3S-H5 / H5b / H5c / H5d / H5e / H5f / H5g / H5h），**不再有跳过分支**。',
-  '【接线缺口·已登记，3S-H5f】`refreshRefs` 落库的引用记录**不含 `fact_identity`**（refs.push 只拷 status/reason/ratio/context/status_history）⇒ "同一事件转述不得判矛盾"这条规则在生产路径上**暂不可达**，故 3S-H5d 在 `resolveCrossEvidence` 的单元层验证，3S-H5f 静态断言"当前确实不可达"。实现把 fact_identity 落库后 3S-H5f 会转红：届时把 3S-H5d 升级成端到端断言即可。',
+  '【已关闭·接线缺口（2b4f90d）】`refreshRefs` 落库的引用记录原先**不含 `fact_identity`**（refs.push 只拷 status/reason/ratio/context/status_history）⇒ "同一事件转述不得判矛盾"在生产路径不可达，当时登记为 3S-H5f 静态自检。现已修复（`fact_identity: raw.fact_identity ?? null`），3S-H5f 删除、`3S-H5d` 升级为**端到端**（encode 落库 → maintain 重评 → 读回断言），并新增 3S-H5i 的**缺参守卫**（缺参不得被当成"同一事实"）。',
   '【文档漂移·未回写，判据跟裁决走】`docs/三态判定-接口与迁移方案-v1.md` 尚未回写裁决 1（三字段）与裁决 2（取消否定优先）：§二 仍把 `mixed_evidence`/`unresolved_contradiction` 写成同层并列、§九/§十二 仍只描述 status 单字段。3S-6c / 3S-H1～H9 的期望值取自**人类原文**；文档回写后本条应删除（若文档改回旧口径，只需回退 3S-6c 与 3S-H5～H8）。',
   '§二 只给 mixed_evidence / unresolved_contradiction 的**语义描述**，没给检测规则；本判据的夹具取最字面口径：4/5/8 用「同一证据内 gist 支持 + detail 反向」，6 用「片段含显式否定且触及主张关键词」。实现如何归类"否定型反向"与"方向型反向"属实现自由，判据不规定算法。',
   '§五 / §十二 未定"重评之后 `evaluation_origin` 是否可变"：判据只锁"旧记录首读 = legacy_binary（3S-8d）、粘性仍为 legacy_binary（3S-8g）、本次新引用 = three_state（3S-8e）"，不规定重评后的取值时机。',
