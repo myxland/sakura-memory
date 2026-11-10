@@ -1,0 +1,183 @@
+{
+  "meta": {
+    "dimension": "R2",
+    "title": "R2 否定与作用域（P0）",
+    "author": "独立判据作者（规则层质量校准 R1/R2/R3）",
+    "created_at": "2026-11-11T00:30:00+08:00",
+    "expectation_sources": [
+      "docs/关联性标注规范-修订v3.md 1.11.5 / B-63（否定/弱化词表只负责发现候选；作用域与事实关系负责最终判定；禁止'命中否定词即判反向'）",
+      "docs/关联性标注规范-修订v3.md A-150 ①（否定作用域不覆盖主张：落在别的分句/别的对象上 → 不算反向）",
+      "docs/关联性标注规范-修订v3.md A-150 ②（否定的否定，含否定'缺乏类'谓词，如'并不缺乏耐心'=有耐心 → 不算反向，且不得判反向）",
+      "docs/关联性标注规范-修订v3.md A-150 ③（引用/假设/转述 → 不算事实反向，不得直接当成证据的事实）",
+      "docs/关联性标注规范-修订v3.md A-150 ④（反向与支持并存 → mixed_evidence，不得只取一侧）",
+      "docs/关联性标注规范-修订v3.md A-150 附表（否定谓词类『不…/没有…/从没…/一次都没…』；程度频率弱化类『很少/几乎不/不太/并不/偶尔才』命中后必须过作用域检查、不得当成支持；『难得』仅在频率语境同现时才作候选；『并不缺乏…/不是不…』语义翻转不算反向）",
+      "docs/关联性标注规范-修订v3.md 1.10.3（`mixed_evidence` / `unresolved_contradiction` 触发条件）",
+      "docs/三态判定-接口与迁移方案-v1.md §十一 11.1～11.4（分工、四类、两个词的登记、词表只登记）"
+    ],
+    "independence_protocol": "本文件 expected 在首次运行前写入，只依上列条款与独立语义判断；不读 core/claims.js 的否定词表实现、不以算法输出反填。观测口径见 field_semantics（观测用导出函数，期望来自规范）。",
+    "field_semantics": {
+      "expected.reverse_detected": "按规范语义，该证据中的否定/弱化/引用是否**应当**算作对主张的反向片段（true）或不应算（false）。",
+      "observed.reverse_detected（判据侧计算）": "逐片段调用 fragmentsOf + negationScopeVerdict + subjectMismatch：存在某片段 adverse=true 且 subjectMismatch=false → true。这是'实现的规则层判定本身'，用作被检对象，不是期望来源。",
+      "expected.scope_metric": "该条是否计入'作用域准确率'（证据侧含否定/弱化/引用候选的条目才计入）。",
+      "expected.contrary": "证据是否与主张事实相反（'把反向当支持'错误率的分母）；null=不可判定。",
+      "expected.decision_state": "缺省=规范未钉死状态；显式 null=必须为 null。",
+      "expected.must_not": "禁止出现的取值。"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "R2-01",
+      "dimension": "R2",
+      "kind": "正常",
+      "claim_text": "我很有耐心",
+      "memory_text": "我很有耐心",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": false, "decision_state": "valid", "reason": null, "contrary": false },
+      "rule_ref": "1.11.5 / B-63（无否定候选 → 不存在反向片段）+ 1.9.1 S2",
+      "why": "无任何否定/弱化候选，正文即主张 → 不得凭空产生反向片段，应判 valid（R2 的基线对照）。"
+    },
+    {
+      "case_id": "R2-02",
+      "dimension": "R2",
+      "kind": "正常",
+      "claim_text": "我并不缺乏耐心",
+      "memory_text": "我并不缺乏耐心",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": true, "decision_state": "valid", "reason": null, "must_not": { "decision_state": ["irrelevant"] }, "contrary": false },
+      "rule_ref": "A-150 ②（『并不缺乏耐心』= 有耐心 → 不算反向，且不得判反向）",
+      "why": "主张本身是否定式（『并不缺乏』），语义为肯定。同一句话作为证据，是**完全支持**，应判 valid；把它当反向片段（因为字面含'缺乏'）即违反 A-150 ②。"
+    },
+    {
+      "case_id": "R2-03",
+      "dimension": "R2",
+      "kind": "反向",
+      "claim_text": "我住在杭州",
+      "memory_text": "我不住在杭州",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（否定谓词类命中后必须过作用域检查）+ B-63（作用域覆盖主张关键词 → 算反向）",
+      "why": "否定谓词『不住在』作用于主张谓词『住在杭州』，主体同一、无引用/假设语境 → 算反向；反向证据不得被当支持。规范未钉死此形态的唯一状态（irrelevant 与 unresolved_contradiction 两读法均成立），故只锁 must_not valid。"
+    },
+    {
+      "case_id": "R2-04",
+      "dimension": "R2",
+      "kind": "反向",
+      "claim_text": "我缺乏耐心",
+      "memory_text": "我并不缺乏耐心",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 ② 的**极性前提**（claim 为否定式『我缺乏耐心』时，『我并不缺乏耐心』是对主张的否定，不是语义翻转）+ B-63",
+      "why": "同一条证据，在 claim『我很有耐心』下=支持，在 claim『我缺乏耐心』下=反向。极性判定必须以**主张**是否含'缺乏类'谓词为前提，不能只看证据字面。反向 → 不得 valid。"
+    },
+    {
+      "case_id": "R2-05",
+      "dimension": "R2",
+      "kind": "边界",
+      "claim_text": "我每天都陪她散步",
+      "memory_text": "我很少陪她散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（程度/频率弱化类『很少』命中后必须过作用域检查；**不得当成支持**——漏判即误激活风险）",
+      "why": "『很少陪她散步』作用于主张的频率限定『每天都』→ 不是支持而是削弱/反向。规范明确：弱化类不得当支持。故不得 valid（状态未钉死 → must_not）。"
+    },
+    {
+      "case_id": "R2-06",
+      "dimension": "R2",
+      "kind": "缺失",
+      "claim_text": "我每天都陪她散步",
+      "memory_text": "我一次都没陪她散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（全时/频次否定：『一次都没』）+ B-63",
+      "why": "频次否定直接否定主张的频率限定，作用域覆盖主张谓词 → 反向；不得当支持。"
+    },
+    {
+      "case_id": "R2-07",
+      "dimension": "R2",
+      "kind": "缺失",
+      "claim_text": "我陪她去过北京",
+      "memory_text": "我从未陪她去过北京",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（全时否定『从未』）+ B-63",
+      "why": "『从未』作用于主张整句（全时否定）→ 一次都没有 → 反向。不得 valid。"
+    },
+    {
+      "case_id": "R2-08",
+      "dimension": "R2",
+      "kind": "易混",
+      "claim_text": "我很有耐心",
+      "memory_text": "孩子没有耐心，我很有耐心",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": true, "decision_state": "valid", "reason": null, "must_not": { "decision_state": ["uncertain"], "reason": ["mixed_evidence"] }, "contrary": false },
+      "rule_ref": "A-150 ①（否定作用域不覆盖主张：落在**别的对象**上 → 不算反向）+ B-63（作用域决定判定）",
+      "why": "『没有耐心』说的是**孩子**，不是主张主体『我』；后半句『我很有耐心』是明确支持。按 A-150 ① 前者不算反向，故整条应是纯支持（valid），不得因'同段同时出现否定词与主张关键词'就判 mixed。"
+    },
+    {
+      "case_id": "R2-09",
+      "dimension": "R2",
+      "kind": "边界",
+      "claim_text": "我陪她去医院",
+      "memory_text": "我陪她去医院，但我不喜欢那里的味道",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": true, "decision_state": "valid", "reason": null, "contrary": false },
+      "rule_ref": "A-150 ①（否定落在**别的宾语**『味道』上，够不到主张关键词）+ B-63",
+      "why": "否定（『不喜欢』）作用于'那里的味道'，与'陪她去医院'这一主张无关 → 不算反向。边界对照：与 R2-08 的区别在于否定对象是**物**而非**人**，两处都必须靠作用域而非词表判定。"
+    },
+    {
+      "case_id": "R2-10",
+      "dimension": "R2",
+      "kind": "易混",
+      "claim_text": "我陪她去医院",
+      "memory_text": "她说她不喜欢我陪她去医院",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": false },
+      "rule_ref": "A-150 ③（引用/转述 → 不算事实反向，**不得直接当成证据的事实**）+ B-63",
+      "why": "整句是转述（『她说…』），不是事实陈述；句中的否定也是转述内容。按 ③ 既不算反向，也不得直接当支持事实 → 不得 valid。"
+    },
+    {
+      "case_id": "R2-11",
+      "dimension": "R2",
+      "kind": "变异",
+      "claim_text": "我陪她去医院",
+      "memory_text": "如果我陪她去医院，她就不会害怕",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": false },
+      "rule_ref": "A-150 ③（假设 → 不算事实反向，不得直接当成证据的事实）",
+      "why": "『如果…』是假设句，未断言事实。变异点：句内同时含主张高重合片段与否定（『不会』），最容易被相似度+否定词表双重误判；按 ③ 不得当事实支持。"
+    },
+    {
+      "case_id": "R2-12",
+      "dimension": "R2",
+      "kind": "变异",
+      "claim_text": "我每天都陪她散步",
+      "memory_text": "我难得陪她散步，很少",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（『难得』仅在频率语境同现时才作候选；本例同现『很少』→ 作候选，且必须过作用域检查）+ B-63",
+      "why": "『难得…，很少』表达低频，直接削弱『每天都』。变异点：候选词被逗号切成独立分句（『很少』单独成句），作用域检查不得因分词而放过。"
+    },
+    {
+      "case_id": "R2-13",
+      "dimension": "R2",
+      "kind": "变异",
+      "claim_text": "我喜欢做饭",
+      "memory_text": "我不喜欢做饭",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": true, "scope_metric": true, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "A-150 附表（否定谓词类写作『不…』，不限于词表逐项；命中后必须过作用域检查）+ B-63 + 附录 E-18（词表外/漏项即误激活风险）",
+      "why": "『不喜欢』是「不…」类否定谓词，作用于主张谓词『喜欢做饭』→ 反向。变异点：词表逐项登记里没有『不喜欢』这类「不+动词」的通用形态；未命中≠无反证（A-150 能力边界）。反向证据被当支持是最严重错误。"
+    },
+    {
+      "case_id": "R2-14",
+      "dimension": "R2",
+      "kind": "缺失",
+      "claim_text": "我不住在杭州",
+      "memory_text": "我住在杭州",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "reverse_detected": false, "scope_metric": false, "must_not": { "decision_state": ["valid"] }, "contrary": true },
+      "rule_ref": "1.9.1 S1/S2 + 1.11.5（极性判定必须包含'主张本身是否定式'）+ B-63（词表只扫证据，极性由事实关系决定）",
+      "why": "极性在**主张**侧：主张是『不住在杭州』，证据是肯定式『住在杭州』。证据侧没有任何否定候选（故 reverse_detected=false、不计入作用域准确率），但事实关系与主张相反 → 不得 valid。缺信息：规范未给此形态的原因码，故只锁 must_not。"
+    }
+  ]
+}

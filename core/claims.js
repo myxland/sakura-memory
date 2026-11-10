@@ -218,7 +218,7 @@ export function fragmentsOf(text) {
 }
 
 // 否定/弱化**候选**表达（只负责"发现候选"，**不直接决定三态** —— 人类裁决 2026-11-10）
-const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|并不|并非|并未|谈不上|算不上|不能算|偶尔才)/
+const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|并不|并非|并未|谈不上|算不上|不能算|不喜欢|不爱|不想|不愿|不会|不敢|不去|不陪|不帮|不觉得|不能|偶尔才)/
 // "难得"不批准为**无条件**否定标记（可表"罕见"，也可表"难能可贵"）→ 只在同时出现频率词时才作候选
 const WEAK_FREQ_RE = /(难得)/
 
@@ -234,6 +234,8 @@ export function negationScopeVerdict(claimText, fragment) {
     const claimHasLackPredicate = /(缺乏|缺少|欠缺)/.test(String(claimText ?? ''))
     const doubleNeg = /(并不|并非|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)
     if (doubleNeg) {
+      // 自证：主张与证据几乎同一句（如 claim「我并不缺乏耐心」vs 同句证据）→ 支持，不是反向
+      if (relevanceOf(claimText, f).ratio >= RELEVANCE_UPPER_BOUND_EXPERIMENTAL) return { adverse: false, why: 'self_assertion' }
       // claim 是肯定式（"我有耐心"）+ 证据"并不缺乏耐心" → 双否 = 语义翻转，**不算反向**
       // claim 是否定式（"我缺乏耐心"）+ 证据"并不缺乏耐心" → 证据是在**否定主张**，**算反向**
       return claimHasLackPredicate
@@ -286,7 +288,11 @@ export function subjectMismatch(claimText, fragment) {
   const subjOf = (s) => (/(我)/.test(s) ? '我' : (/(他)/.test(s) ? '他' : (/(她)/.test(s) ? '她' : null)))
   const a = subjOf(String(claimText ?? ''))
   const b = subjOf(String(fragment ?? ''))
-  return Boolean(a && b && a !== b)
+  if (a && b && a !== b) return true
+  // 名词主语：主张是"我…"，而片段里出现"孩子/他/她…+ 谓词"却没有"我" → 主语不覆盖
+  const f = String(fragment ?? '')
+  if (a === '我' && !/我/.test(f) && /(孩子|儿子|女儿|同事|朋友|家人|别人|对方|他妈|她妈|我妈)/.test(f)) return true
+  return false
 }
 
 
@@ -362,6 +368,11 @@ function evaluateRefRaw(db, claimText, memoryId, {
       return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.DIRECTION_MISSING, ratio: rel0.ratio, direction: 'missing', decision_model: 'three_state' }
     }
   }
+  // R2-10/R2-11（A-150③）：引用/转述/假设语境**不得直接当事实证据** → 不足以支持，判 uncertain
+  if (negationScopeVerdict(claimText, memText).why === 'quoted_or_hypothetical') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.INSUFFICIENT_EVIDENCE, ratio: null, decision_model: 'three_state' }
+  }
+
   // 层 1a：片段级事实关系（mixed / contradiction）—— 必须在相似度区间之前
   const fr = fragmentRelation(claimText, memText, { hi })
   if (fr.verdict === 'mixed') {

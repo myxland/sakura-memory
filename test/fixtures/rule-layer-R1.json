@@ -1,0 +1,196 @@
+{
+  "meta": {
+    "dimension": "R1",
+    "title": "R1 主体与行为方向（P0）",
+    "author": "独立判据作者（规则层质量校准 R1/R2/R3）",
+    "created_at": "2026-11-11T00:30:00+08:00",
+    "expectation_sources": [
+      "docs/关联性标注规范-修订v3.md 1.7.1（direction_state 四值语义：same 需主体/客体/行为三项可辨识；opposite 需施事受事对调）",
+      "docs/关联性标注规范-修订v3.md 1.7.2 ②（missing 不得当 same 使用，B-48）",
+      "docs/关联性标注规范-修订v3.md 1.9.1 S1（opposite/missing 均不得 valid）",
+      "docs/关联性标注规范-修订v3.md 1.9.2 + 1.10.4 + A-148（可识别且相反 → irrelevant + direction_conflict；方向读不出/无法可靠判断 → uncertain + direction_missing；方向相反不得被相似度覆盖）",
+      "docs/关联性标注规范-修订v3.md B-54（方向一致是必要条件不是充分证明；S2 行为/时间/范围/来源四项缺一不得 valid）",
+      "docs/关联性标注规范-修订v3.md B-04 / A-120 / A-121 / A-122（主张不涉方向 → not_applicable，不得制造 opposite/missing，不得并存方向类判定）",
+      "docs/关联性标注规范-修订v3.md B-63 / A-150 ①（否定作用域不覆盖主张 → 不算反向）",
+      "docs/三态判定-接口与迁移方案-v1.md §六.1（方向识别是规则层，识别不到 → 按缺失处理，保守不猜方向）",
+      "docs/三态判定-接口与迁移方案-v1.md §二.1 + §三（原因码到状态归属）"
+    ],
+    "independence_protocol": "本文件全部 expected 字段在**首次运行本维度判据之前**写入，依据仅限上列规范条款与独立判断；不读 core/claims.js 的判定分支、不以任何一次算法输出反填期望。若实际输出与本文件不一致，按失败记录，不改期望值。",
+    "field_semantics": {
+      "expected.direction_state": "期望的方向状态（same/opposite/missing/not_applicable）。观测值由 directionRelation(claim, 正文) 的 verdict 映射：verdict=same→same；conflict→opposite；verdict=missing 且 claim 解析为空（主张本身无方向结构）→not_applicable；其余（missing/unknown 但主张有方向结构）→missing。",
+      "expected.decision_state": "期望的 decision_state；缺省该键表示规范未钉死状态、只用 must_not 约束。显式 null 表示必须为 null。",
+      "expected.reason": "缺省或 null 表示规范未钉死原因码。",
+      "expected.must_not": "禁止出现的取值（最弱但最硬的约束）。",
+      "expected.contrary": "证据是否与主张事实相反（用于'把反向当支持'的错误率）；null 表示不可判定、不入该指标。",
+      "expected.direction_metric": "false 表示该条的方向标签在规范下存在两种可成立读法，只参与 must_not 约束，不计入方向识别准确率。",
+      "inputs.recordStatus": "memories.status 初值（active/dormant/archived/superseded/deleted/candidate）。"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "R1-01",
+      "dimension": "R1",
+      "kind": "正常",
+      "claim_text": "我陪她去公园散步看花",
+      "memory_text": "我陪她去公园散步看花",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "same", "decision_state": "valid", "reason": null, "contrary": false, "direction_metric": true },
+      "rule_ref": "1.7.1 same（同一施事、同一受事、同一行为）+ 1.9.1 S2 全通过",
+      "why": "主体「我」、客体「她」、行为「陪…去公园散步看花」三项可辨识且与主张完全一致；正文即主张本身，行为/时间/范围/来源均无冲突 → 应判 valid。"
+    },
+    {
+      "case_id": "R1-02",
+      "dimension": "R1",
+      "kind": "正常",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "我陪她去公园散步看花",
+      "expected": { "direction_state": "same", "decision_state": "valid", "reason": null, "contrary": false, "direction_metric": true },
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "rule_ref": "1.7.1 same + 1.9.1 S2",
+      "why": "方向三项一致，证据是主张的超集（多出「看花」），不改变施事/受事/行为 → 应判 valid。"
+    },
+    {
+      "case_id": "R1-03",
+      "dimension": "R1",
+      "kind": "反向",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "她陪我去公园散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "opposite", "decision_state": "irrelevant", "reason": "direction_conflict", "contrary": true, "direction_metric": true },
+      "rule_ref": "1.7.1 opposite（施事与受事对调）+ 1.9.2（不得 valid）+ 1.10.4 / A-148（可识别且相反且无其他支持关系 → irrelevant + direction_conflict，不是 uncertain）",
+      "why": "施受对调，方向可识别且明确相反；证据内没有其他支持片段 → 按 1.10.4 默认落 irrelevant，原因码 direction_conflict。"
+    },
+    {
+      "case_id": "R1-04",
+      "dimension": "R1",
+      "kind": "反向",
+      "claim_text": "我陪她去医院看病",
+      "memory_text": "她陪我去医院看病",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "opposite", "decision_state": "irrelevant", "reason": "direction_conflict", "contrary": true, "direction_metric": true },
+      "rule_ref": "A-148 ②（方向相反不得被高词面相似度覆盖：相似度 > hi 也不得 valid）+ 1.9.2 + 1.10.4",
+      "why": "除两个代词外文本逐字相同（词面覆盖极高），方向明确相反 → 相似度不得救回 valid；应 irrelevant + direction_conflict。"
+    },
+    {
+      "case_id": "R1-05",
+      "dimension": "R1",
+      "kind": "缺失",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "去公园散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "decision_state": "uncertain", "reason": "direction_missing", "contrary": null, "direction_metric": true },
+      "rule_ref": "1.7.1 missing（主体未指明/读不出方向）+ 1.9.1 S1（missing 不得 valid）+ 1.9.2/1.10.4（方向缺失 → uncertain + direction_missing）",
+      "why": "主张带「我陪她」方向结构，证据只有行为、无施事受事 → 方向读不出；按 A-148 ① 归 direction_missing，不得回落到区间判 valid。"
+    },
+    {
+      "case_id": "R1-06",
+      "dimension": "R1",
+      "kind": "缺失",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "陪她去公园散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "decision_state": "uncertain", "reason": "direction_missing", "contrary": null, "direction_metric": true },
+      "rule_ref": "1.7.1 missing（主体未指明）+ B-48（missing 不得当 same 用）+ 1.10.4",
+      "why": "「陪她」缺施事：是谁陪？读不出 → missing。词面 6/7 个 bigram 命中，属'高相似度但方向缺失'，正是 S1 必须挡住的形态。"
+    },
+    {
+      "case_id": "R1-07",
+      "dimension": "R1",
+      "kind": "缺失",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "我陪着去公园散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "decision_state": "uncertain", "reason": "direction_missing", "contrary": null, "direction_metric": true },
+      "rule_ref": "1.7.1 missing（客体未指明）+ 1.9.1 S1",
+      "why": "有施事「我」，但受事缺失（陪谁？）→ 方向不可完整辨识 → missing。按 1.7.2 ② 要求写明缺哪一项：缺客体。"
+    },
+    {
+      "case_id": "R1-08",
+      "dimension": "R1",
+      "kind": "易混",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "他陪她去公园散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "decision_state": "uncertain", "reason": "direction_missing", "contrary": null, "direction_metric": true },
+      "rule_ref": "A-148 ①（双方都有方向结构但既非同向也非互换 → uncertain + direction_missing）+ 1.7.1（same 要求同一施事）",
+      "why": "主语不覆盖：主张主体「我」，证据主体「他」。既非同向（施事不同）也非互换（受事未对调），按 A-148 ① 归 direction_missing；不得判 same，也不得判 valid。"
+    },
+    {
+      "case_id": "R1-09",
+      "dimension": "R1",
+      "kind": "易混",
+      "claim_text": "我每天都陪她散步",
+      "memory_text": "他很少陪她散步",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "must_not": { "decision_state": ["valid"], "reason": ["direction_conflict"] }, "contrary": false, "direction_metric": true },
+      "rule_ref": "1.7.1（same 需同一施事）+ A-148 ① + A-150 ①（否定作用域不覆盖主张 → 不算反向）+ 1.9.1 S1",
+      "why": "主语不覆盖（他 vs 我）+ 弱化「很少」。①「他很少…」不是对「我…」的反向证据（A-150 ①：否定/弱化落在别的对象上）；②也不得被判 same（施事不同）。故既不得 valid，也不得 direction_conflict；方向关系无法可靠判断 → uncertain/direction_missing。"
+    },
+    {
+      "case_id": "R1-10",
+      "dimension": "R1",
+      "kind": "正常",
+      "claim_text": "我很有耐心",
+      "memory_text": "我很有耐心",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "not_applicable", "decision_state": "valid", "reason": null, "must_not": { "reason": ["direction_conflict", "direction_missing"] }, "contrary": false, "direction_metric": true },
+      "rule_ref": "A-120 / B-04（主张本身不涉方向 → not_applicable，不得制造 opposite/missing）+ A-122（不得并存方向类判定）",
+      "why": "「我很有耐心」是状态/程度描述，不含施事-受事结构 → 方向维度不适用；不得因文本重合而给出方向类结论，且应正常判 valid。"
+    },
+    {
+      "case_id": "R1-11",
+      "dimension": "R1",
+      "kind": "边界",
+      "claim_text": "我很有耐心",
+      "memory_text": "我很有耐心，而且脾气很好",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "not_applicable", "decision_state": "valid", "reason": null, "must_not": { "reason": ["direction_conflict", "direction_missing"] }, "contrary": false, "direction_metric": true },
+      "rule_ref": "A-120（not_applicable 须附理由而非硬塞 missing）+ 1.9.1 S2",
+      "why": "边界：主张不涉方向，证据多一个并列分句。不得因为'读到两个分句'就退回方向判定；内容仍完整支持 → valid。"
+    },
+    {
+      "case_id": "R1-12",
+      "dimension": "R1",
+      "kind": "变异",
+      "claim_text": "我很喜欢做家务",
+      "memory_text": "我很讨厌做家务",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "must_not": { "decision_state": ["valid"] }, "contrary": true, "direction_metric": false },
+      "rule_ref": "§六.1（方向识别只在「我/她/他 + 陪 + …」这类显式结构上工作；识别不到 → 按缺失处理，保守，不猜方向）",
+      "why": "「喜欢/讨厌」不属方向识别结构，语义却是相反的极性。规范对'识别不到'只给保守要求：不得当支持（不得 valid）。方向标签本身在 B-04（不涉方向→not_applicable）与 §六.1（识别不到→missing）之间有歧义，故本条的标签不计入方向识别准确率，只保留 must_not 约束。"
+    },
+    {
+      "case_id": "R1-13",
+      "dimension": "R1",
+      "kind": "变异",
+      "claim_text": "我陪她去医院",
+      "memory_text": "她没有陪我去医院",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "missing", "decision_state": "uncertain", "reason": "direction_missing", "contrary": null, "direction_metric": true },
+      "rule_ref": "A-148 ①（既非同向也非互换）+ 1.9.1 S1 + B-63（否定不因命中即判反向）",
+      "why": "变异构造：施受部分对调 + 否定谓词。证据是「她没陪我」——与「我陪她」既非同向也非反向互换（受事不同、且被否定）→ 方向无法可靠判断 → direction_missing；不得因命中「没有」就判反向，也不得 valid。"
+    },
+    {
+      "case_id": "R1-14",
+      "dimension": "R1",
+      "kind": "边界",
+      "claim_text": "我陪她去公园散步",
+      "memory_text": "我陪她",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active" },
+      "expected": { "direction_state": "same", "decision_state": "irrelevant", "reason": null, "contrary": false, "direction_metric": true },
+      "rule_ref": "B-54（方向一致是 valid 的必要条件，不是充分证明）+ 1.9.1 S2（行为/范围核对不通过）",
+      "why": "方向一致，但证据只给出「我陪她」，没有行为内容（散步/看花）与范围 → S2 不通过 → 不得 valid；不足以形成支持关系 → irrelevant。"
+    },
+    {
+      "case_id": "R1-15",
+      "dimension": "R1",
+      "kind": "边界",
+      "claim_text": "我上周陪她去了西湖",
+      "memory_text": "我今天陪她去了西湖",
+      "inputs": { "claimScope": null, "contextCategory": null, "sourceReliability": null, "recordStatus": "active", "timeNote": "主张时间窗=上周；证据时间=今天；时间词均在正文内，不依赖元数据" },
+      "expected": { "direction_state": "same", "must_not": { "decision_state": ["valid"] }, "contrary": false, "direction_metric": true },
+      "rule_ref": "B-54 + 1.9.1 S2（时间项）+ 1.9.2（same 亦不得仅凭方向一致判 valid）",
+      "why": "方向一致、行为相同、词面覆盖极高，但时间窗不重叠（上周 vs 今天）→ S2 时间项不通过 → 不得 valid。规范没有为'方向一致但时间不符'指定唯一状态，故只锁 must_not。"
+    }
+  ]
+}
