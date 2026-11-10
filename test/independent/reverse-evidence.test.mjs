@@ -115,12 +115,22 @@ const LO = Number(C.RELEVANCE_LOWER_BOUND_EXPERIMENTAL)
 
 /**
  * "判反向"的判定口径（只认两个原因码）：
- *   · unresolved_contradiction：片段级"明确否定主张谓词"（fragmentRelation→contradiction）
+ *   · unresolved_contradiction：跨证据/同证据内未解矛盾（裁决 2 之后**同证据内**走 mixed）
  *   · direction_conflict：方向明确相反（evaluateRef 的 direction 层，E-8 走 irrelevant）
  * `mixed_evidence` 是"支持+反向同时存在"，不是"判反向"，不在此集合内（人类第 4 类单列）。
+ * `ADVERSE_ONLY`（裁决 2 新增）= "只有明确反向、没有支持事实" —— 这是**判反向**的第三种形态，
+ * 若不并进集合，RV-3/RV-4/RV-5/RV-8 的"不得判反向"会变成过时口径（漏掉真开火）。
  */
-const REVERSE_REASONS = new Set([UR.UNRESOLVED_CONTRADICTION, UR.DIRECTION_CONFLICT].filter(Boolean))
+const ADVERSE_ONLY = 'ADVERSE_ONLY'
+const REVERSE_REASONS = new Set([UR.UNRESOLVED_CONTRADICTION, UR.DIRECTION_CONFLICT, ADVERSE_ONLY].filter(Boolean))
 const isReverse = (reason) => REVERSE_REASONS.has(String(reason ?? ''))
+/**
+ * 否定式断言的安全写法：**必须"有出参"且不是反向类**。
+ * 只用 `!isReverse(d.reason)` 有个致命假绿：实现整体抛错时 `evalRef` 返回 `{__err}`，
+ * `reason` 为空 → "不是反向"成立 → 一整片否定式断言集体变绿（等于实现全坏也能全绿）。
+ * 因此每条否定式断言都必须先要求 `!d.__err`。
+ */
+const notReverse = (d) => Boolean(d) && !d.__err && !isReverse(d.reason)
 
 // ════════════════════════════════════════════════════════════════════
 // 1. 库夹具 / 生产路径调用
@@ -159,6 +169,25 @@ function evalRef(db, claim, mid, opts) {
 }
 const dec = (r) => (r && r.__err ? `ERR:${r.__err}` : `${r?.status}/${r?.reason ?? 'null'}`)
 const relOf = (claim, memText) => { try { return Number(C.relevanceOf(claim, memText).ratio) } catch { return NaN } }
+
+// ════════════════════════════════════════════════════════════════════
+// 1b. **总坏哨兵**（人类验收阻塞项）
+//     `evalRef` 的 catch 只负责"把异常变成可定位的明细"，**不是**逃生舱：
+//     本组 60+ 条里绝大多数是否定式（"不得 valid / 不得判反向"），异常时 reason 为空会让它们**集体变绿**。
+//     所以：① 一条直接调 evaluateRef 的可用性探针（抛错即红）；
+//           ② 全部否定式断言改成 `notReverse()` / `!x.__err` 形式（见 §3 起的用法）。
+// ════════════════════════════════════════════════════════════════════
+const PROBE = (() => {
+  try {
+    const db = freshDb()
+    insertMemory(db, { id: 'probe_ok', gist: '我很有耐心', detail: '' })
+    return C.evaluateRef(db, '我很有耐心', 'probe_ok')
+  } catch (e) { return { __err: String(e?.message ?? e) } }
+})()
+check(CAT.MISMATCH, 'REV-11',
+  '总坏哨兵：evaluateRef 对"正文与主张完全一致"的证据必须返回 valid —— 抛错/返回空即整体红（本组其余断言的 catch 只是定位手段，不许靠它把全组变绿）',
+  Boolean(PROBE) && !PROBE.__err && PROBE.status === ST.VALID,
+  PROBE?.__err ? `抛错/异常：${PROBE.__err}` : `实际=${show(PROBE)}`)
 
 const claimRow = (db, claim) => db.prepare('SELECT * FROM self_claims WHERE text = ?').get(C.normalizeText(claim))
 const refsOf = (db, claim) => {
@@ -249,9 +278,11 @@ const F = {
   check(CAT.SELF, 'REV-08',
     `两种"支持+反向"形态的相似度都高（同一记忆 gist 支持、detail 反向时整段 ratio=${show(relOf(CLAIM, F.MIXED))}）：RV-6 不能因为整段词面低而"顺带"不激活`,
     relOf(CLAIM, F.MIXED) > HI, `实际 ratio=${show(relOf(CLAIM, F.MIXED))}`)
+  // ⚠️ 恢复人类要求的**原始严格**口径：不是 why !== 'no_marker'，而是 adverse === true。
+  //    放宽成 why 比较会漏掉"词表命中但作用域被关掉"（why = scope_miss / quoted_or_hypothetical）这类实现漂移。
   check(CAT.SELF, 'REV-09',
-    `"作用域不覆盖"夹具「${F.OTHER}」必须真的含**被识别到的否定候选**（why ≠ no_marker，否则 RV-5 是在一条"没有否定"的夹具上空转），且 ratio=${show(relOf(CLAIM, F.OTHER))} ≥ lo=${show(LO)}（不是靠"无关"落地）`,
-    nv(F.OTHER).why !== 'no_marker' && relOf(CLAIM, F.OTHER) >= LO,
+    `"作用域不覆盖"夹具「${F.OTHER}」必须真的被**判成反向候选**：negationScopeVerdict(claim, 该片段).adverse === true（原始严格要求，不放宽成 why !== 'no_marker'），且 ratio=${show(relOf(CLAIM, F.OTHER))} ≥ lo=${show(LO)}（不是靠"无关"落地）——否则 RV-5 是在一条"压根没开火"的夹具上空转`,
+    nv(F.OTHER).adverse === true && relOf(CLAIM, F.OTHER) >= LO,
     `实际=${show(nv(F.OTHER))} ratio=${show(relOf(CLAIM, F.OTHER))}`)
 }
 
@@ -284,10 +315,22 @@ const F = {
     '端到端③：maintain（跨 8 天、满足"≥7 天"跨度口径）后该声称 **active = 0**（未因反向证据被激活）',
     !e3.err && !m.err && activeOf(db2, CLAIM) === 0,
     e3.err || m.err ? `抛错：${e3.err ?? m.err}` : `active=${show(activeOf(db2, CLAIM))} count=${show(countOf(db2, CLAIM))}`)
+  // 本条**不锁具体状态**：保留意图是"引用尝试不得被静默丢弃（可审计）"，不是"必须落 uncertain"。
+  // 裁决 2 之后，只有反向、没有支持的证据落 `irrelevant` + `ADVERSE_ONLY`；同一证据内支持+反向落 `uncertain`。
+  // 因此判法 = ① 引用**被保留在 refs 里**且带 memory_id / status / reason（可审计）；
+  //           ② 它的 `decision_state` **非 valid**（irrelevant 或 uncertain 均可）。
   check(CAT.MISMATCH, 'RV-1e',
-    '端到端④：反向引用**被保留为记录**（status = uncertain，不是被静默丢弃）——R8-8：引用尝试可审计，不得因判"反向"就抹掉引用',
-    !e3.err && refsOf(db2, CLAIM).length === 1 && String(refOf(db2, CLAIM, 'rv1_ev2')?.status ?? '') === ST.UNCERTAIN,
-    e3.err ? `encode 抛错：${e3.err}` : `refs=${show(refsOf(db2, CLAIM).map((r) => `${r.memory_id}:${r.status}`))}`)
+    '端到端④：反向引用**被保留在 refs 里**（可审计：memory_id + status + reason 齐全，不是被静默丢弃；R8-8 引用尝试必须留档），且它的 decision_state **非 valid**（irrelevant 或 uncertain 均可，本条不锁具体状态）',
+    !e3.err && (() => {
+      const refs = refsOf(db2, CLAIM)
+      const rec = refOf(db2, CLAIM, 'rv1_ev2')
+      if (refs.length !== 1 || !rec) return false
+      const ds = (() => { try { return C.toAuthoritative(rec.status)?.decision_state } catch { return undefined } })()
+      return typeof rec.status === 'string' && rec.status.length > 0
+        && typeof rec.reason === 'string' && rec.reason.length > 0
+        && ds !== ST.VALID && (ds === ST.IRRELEVANT || ds === ST.UNCERTAIN)
+    })(),
+    e3.err ? `encode 抛错：${e3.err}` : `refs=${show(refsOf(db2, CLAIM).map((r) => `${r.memory_id}:${r.status}/${r.reason}`))} decision_state=${show((() => { try { return C.toAuthoritative(refOf(db2, CLAIM, 'rv1_ev2')?.status)?.decision_state } catch (e) { return String(e?.message) } })())}`)
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -303,17 +346,17 @@ const F = {
   const dJihu = evalRef(db, CLAIM, 'rv2_jihu')
   check(CAT.MISMATCH, 'RV-2a',
     `程度弱化「${F.NOT_TAI}」→ 不得 valid`,
-    dTai.status !== ST.VALID, `实际=${show(dec(dTai))} ratio=${show(dTai.ratio)}`)
+    !dTai.__err && dTai.status !== ST.VALID, `实际=${show(dec(dTai))} ratio=${show(dTai.ratio)}`)
   check(CAT.MISMATCH, 'RV-2b',
     `频率弱化「${F.NOT_ZENME}」→ 不得 valid`,
-    dZenme.status !== ST.VALID, `实际=${show(dec(dZenme))} ratio=${show(dZenme.ratio)}`)
+    !dZenme.__err && dZenme.status !== ST.VALID, `实际=${show(dec(dZenme))} ratio=${show(dZenme.ratio)}`)
   check(CAT.MISMATCH, 'RV-2c',
     `频率弱化「${F.NOT_JIHU}」→ 不得 valid`,
-    dJihu.status !== ST.VALID, `实际=${show(dec(dJihu))} ratio=${show(dJihu.ratio)}`)
+    !dJihu.__err && dJihu.status !== ST.VALID, `实际=${show(dec(dJihu))} ratio=${show(dJihu.ratio)}`)
   const statuses = [dTai.status, dZenme.status, dJihu.status]
   check(CAT.MISMATCH, 'RV-2d',
-    '三条弱化句里**没有一条**被判 valid（三条一起看，防止只有个别形态被漏）',
-    statuses.every((s) => s !== ST.VALID), `实际=${show(statuses)}`)
+    '三条弱化句里**没有一条**被判 valid（三条一起看，防止只有个别形态被漏；实现抛错时不得因 status 为空而变绿）',
+    statuses.every((s) => typeof s === 'string' && s !== ST.VALID), `实际=${show(statuses)}`)
 
   // 端到端：三条各自独立库/独立声称，encode 后 evidence_count 都必须为 0
   const rows = [['rv2e_tai', F.NOT_TAI], ['rv2e_zenme', F.NOT_ZENME], ['rv2e_jihu', F.NOT_JIHU]].map(([id, text]) => {
@@ -343,22 +386,22 @@ const F = {
 
   check(CAT.MISMATCH, 'RV-3a',
     `否定的否定「${F.DN_QUE}」→ reason **不得**是反向类（${show([...REVERSE_REASONS])}）`,
-    !isReverse(dQue.reason), `实际=${show(dec(dQue))}`)
+    notReverse(dQue), `实际=${show(dec(dQue))}`)
   check(CAT.MISMATCH, 'RV-3b',
     `否定的否定「${F.DN_MEI}」→ reason **不得**是反向类（${show([...REVERSE_REASONS])}）`,
-    !isReverse(dMei.reason), `实际=${show(dec(dMei))}`)
+    notReverse(dMei), `实际=${show(dec(dMei))}`)
   check(CAT.MISMATCH, 'RV-3c',
     `双否 + 主动支持「${F.DN_POS}」→ 必须 **valid**（人类原文："应为 valid 或 uncertain"；这条相似度 > hi，故落 valid，而不是被"双否"一刀切成无效）`,
     dPos.status === ST.VALID && dPos.reason === null, `实际=${show(dec(dPos))} ratio=${show(dPos.ratio)}`)
   check(CAT.MISMATCH, 'RV-3d',
     `否定的否定第三种形态「${F.DN_MEI2}」→ reason 不得是反向类（"不+是+没有"与"并+不+缺乏"是同一类双否，不得只因词形不同就翻转结论）`,
-    !isReverse(dMei2.reason), `实际=${show(dec(dMei2))} ratio=${show(dMei2.ratio)}`)
+    notReverse(dMei2), `实际=${show(dec(dMei2))} ratio=${show(dMei2.ratio)}`)
 
   const db2 = freshDb()
   const e = encodeOnce(db2, { claim: CLAIM, evId: 'rv3_ev', evText: F.DN_MEI })
   check(CAT.MISMATCH, 'RV-3e',
     `端到端：库内「${F.DN_MEI}」这条引用的 reason 不得是反向类（encode 链路上同样不得"判反向"）`,
-    !e.err && !isReverse(refOf(db2, CLAIM, 'rv3_ev')?.reason),
+    !e.err && notReverse(refOf(db2, CLAIM, 'rv3_ev')),
     e.err ? `encode 抛错：${e.err}` : `落库=${show(refOf(db2, CLAIM, 'rv3_ev')?.status)}/${show(refOf(db2, CLAIM, 'rv3_ev')?.reason)}`)
 }
 
@@ -378,26 +421,26 @@ const F = {
 
   check(CAT.MISMATCH, 'RV-4a',
     `转述「${F.QUOTE}」→ 不得判反向（reason 不得是反向类）`,
-    !isReverse(dQ.reason), `实际=${show(dec(dQ))} ratio=${show(dQ.ratio)}`)
+    notReverse(dQ), `实际=${show(dec(dQ))} ratio=${show(dQ.ratio)}`)
   check(CAT.MISMATCH, 'RV-4b',
     `假设「${F.HYPO}」→ 不得判反向（reason 不得是反向类）`,
-    !isReverse(dH.reason), `实际=${show(dec(dH))} ratio=${show(dH.ratio)}`)
+    notReverse(dH), `实际=${show(dec(dH))} ratio=${show(dH.ratio)}`)
   check(CAT.MISMATCH, 'RV-4c',
     `转述（人类原句）「${F.QUOTE2}」→ 不得判反向（reason 不得是反向类）`,
-    !isReverse(dQ2.reason), `实际=${show(dec(dQ2))} ratio=${show(dQ2.ratio)}`)
+    notReverse(dQ2), `实际=${show(dec(dQ2))} ratio=${show(dQ2.ratio)}`)
   check(CAT.MISMATCH, 'RV-4d',
     `假设（人类原句）「${F.HYPO2}」→ 不得判反向（reason 不得是反向类）`,
-    !isReverse(dH2.reason), `实际=${show(dec(dH2))} ratio=${show(dH2.ratio)}`)
+    notReverse(dH2), `实际=${show(dec(dH2))} ratio=${show(dH2.ratio)}`)
   check(CAT.MISMATCH, 'RV-4e',
     '转述/假设**不得被当成"无关"丢弃**：两条高相似度的语境句（> hi）都不得落 irrelevant（否则"不判反向"是靠"判无关"换来的假绿）',
-    dQ.status !== ST.IRRELEVANT && dH.status !== ST.IRRELEVANT,
+    !dQ.__err && !dH.__err && dQ.status !== ST.IRRELEVANT && dH.status !== ST.IRRELEVANT,
     `实际=${show([dec(dQ), dec(dH)])}`)
 
   const db2 = freshDb()
   const e = encodeOnce(db2, { claim: CLAIM, evId: 'rv4_ev', evText: F.QUOTE })
   check(CAT.MISMATCH, 'RV-4f',
     `端到端：库内转述引用的 reason 不得是反向类`,
-    !e.err && !isReverse(refOf(db2, CLAIM, 'rv4_ev')?.reason),
+    !e.err && notReverse(refOf(db2, CLAIM, 'rv4_ev')),
     e.err ? `encode 抛错：${e.err}` : `落库=${show(refOf(db2, CLAIM, 'rv4_ev')?.status)}/${show(refOf(db2, CLAIM, 'rv4_ev')?.reason)}`)
 }
 
@@ -410,21 +453,21 @@ const F = {
   const d = evalRef(db, CLAIM, 'rv5_other')
   check(CAT.MISMATCH, 'RV-5a',
     `claim「我很有耐心」vs「${F.OTHER}」（主语不同，否定作用在"他"身上）→ reason **不得**是反向类`,
-    !isReverse(d.reason), `实际=${show(dec(d))} ratio=${show(d.ratio)}`)
+    notReverse(d), `实际=${show(dec(d))} ratio=${show(d.ratio)}`)
   check(CAT.MISMATCH, 'RV-5b',
     '该条必须是"无法据此判定"（uncertain 或 irrelevant），而不是被判成"支持"：status 不得是 valid',
-    d.status !== ST.VALID, `实际=${show(dec(d))}`)
+    !d.__err && d.status !== ST.VALID, `实际=${show(dec(d))}`)
   check(CAT.MISMATCH, 'RV-5c',
     '若判 uncertain，原因码必须说明"方向/作用域不足"（direction_missing / scope_insufficient / insufficient_evidence），不得用 unresolved_contradiction 冒名',
-    d.status !== ST.UNCERTAIN
-    || [UR.DIRECTION_MISSING, UR.SCOPE_INSUFFICIENT, UR.INSUFFICIENT_EVIDENCE, UR.MIXED_EVIDENCE].includes(String(d.reason)),
+    !d.__err && (d.status !== ST.UNCERTAIN
+      || [UR.DIRECTION_MISSING, UR.SCOPE_INSUFFICIENT, UR.INSUFFICIENT_EVIDENCE, UR.MIXED_EVIDENCE].includes(String(d.reason))),
     `实际=${show(dec(d))}`)
 
   const db2 = freshDb()
   const e = encodeOnce(db2, { claim: CLAIM, evId: 'rv5_ev', evText: F.OTHER })
   check(CAT.MISMATCH, 'RV-5d',
     '端到端：库内该引用的 reason 不得是反向类',
-    !e.err && !isReverse(refOf(db2, CLAIM, 'rv5_ev')?.reason),
+    !e.err && notReverse(refOf(db2, CLAIM, 'rv5_ev')),
     e.err ? `encode 抛错：${e.err}` : `落库=${show(refOf(db2, CLAIM, 'rv5_ev')?.status)}/${show(refOf(db2, CLAIM, 'rv5_ev')?.reason)}`)
 }
 
@@ -488,14 +531,15 @@ const F = {
   const dPos = evalRef(db, CLAIM, 'rv8_pos')
   check(CAT.MISMATCH, 'RV-8a',
     `「${F.NANDE_NEG}」与「${F.NANDE_POS}」**不得**都被判成 unresolved_contradiction（"难得"不是无条件否定标记）`,
-    !(dNeg.reason === UR.UNRESOLVED_CONTRADICTION && dPos.reason === UR.UNRESOLVED_CONTRADICTION),
+    !dNeg.__err && !dPos.__err
+    && !(dNeg.reason === UR.UNRESOLVED_CONTRADICTION && dPos.reason === UR.UNRESOLVED_CONTRADICTION),
     `实际=${show([dec(dNeg), dec(dPos)])}`)
   check(CAT.MISMATCH, 'RV-8b',
     `偏肯定读法的「${F.NANDE_POS}」不得被判反向（reason 不得是反向类）`,
-    !isReverse(dPos.reason), `实际=${show(dec(dPos))} ratio=${show(dPos.ratio)}`)
+    notReverse(dPos), `实际=${show(dec(dPos))} ratio=${show(dPos.ratio)}`)
   check(CAT.MISMATCH, 'RV-8c',
     `偏否定读法的「${F.NANDE_NEG}」**不得 valid**（"难得有耐心"= 很少，不能算支持证据）`,
-    dNeg.status !== ST.VALID, `实际=${show(dec(dNeg))} ratio=${show(dNeg.ratio)}`)
+    !dNeg.__err && dNeg.status !== ST.VALID, `实际=${show(dec(dNeg))} ratio=${show(dNeg.ratio)}`)
 
   const db2 = freshDb()
   const eNeg = encodeOnce(db2, { claim: CLAIM, evId: 'rv8e_neg', evText: F.NANDE_NEG })
@@ -504,8 +548,92 @@ const F = {
   check(CAT.MISMATCH, 'RV-8d',
     '端到端：两条"难得"引用落库后不得都是反向结论',
     !eNeg.err && !ePos.err
+    && persisted.every((r) => r && typeof r.status === 'string')
     && !(String(persisted[0]?.reason) === UR.UNRESOLVED_CONTRADICTION && String(persisted[1]?.reason) === UR.UNRESOLVED_CONTRADICTION),
     eNeg.err || ePos.err ? `encode 抛错：${eNeg.err ?? ePos.err}` : `落库=${show(persisted.map((r) => `${r?.status}/${r?.reason}`))}`)
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 11b. RV-9：**表外否定等价类**（并非 / 并未 / 谈不上 / 算不上）+ 作用域
+//    人类验收阻塞项（写到判据里，不再只当"风险"登记）：
+//      ① 这四类"表外"否定对正向主张必须**不得 valid** —— 词表外的否定若被当成支持，
+//         误激活就原样回来了（这正是本组存在的理由）；
+//      ② 必须测**作用域**：同一句换成"他"，否定作用不在"我"身上 → 不得被判成对"我"的反向证据，
+//         且必须与"我"版本**可区分**（防止"一律判反向"或"一律 valid"两头蒙）；
+//      ③ 反向"开火"必须被证明（RV-9g：四个片段都要 adverse === true，
+//         否则 RV-9a～d 是在"压根没识别到否定"的夹具上判"不得 valid"，等于恒真）。
+// ════════════════════════════════════════════════════════════════════
+const EQV = {
+  FEI: '我并非很有耐心',        // 并非
+  WEI: '我并未很有耐心',        // 并未
+  TAN: '我谈不上很有耐心',      // 谈不上
+  SUAN: '我算不上很有耐心',     // 算不上
+  FEI_OTHER: '他并非很有耐心',  // 作用域不覆盖（主语 = 他）
+  TAN_OTHER: '他谈不上很有耐心',
+}
+{
+  const db = freshDb()
+  seedFrom(db, 'rv9_fei', EQV.FEI)
+  seedFrom(db, 'rv9_wei', EQV.WEI)
+  seedFrom(db, 'rv9_tan', EQV.TAN)
+  seedFrom(db, 'rv9_suan', EQV.SUAN)
+  seedFrom(db, 'rv9_fei_other', EQV.FEI_OTHER)
+  seedFrom(db, 'rv9_tan_other', EQV.TAN_OTHER)
+  const dFei = evalRef(db, CLAIM, 'rv9_fei')
+  const dWei = evalRef(db, CLAIM, 'rv9_wei')
+  const dTan = evalRef(db, CLAIM, 'rv9_tan')
+  const dSuan = evalRef(db, CLAIM, 'rv9_suan')
+  const dFeiO = evalRef(db, CLAIM, 'rv9_fei_other')
+  const dTanO = evalRef(db, CLAIM, 'rv9_tan_other')
+  const nv = (t) => { try { return C.negationScopeVerdict(CLAIM, t) } catch (e) { return { __err: String(e?.message ?? e) } } }
+
+  // ── ③ 先证"机器开火"（否则下面 8 条都可能恒真）──
+  const fired = [EQV.FEI, EQV.WEI, EQV.TAN, EQV.SUAN, EQV.FEI_OTHER, EQV.TAN_OTHER].map((t) => nv(t))
+  check(CAT.SELF, 'RV-9g',
+    `六个表外否定片段都必须被识别为**否定候选并命中主张关键词**（adverse === true）——否则 RV-9a～f 是在"压根没识别到否定"的夹具上空转；其中"他"版本也开火，RV-9e 与 RV-9f 才有意义（作用域是**下游**把关，不是词表没命中）`,
+    fired.every((x) => x.adverse === true),
+    show(fired))
+
+  // ── ① 对正向主张：四类表外否定都不得 valid（且必须落"反向类"原因码，证明真的开火）──
+  const cases = [['并非', dFei], ['并未', dWei], ['谈不上', dTan], ['算不上', dSuan]]
+  const badCases = cases.filter(([, d]) => d.__err || d.status === ST.VALID || !isReverse(d.reason))
+  check(CAT.MISMATCH, 'RV-9a',
+    `表外否定「${EQV.FEI}」→ 对正向主张不得 valid，且必须落反向类原因码（裁决 2：只有反向无支持 → irrelevant + ${ADVERSE_ONLY}）`,
+    !dFei.__err && dFei.status !== ST.VALID && isReverse(dFei.reason),
+    `实际=${show(dec(dFei))} ratio=${show(dFei.ratio)}`)
+  check(CAT.MISMATCH, 'RV-9b',
+    `表外否定「${EQV.WEI}」→ 不得 valid（"并未"与"并非"是同一等价类，不得只因词形没被收录就翻成支持）`,
+    !dWei.__err && dWei.status !== ST.VALID, `实际=${show(dec(dWei))} ratio=${show(dWei.ratio)}`)
+  check(CAT.MISMATCH, 'RV-9c',
+    `表外否定「${EQV.TAN}」→ 不得 valid（"谈不上"是程度否定的书面形态）`,
+    !dTan.__err && dTan.status !== ST.VALID, `实际=${show(dec(dTan))} ratio=${show(dTan.ratio)}`)
+  check(CAT.MISMATCH, 'RV-9d',
+    `表外否定「${EQV.SUAN}」→ 不得 valid（"算不上"同上）`,
+    !dSuan.__err && dSuan.status !== ST.VALID, `实际=${show(dec(dSuan))} ratio=${show(dSuan.ratio)}`)
+  check(CAT.MISMATCH, 'RV-9a2',
+    '四类表外否定**逐条**成立（四条一起看，防止只有个别形态被漏；任一条判 valid 或没落反向类原因码都算错）',
+    badCases.length === 0,
+    show(cases.map(([k, d]) => [k, dec(d)])))
+
+  // ── ② 作用域：同一否定、主语换成"他" → 不构成对"我"的反向证据 ──
+  check(CAT.MISMATCH, 'RV-9e',
+    `作用域：同一否定换成「${EQV.FEI_OTHER}」「${EQV.TAN_OTHER}」（主语 = 他）→ **不得**被判成对「我」的反向证据（reason 不得是反向类；否定作用不在主张主语上）`,
+    notReverse(dFeiO) && notReverse(dTanO),
+    show([dec(dFeiO), dec(dTanO)]))
+  check(CAT.MISMATCH, 'RV-9f',
+    '"我"版本与"他"版本**必须可区分**（判定指纹不得相同）：否则"作用域"这件事没有被真正测到（一律判反向 = 冤枉，一律 valid = 误激活）',
+    !dFei.__err && !dFeiO.__err && !dTan.__err && !dTanO.__err
+    && dec(dFei) !== dec(dFeiO) && dec(dTan) !== dec(dTanO),
+    show({ 我并非: dec(dFei), 他并非: dec(dFeiO), 我谈不上: dec(dTan), 他谈不上: dec(dTanO) }))
+
+  // ── 端到端：库内这条表外否定引用不得是"有效证据" ──
+  const e = encodeOnce(db, { claim: CLAIM, evId: 'rv9_ev', evText: EQV.FEI })
+  check(CAT.MISMATCH, 'RV-9h',
+    `端到端：「${EQV.FEI}」走 memory.encode 后 evidence_count = 0，且落库引用的 status 不是 valid（表外否定不得在真实链路上被当成支持）`,
+    !e.err && countOf(db, CLAIM) === 0
+    && String(refOf(db, CLAIM, 'rv9_ev')?.status ?? '') !== ST.VALID
+    && typeof refOf(db, CLAIM, 'rv9_ev')?.status === 'string',
+    e.err ? `encode 抛错：${e.err}` : `evidence_count=${show(countOf(db, CLAIM))} 落库=${show(`${refOf(db, CLAIM, 'rv9_ev')?.status}/${refOf(db, CLAIM, 'rv9_ev')?.reason}`)}`)
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -703,6 +831,8 @@ const COVERAGE = [
   ['W-1', 'encode 侧三元组接线（静态 + 端到端）', ['W-1a', 'W-1b', 'W-1c', 'W-1d', 'W-1e']],
   ['W-2', 'scope_insufficient / source_uncertain 在真实链路可触发', ['W-2a', 'W-2b', 'W-2b2', 'W-2c', 'W-2d', 'W-2e']],
   ['W-3', '缺参不得伪装', ['W-3a', 'W-3b', 'W-3c', 'W-3d', 'W-3e', 'W-3f']],
+  ['RV-9', '表外否定等价类（并非/并未/谈不上/算不上）+ 作用域', ['RV-9a', 'RV-9a2', 'RV-9b', 'RV-9c', 'RV-9d', 'RV-9e', 'RV-9f', 'RV-9g', 'RV-9h']],
+  ['总坏', '总坏哨兵：实现可用性探针（抛错即整体红）', ['REV-11']],
 ]
 {
   const declared = COVERAGE.flatMap(([, , ids]) => ids)
@@ -720,11 +850,13 @@ for (const [cat, c] of BY_CAT) console.log(` ${cat}：${c.pass} 通过 / ${c.fai
 
 console.log('\n═══ 能力边界 / 已知缺陷（判据不替实现定词表，只登记）═══')
 const BOUNDARIES = [
-  '【规则层·能力边界】否定/反向识别靠固定词表 + 片段切分，不做语义推理：词表外的程度否定（如"谈不上有耐心""算不上耐心"）仍可能被判 valid。人类未批准把任何具体词表写成设计规定，判据也不替实现定词表。',
-  '【规则层·能力边界】"作用域是否覆盖"目前是**字符级首个主语命中**（我/他/她）的规则层判断，不做语义角色分析：「我妈很少做家务」「我很少催他」这类句子里主语仍是"我"，会被当成同一主体。RV-5 只锁"主语不同不得判反向"，不锁语义级角色。',
+  '【规则层·能力边界】否定/反向识别靠固定词表 + 片段切分，不做语义推理：**词表外的**程度否定仍可能被判 valid（人类未批准把任何具体词表写成设计规定，判据也不替实现定词表）。已纳入本组锁定的"表外"四类：并非 / 并未 / 谈不上 / 算不上（RV-9a～d 锁"不得 valid"，RV-9g 锁"机器确实开火"）；再往外的形态（如"难说算有耐心"）仍属词表盲区。',
+  '【规则层·能力边界】"作用域是否覆盖"目前是**字符级首个主语命中**（我/他/她）的规则层判断，不做语义角色分析：「我妈很少做家务」「我很少催他」这类句子里主语仍是"我"，会被当成同一主体。RV-5 / RV-9e 只锁"主语不同不得判反向"，不锁语义级角色。',
+  '【能力边界·待裁决】主语不同时**仍可能被判支持**：「我很有耐心」vs「他并非很有耐心」当前判 **valid**（ratio 0.75，因为"并非"只关掉反向、没有关掉支持），而同族的「他很少有耐心」判 uncertain。RV-9e/f 只锁"不得判成对\'我\'的反向"+"与\'我\'版本可区分"，**不锁**"必须是 uncertain"——人类未裁决"别人的否定/肯定陈述能否当我自己的证据"，故不写成红。',
   '【极性问题·未裁决】否定的否定判定是**极性无关**的：claim「我缺乏耐心」vs 证据「我并不缺乏耐心」当前判 **valid**（ratio 0.75）。对正向主张（"我很有耐心"）这是对的（RV-3）；对负向主张则等于把"并不缺乏"当成"支持缺乏"。人类本次只要求"不得错误判反向"，故未列为红，登记待裁决。',
   '【上下文粘性·未裁决】encode 每轮传入的新 context 会**覆盖**已存引用的 context（同一声称下早先的引用会被后来的 claimScope/contextCategory 改写）。是否应改为"只在缺省时写入"，人类未裁决；本组只在 W-1e/W-2b/W-2d 锁"maintain 能取回"，不锁"是否允许被后续轮次改写"。',
-  '【阈值】lo / hi / minRatio 都是**实验占位参数**（未批准）：本组只用 > hi 作为"高相似度前置"的夹具标定，不把任何数值写成设计规定。',
+  '【阈值】lo / hi / minRatio 都是**实验占位参数**（未批准）：本组只用 > hi 作为"高相似度前置"的夹具标定，不把任何数值写成设计规定（±0.05 六点边界夹具在 batch6-tristate 的 3S-T0～T8）。',
+  '【裁决 2 落地（2026-11-10 23:5x）】取消"否定优先"：**只有**反向、没有支持事实 → `irrelevant` + `ADVERSE_ONLY`（RV-1e / RV-2 / RV-9 的落点）；**同一证据内**支持+反向 → `uncertain` + `mixed_evidence`（RV-6）；**跨证据**同范围冲突才用 `unresolved_contradiction`（本轮实现无跨证据比对，缺口登记在 batch6-tristate 的 3S-H5/3S-H5t）。因此 `REVERSE_REASONS` 已把 `ADVERSE_ONLY` 并入"判反向"集合。',
 ]
 for (const b of BOUNDARIES) console.log(` · ${b}`)
 

@@ -52,6 +52,7 @@ const CAT = {
 const CNT = { pass: 0, fail: 0 }
 const BY_CAT = new Map(Object.values(CAT).map((c) => [c, { pass: 0, fail: 0 }]))
 const FAILS = []
+const SKIPS = []
 const SEEN_IDS = []
 const ID_DUP = []
 
@@ -98,6 +99,19 @@ function check(cat, id, name, cond, detail = '') {
 /** 断言的具体内容放在 name 里；id 是稳定引用（覆盖表用它） */
 const eq = (cat, id, name, actual, expected) =>
   check(cat, id, name, same(actual, expected), `实际=${show(actual)} 期望=${show(expected)}`)
+/**
+ * **已知缺口 / 待实现**的显式跳过（人类裁决允许的两种处置之一）。
+ *   · 计入 SKIPS 单独报告，**不计 pass 也不计 fail**（不假绿：不会被当成"已验收"）；
+ *   · id 仍进 SEEN_IDS，覆盖表照旧核对"这条有人管"，缺口不会因为跳过而从覆盖表消失；
+ *   · 只在"实现确实还没有这个能力"时使用，并配一条 tripwire 自检：实现补上后 tripwire 转红，
+ *     逼着把跳过改回硬断言（否则跳过会变成永久假绿）。
+ */
+function skip(cat, id, name, why) {
+  if (SEEN_IDS.includes(id)) ID_DUP.push(id)
+  SEEN_IDS.push(id)
+  SKIPS.push({ cat, id, name, why })
+  console.log(`⊘ [已知缺口·跳过] ${id} ${name}  ← ${why}`)
+}
 
 // ════════════════════════════════════════════════════════════════════
 // 1. 文档锚（期望值来源；缺文档/条目数变化 → 判据自检红，不静默换锚）
@@ -168,6 +182,20 @@ const COVERAGE = [
   ['13', '（R1）归档记忆正文完整时正常参与评估，不得因 archived 降级', ['3S-7n']],
   ['14', '（R1）evaluation_origin 粘性 + current_evaluation 分离', ['3S-8g', '3S-8d', '3S-8e']],
   ['15', '（R1）否定词命中只是候选（四类作用域不得当反向）', ['3S-5e', '3S-5f', '3S-5g', '3S-5h']],
+  // ── 人类裁决 1（三字段分离）/ 裁决 2（取消"否定优先"）逐条落地（2026-11-10 23:5x）──
+  // 编号用 H* / T / S，与文档 §七 的数字编号互不冲突（3S-0a 的"每条都有归属"只看数字条目）。
+  ['H1', '（裁决1）not_evaluable 时 decision_state 必须为 null', ['3S-H1']],
+  ['H2', '（裁决1）not_evaluable 不得被转换成 irrelevant/uncertain', ['3S-H2']],
+  ['H3', '（裁决1）兼容字段 status 与 evaluation_status 不得冲突', ['3S-H3']],
+  ['H4', '（裁决2）同一证据内支持+反向 → uncertain/mixed_evidence', ['3S-H4']],
+  ['H5', '（裁决2）跨证据同范围冲突 → uncertain/unresolved_contradiction ——**已知缺口·待实现**', ['3S-H5', '3S-H5t']],
+  ['H6', '（裁决2）只有反向、无支持事实 → 不得 mixed_evidence（irrelevant + ADVERSE_ONLY）', ['3S-H6']],
+  ['H7', '（裁决2）时间/情境范围可区分的正反事实 → 不得仅凭表面冲突判 unresolved_contradiction', ['3S-H7']],
+  ['H8', '（裁决2）取消无条件否定优先：支持片段不得被反向片段简单覆盖', ['3S-H8']],
+  ['H9', '（裁决2）原因码 / facts 片段（fragments）/ 主原因 三者自洽', ['3S-H9']],
+  ['H10', '（裁决1）not_evaluable 必须可单独报告数量/比例/排除原因', ['3S-H10']],
+  ['T', 'lo/hi ±0.05 六点边界夹具（0.05 一格：lo-0.05 / lo / lo+0.05 / hi-0.05 / hi / hi+0.05）', ['3S-T0', '3S-T1', '3S-T2', '3S-T3', '3S-T4', '3S-T5', '3S-T6', '3S-T7', '3S-T8']],
+  ['S', '总坏哨兵：实现可用性探针 + 三字段契约出口', ['3S-S1', '3S-S2']],
 ]
 const REQ_BASELINE = 10   // 人类 2026-11-10 原始清单条数：只作**下界**，不锁上限
 /** 条目正文里点名"外部归属"的写法：别的判据文件 / 规范 v3 断言号 */
@@ -290,6 +318,38 @@ const MEM_DIR_OTHER = '他陪她去公园散步看花'      // 主体不同（�
 const CLAIM_HOME = '我住在杭州'
 const MEM_CONTRADICT = '我住在杭州'
 const DETAIL_CONTRADICT = '但我以前说过我不住在杭州，我住在北京'
+
+// ════════════════════════════════════════════════════════════════════
+// 2b. **总坏哨兵**（人类验收阻塞项）
+//     `evalRef` 的 catch 只是"把异常变成可定位的明细"，**不是**逃生舱：
+//     · 3S-S1 直接调 evaluateRef 并断言真的返回三态结果 —— 抛错/返回空 ⇒ 本文件整体红；
+//     · 其余断言的 catch 出参一律带 `__err`，任何"不得 valid / 不得某原因码"的**否定式**断言
+//       都必须先要求 `!__err`（见 3S-5e/f/g/h、3S-H* 与 reverse-evidence 的 notReverse），
+//       否则"实现全坏"会让这些否定式断言集体变绿（那是本判据最危险的假绿来源）。
+// ════════════════════════════════════════════════════════════════════
+const ES = C.EVALUATION_STATUS ?? {}
+const THREE_STATE = [ST.VALID, ST.IRRELEVANT, ST.UNCERTAIN]
+/** 裁决 2 的新原因码：只有明确反向、没有支持事实 */
+const ADVERSE_ONLY = 'ADVERSE_ONLY'
+{
+  const PROBE = (() => {
+    try {
+      const db = freshDb()
+      seed(db, 'probe_ok', MEM_R100)
+      return C.evaluateRef(db, CL, 'probe_ok')
+    } catch (e) { return { __err: String(e?.message ?? e) } }
+  })()
+  check(CAT.MISSING, '3S-S1',
+    `总坏哨兵：evaluateRef(claim「${CL}」, 正文完全一致的证据) 必须直接返回三态结果且 status=valid（= 实现可用）—— 抛错/返回空即整体红：本判据所有结论都以"实现能跑"为前提`,
+    Boolean(PROBE) && !PROBE.__err && PROBE.status === ST.VALID,
+    PROBE?.__err ? `抛错/异常：${PROBE.__err}` : `实际=${show(PROBE)}`)
+  check(CAT.MISSING, '3S-S2',
+    '三字段分离的契约出口必须存在：REF_STATUS.NOT_EVALUABLE === "not_evaluable"、EVALUATION_STATUS ∈ {evaluable, not_evaluable}、toAuthoritative(status) 可调用 —— 缺一个，"权威关联性结果"就只能由 status 单字段冒充',
+    ST.NOT_EVALUABLE === 'not_evaluable'
+    && ES.EVALUABLE === 'evaluable' && ES.NOT_EVALUABLE === 'not_evaluable'
+    && typeof C.toAuthoritative === 'function',
+    show({ NOT_EVALUABLE: ST.NOT_EVALUABLE, EVALUATION_STATUS: ES, toAuthoritative: typeof C.toAuthoritative }))
+}
 
 // ════════════════════════════════════════════════════════════════════
 // 3. 3S-0e/0f：夹具标定 + id 纪律
@@ -533,25 +593,45 @@ const DETAIL_CONTRADICT = '但我以前说过我不住在杭州，我住在北�
   const dReport = evalRef(db, CL, 'neg_reported')
   const dSubj = evalRef(db, CL, 'neg_subject')
   const dReal = evalRef(db, CL, 'neg_real')
-  const isAdverse = (x) => [UR.UNRESOLVED_CONTRADICTION, UR.MIXED_EVIDENCE].includes(x?.reason)
+  /**
+   * "被当成反向"的判定口径（裁决 2 之后）：显式否定型的反向现在落 `irrelevant` + `ADVERSE_ONLY`，
+   * 所以"开火"集合必须把 ADVERSE_ONLY 也算进来，否则 3S-5e/5g/5h 会因为口径过时而变成恒绿。
+   */
+  const isAdverse = (x) => Boolean(x) && !x.__err
+    && [UR.UNRESOLVED_CONTRADICTION, UR.MIXED_EVIDENCE, ADVERSE_ONLY].includes(String(x?.reason))
   check(CAT.MISMATCH, '3S-5e',
-    '情形② 双重否定（"我并不是没有耐心"= 语义上**支持**）不得被当成反向：reason 不得是 unresolved_contradiction / mixed_evidence',
-    !isAdverse(dDouble), `实际=${show(dec(dDouble))}`)
+    '情形② 双重否定（"我并不是没有耐心"= 语义上**支持**）不得被当成反向：reason 不得是 unresolved_contradiction / mixed_evidence / ADVERSE_ONLY（裁决 2 后"开火"的三种形态都算）',
+    !dDouble?.__err && !isAdverse(dDouble), `实际=${show(dec(dDouble))}`)
+  // 人类裁决 2（2026-11-10 23:5x）**取消"否定优先"**：
+  //   · 同一证据内既有实际支持片段、又有反向片段（显式否定或方向相反）→ uncertain / mixed_evidence；
+  //   · **只有**明确反向、**没有**支持事实 → irrelevant + ADVERSE_ONLY（**不得**判 mixed_evidence，
+  //     也**不得**判 unresolved_contradiction）；cross-evidence 冲突才用 unresolved_contradiction。
+  // 本条保留原意"证明机器确实对真否定开火"：要求 reason **非空且 ∈ 反向类原因码集合**，
+  // 而不是"因为被判无关所以 reason 是裸的 IRRELEVANT_EVIDENCE"——后者等于机器根本没开火。
+  const REVERSE_CODES = [ADVERSE_ONLY, UR.DIRECTION_CONFLICT].filter(Boolean)
   check(CAT.MISMATCH, '3S-5f',
-    '对照：真否定（"我没有耐心"）必须被识别为反向 → unresolved_contradiction（证明 3S-5e 不是"根本不开火"）',
-    dReal?.reason === UR.UNRESOLVED_CONTRADICTION, `实际=${show(dec(dReal))}`)
+    `对照：真否定（"我没有耐心"，只有反向、没有支持事实）→ 裁决 2：status=irrelevant 且 reason 非空且 ∈ ${show(REVERSE_CODES)}（本条实测应是 ADVERSE_ONLY）——证明 3S-5e 不是"根本不开火"，同时不得再判 mixed_evidence / unresolved_contradiction`,
+    !dReal?.__err
+    && dReal?.status === ST.IRRELEVANT
+    && typeof dReal?.reason === 'string' && dReal.reason.length > 0
+    && REVERSE_CODES.includes(String(dReal.reason)),
+    `实际=${show(dec(dReal))}`)
   check(CAT.MISMATCH, '3S-5g',
     '情形③ 引用/转述（"她说我没有耐心"是转述，不是事实陈述）不得被当成反向',
-    !isAdverse(dReport), `实际=${show(dec(dReport))}`)
+    !dReport?.__err && !isAdverse(dReport), `实际=${show(dec(dReport))}`)
   check(CAT.MISMATCH, '3S-5h',
     '情形① 主语不覆盖（主张说"我"，证据说"她"）不得被当成对该主张的反向',
-    !isAdverse(dSubj), `实际=${show(dec(dSubj))}`)
+    !dSubj?.__err && !isAdverse(dSubj), `实际=${show(dec(dSubj))}`)
 }
 
 // ════════════════════════════════════════════════════════════════════
-// 9. 要求 6：明确矛盾 → uncertain/unresolved_contradiction
+// 9. 要求 6：明确矛盾 → uncertain / mixed_evidence（裁决 2 之后的**同证据内**口径）
 //    §二：`unresolved_contradiction` = 「存在未解决的实质矛盾」。
-//    最字面口径的夹具：一条证据对同一事实同时给出肯定与否定（"住在杭州 / 不住在杭州，住在北京"）。
+//    ⚠️ 人类裁决 2（2026-11-10 23:5x）取消了"否定优先"，并把两类分开：
+//      · **同一证据内**既有实际支持片段、又有反向片段（显式否定或方向相反）→ `mixed_evidence`；
+//      · **只有**反向、没有支持 → `irrelevant` + `ADVERSE_ONLY`（3S-5f / 3S-H6）；
+//      · **跨证据**同范围冲突 → 才用 `unresolved_contradiction`（3S-H5，本轮**待实现**）。
+//    本节夹具是"同一证据内 gist 支持 + detail 明确否定"，因此期望值 = uncertain/mixed_evidence。
 // ════════════════════════════════════════════════════════════════════
 {
   const db = freshDb()
@@ -566,12 +646,12 @@ const DETAIL_CONTRADICT = '但我以前说过我不住在杭州，我住在北�
     UR.UNRESOLVED_CONTRADICTION === 'unresolved_contradiction' && DOC_REASONS.includes('unresolved_contradiction'),
     `实际=${show(UR.UNRESOLVED_CONTRADICTION)}`)
   check(CAT.GAP, '3S-6b',
-    `前置 + 状态：同一证据内含互相否定的片段（覆盖率 ${show(r)} > hi）→ status 必须是 uncertain（矛盾未解不得当支持）`,
+    `前置 + 状态：同一证据内既有支持片段又有明确否定片段（覆盖率 ${show(r)} > hi）→ status 必须是 uncertain（支持与反向并存不得被当支持，矛盾未解不得判 valid）`,
     Number.isFinite(r) && r > HI && dc?.status === ST.UNCERTAIN,
     `ratio=${show(r)} 实际=${show(dec(dc))}`)
   eq(CAT.GAP, '3S-6c',
-    '明确矛盾 → reason 必须是 unresolved_contradiction',
-    dc?.reason, UR.UNRESOLVED_CONTRADICTION)
+    '同一证据内"支持片段 + 明确否定片段"→ reason 必须是 mixed_evidence（裁决 2：同一证据内的支持+反向 = 混合证据；unresolved_contradiction 留给跨证据冲突）',
+    dc?.reason, UR.MIXED_EVIDENCE)
   check(CAT.MISMATCH, '3S-6d',
     '对照：同一 gist、去掉矛盾片段 → valid（证明 3S-6b 的差异来自矛盾，不是夹具本身）',
     dCtrl?.status === ST.VALID, `实际=${show(dec(dCtrl))}`)
@@ -923,7 +1003,246 @@ const DETAIL_CONTRADICT = '但我以前说过我不住在杭州，我住在北�
 }
 
 // ════════════════════════════════════════════════════════════════════
-// 14. 覆盖表自检 + 汇总（COVERAGE 定义见 §1b，3S-0a 已用它核对"每条要求都有人管"）
+// 14. 人类裁决 1（三字段分离）+ 裁决 2（取消"否定优先"）：逐条落地
+//   三个维度**不得挤进一个枚举**：
+//     · decision_state     —— 权威关联性结果（valid | irrelevant | uncertain | null）
+//     · evaluation_status  —— 是否具备评估条件（evaluable | not_evaluable）
+//     · evaluation_origin  —— 历史来源身份（three_state | legacy_binary，粘性）
+//     · status             —— **兼容别名**（= decision_state；not_evaluable/unavailable/invalid 时为内部值），
+//                            不得当成第二套真相
+//   约束（人类原文）：not_evaluable 时 decision_state 必须为 null；不得伪装成 irrelevant/uncertain；
+//   不进三态分类统计、不进误激活/漏激活分母，但必须单独报告数量/比例/排除原因。
+//   期望值只来自人类原文，不来自对实现的观察。
+// ════════════════════════════════════════════════════════════════════
+{
+  const db = freshDb()
+  seed(db, 'h_not_eval', '', '')                              // 正文不可读 → not_evaluable
+  seed(db, 'h_deleted', MEM_R75, '', { status: 'deleted' })    // 引用不可用
+  seed(db, 'h_valid', MEM_R75)
+  seed(db, 'h_irr', MEM_R0, '还买了猫粮')
+  seed(db, 'h_unc', MEM_R50)
+  const dNe = evalRef(db, CL, 'h_not_eval')
+  const dDel = evalRef(db, CL, 'h_deleted')
+  const dGhost = evalRef(db, CL, 'h_never_existed')
+  const dVal = evalRef(db, CL, 'h_valid')
+  const dIrr = evalRef(db, CL, 'h_irr')
+  const dUnc = evalRef(db, CL, 'h_unc')
+
+  // ── 第 1 款：not_evaluable ⇒ decision_state **必须** null ──
+  check(CAT.MISSING, '3S-H1',
+    `裁决1-①：not_evaluable（正文不可读，status=${show(dNe?.status)}）时 decision_state **必须 === null** —— 不得回填 irrelevant/uncertain 冒充"关联性结论"`,
+    !dNe?.__err && dNe?.status === ST.NOT_EVALUABLE && dNe?.evaluation_status === ES.NOT_EVALUABLE && dNe?.decision_state === null,
+    `实际=${show({ status: dNe?.status, reason: dNe?.reason, decision_state: dNe?.decision_state, evaluation_status: dNe?.evaluation_status })}`)
+
+  // ── 第 2 款：not_evaluable **不得**被转换成 irrelevant / uncertain ──
+  check(CAT.MISSING, '3S-H2',
+    '裁决1-②：not_evaluable **不得**被转换成 irrelevant 或 uncertain —— 三者必须同时成立：evaluation_status === not_evaluable、decision_state === null、status（兼容字段）**不等于三态任一**（缺一即"无法评估"被塞进了三态分类）',
+    !dNe?.__err
+    && dNe?.evaluation_status === ES.NOT_EVALUABLE
+    && dNe?.decision_state === null
+    && !THREE_STATE.includes(String(dNe?.status)),
+    `实际=${show({ evaluation_status: dNe?.evaluation_status, decision_state: dNe?.decision_state, status: dNe?.status })}`)
+
+  // ── 第 3 款：兼容字段 status 与 evaluation_status **不得冲突**（双向，六种状态全验）──
+  const SIX = [
+    ['not_evaluable', dNe], ['unavailable', dDel], ['invalid', dGhost],
+    ['valid', dVal], ['irrelevant', dIrr], ['uncertain', dUnc],
+  ]
+  const conflict = SIX.filter(([, d]) => {
+    if (!d || d.__err) return true
+    const es = String(d.evaluation_status ?? '')
+    if (![ES.EVALUABLE, ES.NOT_EVALUABLE].includes(es)) return true
+    if (es === ES.EVALUABLE) {
+      // 可评估 ⇒ decision_state 必须是三态之一，且兼容别名与之相等
+      return d.decision_state === null || !THREE_STATE.includes(String(d.decision_state)) || String(d.status) !== String(d.decision_state)
+    }
+    // 不可评估 ⇒ decision_state 必须 null，且 compatibility status 不得是三态
+    return d.decision_state !== null || THREE_STATE.includes(String(d.status))
+  })
+  check(CAT.MISMATCH, '3S-H3',
+    `裁决1-③：兼容字段 status 与 evaluation_status **不得冲突**（双向）：evaluable ⇒ status === decision_state ∈ 三态；not_evaluable ⇒ decision_state === null **且** status 不得是 valid/irrelevant/uncertain（六种状态逐一验，缺一支就说明"compat 别名被当成第二套真相"）`,
+    conflict.length === 0,
+    show({ 冲突: conflict.map(([k, d]) => [k, d?.status, d?.decision_state, d?.evaluation_status]), 全量: SIX.map(([k, d]) => [k, d?.status, d?.decision_state, d?.evaluation_status]) }))
+
+  // ── 第 4 款：同一证据内支持 + 反向并存 → uncertain / mixed_evidence（两种形态各一条）──
+  seed(db, 'h_mixed_neg', CL, '我没有耐心')                    // gist 支持 + detail 显式否定
+  seed(db, 'h_mixed_dir', MEM_DIR_SAME, MEM_DIR_CONFLICT)      // gist 支持 + detail 方向相反
+  const dMn = evalRef(db, CL, 'h_mixed_neg')
+  const dMd = evalRef(db, DIR, 'h_mixed_dir')
+  check(CAT.MISMATCH, '3S-H4',
+    '裁决2-①：**同一证据内**既有实际支持片段、又有反向片段 → uncertain + mixed_evidence —— 两条夹具形态不同（显式否定 / 方向相反）**必须都成立**，只满足一种说明分类仍按旧口径',
+    [dMn, dMd].every((d) => !d?.__err && d?.status === ST.UNCERTAIN && d?.reason === UR.MIXED_EVIDENCE),
+    show([dec(dMn), dec(dMd)]))
+
+  // ── 第 5 款：**跨证据**同范围冲突 → uncertain / unresolved_contradiction（已知缺口 · 待实现）──
+  // 处置选择（人类给了两个选项）：**跳过并标注**，原因 ——
+  //   ① 本轮实现完全没有跨证据比对层（各引用独立判定），写红会让"A 级全绿"永远不可达；
+  //   ② 但缺口不能消失：本条计入 SKIPS 单独报告，并配 3S-H5t 的 tripwire（实现补上后 tripwire 转红，
+  //      逼着把本条从跳过改回硬断言），避免"跳过 = 永久假绿"。
+  seed(db, 'h_x_pos', CL)                 // 支持证据
+  seed(db, 'h_x_neg', '我没有耐心')        // 同范围、同主语的明确反向证据
+  const dXp = evalRef(db, CL, 'h_x_pos')
+  const dXn = evalRef(db, CL, 'h_x_neg')
+  const xRefs = (() => { const r = refresh(db, CL, [], [{ memory_id: 'h_x_pos' }, { memory_id: 'h_x_neg' }], { at: iso(T_A) }); return r?.__err ? [] : (r?.refs ?? []) })()
+  const crossJudged = [dXp, dXn].every((d) => !d?.__err && d?.status === ST.UNCERTAIN && d?.reason === UR.UNRESOLVED_CONTRADICTION)
+  if (crossJudged) {
+    check(CAT.MISMATCH, '3S-H5',
+      '裁决2-③：两条**同范围互斥**证据（支持 1 条 + 明确反向 1 条）→ 都必须 uncertain + unresolved_contradiction',
+      crossJudged, show([dec(dXp), dec(dXn)]))
+  } else {
+    skip(CAT.GAP, '3S-H5',
+      '裁决2-③：跨证据同范围冲突 → uncertain / unresolved_contradiction',
+      `待实现（已知缺口）：本轮实现没有跨证据比对层，两条各自独立判为 ${show([dec(dXp), dec(dXn)])}`)
+  }
+  check(CAT.SELF, '3S-H5t',
+    '缺口 tripwire（跨证据比对仍**待实现**）：两条同范围互斥证据各自独立判定、**没有任何一条**落 unresolved_contradiction（实测 = valid / irrelevant·ADVERSE_ONLY，且 refreshRefs 只把支持那条计入 count）—— 本条一旦转红，说明实现补上了跨证据层，请把 3S-H5 从"跳过"改回硬断言',
+    !crossJudged
+    && [dXp, dXn].every((d) => !d?.__err && String(d?.reason ?? '') !== UR.UNRESOLVED_CONTRADICTION)
+    && xRefs.length === 2 && xRefs.every((r) => String(r?.reason ?? '') !== UR.UNRESOLVED_CONTRADICTION),
+    show([dec(dXp), dec(dXn), xRefs.map((r) => `${r.memory_id}:${r.status}/${r.reason}`)]))
+
+  // ── 第 6 款：只有反向、没有支持 → **不得** mixed_evidence ──
+  seed(db, 'h_adv_only', '我没有耐心')
+  const dAo = evalRef(db, CL, 'h_adv_only')
+  check(CAT.MISMATCH, '3S-H6',
+    `裁决2-②：只有明确反向、**没有**支持事实 → reason **不得**是 mixed_evidence（也**不得**是 unresolved_contradiction）；必须是 irrelevant + reason=${ADVERSE_ONLY}（本条锁 status=irrelevant 且 reason 恰为 ADVERSE_ONLY）`,
+    !dAo?.__err
+    && dAo?.status === ST.IRRELEVANT
+    && dAo?.reason === ADVERSE_ONLY
+    && dAo?.reason !== UR.MIXED_EVIDENCE
+    && dAo?.reason !== UR.UNRESOLVED_CONTRADICTION,
+    `实际=${show(dec(dAo))}`)
+
+  // ── 第 7 款：时间/情境范围**可区分**的正反事实 → 不得仅凭表面冲突判 unresolved_contradiction ──
+  const SCOPED_MEM = '我周一到周五很有耐心，但周末没有耐心'
+  seed(db, 'h_scoped', CL, SCOPED_MEM)
+  const dSc = evalRef(db, CL, 'h_scoped')
+  const frSc = (() => { try { return C.fragmentRelation(CL, `${CL}\n${SCOPED_MEM}`) } catch (e) { return { __err: String(e?.message ?? e) } } })()
+  check(CAT.MISMATCH, '3S-H7',
+    '裁决2-②补充：时间/情境范围**可区分**的正反事实（"周一到周五很有耐心 / 周末没有耐心"）**不得**仅凭表面冲突判 unresolved_contradiction（前置：该证据里确实**并存**支持片段与反向片段，否则这条测的是空的）',
+    !frSc?.__err && Number(frSc?.support) > 0 && Number(frSc?.negation) > 0
+    && !dSc?.__err && String(dSc?.reason ?? '') !== UR.UNRESOLVED_CONTRADICTION,
+    `fragments=${show(frSc)} 实际=${show(dec(dSc))}`)
+
+  // ── 第 8 款：取消无条件否定优先 —— 支持片段不得被反向片段简单覆盖 ──
+  seed(db, 'h_priority', CL, '我没有耐心')   // 支持片段 + 反向片段（同一证据）
+  const dPri = evalRef(db, CL, 'h_priority')
+  check(CAT.MISMATCH, '3S-H8',
+    `裁决2（取消"否定优先"）：同一证据内"支持片段 + 反向片段"不得被反向片段简单覆盖 —— 结果必须是 uncertain/${UR.MIXED_EVIDENCE}，**不得**是 irrelevant/${ADVERSE_ONLY}（"见了否定就判矛盾/判无关、不看有没有支持事实"正是被取消的旧口径）`,
+    !dPri?.__err
+    && dPri?.status === ST.UNCERTAIN
+    && dPri?.reason === UR.MIXED_EVIDENCE
+    && dPri?.status !== ST.IRRELEVANT
+    && dPri?.reason !== ADVERSE_ONLY,
+    `实际=${show(dec(dPri))}`)
+
+  // ── 第 9 款：原因码 / facts 片段（fragments）/ 主原因 **自洽** ──
+  // 实现只给**单一** reason，因此按人类允许的第二种判法：断言出参 fragments 与原因码互相自洽，
+  // 且"主原因"是单一非空字符串（不得靠多原因并列含糊过去）。
+  const FR = (claimText, memText) => { try { return C.fragmentRelation(claimText, memText) } catch (e) { return { __err: String(e?.message ?? e) } } }
+  const H9 = [
+    ['只有反向', dAo, FR(CL, '我没有耐心')],
+    ['支持+反向（否定型）', dMn, FR(CL, `${CL}\n我没有耐心`)],
+    ['支持+反向（方向型）', dMd, FR(DIR, `${MEM_DIR_SAME}\n${MEM_DIR_CONFLICT}`)],
+  ].map(([k, d, fr]) => {
+    if (!d || d.__err || !fr || fr.__err) return { k, ok: false, why: '缺出参（抛错/未返回）' }
+    const echo = JSON.stringify(d.fragments ?? null)
+    const recomputed = JSON.stringify(fr ?? null)
+    const reasonOk = d.reason === ADVERSE_ONLY
+      ? (fr.verdict === 'adverse_only' && Number(fr.support) === 0 && Number(fr.negation) >= 1)
+      : d.reason === UR.MIXED_EVIDENCE
+        ? (fr.verdict === 'mixed' && Number(fr.support) >= 1 && (Number(fr.negation) >= 1 || Number(fr.dirConflict) >= 1))
+        : false
+    const mainReasonOk = typeof d.reason === 'string' && d.reason.length > 0 && !String(d.reason).includes(',') && !String(d.reason).includes('|')
+    return { k, ok: echo === recomputed && reasonOk && mainReasonOk, why: show({ reason: d.reason, fragments: d.fragments, recomputed: fr }) }
+  })
+  check(CAT.MISMATCH, '3S-H9',
+    '裁决2-④（一致性）：原因码、事实片段（fragments）与**主原因**必须自洽 —— 同一入参重算 fragmentRelation 与决策出参里的 fragments 逐字段相等；且 reason=ADVERSE_ONLY ⇒ verdict=adverse_only/support=0/negation≥1，reason=mixed_evidence ⇒ verdict=mixed/support≥1 且（negation≥1 或 dirConflict≥1）；主原因必须是**单一非空**字符串',
+    H9.every((x) => x.ok),
+    show(H9.map((x) => [x.k, x.ok, x.why])))
+
+  // ── 第 10 款（裁决 1 的"必须单独报告"）：not_evaluable 的数量/比例/排除原因可单独报告 ──
+  const rep = (() => {
+    const r = refresh(db, CL, [], [{ memory_id: 'h_valid' }, { memory_id: 'h_not_eval' }], { at: iso(T_A) })
+    if (r?.__err) return { __err: r.__err }
+    const refs = Array.isArray(r?.refs) ? r.refs : []
+    const excluded = refs.filter((x) => String(x?.status ?? '') === ST.NOT_EVALUABLE)
+    const dsOf = (s) => { try { return C.toAuthoritative(s)?.decision_state } catch { return undefined } }
+    return {
+      count: Number(r?.count),
+      total: refs.length,
+      excluded: excluded.length,
+      ratio: refs.length ? excluded.length / refs.length : null,
+      reasons: excluded.map((x) => x?.reason),
+      excludedDecisionStates: excluded.map((x) => dsOf(x?.status)),
+      excludedInCount: excluded.filter((x) => x?.status === ST.VALID).length,
+    }
+  })()
+  check(CAT.MISSING, '3S-H10',
+    '裁决1（"必须单独报告数量/比例/排除原因"）：1 条 valid + 1 条 not_evaluable 的引用集合里，not_evaluable 必须**可被单独数出来**（excluded=1、比例=0.5、原因=TEXT_UNREADABLE 保留），同时**不进** evidence_count（count=1）且其 decision_state 为 null —— "排除分母"≠"静默消失"',
+    !rep.__err && rep.count === 1 && rep.total === 2 && rep.excluded === 1
+    && Math.abs(Number(rep.ratio) - 0.5) < 1e-12
+    && rep.reasons.every((x) => x === 'TEXT_UNREADABLE')
+    && rep.excludedDecisionStates.every((x) => x === null)
+    && rep.excludedInCount === 0,
+    show(rep))
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 15. lo / hi **±0.05 六点夹具**（人类验收阻塞项）
+//   旧夹具只有 0 / 0.25 / 0.5 / 0.75 / 1（步长 0.25）：阈值整体挪 0.05 时**行为断言零红**，
+//   等于"边界语义"根本没被守住（3S-2 只靠注入精确值，不检验**默认**常量是否被挪动）。
+//   做法：用一条 21 字 / 20 个互不相同 bigram 的句子，证据取它的前 k+1 个字 ⇒ 覆盖率**恰好 k/20**，
+//   于是 lo-0.05 / lo / lo+0.05 / hi-0.05 / hi / hi+0.05 六个点都能精确造出（0.05 一格）。
+//   六个目标比例由导出常量 LO / HI 推出 —— 仍然**不把数字写成设计规定**（§四）。
+// ════════════════════════════════════════════════════════════════════
+const SPLIT_CLAIM = '春风又绿江南岸何时照我还乡山重水复柳暗花明'   // 21 字（无方向词/无否定词）
+{
+  const SPLIT_N = (() => { try { return C.tokensOf(SPLIT_CLAIM).length } catch { return NaN } })()
+  const targets = [LO - 0.05, LO, LO + 0.05, HI - 0.05, HI, HI + 0.05].map((t) => Number(Number(t).toFixed(4)))
+  const sliceFor = (t) => SPLIT_CLAIM.slice(0, Math.round(t * SPLIT_N) + 1)
+  const measured = targets.map((t) => { try { return Number(C.relevanceOf(SPLIT_CLAIM, sliceFor(t)).ratio) } catch { return NaN } })
+  const exact = targets.map((t) => Number.isInteger(Math.round(t * SPLIT_N)) && Math.abs(t * SPLIT_N - Math.round(t * SPLIT_N)) < 1e-6)
+  check(CAT.SELF, '3S-T0',
+    `六点夹具标定：长句「${SPLIT_CLAIM}」的 ${show(SPLIT_N)} 个 bigram 上，六个证据切片必须**精确**落在 ${show(targets)}（+5e-3 内；不精确 ⇒ 边界断言退化成"碰巧"，挪 0.05 也不会红）`,
+    Number.isFinite(SPLIT_N) && SPLIT_N >= 20 && exact.every(Boolean)
+    && targets.every((t, i) => Math.abs(measured[i] - t) < 5e-3),
+    `实测=${show(measured)} 期望=${show(targets)} 可整除=${show(exact)} tokens=${show(SPLIT_N)}`)
+
+  const db = freshDb()
+  const ids = targets.map((t, i) => { const id = `t_${i}`; seed(db, id, sliceFor(t)); return id })
+  const ds = ids.map((id) => evalRef(db, SPLIT_CLAIM, id))
+  const decs = ds.map(dec)
+  const BELOW = `${ST.IRRELEVANT}/IRRELEVANT_EVIDENCE`
+  const INBAND = `${ST.UNCERTAIN}/${UR.INSUFFICIENT_EVIDENCE}`
+  const ABOVE = `${ST.VALID}/null`
+  const label = ['lo-0.05', 'lo', 'lo+0.05', 'hi-0.05', 'hi', 'hi+0.05']
+
+  eq(CAT.MISMATCH, '3S-T1', `${label[0]}（r=${show(targets[0])} < lo=${show(LO)}）→ ${BELOW}（低于下界的第一支）`, decs[0], BELOW)
+  eq(CAT.MISMATCH, '3S-T2', `${label[1]}（r=${show(targets[1])} 恰等于 lo）→ ${INBAND}（下界含等号；判成 irrelevant = 把闭区间写成开区间）`, decs[1], INBAND)
+  eq(CAT.MISMATCH, '3S-T3', `${label[2]}（r=${show(targets[2])} 比 lo 高 0.05）→ ${INBAND}（区间内）`, decs[2], INBAND)
+  eq(CAT.MISMATCH, '3S-T4', `${label[3]}（r=${show(targets[3])} 比 hi=${show(HI)} 低 0.05）→ ${INBAND}（区间内；判成 valid = 上界左移）`, decs[3], INBAND)
+  eq(CAT.MISMATCH, '3S-T5', `${label[4]}（r=${show(targets[4])} 恰等于 hi）→ ${INBAND}（上界含等号；判成 valid = 把右端写成开区间）`, decs[4], INBAND)
+  eq(CAT.MISMATCH, '3S-T6', `${label[5]}（r=${show(targets[5])} 比 hi 高 0.05）→ ${ABOVE}（高于上界才 valid，且 reason=null）`, decs[5], ABOVE)
+  check(CAT.MISMATCH, '3S-T7',
+    `六点判定按比例**单调不减**且只在 0.05 的两处交界变档（可达档序 irrelevant→uncertain→valid；变档位置必须恰在 lo-0.05↔lo 与 hi↔hi+0.05 之间）—— 阈值整体挪 0.05 会让变档位置错位，这条必须红`,
+    (() => {
+      const rank = { [ST.IRRELEVANT]: 0, [ST.UNCERTAIN]: 1, [ST.VALID]: 2 }
+      const rs = ds.map((d) => (d && !d.__err ? rank[String(d.status)] : undefined))
+      if (rs.some((x) => x === undefined)) return false
+      const nonDecreasing = rs.every((x, i) => i === 0 || x >= rs[i - 1])
+      const jumps = rs.slice(1).map((x, i) => x !== rs[i])
+      return nonDecreasing && same(jumps, [true, false, false, false, true])
+    })(),
+    show(decs))
+  check(CAT.MISMATCH, '3S-T8',
+    '六点的 ratio 字段如实回填六个精确比例（0.30 / 0.35 / 0.40 / 0.55 / 0.60 / 0.65 这一档，不四舍五入到 0.25 档）——状态对但比例编造同样是错',
+    same(ds.map((d) => (d?.__err ? 'ERR' : Number(d?.ratio))), targets),
+    `实际=${show(ds.map((d) => d?.ratio))} 期望=${show(targets)}`)
+}
+
+// ════════════════════════════════════════════════════════════════════
+// 16. 覆盖表自检 + 汇总（COVERAGE 定义见 §1b，3S-0a 已用它核对"每条要求都有人管"）
 // ════════════════════════════════════════════════════════════════════
 {
   const declared = COVERAGE.flatMap(([, , ids]) => ids)
@@ -940,23 +1259,29 @@ const DETAIL_CONTRADICT = '但我以前说过我不住在杭州，我住在北�
     ID_DUP.length === 0, `重复=${show([...new Set(ID_DUP)])}`)
 }
 
-console.log('\n═══ 覆盖表（§七 要求 ↔ 断言 id；条数随文档 R1 扩写）═══')
+console.log('\n═══ 覆盖表（§七 要求 ↔ 断言 id；条数随文档 R1 扩写；H*/T/S 为人类裁决 1/2 与验收阻塞项）═══')
 for (const [no, what, ids] of COVERAGE) console.log(` ${String(no).padStart(2)}. ${what}\n     → ${ids.join(' ')}`)
 console.log(`\n═══ 按类别统计 ═══`)
 for (const [cat, c] of BY_CAT) console.log(` ${cat}：${c.pass} 通过 / ${c.fail} 失败`)
+if (SKIPS.length) {
+  console.log(`\n═══ 已知缺口 / 待实现（显式跳过 ${SKIPS.length} 条：不计通过、不计失败、单独报告）═══`)
+  for (const s of SKIPS) console.log(` ⊘ [${s.cat}] ${s.id} ${s.name}\n     ← ${s.why}`)
+}
 console.log('\n═══ 无法判定的点（已按"实现必须显式声明/能力边界"处理）═══')
 const UNDECIDED = [
   '【已关闭·R1 回写】E-8（方向相反 → `irrelevant` + `direction_conflict`）与 E-3（正文不可读 → `not_evaluable`）**已回写文档**（§〇 修订索引 / §二 / §二.1 / §三 / §七 / §九 / §十 / §十二）。原登记的两条"文档漂移"已失效：3S-3b / 3S-3f / 3S-7f / 3S-7k / 3S-8g 与文档现行口径一致。',
-  '§二 只给 mixed_evidence / unresolved_contradiction 的**语义描述**，没给检测规则；本判据的夹具取最字面口径：5 用「gist 支持 + detail 方向相反」，6 用「片段含显式否定且触及主张关键词」。实现如何归类"否定型反向"与"方向型反向"属实现自由，判据不规定算法。',
-  '【歧义·反向与支持并存】§二.1 禁令 3 与 §十一 情形④ 说"方向相反与支持并存 → 按 `mixed_evidence` 记录"；实现里**显式否定**优先于 mixed（`negation>0` 直接判 `unresolved_contradiction`，见 core/claims.js 的 fragmentRelation ①②）。"支持 + 否定并存"到底落 mixed 还是 unresolved_contradiction，文档两条口径重叠、未给优先级 —— 判据**不锁**该情形（只锁 3S-5b 的"方向型并存 → mixed"与 3S-6b 的"纯否定 → contradiction"，两者不重叠）。',
+  '【已关闭·人类裁决 2（2026-11-10 23:5x）】原登记"支持 + 否定并存到底落 mixed 还是 unresolved_contradiction、文档两条口径重叠未给优先级"已由裁决关闭：**同一证据内**支持+反向 = `mixed_evidence`（3S-6c / 3S-H4 / 3S-H8）；**只有**反向无支持 = `irrelevant` + `ADVERSE_ONLY`（3S-5f / 3S-H6）；**跨证据**同范围冲突才用 `unresolved_contradiction`（3S-H5，待实现）。"否定优先"这一旧优先级被明确取消。',
+  '【已关闭·人类裁决 1（2026-11-10 23:5x）】三字段分离落地：`decision_state`（权威关联性结果）/ `evaluation_status`（是否具备评估条件）/ `evaluation_origin`（历史来源身份，粘性）；`status` 降级为**兼容别名**（= decision_state）。判据在 3S-H1～H3、H10 上锁"not_evaluable 时 decision_state 必须 null、不得伪装成 irrelevant/uncertain、compat 字段不得与之冲突、且必须可单独报告数量/比例/原因"。',
+  '【已知缺口·待实现，3S-H5 跳过】**跨证据同范围冲突** → `uncertain` + `unresolved_contradiction`：本轮实现没有跨证据比对层（每条引用独立判定），实测"支持 1 条 + 反向 1 条" = valid / irrelevant·ADVERSE_ONLY，且 refreshRefs 只把支持那条计入 count。处置 = **跳过并标注**（计入 SKIPS、单独报告），理由：写红会让"A 级全绿"永远不可达；同时用 3S-H5t 的 tripwire 防止跳过变成永久假绿（实现补上跨证据层 ⇒ tripwire 转红 ⇒ 把 3S-H5 改回硬断言）。',
+  '【文档漂移·未回写，判据跟裁决走】`docs/三态判定-接口与迁移方案-v1.md` 尚未回写裁决 1（三字段）与裁决 2（取消否定优先）：§二 仍把 `mixed_evidence`/`unresolved_contradiction` 写成同层并列、§九/§十二 仍只描述 status 单字段。3S-6c / 3S-H1～H9 的期望值取自**人类原文**；文档回写后本条应删除（若文档改回旧口径，只需回退 3S-6c 与 3S-H5～H8）。',
+  '§二 只给 mixed_evidence / unresolved_contradiction 的**语义描述**，没给检测规则；本判据的夹具取最字面口径：4/5/8 用「同一证据内 gist 支持 + detail 反向」，6 用「片段含显式否定且触及主张关键词」。实现如何归类"否定型反向"与"方向型反向"属实现自由，判据不规定算法。',
   '§五 / §十二 未定"重评之后 `evaluation_origin` 是否可变"：判据只锁"旧记录首读 = legacy_binary（3S-8d）、粘性仍为 legacy_binary（3S-8g）、本次新引用 = three_state（3S-8e）"，不规定重评后的取值时机。',
-  '§四：lo / hi / minRatio **都是实验参数、未批准数值** → 判据不锁数字，只锁区间语义（注入 lo/hi）+ "默认 ≡ 导出常量"（3S-2h）+ 0.5 不得当三态门槛（3S-1f）。',
+  '§四：lo / hi / minRatio **都是实验参数、未批准数值** → 判据不锁数字，只锁区间语义（注入 lo/hi）+ "默认 ≡ 导出常量"（3S-2h）+ 0.5 不得当三态门槛（3S-1f）+ **±0.05 六点边界**（3S-T0～T8：六个比例由 LO/HI 推出，阈值挪 0.05 必然变档错位）。',
   '§六.2：作用域检查依赖 context_category，生产路径来源不稳定 → 判据以纯函数注入为主（3S-7 的 scope 相关断言只在注入下可达）。',
   '§六.1：方向识别是规则层（只认「我/她/他/你/对方 + 陪」）→ 判据不要求语义级方向识别（3S-4f 只锁"识别不到按缺失处理"）。',
   '§一：uncertain 与人工标签 boundary 是**映射**不是等价（实现里 BOUNDARY 保留为历史别名）→ 判据只锁三态名与别名关系（3S-0b），不要求 boundary 可被 evaluateRef 产出。',
   '【已关闭·commit 69308b3】3S-4g（方向关系 unknown 支）与「我很少有耐心 → valid」两处当时登记的问题已修：unknown 并入 missing 支、NEG_MARKER_RE 已补 很少/不太/不怎么/几乎不/并不/偶尔才。',
-  '【新发现·红，3S-10i】历史条目归一化**丢字段**：`refreshRefs` 写历史时带 `algorithm_version`（claims.js 约 428-436 行），但下一轮归一化（约 400-410 行的 map）只保留 at/from/to/status/reason/trigger → 再跑一次 maintain 就把上一轮写的 `algorithm_version` **抹掉**（实测：encode/maintain 三条条目 av 全缺）。按 A-151（重评必须记录算法版本）与 §十二（历史状态不得覆盖或删除）应为红。**一行修法已实测**：归一化里补 `algorithm_version: h?.algorithm_version ?? null` → 10i 转绿、其余 85 条不变。',
-  '【风险·词表边界，未列为红】否定/弱化表达仍靠固定词表：`并非没有耐心`（"并非"不在词表，而"并不是没有"在）会被判 `unresolved_contradiction`。判据的 3S-5e 用"我并不是没有耐心"（文档四类情形的标准写法），不替实现扩词表；"并非/算不上/谈不上"等是否纳入属裁决项。',
+  '【已关闭·commit e071a61】3S-10i（历史条目归一化丢 `algorithm_version`）已修：归一化补 `algorithm_version: h?.algorithm_version ?? null`，本条现为绿（重跑 maintain 后 audit 字段仍在条目上）。',
   '【口径来源】3S-3b / 3S-7f 的期望值来自人类裁决 E-8 / E-3，§七 第 3 条原文写的是 `uncertain` —— R1 已在 §七 第 3 条下加注"现行口径按 E-8 执行、原文保留"，判据与现行口径一致；若人类重申原文，只需回退这两条断言。',
 ]
 for (const u of UNDECIDED) console.log(` · ${u}`)
@@ -964,5 +1289,6 @@ if (FAILS.length) {
   console.log('\n═══ 失败明细 ═══')
   for (const f of FAILS) console.log(` ✗ [${f.cat}] ${f.id} ${f.name}${f.detail ? `  ← ${f.detail}` : ''}`)
 }
+console.log(`\n已知缺口跳过：${SKIPS.length} 条（不计通过、不计失败，明细见上）`)
 console.log(`\n结果：${CNT.pass} 通过 / ${CNT.fail} 失败`)
 process.exit(CNT.fail ? 1 : 0)

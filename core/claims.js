@@ -271,10 +271,11 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
     if (d === 'conflict') { dirConflict += 1; continue }
     if (r >= hi && !neg) support += 1
   }
-  // ① 显式否定主张核心谓词 → 未解决矛盾（优先于 mixed：这是"明确矛盾"，不是"混合"）
-  if (negation > 0) return { verdict: 'contradiction', support, dirConflict, negation }
-  // ② 同一证据内既有支持片段、又有方向相反片段 → 混合证据
-  if (support > 0 && dirConflict > 0) return { verdict: 'mixed', support, dirConflict, negation }
+  // 裁决 2（2026-11-10 23:5x）：**取消"否定优先"**，按证据结构分：
+  // ① 同一证据内**既有实际支持片段、又有反向片段**（含显式否定或方向相反）→ mixed_evidence
+  if (support > 0 && (negation > 0 || dirConflict > 0)) return { verdict: 'mixed', support, dirConflict, negation }
+  // ② 只有反向、没有支持 → 按事实关系判 irrelevant（**不得**判 mixed）
+  if (support === 0 && negation > 0) return { verdict: 'adverse_only', support, dirConflict, negation }
   // ③ 只有方向相反片段 → 交给上层（E-8：irrelevant + direction_conflict）
   if (support === 0 && dirConflict > 0) return { verdict: 'conflict_only', support, dirConflict, negation }
   return { verdict: 'none', support, dirConflict, negation }
@@ -288,6 +289,30 @@ export function subjectMismatch(claimText, fragment) {
   return Boolean(a && b && a !== b)
 }
 
+
+/** 人类裁决（2026-11-10 23:5x）：三个维度分开，不得挤进一个枚举 */
+export const EVALUATION_STATUS = Object.freeze({ EVALUABLE: 'evaluable', NOT_EVALUABLE: 'not_evaluable' })
+
+/** 把内部状态映射成权威三元组（decision_state / evaluation_status / status 兼容别名） */
+export function toAuthoritative(status) {
+  const s = String(status ?? '')
+  if (s === REF_STATUS.NOT_EVALUABLE) {
+    // 裁决 1：not_evaluable 时 decision_state 必须为 null，且**不得**伪装成 irrelevant/uncertain
+    return { decision_state: null, evaluation_status: EVALUATION_STATUS.NOT_EVALUABLE, status: REF_STATUS.NOT_EVALUABLE }
+  }
+  if (s === REF_STATUS.UNAVAILABLE || s === REF_STATUS.INVALID) {
+    // 引用不可用：不进入三态分类，也不算"可评估"
+    return { decision_state: null, evaluation_status: EVALUATION_STATUS.NOT_EVALUABLE, status: s }
+  }
+  return { decision_state: s, evaluation_status: EVALUATION_STATUS.EVALUABLE, status: s }
+}
+
+/** 对外入口：在三元组（decision_state / evaluation_status / status 兼容）之上求值 */
+export function evaluateRef(...args) {
+  const raw = evaluateRefRaw(...args)
+  return { ...raw, ...toAuthoritative(raw.status) }
+}
+
 /** 把 refValidityOf 的失败原因映射到 v2 状态 */
 function statusOfInvalidReason(reason) {
   const r = String(reason ?? '')
@@ -299,7 +324,7 @@ function statusOfInvalidReason(reason) {
  * 重新评估**单条**引用尝试的当前状态（纯读，不写库）。
  * @returns {{ memory_id:string, status:string, reason:string|null, ratio:number|null }}
  */
-export function evaluateRef(db, claimText, memoryId, {
+function evaluateRefRaw(db, claimText, memoryId, {
   lo = RELEVANCE_LOWER_BOUND_EXPERIMENTAL,
   hi = RELEVANCE_UPPER_BOUND_EXPERIMENTAL,
   claimScope = null,
@@ -342,8 +367,9 @@ export function evaluateRef(db, claimText, memoryId, {
   if (fr.verdict === 'mixed') {
     return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.MIXED_EVIDENCE, ratio: null, fragments: fr, decision_model: 'three_state' }
   }
-  if (fr.verdict === 'contradiction') {
-    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.UNRESOLVED_CONTRADICTION, ratio: null, fragments: fr, decision_model: 'three_state' }
+  if (fr.verdict === 'adverse_only') {
+    // 裁决 2：只有明确反向证据、没有支持事实 → 通常 **irrelevant**（不得仅因"显式否定"判 mixed）
+    return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'ADVERSE_ONLY', ratio: null, fragments: fr, decision_model: 'three_state' }
   }
 
   // 层 1b：作用域覆盖（有界主张）
@@ -481,7 +507,71 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
     })
     if (now.status === REF_STATUS.VALID) seenValid.add(mid)
   }
-  return { refs, count: seenValid.size }
+  // 裁决 2026-11-11：跨证据矛盾（同一 claim 的引用集合内）—— 可能把某些 adverse 引用降级为 uncertain
+  const cross = resolveCrossEvidence(refs)
+  const finalRefs = cross.refs
+  const finalCount = finalRefs.filter((r) => (r.decision_state ?? r.status) === REF_STATUS.VALID).length
+  return { refs: finalRefs, count: finalCount, cross_evidence_trace: cross.trace }
+}
+
+
+/**
+ * 跨证据矛盾判定（裁决 2026-11-11）：
+ *   · 范围严格限定为**同一 claim 的引用集合**，不做全局记忆间的任意矛盾搜索；
+ *   · 只有**同一适用范围**（context_category 相同，或都未标）下存在无法同时成立的事实，才算候选矛盾；
+ *   · 不同时间/情境/程度可同时成立 → **不得**判矛盾；
+ *   · 来源不可靠、事实身份不清、范围不足 → **不得**强行判明确矛盾；
+ *   · 输出 uncertain + unresolved_contradiction，并**保留可追溯信息**（不只是一个字符串）。
+ *
+ * 输出：{ changed: boolean, refs, trace }
+ */
+export function resolveCrossEvidence(refs = []) {
+  const list = Array.isArray(refs) ? refs : []
+  const scopeKeyOf = (r) => String(r?.context?.context_category ?? '∅')
+  const isSupport = (r) => r?.decision_state === 'valid' || r?.status === REF_STATUS.VALID
+  const isAdverse = (r) => String(r?.reason ?? '') === 'ADVERSE_ONLY' || String(r?.reason ?? '') === UNCERTAIN_REASON.DIRECTION_CONFLICT
+  const sourceOk = (r) => (r?.context?.source_reliability ?? null) !== 'unverified'
+
+  const trace = []
+  let changed = false
+  const next = list.map((r) => ({ ...r }))
+
+  for (let i = 0; i < next.length; i += 1) {
+    const a = next[i]
+    if (!isSupport(a) || !sourceOk(a)) continue
+    for (let j = 0; j < next.length; j += 1) {
+      if (i === j) continue
+      const b = next[j]
+      if (!isAdverse(b)) continue
+      // 适用范围必须相同（不同情境可同时成立 → 不得判矛盾）
+      if (scopeKeyOf(a) !== scopeKeyOf(b)) { trace.push({ pair: [a.memory_id, b.memory_id], verdict: 'different_scope_not_contradiction', scope: [scopeKeyOf(a), scopeKeyOf(b)] }); continue }
+      // 来源不可靠 / 事实身份不清 → 不强行判矛盾
+      if (!sourceOk(b)) { trace.push({ pair: [a.memory_id, b.memory_id], verdict: 'source_unverified_not_contradiction' }); continue }
+      if (String(b?.fact_identity?.independence_status ?? '') === 'same_event_restatement') { trace.push({ pair: [a.memory_id, b.memory_id], verdict: 'same_fact_not_contradiction' }); continue }
+      // 同一范围内支持与反向无法同时成立 → 候选矛盾
+      next[j] = {
+        ...b,
+        status: REF_STATUS.UNCERTAIN,
+        decision_state: 'uncertain',
+        evaluation_status: 'evaluable',
+        reason: UNCERTAIN_REASON.UNRESOLVED_CONTRADICTION,
+        cross_evidence: {
+          compared_with: [a.memory_id, b.memory_id],
+          scope: scopeKeyOf(a),
+          verdict: 'same_scope_unresolvable_conflict',
+          support_ref: a.memory_id,
+          adverse_ref: b.memory_id,
+          basis: 'support 与 adverse 在同一 context_category 内无法同时成立',
+        },
+        status_history: Array.isArray(b.status_history)
+          ? [...b.status_history, { at: b.last_checked_at ?? null, from: b.status ?? null, to: 'uncertain', status: 'uncertain', reason: UNCERTAIN_REASON.UNRESOLVED_CONTRADICTION, trigger: 'cross_evidence', algorithm_version: RELEVANCE_ALGORITHM_VERSION }]
+          : b.status_history,
+      }
+      trace.push({ pair: [a.memory_id, b.memory_id], verdict: 'contradiction_marked', scope: scopeKeyOf(a) })
+      changed = true
+    }
+  }
+  return { changed, refs: next, trace }
 }
 
 /** 从已存的 refs 记录里取出"当前计入"的记忆 id（供告警/诊断用） */
