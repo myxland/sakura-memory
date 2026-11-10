@@ -43,7 +43,17 @@ export function tokensOf(text) {
  * 阈值 0.5：**claim 里过半的语义片段必须在证据里出现**，否则视为"无关证据"。
  * 这不是语义相似度模型——它是"可复算的下界"，宁可严一点（判据作者要求"关联性不能用去重代替"）。
  */
-export function relevanceOf(claimText, memoryText, { minRatio = 0.5 } = {}) {
+/**
+ * ⚠️ 裁决 R8-5（2026-11-10）：**0.5 不是正式阈值**，只是**实验参数**。
+ *   · 正式口径：关联性**必须通过**，但第一版不规定"未经验证的固定数值阈值"；
+ *   · 0.5 保留为实验值、记录测试结果，**不得作为正式验收依据**（判据不得把它当设计规定）；
+ *   · 证据**数量**阈值（≥3 条）与关联性阈值是**两种不同规则**，不得互相替代；
+ *   · 后续用标注样本 + 误激活率 / 漏激活率 / 边界案例校准后，再提交正式裁决。
+ * 因此这里导出的是"实验默认值"，名字里带 EXPERIMENTAL，避免被当成文档口径引用。
+ */
+export const RELEVANCE_MIN_RATIO_EXPERIMENTAL = 0.5
+
+export function relevanceOf(claimText, memoryText, { minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
   const claim = tokensOf(claimText)
   if (claim.length === 0) return { ok: false, ratio: 0, hit: [], need: 0 }
   const mem = new Set(tokensOf(memoryText))
@@ -85,7 +95,7 @@ export function refValidityOf(db, memoryId) {
  * 按 refs **重算**有效证据（激活时用这个，不信任 evidence_count 历史值）。
  * @returns {{ valid: object[], invalid: object[], distinctMemoryIds: string[], count: number }}
  */
-export function deriveEvidence(db, claimText, refs = [], { minRatio = 0.5 } = {}) {
+export function deriveEvidence(db, claimText, refs = [], { minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
   const list = Array.isArray(refs) ? refs : []
   const valid = []
   const invalid = []

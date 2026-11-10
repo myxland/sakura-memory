@@ -715,6 +715,15 @@ export function backupRetentionDays(env = process.env) {
 }
 
 /** 备份是否仍在保留期内（→ 回执应为 pending_backup_expiry） */
+/**
+ * §10.4 删除回执：这条**删除**是否仍在备份保留期内（决定回执停在 pending_backup_expiry 还是可清理）。
+ *
+ * ⚠️ 与 `backup.backupAgeState` 的分工（裁决 R8-4 去重核查，**两者不是重复实现**）：
+ *   · 本函数问的是「**删除**发生后多久了」→ 判据是 `elapsed < days`（**严格小于**才"仍在保留期"）
+ *   · backupAgeState 问的是「这份**备份**多老了」→ 判据是 `days > limit`（**超过才算超期、不得用于恢复**）
+ *   两者共用同一个保留期常量（唯一真源 = `BACKUP_RETENTION`），但边界方向相反、被问的对象不同：
+ *   删除侧"到期即出保留期"，备份侧"到期才算不可用" —— 第 30 天时：删除侧已出保留期、备份侧仍可用。
+ */
 export function withinBackupRetention(deletedAtMs, nowMs, env = process.env) {
   const days = backupRetentionDays(env)
   const elapsed = (Number(nowMs) - Number(deletedAtMs)) / 86400000

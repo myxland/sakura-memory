@@ -323,12 +323,25 @@ export function tierOf(strengthOrObj) {
  */
 export const PRECISION_TIERS = Object.freeze(['quote', 'detail', 'gist'])
 
+/**
+ * 召回三档的**顺序唯一来源**（裁决 R8-4 去重核查）：
+ * `nextTier` 原来把 `normal→reduced→fuzzy` 的顺序**内联**在函数体里，
+ * 与 `TIER` 对象构成"同一顺序两处表达"。这里显式导出顺序，`nextTier` 从它派生。
+ *
+ * 注意与 `tierOf` 的分工（两者**不是重复实现**，语义不同）：
+ *   · `tierOf(strength)`：**分类** —— 给定强度分值落在哪一档（normal/reduced/fuzzy）
+ *   · `nextTier(tier)` ：**迁移** —— 给定当前档位，下一档是什么（覆盖 precision 与 recall 两个轴）
+ */
+export const TIER_ORDER = Object.freeze([TIER.NORMAL, TIER.REDUCED, TIER.FUZZY])
+
 export function nextTier(tier) {
   const t = typeof tier === 'object' && tier !== null ? (tier.tier ?? tier.precision ?? tier.level) : tier
+  // precision 轴：quote → detail → gist → null（顺序来自 PRECISION_TIERS）
   const i = PRECISION_TIERS.indexOf(String(t))
   if (i >= 0) return i + 1 < PRECISION_TIERS.length ? PRECISION_TIERS[i + 1] : null
-  if (t === TIER.NORMAL) return TIER.REDUCED
-  if (t === TIER.REDUCED) return TIER.FUZZY
+  // 召回档轴：normal → reduced → fuzzy → null（顺序来自 TIER_ORDER，**不再内联**——去重核查 R8-4）
+  const j = TIER_ORDER.indexOf(String(t))
+  if (j >= 0) return j + 1 < TIER_ORDER.length ? TIER_ORDER[j + 1] : null
   return null
 }
 
