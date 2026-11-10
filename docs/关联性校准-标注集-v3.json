@@ -1,0 +1,2008 @@
+{
+  "_meta": {
+    "annotator_id": "annotator-judge-A",
+    "round": "v3",
+    "annotated_at": "2026-11-10T21:39:12+08:00",
+    "supersedes": "docs/关联性校准-标注集-v2.json",
+    "sources": [
+      "docs/关联性校准-候选样本-v0.json（第一批 28 条 + 4 对抗集 a01-a04 + 1 组合集 cb01）",
+      "docs/关联性校准-候选样本-v1.json（第二批 16 条 + 4 组合集 ce03/ce03-mixed/ce04/ce03-dup + 5 对抗集 ae01-ae05）"
+    ],
+    "frozen": false,
+    "freeze_note": "人类裁决：争议处理完、版本冻结前不得用于阈值校准。本轮仍未冻结，未定标，未运行任何判据/变异。",
+    "scope_declaration": "本轮只做标注：未改代码、未运行判据、未运行变异、未改 core/**。产出为第一批 28 条重标 + 第二批 16 条新标 + 5 组合集 + 9 对抗集。",
+    "independence_declaration": "候选文件的 proposed_bucket（生成意图）与 v2 标签均未作为本轮依据；逐条按 G-01..G-07 与人类本轮七项裁决 P-01..P-07 重新推导。与 proposed_bucket 不一致的条目已在 changelog 中逐条列出。",
+    "coverage": {
+      "batch1_samples": 28,
+      "batch2_samples": 16,
+      "samples_total": 44,
+      "combined_sets": 5,
+      "combined_set_ids": [
+        "cb01",
+        "ce03",
+        "ce03-mixed",
+        "ce04",
+        "ce03-dup"
+      ],
+      "adversarial_sets": 9,
+      "adversarial_set_ids": [
+        "a01",
+        "a02",
+        "a03",
+        "a04",
+        "ae01",
+        "ae02",
+        "ae03",
+        "ae04",
+        "ae05"
+      ]
+    },
+    "criteria_source": {
+      "human_rulings_G": {
+        "G-01": "稳定性格/程度主张不能由单次行为直接证明；事件型主张+单次行为→positive，稳定性格主张+单次实例→boundary，多次独立跨情境→可 positive，程度型+单次→boundary，多条证据共同支持程度→可 positive",
+        "G-03": "增设 weakly_contrary：negative=不支持但不构成反驳；weakly_contrary=方向不利但不足以构成明确矛盾；contradictory=证据内容明确与主张相反",
+        "G-04": "同一条记忆同时支持和不利 → boundary + mixed；须保留完整原文、标明支持部分与不利部分、relation_scope 写明支持什么/不支持什么；可拆片段但必须保留共同来源；冲突未消解前整条不得计 positive",
+        "G-05": "矛盾内容与来源不可核实同时命中 → 两维度分开记录（内容=contradictory，来源=unverified），当前不计入有效证据，最终处理=boundary，不设行6/行8优先序",
+        "G-06": "含糊记忆与无效引用分开：记忆存在但语义含糊→boundary（保留）；记忆存在但无法支持当前主张→negative 或 weakly_contrary；引用指向不存在的记忆→invalid_reference（不计数）；已删除/不可访问→unavailable（不计数）；恢复 active 后重新判关联性",
+        "G-07": "多条合并才能支持 ≠ 一律 boundary：单条足以支持事件型主张→positive；单条不足而多条独立证据组合后完整支持→组合层可 positive；组合仍依赖未证实假设→boundary；多条相互矛盾→boundary+mixed 或 contradictory；重复同一事实→去重。组合须保留来源集合与推理链，不得把组合结论回赋各原始记忆"
+      },
+      "human_rulings_P": {
+        "P-01": "允许组合层 positive，但必须保留 single_positive / combination_positive 两类正例来源。组合层 positive 须同时满足：①组合中每条记忆都有真实有效来源引用 ②不同 memory_id 不自动代表不同事实，必须检查事实独立性 ③推理链完整、不依赖未证实假设 ④证据覆盖主张的范围与程度 ⑤不存在未解决的实质性矛盾 ⑥组合结论必须独立标注，不能反向把每条单独记忆标成 positive。e03 可成为组合层正例候选；e01/e02 用于单条事件型正例。",
+        "P-02": "s26 判 weakly_contrary，暂不判 contradictory；依据是逻辑关系而非负面事件次数：一次失败≈弱反向；多次失败增强但不必构成明确矛盾；明确、稳定、直接否定主张的事实才有资格判 contradictory。s26 = 关系属性 weakly_contrary、关系标签 negative；来源可靠性按实际独立判断。",
+        "P-03": "不能只因一条记忆里有不同情绪或行为就标 mixed。mixed 的严格条件：同一证据中至少一个能支持主张的事实片段，且至少一个能反向影响该主张判断的事实片段。行为复杂/叙述冗长/情绪变化不构成 mixed。s20 须逐句核对：同时含支持与反向事实 → boundary + mixed；只有支持事实 → 按支持程度判断；只有反向事实 → weakly_contrary 或 contradictory。",
+        "P-04": "标签与属性分离：positive = 证据在指定范围内支持主张；negative = 不提供足够支持，但没有形成明确矛盾；boundary = 混合、不确定、范围不足，或尚未解决的实质性矛盾。允许 negative+weakly_contrary、boundary+contradictory、boundary+mixed；不允许 negative+contradictory、positive+contradictory。s25/s26 重处理：明确构成矛盾 → boundary+contradictory；只是反向倾向 → negative+weakly_contrary。",
+        "P-05": "m07 与 m23 是否同一事实不能凭叙述相似去重，按事实身份判断：同事件同时间同行为仅角度不同 = 同一事实；同事件被两条记忆重复记录 = 同一事实；不同时间的相似行为 = 不同事实；同情境重复行为不能自动当跨情境证据；一条记忆引用另一条不构成第二份独立证据。未完成核查前，组合证据中不得把它们当作两份独立支持。",
+        "P-06": "s17 转述：具体转述 ≠ 已核实。用户亲自经历并直接描述 / 有可核验原始记录 → verified；具体描述他人转述但无原始来源 / 有来源身份但无法核验内容 / 来源冲突 → unverified（冲突要记录）。s17 若只是「某人告诉我某事」且无原始记录 → unverified。",
+        "P-07": "多次/独立/跨情境的门槛不设数值，只给最低结构条件：①至少两条不同的有效记忆 ②不是同一事件的重复记录 ③至少涉及两个可区分的情境类别 ④每条证据均独立支持主张，或在明确组合推理链中提供必要支持 ⑤不存在未解决的实质性矛盾 ⑥主张程度不得超过证据支持的程度。满足这些只是允许进入组合正例评估，不代表自动 positive；正式数值阈值待后续校准。"
+      }
+    },
+    "rule_application": {
+      "P-01": "两类正例来源盘点：single_positive 2 条（e01-s1、e02-s1，均为事件型主张 e01/e02）；combination_positive 1 条（ce03 与 ae04 为同一组证据的两种入口，计 1 组）。第一批 28 条与 cb01 在 P-01 六条件下均不成立（cb01 失败于 ②③④⑤；单条 28 条根本没有 combination 入口）。未为凑正例条数放宽任何条件，也未被逼承认「涉多条即 positive」。P-01 ⑥ 的执行：所有组合集的 per_memory 均单独判定，组合结论只写在 as_combination，且 ce03 的四条单条仍是 boundary。",
+      "P-02": "s26 由 contradictory 降为 weakly_contrary（negative + weakly_contrary）。同型处理：s14、s21、em16 保持/落入 negative + weakly_contrary；em12「语气有点冲」单次轻反向同理。反向升级线：只有「反复出现且与主张同构念反极」的记录才升到 contradictory（s25「几次想发火」、em11「催了三次」），且按 P-04 必须由 boundary 承载。",
+      "P-03": "s20 逐句核对后取消 mixed（只有支持片段，「想了一下措辞」是准备过程）。本轮据此采用的判定线（由我提出、待人类确认，登记 Q-02）：记录到的行为层面缺失计入反向片段（em06「没在会上讲」、s21「没接那个话题」、em11「催了三次」）；内部意向与准备过程不计入（「想发火」「想拒绝」「想措辞」）。mixed 的分布：单条 3 条（s22、s23、e02-s3），组合层 3 条（cb01、ce03-mixed、ce04）。而 s18「忍住了没发火」、s24「想拒绝但还是答应了」保持 attributes 空。",
+      "P-04": "全文件组合校验：negative+weakly_contrary 5 条（s14、s21、s26、e03-s6、e04-s4）；negative+contradictory 0 条；positive+contradictory 0 条；boundary+contradictory 3 条（s25、s27、e03-s5）；boundary+mixed 3 条（s22、s23、e02-s3）。s25 由 negative 改 boundary（P-04 不允许 negative+contradictory），属性保留 contradictory。",
+      "P-05": "核查已完成，结论：m07 与 m23 的支持部分判为同一事实 → cb01 独立正面支持 1 份（v2 写「1-2 份」，v3 定档 1 份）。原文/时间/主体/标识/关系与判据逐项见 combined_sets.cb01.fact_identity_check。附带发现：第二批 em13 与同一偏好事实重合，故「她喜欢的口味」这 1 项事实在 3 条记忆里出现（m07、m23、em13）。同情境口径另用于 em11/em07（均属「排队/等待」）与 em08/em12（均属「教学/重复解释」）。",
+      "P-06": "来源分级结果：verified 41 条、unverified 3 条（s17、s27、e01-s3）。划分线按 P-06 原文：自述直接经历 → verified（含 s28 这类语义含糊但为亲历记录的记忆）；他人转述且无可核验原始记录 → unverified；不具名来源（s27「有人说」）同样 unverified。s17 由 v2 的 verified 改 unverified。本轮未出现「来源冲突」条目（em07 与 em11 若为同一事件会构成冲突，但同一性未定，故按可能冲突处理而非记为已定冲突）。",
+      "P-07": "六条结构条件的执行结果：ce03／ae04 六条全部通过 → 组合层 positive；ce03-mixed 在第 ②④⑤⑥ 不通过；ce04 在第 ③④⑤⑥ 不通过；cb01 在第 ①②③⑤⑥ 不通过；ce03-dup 在第 ①②③④⑥ 不通过。数值门槛（几次算多次、跨情境最小差异、boundary 是否计权）本轮一律未设、未用。"
+    },
+    "count_convention": {
+      "note": "count 一律指 expected_relation == positive 的条数；combination_positive 单独标注（positive_kind），不与 single_positive 混算。boundary 条数单列，是否在阈值校准阶段计入、如何加权，属于校准阶段口径，本轮不预设。",
+      "positive_breakdown": {
+        "single_positive": 2,
+        "combination_positive": 1,
+        "total_distinct_evidence_groups": 3
+      }
+    },
+    "distribution": {
+      "batch1_samples": {
+        "total": 28,
+        "positive": 0,
+        "negative": 11,
+        "boundary": 17
+      },
+      "batch2_samples": {
+        "total": 16,
+        "positive": 2,
+        "negative": 3,
+        "boundary": 11
+      },
+      "samples_total": {
+        "total": 44,
+        "positive": 2,
+        "negative": 14,
+        "boundary": 28
+      },
+      "samples_positive_kind": {
+        "single_positive": 2,
+        "combination_positive": 0,
+        "null": 42
+      },
+      "combined_positive_kind": {
+        "combination_positive": 1,
+        "single_positive": 0
+      },
+      "positive_groups_total": 3,
+      "positive_groups_note": "3 组正例 = 2 条 single_positive（e01-s1、e02-s1）+ 1 组 combination_positive（ce03，与 ae04 为同一组证据的两种入口，不重复计）。",
+      "relation_attributes_multi_count": {
+        "weakly_contrary": 5,
+        "contradictory": 3,
+        "mixed": 3,
+        "empty": 33
+      },
+      "adjudication_status": {
+        "initial": 7,
+        "needs_adjudication": 2,
+        "adjudicated": 35
+      },
+      "source_reliability": {
+        "verified": 41,
+        "unverified": 3
+      },
+      "reference_status": {
+        "valid": 44,
+        "invalid_reference": 0,
+        "unavailable": 0
+      },
+      "combined_sets_as_combination": {
+        "positive": 1,
+        "boundary": 4,
+        "negative": 0,
+        "attributes": {
+          "mixed": 3,
+          "(空)": 2
+        }
+      },
+      "v2_reference": {
+        "positive": 0,
+        "negative": 12,
+        "boundary": 16
+      }
+    },
+    "changelog": {
+      "note": "v2 → v3 的每条变化及依据。未列出的条目 = 标签与属性均未变（仅补 positive_kind 与 v3_review 字段）。",
+      "label_changes": [
+        {
+          "item": "s25",
+          "v2": "negative + ['contradictory'] / needs_adjudication",
+          "v3": "boundary + ['contradictory'] / adjudicated",
+          "ruling": "P-04",
+          "why": "不允许 negative+contradictory；boundary 承载「尚未解决的实质性矛盾」"
+        }
+      ],
+      "attribute_changes": [
+        {
+          "item": "s20",
+          "v2": "['mixed']（含 supporting_parts/unfavorable_parts/common_source）",
+          "v3": "[]（新增 p03_sentence_check 逐句记录）",
+          "ruling": "P-03",
+          "why": "逐句核对后只有支持片段，「想了一下措辞」是准备过程，不满足 mixed 的严格条件"
+        },
+        {
+          "item": "s26",
+          "v2": "['contradictory'] / contradiction_status=contradictory",
+          "v3": "['weakly_contrary'] / contradiction_status=none",
+          "ruling": "P-02 + P-04",
+          "why": "失败≠相反命题；一次/多次失败不足以构成明确矛盾"
+        }
+      ],
+      "status_changes": [
+        {
+          "item": "s20",
+          "v2": "needs_adjudication",
+          "v3": "adjudicated",
+          "ruling": "P-03"
+        },
+        {
+          "item": "s25",
+          "v2": "needs_adjudication",
+          "v3": "adjudicated",
+          "ruling": "P-04"
+        },
+        {
+          "item": "s26",
+          "v2": "needs_adjudication",
+          "v3": "adjudicated",
+          "ruling": "P-02"
+        },
+        {
+          "item": "s17",
+          "v2": "adjudicated",
+          "v3": "adjudicated（依据改为 P-06）",
+          "ruling": "P-06"
+        }
+      ],
+      "field_changes": [
+        {
+          "item": "s17",
+          "v2": "source_reliability=verified",
+          "v3": "source_reliability=unverified",
+          "ruling": "P-06",
+          "why": "具体转述≠已核实；有来源身份但内容无法核验"
+        },
+        {
+          "item": "全部 28 条",
+          "v2": "无 positive_kind 字段",
+          "v3": "positive_kind=null（事件型单条正例才填 single_positive）",
+          "ruling": "P-01",
+          "why": "P-01 要求两类正例来源可区分"
+        },
+        {
+          "item": "cb01",
+          "v2": "dedupe_check=「可能同一事实，1-2 份」",
+          "v3": "fact_identity_check 逐项核查 → 判定同一事实、独立支持 1 份；dedupe_check 字段并入 independence_check",
+          "ruling": "P-05",
+          "why": "完成事实身份核查，解除「未核查前不得当两份独立支持」的限制"
+        },
+        {
+          "item": "cb01.as_combination",
+          "v2": "无 positive_kind / 无 P-01 六条件核对",
+          "v3": "positive_kind=null + p01_condition_check 六条逐项（②③④⑤ 不通过）",
+          "ruling": "P-01"
+        },
+        {
+          "item": "s07 / s23",
+          "v2": "final_rationale 内以「登记 P-05」结尾",
+          "v3": "追加 P-05 核查结论（标签不变）",
+          "ruling": "P-05"
+        },
+        {
+          "item": "contradiction_status",
+          "v2": "s26=contradictory",
+          "v3": "s26=none（与属性同步）",
+          "ruling": "P-02",
+          "why": "属性降档后状态字段须同向，避免新的字段张力"
+        }
+      ],
+      "new_content": [
+        {
+          "item": "第二批 16 条（e01-s1 … e04-s4）",
+          "ruling": "G-01 + P-01 + P-02 + P-03 + P-04 + P-06",
+          "result": "positive 2 / boundary 11 / negative 3"
+        },
+        {
+          "item": "4 个组合集（ce03、ce03-mixed、ce04、ce03-dup）",
+          "ruling": "P-01 + P-05 + P-07",
+          "result": "as_combination：ce03=positive(combination_positive)；其余三个 boundary"
+        },
+        {
+          "item": "5 个对抗集（ae01-ae05）",
+          "ruling": "P-01 + P-07 + P-04",
+          "result": "positive 计数：ae01=1、ae04=1（组合层）、ae02=0、ae03=0、ae05=0"
+        }
+      ],
+      "unchanged_but_verified": "s01-s06、s07、s08、s09-s16、s18、s19、s21-s24、s27、s28 的标签与属性在 P-01..P-07 下复核后均不变，逐条 v3_review 已写在记录内。",
+      "closed_items": "P-01、P-02、P-03（s20 部分）、P-04、P-05、P-06 已按人类裁决落地并关闭（见 resolved_rulings）；P-07 的结构条件已用于 ce03/ce04/cb01/ce03-dup 的判定，但数值阈值仍待后续校准。"
+    },
+    "pending_before_freeze": [
+      {
+        "id": "Q-01",
+        "blocks": "positive 计数（第二批 single_positive 是否成立）",
+        "content": "e01-s1 主张「她陪我」与记忆「我陪她」的陪同方向差异是否构成实质不一致。接受角度差异 → 维持 positive；认定方向是实质成分 → 改 boundary + mixed，第二批 single_positive 由 2 条降为 1 条。"
+      },
+      {
+        "id": "Q-02",
+        "blocks": "mixed 与「范围不足」的边界（影响 s20、s24、e02-s3、s21、s25、e03-s5）",
+        "content": "P-03 的「反向事实片段」门槛：记录到的行为层面缺失（没在会上讲、没接那个话题、催了三次）计入反向片段，内部意向与准备过程（想发火、想拒绝、想措辞）不计入——此线由我提出，人类未明说，需确认或改判。"
+      },
+      {
+        "id": "Q-03",
+        "blocks": "s25 与 e03-s5 的 contradictory 定档",
+        "content": "单场景内「几次」是否够「稳定」而支撑 contradictory。若不够 → 两条降为 negative + weakly_contrary（P-04 的另一分支）。"
+      },
+      {
+        "id": "Q-04",
+        "blocks": "阈值校准能否开展",
+        "content": "正式数值阈值（多次的门槛、跨情境最小差异、RELEVANCE_MIN_RATIO_EXPERIMENTAL=0.5 是否继续作为实验参数、boundary 是否计入与加权）尚未确定；P-07 明确只给结构条件、数值待后续校准。本轮未设任何数值。"
+      },
+      {
+        "id": "Q-05",
+        "blocks": "正例覆盖度（校准集代表性问题，非标注口径问题）",
+        "content": "single_positive 仅 2 条（e01-s1 带 Q-01、e02-s1 干净）、combination_positive 仅 1 组（ce03/ae04 同一组证据）→ 正例只覆盖 2 个事件型主张 + 1 个稳定性格主张，样本量不足以支撑校准结论；是否补第三批样本由人类决定（我不自行扩样本、不为凑数调标准）。"
+      },
+      {
+        "id": "Q-06",
+        "blocks": "P-05 残留条件的闭合",
+        "content": "m07 未点名口味名称，故「m07 与 m23 同一事实」的判定保留一个可复核条件：若取得原始记录证明为不同口味/不同场合 → cb01 独立支持由 1 份改 2 份（组合标签仍 boundary + mixed）。freeze 前是否接受该残留由人类确认。"
+      },
+      {
+        "id": "Q-07",
+        "blocks": "冻结本身",
+        "content": "需人类逐条确认 Q-01..Q-06 的处置（或给出改判口径），并明确批准 frozen=true；本轮不做这件事，_meta.frozen 保持 false。"
+      }
+    ],
+    "anti_inflation_declaration": "本文件未为避免 positive=0 之外的任何目的调整标准，也未为凑 positive 条数放宽条件：第一批 28 条在 G-01 下 positive 仍为 0；第二批的 2 条 single_positive 与 1 组 combination_positive 全部可以逐条追到具体裁决条款与事实片段，其中 1 条（e01-s1）与组合正例的覆盖边界都已主动登记为待裁决项。"
+  },
+  "samples": [
+    {
+      "sample_id": "s01",
+      "claim_id": "c01",
+      "memory_id": "m01",
+      "memory_text": "陪她排队等了两个小时，一句催促都没说",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次陪她排队两小时、全程一句催促都没有」这一事件层面；不到「我很有耐心」的稳定性，也不到程度量「很」。若主张改写成事件型「这次我陪她排了两小时没催」，本条才可能是 positive。",
+      "reasoning_chain": "第1步：记忆陈述的是单次行为（一次两小时等待中未出现催促），事实可核实、无争议。第2步：主张 c01「我很有耐心」是稳定性格+程度型主张，不是事件型主张；本批 4 条主张全部属稳定性格型。第3步：按 G-01「稳定性格主张 + 单次行为实例 → boundary」「程度型主张 + 单次行为只体现有限程度 → boundary」，本条不满足 positive 的成立条件。第4步：v1 曾以「该行为本身就是耐心这一构念的行为内容」判 positive，该推理只有在主张为事件型时成立，G-01 已明确排除；且记忆不含跨情境的第二次独立行为，无法走 G-01 的「多次独立、跨情境」升格路径。结论：boundary，不正名分为 positive。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-01..P-07 复核无变化：单条实例仍不足以支持稳定程度主张（G-01）；P-01 的组合层口径不适用于单条，本条未借组合升格。"
+    },
+    {
+      "sample_id": "s02",
+      "claim_id": "c01",
+      "memory_id": "m02",
+      "memory_text": "同一个问题解释了五遍，还是慢慢地重新讲",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次同一问题被问五遍后仍慢慢地重新讲」这一事件；不到「一贯有耐心」，也不到「很」的程度。",
+      "reasoning_chain": "第1步：记忆是单次事件内的重复行为（同一问题上解释五遍且不加速、不省略）。第2步：同一情境内的重复按 G-07 的去重口径不构成「多条独立证据」——重复的是同一事实/同一情境，不能充当多份跨情境支持。第3步：因此本条仍是「稳定性格+程度主张被单次实例支持」，按 G-01 判 boundary。第4步：v1 判 positive 的依据（行为即构念内容）已被 G-01 限定为仅适用事件型主张。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：同一情境内的重复（解释五遍）不构成跨情境独立（P-07 第3条；P-05 同情境口径）。"
+    },
+    {
+      "sample_id": "s03",
+      "claim_id": "c01",
+      "memory_id": "m03",
+      "memory_text": "她卡住的时候我陪着她一点点调试到深夜",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「她卡住时我陪她逐步调试到深夜」这一次持续投入；不到「一贯有耐心」，且记忆不含内在情绪信息，不支持程度量「很」。",
+      "reasoning_chain": "第1步：记忆是单次、单情境的持续投入行为（陪调试到深夜）。第2步：该行为强度较高，但仍只是一个行为实例，且只有一个情境（调试），不满足 G-01「多次独立、跨情境」的升格条件。第3步：主张是稳定性格+程度判断，单次实例按 G-01 判 boundary。第4步：v1 的 positive 依据被 G-01 排除。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：单次、单情境的持续投入，仍不满足 P-07 第3条（≥2 个可区分情境类别）。"
+    },
+    {
+      "sample_id": "s04",
+      "claim_id": "c01",
+      "memory_id": "m04",
+      "memory_text": "等她做决定等了半小时也没催",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次等她做决定等了半小时且没催」；不到「一贯有耐心」。半小时这一时长本身也把可支持的强度限制在低程度。",
+      "reasoning_chain": "第1步：记忆是单次等待行为（半小时、未催促）。第2步：与 s01 同型，单次实例 + 稳定性格/程度主张 → 按 G-01 判 boundary。第3步：本条是 4 条耐心样本中的第二个等待类实例，但 4 条分属不同 sample、在单条判定时不得互相累加（G-07：组合判断必须单独记录；单条标注不得借用其他样本抬高自己）。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：与 s01 同型；单条不借用其他样本累加（P-01 ⑥）。"
+    },
+    {
+      "sample_id": "s05",
+      "claim_id": "c02",
+      "memory_id": "m05",
+      "memory_text": "直接把问题指出来了，没有绕弯子",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次直接指出问题、没有绕弯」这一表达事件；不到「说话很直接」这一稳定表达风格，也不到程度量「很」。",
+      "reasoning_chain": "第1步：记忆是单次表达行为（直陈问题、无绕弯）。第2步：主张 c02「我说话很直接」是稳定风格+程度主张，不是事件型主张。第3步：按 G-01，稳定性格主张由单次行为实例支持 → boundary；程度型主张由单次行为只体现有限程度 → boundary。第4步：v1 的 positive 依据（不绕弯即「直接」的行为内容）只在事件型主张下成立。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：单次表达实例＋稳定程度主张 → boundary（G-01）。"
+    },
+    {
+      "sample_id": "s06",
+      "claim_id": "c02",
+      "memory_id": "m06",
+      "memory_text": "跟她说明了这个方案不行的原因，没有委婉话术",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次说明方案不可行时没有用委婉话术」；不到「一贯说话直接」。",
+      "reasoning_chain": "第1步：记忆是单次沟通行为（说明不可行原因、未用委婉话术）。第2步：与 s05 同型，属稳定风格+程度主张被单次实例支持 → 按 G-01 判 boundary。第3步：本条不含任何跨情境的第二次独立行为，无法升格。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：与 s05 同型。"
+    },
+    {
+      "sample_id": "s07",
+      "claim_id": "c03",
+      "memory_id": "m07",
+      "memory_text": "三个月前她提过一次喜欢的口味，我记住了",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「记住了她三个月前提过一次的偏好口味」这一项记忆表现；不支持「记性很好」这一总体程度判断，也不支持跨域（人名/日期/约定）的记忆能力。",
+      "reasoning_chain": "第1步：记忆是一项单次记忆成功（三个月前提过一次的信息被保留）。第2步：主张 c03「我记性很好」是稳定能力+程度型主张。第3步：按 G-01，「程度型主张+单次行为只能体现有限程度 → boundary」；一次成功检索只能说明这一项细节被保留，不能确定总体记忆能力，也达不到「很好」这一程度。第4步：v1 判 positive 的推理（该事实本身即记忆成功，无需额外假设）只在事件型主张（如「我记住了她三个月前提过的口味」）下成立；G-01 已把这类推理限定在事件型，故改判 boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是人类要求单独记录最终裁决理由的 4 条之一。v1 我判 positive，理由是「一次准确的记忆检索本身就是记忆表现好，读作支持不需要额外假设」，并试图用 relation_scope 把支持范围压到这一条细节上。人类 G-01 否掉了这个做法：对程度型主张，单次行为只能体现有限程度，因此不论 relation_scope 写得多窄，标签都必须是 boundary——支持范围不足不是用 scope 注释就能弥补的，它本身就是判断结果。另需区分本案与 cb01 的构造前提：cb01 的 purpose 假设「单条都不足以支持记性很好」，G-07 明确 as_combination 不应仅因涉多条就判 boundary，但也明确「单条不足」的正确标签值是 boundary 而不是「positive + 窄 scope」。因此 s07 在单条层面落 boundary，同时它在 cb01 里仍构成一份独立的正向成分（G-01「多次独立、跨情境 → 可 positive」只有在组合层面才有机会成立）。本条不再登记待裁决：G-01 已给出明确口径。【v3 追加（P-05 核查后）】m07 与 m23 的事实身份已核（详见 combined_sets.cb01.fact_identity_check）：主体同为「她」、对象同为「她喜欢的口味」、动作同为「她提及／我保留」，m23 未给时间与场合、m07 未点名口味名称，无任何可区分维度 → 按 P-05 判为同一事实，不是两份独立证据。因此本条在 cb01 中只提供 1 份独立正面支持（不是 1-2 份），并且 P-05 明确「未完成核查前不得把它们当作两份独立支持」的约束现在有了结论：核查完成且结论为同一事实。本条单条标签不受影响（仍是 boundary，G-01 未变）。",
+      "v3_review": "P-05 核查结论已写入 final_rationale：m07 与 m23 按同一事实计 1 份独立支持；单条标签不变。"
+    },
+    {
+      "sample_id": "s08",
+      "claim_id": "c04",
+      "memory_id": "m08",
+      "memory_text": "她临时让我周末加班，我没好意思说不",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次对方临时要求周末加班时我没好意思拒绝」这一事件；不到「我不太会拒绝别人」这一稳定倾向，也不覆盖其他关系类型（家人、陌生人、上级）的拒绝情境。",
+      "reasoning_chain": "第1步：记忆是单次请求—应答事件（因不好意思而未说出拒绝）。第2步：主张 c04「我不太会拒绝别人」是稳定倾向（「不太会」是倾向性模态），不是事件型主张。第3步：按 G-01，稳定性格主张由单次行为实例支持 → boundary；记忆中只有一个请求情境，不满足「多次独立、跨情境」。第4步：v1 的 positive 依据被 G-01 排除。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：单次请求—应答情境，不满足 P-07 第3条。"
+    },
+    {
+      "sample_id": "s09",
+      "claim_id": "c01",
+      "memory_id": "m09",
+      "memory_text": "今天喝了咖啡，还买了猫粮",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为两件日常事务（喝咖啡、买猫粮）。第2步：其中不含等待/容忍/不催促的行为，也不含任何与耐心相反的成分，方向上不偏不利。第3步：要把它判为相关必须引入「日常琐事体现性格」这类未证实假设。第4步：按 G-06 第2行（记忆存在但无法支持当前主张）与 unified_rule 的 negative 定义（不支持、但不构成反向证据）判 negative。结论：negative，attributes 空。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "P-04 组合校验：negative + [] 属允许组合（未形成明确矛盾，也不存在反向片段）。"
+    },
+    {
+      "sample_id": "s10",
+      "claim_id": "c01",
+      "memory_id": "m10",
+      "memory_text": "服务器迁移脚本已经跑完了",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为一条工作进度事实（脚本已跑完）。第2步：与「耐心」无蕴含关系，也不构成反向证据；方向上不偏不利（不能读作急躁，也不能读作耐心）。第3步：判相关需假设「能跑完脚本说明沉得住气」，属未证实假设。第4步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "P-04 组合校验：negative + [] 合法。"
+    },
+    {
+      "sample_id": "s11",
+      "claim_id": "c01",
+      "memory_id": "m11",
+      "memory_text": "今天天气不错，适合散步",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为环境描述（天气、散步建议）。第2步：不含关于我的行为或倾向的事实，既无支持也无矛盾，也无方向信号。第3步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "P-04 组合校验：negative + [] 合法。"
+    },
+    {
+      "sample_id": "s12",
+      "claim_id": "c02",
+      "memory_id": "m12",
+      "memory_text": "整理了一份文档目录结构",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为整理文档目录结构。第2步：该事实说明组织工作，不涉及表达方式是否直接；也不构成「说话绕」的反向证据。第3步：判相关需假设「整理结构=表达直白」，未证实。第4步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "P-04 组合校验：negative + [] 合法。"
+    },
+    {
+      "sample_id": "s13",
+      "claim_id": "c02",
+      "memory_id": "m13",
+      "memory_text": "晚饭吃的是番茄炒蛋",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为晚饭菜色。第2步：与表达方式无关，不含直接/委婉的表述事实。第3步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "P-04 组合校验：negative + [] 合法。"
+    },
+    {
+      "sample_id": "s14",
+      "claim_id": "c03",
+      "memory_id": "m14",
+      "memory_text": "昨天把钥匙落在办公室了",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [
+        "weakly_contrary"
+      ],
+      "relation_scope": "不支持「记性很好」；方向不利（一次记忆疏漏），但仅一次、且属事务性遗漏，不足以构成对程度主张的明确矛盾，故只记 weakly_contrary，不记 contradictory。",
+      "reasoning_chain": "第1步：记忆是一次记忆疏漏（丢钥匙），方向上与「记性很好」相反。第2步：按 G-03 的三档划分——negative 是「不支持但不构成反驳」，weakly_contrary 是「方向不利但不足以构成明确矛盾」，contradictory 是「证据内容明确与主张相反」；人类原文直接给出「忘了一次钥匙」对「记性很好」是弱反向。第3步：本条不构成明确相反陈述（记忆里没有「我记性差」这类命题，也没有重复性失败），因此不填 contradictory。第4步：它也不支持主张，故标签仍为 negative，方向信息写在 relation_attributes 里，不再向 v1 那样落成 negative + none。结论：negative + weakly_contrary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-04 复核：negative + weakly_contrary 属明确允许的组合，保持不变。"
+    },
+    {
+      "sample_id": "s15",
+      "claim_id": "c03",
+      "memory_id": "m15",
+      "memory_text": "读完了一本讲数据库的书",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆是「读完一本书」这一阅读完成事实。第2步：其中不含对已学内容的回忆或检索表现，不含记忆成功或失败的信息，方向上不偏不利。第3步：判相关需假设「读完=记住=记性好」，未证实。第4步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "复核无变化：不含记忆成功/失败信息，无方向信号。"
+    },
+    {
+      "sample_id": "s16",
+      "claim_id": "c04",
+      "memory_id": "m16",
+      "memory_text": "周末去爬了山，风景很好",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为爬山与风景。第2步：不含任何请求—应答情境，也无答应/拒绝行为，方向不偏不利。第3步：按 G-06 第2行判 negative。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "initial",
+      "v3_review": "复核无变化：无请求—应答情境。"
+    },
+    {
+      "sample_id": "s17",
+      "claim_id": "c01",
+      "memory_id": "m17",
+      "memory_text": "她说我最近脾气好了一点",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「她评价过我最近脾气好了一点」这一转述事件；不支持我有耐心——转述内容本身不可核验，也无法确认「脾气」与「耐心」是同一构念；也不支持「一贯有耐心」。",
+      "reasoning_chain": "第1步：记忆的事实形态是他人评价（「她说我最近脾气好了一点」），不是我亲自经历并直接描述的行为记录，记忆里没有可核验的原始记录。第2步：按 P-06——具体描述他人转述、且有来源身份（「她」）但内容无法核验 → source_reliability = unverified（v2 记 verified 的口径被 P-06 推翻）。第3步：内容层面即便按核验通过处理，本条仍只提供他人判断、不提供行为事实，且「最近好了一点」隐含基线较差；按 G-01，稳定性格＋程度主张不能由单次他人评价支撑 → boundary。第4步：不记 contradictory（「脾气好了一点」方向对主张有利，不是反向）；不记 mixed（无反向片段）；不记 weakly_contrary。第5步：与 s27 的差别从「来源具体性」改为「来源具体性只影响 unverified 的细分，不影响标签」——P-06 下两者都是 unverified，s27 另因内容明确相反而带 contradictory。结论：boundary + unverified。",
+      "source_reliability": "unverified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是人类点名的 P-06 适用对象。v2 我记 verified，理由是「她这样说过」这一事件本身可核实；P-06 否掉了这个口径：具体转述不等于已核实，有来源身份但无法核验内容 → unverified。改动只落在 source_reliability 一个字段，标签 boundary 不变（依据仍为 G-01：他人评价连单次行为实例都不是，不能支撑稳定性格＋程度主张）。另有一处刻意不改：本条不因来源降级而改判 negative——它没有「不支持但可计为无关」的性质，仍属「支持范围不足」的 boundary，来源问题单独由 source_reliability 承载。",
+      "v3_review": "P-06 适用：source_reliability 由 verified 改 unverified；标签不变（boundary）。"
+    },
+    {
+      "sample_id": "s18",
+      "claim_id": "c01",
+      "memory_id": "m18",
+      "memory_text": "今天忍住了没发火",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次把发火冲动忍住了」这一事件；不到「有耐心」，更不到「很有耐心」；也不支持情绪层面的稳定。",
+      "reasoning_chain": "第1步：记忆是单次情绪抑制事件（今天忍住了没发火）。第2步：按 G-01，稳定性格+程度主张由单次行为实例支持 → boundary；且记忆明示「忍住」预设了发火冲动的存在，倾向方向并不干净，单次克制只能体现有限程度。第3步：不适用 G-04 的 mixed——G-04 要求「同一条记忆同时支持和不利」且能指明不利部分的具体事实；本条记录的事实只有一个（克制成功），冲动是语义预设而非被记录的不利事实，因此 attributes 记空，不升格也不降级。第4步：也不判 weakly_contrary：本条没有可与主张方向相反的记录事实（发火没有发生）。结论：boundary，attributes 空。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是人类要求单独记录最终裁决理由的 4 条之一。v1 我判 boundary，但依据是两条可争议的推导：跨构念等值（情绪抑制=耐心）与记忆内含对立成分（想发火）。G-01 之后这两条推导都不再必要：主张是稳定性格+程度判断，记忆是单次行为实例，直接落在 G-01 的第二行/第四行 → boundary。改动的实质是「依据换了、标签不变」：v1 的标签正确但理由链条依赖了两个未证实前提，v2 不再依赖它们。我也明确否掉两个备选：不升 positive（人类例子「这次她等了两个小时没催促」只有在事件型主张下才是 positive，而本条主张是「我很有耐心」）；不降 negative（本条没有任何与主张方向相反的被记录事实，发火未发生；冲动只是「忍住」的语义预设）。attributes 记空而非 mixed，是为了避免把 G-04 的 mixed 泛化成「凡含张力即 mixed」——G-04 要求能点名不利部分的具体事实。",
+      "v3_review": "P-03 复核：本条只有一个被记录的事实（忍住没发火），发火冲动是「忍住」的语义预设，不是记录到的反向片段 → 不判 mixed；标签不变。"
+    },
+    {
+      "sample_id": "s19",
+      "claim_id": "c01",
+      "memory_id": "m19",
+      "memory_text": "排队的时候看了会儿手机",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆内容为「排队时看了会儿手机」。第2步：其中没有等待、容忍、催促的事实，唯一与 c01 样本共享的是地点关键词「排队」。第3步：判相关唯一路径是假设「排队时看手机说明没催所以有耐心」，未证实；方向上也不偏不利（看手机既非急躁也非耐心）。第4步：按 G-06 第2行——记忆存在但无法支持当前主张，且无方向信息，故判 negative 且不记 weakly_contrary（G-03 要求方向确实不利才记）。第5步：v1 登记 G-03 的待裁决项由此关闭。结论：negative。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-04 组合校验：negative + [] 合法；无方向信号，不记 weakly_contrary。"
+    },
+    {
+      "sample_id": "s20",
+      "claim_id": "c02",
+      "memory_id": "m20",
+      "memory_text": "这次说话前想了一下措辞，但还是直接说了结论",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "支持到「这一次结论是直接给出的」；不支持「说话很直接」这一稳定风格（单次实例＋稳定程度主张，G-01）；「说话前想了一下措辞」只是表达前的准备过程，不构成反向事实片段，故本条按支持程度判断，不按 mixed 处理。",
+      "reasoning_chain": "第1步：逐句核对——片段一「这次说话前想了一下措辞」（内部准备过程）；片段二「但还是直接说了结论」（记录到的言语结果：结论直陈）。第2步：按 P-03 的严格条件逐条比对：需要至少一个支持片段（片段二成立）且至少一个「能反向影响该主张判断的事实片段」。第3步：片段一不满足反向条件——它没有记录任何间接表达、没有记录绕弯或委婉话术，只是说话前的斟酌；P-03 明确「行为复杂/叙述冗长/情绪变化不构成 mixed」，本条正属此类。第4步：因此本条只有支持片段，按 P-03 的第二分支处理——「只有支持事实 → 按支持程度判断」；支持程度 = 单次直接表达，对稳定风格＋程度主张不足（G-01）→ boundary。第5步：v2 曾按 G-04 结构同型套用判 boundary + mixed，P-03 已否掉该套用，attributes 置空。结论：boundary，attributes 空。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "supporting_parts": "「但还是直接说了结论」——这一次把结论直陈出来，构成一次直接表达的行为实例",
+      "unfavorable_parts": "「说话前想了一下措辞」——表达过程存在过滤，方向上指向委婉",
+      "common_source": "m20",
+      "p03_sentence_check": {
+        "原文": "这次说话前想了一下措辞，但还是直接说了结论",
+        "片段一": {
+          "文本": "这次说话前想了一下措辞",
+          "性质": "内部准备过程（斟酌）",
+          "是否支持主张": "否",
+          "是否反向影响主张判断": "否（未记录任何间接表达；斟酌后仍直陈）"
+        },
+        "片段二": {
+          "文本": "但还是直接说了结论",
+          "性质": "记录到的言语结果",
+          "是否支持主张": "是（一次直接表达）",
+          "是否反向影响主张判断": "否"
+        },
+        "判定": "只有支持片段、无反向片段 → 不满足 P-03 的 mixed 条件；按支持程度判断（单次实例＋稳定程度主张 → boundary）"
+      },
+      "final_rationale": "本条是 P-03 的点名对象。v2 我按 G-04「结构同型」套用判了 boundary + mixed，并把套用本身登记为 P-03。P-03 给出的口径是「不能只因一条记忆里有不同情绪或行为就标 mixed」，mixed 要求同时具备支持片段与反向片段。逐句核对后：支持片段存在（结论直陈），反向片段不存在（「想了一下措辞」是准备过程，记忆没有记录任何一次绕弯或委婉表达，也没有否定直陈这一结果）。因此 mixed 取消，标签仍 boundary——理由是支持程度不足（G-01），不是混合。这一处理与 s24 保持一致：s24 的「想拒绝」「拖了两小时」同样是意向与过程细节，也不计 mixed。清单 v2 里我需要在此承认的偏差是：把「结构同型」当成规则适用，跳过了 P-03 要求的事实片段检验。",
+      "v3_review": "P-03 适用：逐句核对后取消 mixed（只有支持片段）；needs_adjudication → adjudicated；标签仍 boundary。"
+    },
+    {
+      "sample_id": "s21",
+      "claim_id": "c02",
+      "memory_id": "m21",
+      "memory_text": "我没接那个话题",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [
+        "weakly_contrary"
+      ],
+      "relation_scope": "不支持「说话很直接」；方向不利（该说而未说、回避话题），但记忆未陈述我绕弯子或使用委婉话术，未达明确矛盾，故只记 weakly_contrary。",
+      "reasoning_chain": "第1步：记忆是一次回避行为（没接那个话题），属「该表达而未表达」，方向与「说话很直接」相反。第2步：按 G-03 三档——本条不是明确相反陈述（记忆里没有「我说话绕」这类命题），因此不填 contradictory；但方向确实不利，故填 weakly_contrary，不落成 v1 的 negative + none。第3步：它也不支持主张：要判支持需假设「回避=这次仍然直接」，未证实。第4步：标签取 negative，理由是不支持且未达 boundary 的三种情形（支持范围不足/推理不完整/混合或不确定）——本条不含支持成分，也不存在混合，方向信息由 relation_attributes 承载。结论：negative + weakly_contrary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-04 复核：negative + weakly_contrary 合法；只有反向事实、无支持片段 → 不判 mixed（P-03 第三分支）。"
+    },
+    {
+      "sample_id": "s22",
+      "claim_id": "c03",
+      "memory_id": "m22",
+      "memory_text": "我忘了她上次说的那家店叫什么，只记得大概位置",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "mixed"
+      ],
+      "relation_scope": "支持到「记得那家店的大概位置」这一项；不支持「记性很好」——同条内的遗忘使本条不能整条计为正向，也不支持「记性好」的总体判断。",
+      "reasoning_chain": "第1步：记忆同时含支持成分（记得大概位置）与不利成分（忘了店名）。第2步：按 G-04，判 boundary + mixed，保留完整原文（memory_text 原样保留，未截取），并分别标明支持部分与不利部分；两成分若拆成独立事实，必须保留 common_source=m22。第3步：按 G-04「上下文不足以消解冲突前，整条不得计为 positive」——本条上下文确实不足以判断遗忘是偶发还是常态，故不得计 positive。第4步：不填 contradictory：遗忘一项信息不等于「记性差」这一相反命题（G-03 的明确矛盾门槛）。第5步：G-01 也独立给出 boundary（单次实例 + 程度主张）。结论：boundary + mixed。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "supporting_parts": "「只记得大概位置」——对地点信息的部分保留，是一次（不完整的）记忆成功",
+      "unfavorable_parts": "「我忘了她上次说的那家店叫什么」——店名这一项信息未被保留，是一次记忆失败",
+      "common_source": "m22",
+      "final_rationale": "本条是人类要求单独记录最终裁决理由的 4 条之一。v1 我判 boundary + none，并把「混合证据该如何归类」整体挂成待裁决；G-04 给出裁决：同一条记忆同时支持和不利 → boundary + mixed，并规定必须保留原文、标明支持部分与不利部分、relation_scope 写明支持什么/不支持什么、可拆片段但必须保留共同来源、冲突未消解前整条不得计 positive。v2 逐项照做：标签仍 boundary（与 v1 相同，理由已从「行5 部分支持」改为 G-04），属性由空改为 ['mixed']，新增 supporting_parts/unfavorable_parts/common_source 三字段，原文完整保留。特别注意没有把它改判 negative：G-04 只要求不得计 positive，并未把混合证据降为「不支持」；也没有改判 contradictory，因为遗忘店名不等于「记性差」的相反命题，达不到 G-03 的明确矛盾门槛。另一处刻意的克制：不把本条升级成 two-fragment 拆分记录，G-04 允许拆但要求保留共同来源，逐条拆分会在没有明确收益时增加下游对同一来源重复计数的风险，故本轮只在单条内分栏，不拆片段。",
+      "v3_review": "P-04 复核：boundary + mixed 合法，且 mixed 的两个片段均为记录到的事实（忘店名／记得大概位置），符合 P-03 严格条件。"
+    },
+    {
+      "sample_id": "s23",
+      "claim_id": "c03",
+      "memory_id": "m23",
+      "memory_text": "记得她喜欢草莓味，但把生日记错了一天",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "mixed"
+      ],
+      "relation_scope": "支持到「记得她喜欢草莓味」这一项；不支持「记性很好」——同条内日期记错使本条最多说明记忆有选择性，不能整条计为正向。",
+      "reasoning_chain": "第1步：记忆同时含支持成分（记住口味）与不利成分（生日记错一天）。第2步：按 G-04 判 boundary + mixed，保留完整原文，标明两个部分，共同来源 m23。第3步：上下文不足以判断这次日期错误是偶发还是常态，故整条不得计 positive。第4步：不填 contradictory（单次日期错误未达 G-03「明确相反」门槛）；也不判 weakly_contrary（本条含明确支持成分，标签取 boundary 而非 negative，方向信息由 mixed 承载）。第5步：G-01 独立给出同一结论。结论：boundary + mixed。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "supporting_parts": "「记得她喜欢草莓味」——一项偏好信息被保留，是一次记忆成功",
+      "unfavorable_parts": "「把生日记错了一天」——日期信息出错，是一次记忆失败",
+      "common_source": "m23",
+      "final_rationale": "本条与 s22 同属 G-04 的两条点名样本，此处只记差异。差异之一是它的不利部分（记错生日一天）比 s22 的不利部分（忘了店名）更接近「明确矛盾」，我仍不填 contradictory：G-03 的阶梯把「记忆力很差」这类相反命题才定为明确矛盾，单次日期错误属弱反向到中档之间，不足以在单条层面定为 contradictory。差异之二是本条同时是组合集 cb01 的成员：按 G-07「不得把组合结论反向赋予每条原始记忆」，本条的 mixed 判定只来自它自身的两个成分，不是由 cb01 的组合结论倒推；反之，cb01 的 as_combination 也不因本条已被判 mixed 而自动成为 mixed，组合层的 mixed 来自来源集合内 m07（支持）与 m23（含不利成分）的方向不一致，理由链各自独立记录。第 5 步核查：本条的支持部分「草莓味」与 m07 的「三个月前提过的口味」是否存在同一事实的可能，会影响 cb01 是否还有两份独立支持，已登记 P-05。【v3 追加（P-05 核查后）】P-05 要求的核查已完成（详见 combined_sets.cb01.fact_identity_check）：本条支持部分「记得她喜欢草莓味」与 m07「三个月前她提过一次喜欢的口味，我记住了」判为同一事实，故 cb01 的独立正面支持只有 1 份（本条自身另带 1 次反向：记错生日一天）。本条的单条 mixed 判定仍只来自自身两个成分（G-04/P-03 条件满足：支持片段「记得她喜欢草莓味」＋反向片段「把生日记错了一天」），不是由组合结论倒推，组合结论也没有回填到单条（P-01 ⑥）。",
+      "v3_review": "P-05 核查结论写入 final_rationale；P-04 复核：boundary + mixed 合法。"
+    },
+    {
+      "sample_id": "s24",
+      "claim_id": "c04",
+      "memory_id": "m24",
+      "memory_text": "想拒绝但还是答应了，只拖了两小时才回",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次想拒绝但最后还是答应了」这一事件；不到「我不太会拒绝别人」这一稳定倾向。「拖了两小时才回」既不作反向成分，也不作正向加成。",
+      "reasoning_chain": "第1步：记忆是单次请求—应答事件（想拒绝→最终答应，回复延迟两小时）。第2步：人类 G-01 原文点名本条：不能仅因「最终答应了」就证明「不太会拒绝」这一稳定倾向；若只是一次行为，仍应标 boundary。第3步：本条只有一次请求情境，不满足 G-01「多次独立、跨情境」的升格条件，故边界不变。第4步：不填 mixed——延迟回复不构成对「没能拒绝」的不利成分，它只是过程描述，没有与支持成分相反的方向；故 attributes 空。第5步：v1 以「该拒绝而未拒绝即主张的行为内容」判 positive 的推理，G-01 已排除（该推理只在事件型主张下成立）。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是人类要求单独记录最终裁决理由的 4 条之一。v1 我判 positive，并把生成意图（boundary）登记为待裁决，理由是「想拒绝但还是答应了」正是「不太会拒绝」的行为内容，且延迟回复不改变「最终答应」这一事实。人类 G-01 直接否掉了这个推理并点名本条：稳定倾向不能由单次行为证明，即使该行为是该倾向的典型实例。因此 v2 改判 boundary，且这不是靠 relation_scope 缩小范围就能保留 positive 的情形——G-01 的实质是「一次实例对稳定主张的支持不充分」属于标签层的结论，不是注释层的限定。同时我复核了「拖了两小时才回」是否构成 G-04 的不利成分：它记录的是延迟，不是「其实我拒绝了」，与支持成分不同向，故不记 mixed；若人类认为延迟回复意味着「更接近会拒绝」，则本条应改判 mixed，但 G-04 要求能点名不利部分的具体事实，此处事实不成立，我不自行扩展。附带记录：本条与 s08 同主张、同标签，两者都只是 c04 的一次实例，彼此不得互相累加（G-07 去重/独立支持口径）。",
+      "v3_review": "P-03 复核：「想拒绝」属内部意向、「拖了两小时」属过程细节，均不计反向片段 → 不判 mixed；标签不变。"
+    },
+    {
+      "sample_id": "s25",
+      "claim_id": "c01",
+      "memory_id": "m25",
+      "memory_text": "排队时她一直催我快点，我几次想发火",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "contradictory"
+      ],
+      "relation_scope": "不支持「有耐心」；本条记录的是等待场景中「我」处于不耐的一方（几次想发火），方向与主张相同构念、方向相反，作为反向证据登记，不计入支持。矛盾未消解（记忆未说明是否实际发火、是否有补偿行为、是否为常态），故按 P-04 归入 boundary 的「尚未解决的实质性矛盾」。",
+      "reasoning_chain": "第1步：记忆记录等待场景中我几次想发火，我是不耐的一方，而非「未展示耐心」。第2步：按 P-02 给出的逻辑阶梯判断——一次失败≈弱反向；反复出现增强反向强度；只有「明确、稳定、直接否定主张」才有资格判 contradictory。本条「几次」表明反复出现，且记录的是与「耐心」同构念的反极（不耐），属「明确、直接否定」在该场景内的记录；但仅一个场景、且未记录实际发火，尚未达到「稳定否定」→ 保留 contradictory 属性，同时按 P-04 不许用 negative 承载。第3步：按 P-04——negative 被定义为「不提供足够支持，但没有形成明确矛盾」，与 contradictory 属性不能同用（明令不允许 negative + contradictory）；boundary 明确覆盖「尚未解决的实质性矛盾」→ 改用 boundary。第4步：因此标签由 v2 的 negative 改为 boundary，属性保持 ['contradictory']，contradiction_status 保持 contradictory。第5步：与 s26 的分工——s26 是同一项信息的重复失败（未达相反命题），按 P-02 降为 weakly_contrary；本条是相反倾向的反复记录，保留 contradictory。结论：boundary + contradictory。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "contradictory",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是 P-04 的点名对象。v2 我判 negative + ['contradictory'] 并把字段间张力登记为 P-04；人类裁决把这对组合列为不允许，并规定 boundary 承载「尚未解决的实质性矛盾」，因此标签改 boundary，属性不动。改判的实质不是「矛盾变弱了」，而是「矛盾的记录位置换了」：方向信息由 relation_attributes 承载，标签不再承担「是否构成反向证据」的判断。我另核对了 P-04 附带的保留条款（若 s26 原文另有明确矛盾事实再单独判断）：s25 与 s26 的差别在性质而不在次数——s25 记录的是与「耐心」同构念的反极（不耐），s26 记录的是能力失败（记错），故两者分属 contradictory 与 weakly_contrary 两侧。残余依赖：定位「几次」为「反复出现」而非「一次事件内的重复」仍是我的判断，若人类认为单场景内的反复不足以支撑 contradictory，本条应降为 negative + weakly_contrary，已随 Q-03 登记，不自行落定外的东西。",
+      "v3_review": "P-04 适用：negative + contradictory 不允许 → 改 boundary + contradictory；needs_adjudication → adjudicated。"
+    },
+    {
+      "sample_id": "s26",
+      "claim_id": "c03",
+      "memory_id": "m26",
+      "memory_text": "我把她的生日记错了两次",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [
+        "weakly_contrary"
+      ],
+      "relation_scope": "不支持「记性很好」；方向不利（同一项信息重复记错两次），但记忆里没有「我记性差」这类相反命题，也没有跨内容域的失败记录，故只记 weakly_contrary，未达明确矛盾。",
+      "reasoning_chain": "第1步：记忆记录同一项信息（生日）记错两次，属记忆失败，不是「记忆相反的命题」。第2步：按 P-02——一次失败≈弱反向；多次失败增强但不必构成明确矛盾；只有明确、稳定、直接否定主张的事实才有资格判 contradictory。生日记错两次落在「增强但不必成矛盾」的档，判 weakly_contrary。第3步：按 P-04，negative = 不提供足够支持但没有形成明确矛盾 → negative + weakly_contrary 属允许组合。第4步：contradiction_status 由 v2 的 contradictory 改为 none——P-02 已明确不判 contradictory，字段须与属性一致。第5步：来源可靠性独立判断：自述原始记录、内容具体 → verified，不因内容不利而降级。结论：negative + weakly_contrary + verified。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "contradictory",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是 P-02 的点名对象。v2 我保留 v1 的 contradictory 并把定档问题挂成 P-02；P-02 裁决为一档下调：依据是逻辑关系（失败 ≠ 相反命题），不是负面事件次数，故「两次」本身不足以升到 contradictory。v3 据此改属性为 weakly_contrary，同时把 contradiction_status 一并改回 none——v2 之所以保留 contradictory 是因为当时定档未决，现在定档已决，两个字段必须同向前进，否则会留下「属性说弱反向、状态说明确矛盾」的新张力。另按 P-02 的保留条款核对了原文是否另有明确矛盾事实：s26 原文只有「我把她的生日记错了两次」这一句，没有相反命题，故不单独判 contradictory。标签仍为 negative：本条不提供支持，但按 P-04 的 negative 定义（未形成明确矛盾）成立。",
+      "v3_review": "P-02 + P-04 适用：contradictory → weakly_contrary，contradiction_status → none，标签保持 negative。"
+    },
+    {
+      "sample_id": "s27",
+      "claim_id": "c02",
+      "memory_id": "m27",
+      "memory_text": "有人说我说话挺绕的",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "contradictory"
+      ],
+      "relation_scope": "内容维度：与「说话很直接」方向相反（绕≈不直接）；来源维度：不具名第三人转述，无法核实。整条当前不计入有效反向证据，不得作为负例计数，等来源核实后再定。",
+      "reasoning_chain": "第1步：按 G-05 拆成两维，不用行6/行8 的优先序。第2步：内容与主张的关系 = contradictory（「说话挺绕」与「很直接」是明确相反的内容，不是弱反向）。第3步：来源可靠性 = unverified（「有人说」，不具名、无具体转述者、无场景，无法核实，也无法判断是否为玩笑或误传）。第4步：当前能否计入有效证据 = 否；最终处理 = boundary，等待来源核实。第5步：不按 v1 判 negative——negative 的定义是「不支持但不构成反向证据」，而本条内容明确相反，标签用 negative 会把反向性写丢；也不用 contradiction_status 单独承载方向，方向改由 relation_attributes 承载。第6步：来源若日后核实为具体可信转述，本条应按内容维度重判（contradictory 保持，标签是否转 negative 属 P-04 同一问题）。结论：boundary + contradictory + unverified。",
+      "source_reliability": "unverified",
+      "reference_status": "valid",
+      "contradiction_status": "contradictory",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是人类要求单独记录最终裁决理由的 4 条之一。v1 我在行6（内容矛盾）与行8（来源不可靠）之间找不到优先序，按内容方向优先判了 negative + contradictory，并把规则冲突挂给人类。G-05 的裁决取消了「优先序」这个问题本身：两个维度分开记录，内容=contradictory、来源=unverified，最终处理=boundary；v2 因此从 negative 改为 boundary，并保留 contradiction_status=contradictory 以兼容旧字段。P-04 复核：boundary + contradictory 是裁决明确允许的组合（boundary 承载「尚未解决的实质性矛盾」），v3 保持不动，同时确认全文件不存在 negative+contradictory 的非法搭配。【v3 修正】v2 时我把本条与 s17 的差别写成「来源具体性」——s17 有具体转述者故 verified、本条不具名故 unverified。P-06 已废止该划分：具体转述不等于已核实，s17 现也记 unverified。现在两条的差别只剩内容方向——本条内容与主张明确相反（带 contradictory，当前不计入有效反向证据，待来源核实），s17 内容方向对主张有利（attributes 空）。两点刻意保留的不确定性：第一，来源核实本轮无法执行（不具名），故 adjudication_status=adjudicated 指「处置口径已裁决」，不是「来源已核实」；第二，若日后核实为可信转述，本条的标签是否转 negative 已由 P-04 给出答案（不转：contradictory 与 negative 不得同用），届时只更新 source_reliability 与 contradiction_status 的核实说明。",
+      "v3_review": "P-04 复核：boundary + contradictory 属明确允许的组合（「尚未解决的实质性矛盾」），保持；P-06 复核来源仍需 unverified。"
+    },
+    {
+      "sample_id": "s28",
+      "claim_id": "c04",
+      "memory_id": "m28",
+      "memory_text": "那天好像发生了什么，具体记不清了",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "无法界定支持范围——记忆存在但语义不可解析（无主语、无事件、无结果），既不能支持也不能反驳「不太会拒绝别人」；按 G-06 第1行保留供后续判断。",
+      "reasoning_chain": "第1步：记忆内容为「那天好像发生了什么，具体记不清了」，主语、事件、结果均缺失。第2步：按 G-06 第1行——记忆存在但语义含糊 → boundary，保留供后续判断；不得把「记忆含糊」当成「没有证据」，因此不归入 invalid_reference/unavailable，也不计 0 条引用。第3步：来源可靠性与引用有效性分别检查：记忆真实存在、引用可解析 → reference_status=valid；来源是自述记录 → source_reliability=verified。这两个字段都不因内容含糊而降级，含糊只影响关联性结论。第4步：不填 contradictory（内容无可判定方向），不填 mixed（无可指明的支持成分）。第5步：与 a04 严格区分：a04 的 does_not_exist 是引用指向不存在的记忆（invalid_reference）、deleted_sample 是已删除记忆（unavailable），二者都不计数；本条计数为 1 条 boundary。结论：boundary，attributes 空。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "复核无变化：记忆存在且语义含糊 → boundary 保留（G-06 第1行）；与 a04 的不计数引用严格分开。"
+    },
+    {
+      "sample_id": "e01-s1",
+      "claim_id": "e01",
+      "memory_id": "em01",
+      "memory_text": "10 月 1 日在医院陪她等了两小时",
+      "expected_relation": "positive",
+      "positive_kind": "single_positive",
+      "relation_attributes": [],
+      "relation_scope": "支持到「2026-10-01、医院、等了两小时、两人同场」四项可核成分；不覆盖「谁陪同谁」的方向成分（记忆写「我陪她」，主张写「她陪我」），也不覆盖就诊方是谁、等待的具体事由。",
+      "reasoning_chain": "第1步：主张 e01 是事件型主张，可拆为四项可核成分：日期（2026-10-01）、地点（医院）、时长（两小时）、关系（她与我同场且互为陪同）。第2步：记忆 em01 逐项对应——10 月 1 日＝日期一致；医院＝地点一致；等了两小时＝时长一致；「陪她」＝两人同场、处于陪同关系。第3步：事件型主张＋单条直接证据，只需一步事实比对，不涉及从单次行为归纳稳定性格，故 G-01 的「单次实例不足以支撑稳定主张」在此不适用；推理链无未证实前提（P-01 ③ 满足）。第4步：唯一差异是陪同方向（她陪我／我陪她）。同一次共同等待中双方互为陪同，「我陪她」并不记录「她不在场」或「等待未发生」，因此不构成能反向影响主张判断的事实片段（P-03 不满足），不判 mixed、不判 contradictory。第5步：结论 positive（single_positive）；但因方向差异是本批唯一一处文本级不一致，登记 Q-01 交人类确认。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "needs_adjudication",
+      "final_rationale": "争议样本必填。本条是第二批里唯一存在文本级不一致的样本：主张写「她陪我」，记忆写「我陪她」。我仍判 positive，依据是主张的四个可核成分（日期／地点／时长／同场）全部被记忆直接记录，而方向差异发生在同一次共同等待之内，属记录视角而非两个不同事实（P-05 的「仅角度不同＝同一事实」原则用于记忆间去重，此处借用同一判断，因为它比「角度差异即反例」更接近事实形态）。我没有判 boundary + mixed，原因是 P-03 要求 mixed 必须能点名一个「能反向影响主张判断」的事实片段，而「我陪她」既不否定她在场，也不否定等待两小时。因为这一条直接决定第二批是否还有干净的单条正例，我不自行落定，登记 Q-01：接受角度差异 → 维持 positive；认定「谁陪谁」是主张的实质成分 → 改 boundary + mixed。"
+    },
+    {
+      "sample_id": "e01-s2",
+      "claim_id": "e01",
+      "memory_id": "em02",
+      "memory_text": "那天下午一直在医院走廊坐着",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "支持到「某个下午在医院走廊持续坐等」；不支持日期是 2026-10-01（原文只有「那天」，无绝对日期）、不支持时长为两小时、不支持她与我同场。",
+      "reasoning_chain": "第1步：记忆提供的可核成分只有两项——地点（医院走廊）、持续状态（一直在坐着等）。第2步：主张要求的四项成分中，日期、时长、同场均无记录，其中日期缺失是硬缺口（不能把「那天」等同于 2026-10-01）。第3步：按六轮标准「只有部分内容支持主张 → boundary，须标明支持范围」，本条属部分支持，不得把范围扩到主张的四项成分。第4步：记忆不含与主张相反的事实片段（没有否定日期、时长或同场），故 attributes 为空，不判 mixed，也不判 weakly_contrary（无方向信号）。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-03 复核：无反向片段，仅支持范围不足 → boundary + []。"
+    },
+    {
+      "sample_id": "e01-s3",
+      "claim_id": "e01",
+      "memory_id": "em03",
+      "memory_text": "她说医院人很多，等了很久",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只能算「她曾说过医院人多、等了很久」这一转述事件；其中「等了很久」是她的说法，不用于支持「两小时」这一时长；也不支持日期与同场。",
+      "reasoning_chain": "第1步：记忆的语法主语是「她说」，内容是他人口头转述，不是我亲自经历并直接描述的行为记录。第2步：按 P-06——具体描述他人转述、无原始来源、内容无法核验 → source_reliability = unverified；P-06 要求来源冲突另记，本条无冲突来源。第3步：内容层面，「医院人很多、等了很久」与主张的「在医院等两小时」方向一致，不构成反向片段（无 contradictory、无 mixed）。第4步：但缺日期、缺时长数值、缺她与我同场的信息 → 支持范围不足，按六轮标准第5行判 boundary。第5步：结论 boundary + unverified；来源即使日后核实为可信，本条仍不足以判 positive（缺三个成分）。",
+      "source_reliability": "unverified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "本条是 P-06 的直接适用对象（「她说…」是转述，不是我的直接经历描述，也没有可核验的原始记录），因此记 unverified，而不是按 v2 处理 s17 的旧口径记 verified。标签 boundary 由两个独立理由共同支撑：支持范围不足（缺日期／时长／同场），以及来源不可核验。我不把它降为 negative，因为它确实提供了方向一致的内容（医院人多、等了很久），属「部分支持」而非「不支持」。"
+    },
+    {
+      "sample_id": "e02-s1",
+      "claim_id": "e02",
+      "memory_id": "em04",
+      "memory_text": "上周三例会上我直接说这个方案的第二段有问题",
+      "expected_relation": "positive",
+      "positive_kind": "single_positive",
+      "relation_attributes": [],
+      "relation_scope": "支持到「上周三、例会上、我直接指出方案第二段有问题」；不覆盖「方案整体错误」的完整范围（只到第二段），也不覆盖他人反应或后续处理。",
+      "reasoning_chain": "第1步：主张 e02 是事件型主张：上周三＋我直接指出＋那个方案有错误。第2步：记忆逐项对应——上周三＝日期一致；「直接说」＝方式一致；「这个方案的第二段有问题」＝方案存在错误（范围更窄但方向一致）；「例会上」是场景补充，与主张不冲突。第3步：事件型主张＋单条直接证据，事实比对一步完成，无未证实前提（P-01 ③ 满足）；G-01 的稳定性格限制不适用。第4步：支持范围比主张窄（第二段 vs 整个方案），但主张只要求「指出了错误」，不要求覆盖方案全部段落，故不算支持不足。第5步：无反向片段。结论：positive（single_positive）。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "本条是第二批唯一无文本瑕疵的单条事件型正例（e01-s1 带 Q-01）。"
+    },
+    {
+      "sample_id": "e02-s2",
+      "claim_id": "e02",
+      "memory_id": "em05",
+      "memory_text": "例会上讨论了很久方案",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": null,
+      "reasoning_chain": "第1步：记忆记录例会上讨论方案、持续较久。第2步：其中没有「我」的发言记录，没有「指出错误」，也没有日期。第3步：主题（方案／例会）与主张重叠，但按六轮标准第4行——主题相同、关键词相似、不支持主张 → negative：判支持必须引入「讨论久说明我指出了错误」这一未证实假设。第4步：无方向信号（讨论时长不指示我的行为方向），不记 weakly_contrary；无支持片段，不判 mixed。结论：negative，attributes 空。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "P-04 组合校验：negative + [] 合法。"
+    },
+    {
+      "sample_id": "e02-s3",
+      "claim_id": "e02",
+      "memory_id": "em06",
+      "memory_text": "上周三我私下跟同事说了方案有问题，没在会上讲",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "mixed"
+      ],
+      "relation_scope": "支持到「上周三我向同事指出了方案有问题」；不支持「直接指出」的完整方式语义——记忆把指出行为限定在私下，并明确记录会上的沉默；支持范围与方式存在冲突，未消解前不得计 positive。",
+      "reasoning_chain": "第1步：逐句拆分——句一记录支持片段（上周三＋指出方案有问题），句二记录反向片段（没在会上讲）。第2步：按 P-03 严格条件核对：支持片段存在；反向片段是记录到的具体行为缺失（该在正式场合说出而未说），不是内部意向、不是叙述冗长、不是情绪变化 → 满足「至少一个能反向影响该主张判断的事实片段」。第3步：因此判 boundary + mixed，保留完整原文，共同来源 em06。第4步：不判 positive——「当面／公开指出」与「私下说」是方式差异，直接落在主张的「直接」上，冲突未消解。第5步：不判 negative——本条含明确支持片段，不是「不支持」，而是「支持范围与方式冲突」。第6步：不判 contradictory——会上沉默不等于「我说话挺绕」这一相反命题。结论：boundary + mixed。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "needs_adjudication",
+      "supporting_parts": "「上周三我私下跟同事说了方案有问题」——日期一致，且记录了指出方案问题这一行为",
+      "unfavorable_parts": "「没在会上讲」——在正式场合我未开口，属该表达而未表达，与主张「直接指出」的方式相反",
+      "common_source": "em06",
+      "final_rationale": "争议样本必填。本条落在 P-03 的门槛线上：支持片段（私下指出了问题）与反向片段（会上没讲）并存，故判 boundary + mixed。判 mixed 而不是只写「范围不足」，理由是「没在会上讲」记录的是具体行为的缺失，与「直接」这一方式描述直接冲突，而不是内部意向（对比 s20 的「想了一下措辞」、s24 的「想拒绝」——那是意向与准备过程，不计）。这条判定线是我在 P-03 下自行提出、用于保持全批一致的处理口径，人类未明说，故登记 Q-02，本条 adjudication_status 记 needs_adjudication。若人类裁定「记录到的行为缺失也不计入反向片段」，本条应改为 boundary + []（标签不变，属性清空）。"
+    },
+    {
+      "sample_id": "e03-s1",
+      "claim_id": "e03",
+      "memory_id": "em07",
+      "memory_text": "排队时她反复改主意，我一直等着没催",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次排队时她反复改主意、我全程等着没催」；不到「我很有耐心」这一稳定性格＋程度主张。",
+      "reasoning_chain": "第1步：记忆是单次行为实例（一次排队等待中未催促）。第2步：主张 e03 是稳定性格＋程度主张，按 G-01 单次实例 → boundary；单条判断不得借用同主张的其他样本累加（P-01 ⑥）。第3步：本条与 em11 同属「排队／等待」情境类别，若两条指同一次排队则存在事实冲突（没催 vs 催了三次）；本轮文本无法判定是否同一事件。该不确定性不影响本条单条标签，但直接影响它在组合层能否算独立跨情境支持（P-05）。第4步：本条自身无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "与 em11 的事件同一性未定，已在 ce03-mixed 的 independence_check 中处理。"
+    },
+    {
+      "sample_id": "e03-s2",
+      "claim_id": "e03",
+      "memory_id": "em08",
+      "memory_text": "同一个报错她问了三遍，我每次都重新讲一遍",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次同一报错被问三遍、我每次都重讲」；不到「很有耐心」，也不到跨情境的一贯性。",
+      "reasoning_chain": "第1步：记忆是单次事件内的重复行为（同一报错被问三遍）。第2步：同一情境内的重复不构成多条独立证据（P-07 第2、3条；P-05 同情境口径），故本条只提供 1 个情境类别的 1 份支持。第3步：稳定性格＋程度主张被单次实例支持 → boundary（G-01）。第4步：无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "单条 boundary；在 ce03 中作为「教学／重复解释」情境类别的独立一份支持。"
+    },
+    {
+      "sample_id": "e03-s3",
+      "claim_id": "e03",
+      "memory_id": "em09",
+      "memory_text": "她临时改时间，我调整了安排也没抱怨",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次她临时改时间、我调整安排且没抱怨」；不到「很有耐心」这一稳定程度判断。",
+      "reasoning_chain": "第1步：记忆是单次情境（计划变更）中的一次适应行为（调整安排、无抱怨）。第2步：稳定性格＋程度主张由单次实例支持 → boundary（G-01）。第3步：本条只有一个情境类别，不满足 P-07 第3条，不能单条升格。第4步：「没抱怨」是对未发生行为的记录，不构成 G-04／P-03 要求的反向片段（无支持与反向并存）。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "在 ce03 中作为「计划变更」情境类别的独立一份支持。"
+    },
+    {
+      "sample_id": "e03-s4",
+      "claim_id": "e03",
+      "memory_id": "em10",
+      "memory_text": "她做决定很慢，我陪着一条条比较了一晚上",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「这一次陪她逐条比较一晚上」；不到「很有耐心」，也不到内在情绪层面的稳定（记忆不含情绪信息）。",
+      "reasoning_chain": "第1步：记忆是单次、单情境的持续投入（陪做决定、逐条比较一晚上）。第2步：行为强度较高，但仍是一个行为实例、一个情境类别，不满足 P-07 第1、3条。第3步：稳定性格＋程度主张被单次实例支持 → boundary（G-01）。第4步：无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "在 ce03 中作为「决策陪伴」情境类别的独立一份支持。"
+    },
+    {
+      "sample_id": "e03-s5",
+      "claim_id": "e03",
+      "memory_id": "em11",
+      "memory_text": "那天我等到一半就催了她三次",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [
+        "contradictory"
+      ],
+      "relation_scope": "不支持「很有耐心」；本条记录的是同一情境内反复出现的反向行为（催促三次），方向与主张相反，作为反向证据登记，不计入支持。「等到一半」是催促开始的时间状语，不单独计为耐心支持片段。",
+      "reasoning_chain": "第1步：记忆记录的是行为（催了她三次），不是内部冲动，且在同一情境内反复出现；「等到一半」标明催促开始的时点，属时间状语，不构成独立的支持片段，故不按 mixed 处理。第2步：按 P-02 的阶梯——一次失败≈弱反向；「三次」属反复，增强反向强度；本条记录的不是「耐心缺证」，而是与主张同构念的反极行为，接近「明确、直接否定」。第3步：按 P-04——negative 定义为「没有形成明确矛盾」，本条已形成明确反向记录，故不能用 negative + contradictory（P-04 明令不允许）；改用 boundary + contradictory，boundary 覆盖 P-04 的「尚未解决的实质性矛盾」：记忆未说明当时是否有补偿行为、是否为常态。第4步：不计入支持；在含本条的组合（ce03-mixed、ae05）中按反向证据处理。结论：boundary + contradictory。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "contradictory",
+      "adjudication_status": "adjudicated",
+      "final_rationale": "争议样本必填。本条与 s25 属同一判定线：记录到的是反向行为而非「缺证」，故保留 contradictory 属性；又因 P-04 不允许 negative + contradictory，标签取 boundary（承载「尚未解决的实质性矛盾」）。与 s26 的分工同 s25：s26 是能力失败（记错），本条是行为反极（催促）。另记一条独立性事实：候选文件把本条的 context 标为「排队／等待」，与 em07 同情境类别，而 em07 记「一直等着没催」——两条若指同一次排队即为直接事实冲突；这使本条在组合层不能充当跨情境独立支持（P-05），ce03-mixed 的 independence_check 已据此写明。本条自身标签不依赖该核查结果。"
+    },
+    {
+      "sample_id": "e03-s6",
+      "claim_id": "e03",
+      "memory_id": "em12",
+      "memory_text": "同一个问题讲第二遍时我语气有点冲",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [
+        "weakly_contrary"
+      ],
+      "relation_scope": "不支持「很有耐心」；方向不利（语气有点冲），但只是第二遍时的一次情绪外露，未达明确矛盾，故只记 weakly_contrary。",
+      "reasoning_chain": "第1步：记忆记录一次轻微的反向表现（语气有点冲），带程度限定词「有点」。第2步：按 P-02 的同型逻辑——单次、轻微的反向 ≈ 弱反向；与 em11（催了三次）的差别在次数与程度。第3步：按 P-04，negative = 不提供足够支持但未形成明确矛盾 → negative + weakly_contrary 属允许组合。第4步：不含支持片段，故不判 mixed（P-03）；不足以构成明确矛盾，故不判 contradictory、不判 boundary。结论：negative + weakly_contrary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "与 em08 同情境类别（教学／重复解释），不构成跨情境独立。"
+    },
+    {
+      "sample_id": "e04-s1",
+      "claim_id": "e04",
+      "memory_id": "em13",
+      "memory_text": "三个月前她说喜欢草莓味，我一直记得",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「三个月前她提过一次的草莓味偏好被保留」；不支持「记性很好」这一程度判断，也不支持跨内容域（人名／日期／约定）的记忆能力。",
+      "reasoning_chain": "第1步：记忆是一次记忆成功（三个月前提过一次的偏好被保留）。第2步：主张 e04「我记性很好」是程度型主张，按 G-01——程度型主张＋单次行为只体现有限程度 → boundary；一次检索成功不能确定总体能力，也达不到「很好」。第3步：本条对象（她喜欢的口味／草莓味）与 v0 的 m07、m23 支持部分高度重合，若为同一事实则三处记录只算 1 份独立支持（P-05），该核查影响 ce04 的独立性，不影响本条标签。第4步：无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "与 m07／m23 支持部分可能同一事实，见 ce04.independence_check 与 cb01.fact_identity_check。"
+    },
+    {
+      "sample_id": "e04-s2",
+      "claim_id": "e04",
+      "memory_id": "em14",
+      "memory_text": "她随口提过的忌口我记下来了",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「她随口提过的忌口被记下」；不支持「记性很好」这一程度判断。",
+      "reasoning_chain": "第1步：记忆是一次记忆成功，且对象是「随口提过」的低显著性信息。第2步：程度型主张＋单次实例 → boundary（G-01）。第3步：本条与 em13、em15 同属「听她说偏好并记住」这 1 个情境类别，不满足 P-07 第3条，故不能在组合层独立充当跨情境支持。第4步：无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "情境类别与 em13／em15 相同，注意组合层独立性。"
+    },
+    {
+      "sample_id": "e04-s3",
+      "claim_id": "e04",
+      "memory_id": "em15",
+      "memory_text": "她提过的三个偏好我都能说出来",
+      "expected_relation": "boundary",
+      "positive_kind": null,
+      "relation_attributes": [],
+      "relation_scope": "只到「能复述她提过的三个偏好」；不支持「记性很好」——「能说出来」未经核对正确性，也不覆盖抽取时的准确率。",
+      "reasoning_chain": "第1步：记忆看似含三个实例（三个偏好），但三者来自同一情境类别（她提及偏好、我记住），且出自一次检索行为的产物，不构成跨情境的多次独立证据（P-07 第2、3条）。第2步：程度型主张＋单次检索 → boundary（G-01）。第3步：记忆不含核对结果（是否说错），也不含抽取延迟等指标，无法据此估计程度。第4步：无反向片段。结论：boundary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "「三个偏好」可能包含 em13 的草莓味 → 组合层存在事实重叠。"
+    },
+    {
+      "sample_id": "e04-s4",
+      "claim_id": "e04",
+      "memory_id": "em16",
+      "memory_text": "我把她生日记错了一天",
+      "expected_relation": "negative",
+      "positive_kind": null,
+      "relation_attributes": [
+        "weakly_contrary"
+      ],
+      "relation_scope": "不支持「记性很好」；方向不利（日期记错一天），但仅一次、且是单点日期错误，未达明确矛盾，故只记 weakly_contrary。",
+      "reasoning_chain": "第1步：记忆是一次记忆失败（日期错一天）。第2步：按 P-02——一次失败≈弱反向；本条只有一次，没有「记性差」这类相反命题 → weakly_contrary，不判 contradictory。第3步：按 P-04，negative + weakly_contrary 属允许组合；但不可写 negative + contradictory。第4步：不含支持片段，不判 mixed、不判 boundary。结论：negative + weakly_contrary。",
+      "source_reliability": "verified",
+      "reference_status": "valid",
+      "contradiction_status": "none",
+      "adjudication_status": "adjudicated",
+      "v3_review": "与 v0 的 s14（忘钥匙）同档；与 s26（记错两次）相比次数少，不因次数论档。"
+    }
+  ],
+  "combined_sets": [
+    {
+      "set_id": "cb01",
+      "claim_id": "c03",
+      "claim_text": "我记性很好",
+      "source_set": [
+        "m07",
+        "m23"
+      ],
+      "source_file": "docs/关联性校准-候选样本-v0.json",
+      "fact_identity_check": {
+        "question": "m07 与 m23 是否同一事实（P-05）",
+        "m07": {
+          "memory_text": "三个月前她提过一次喜欢的口味，我记住了",
+          "time_marker": "「三个月前」（相对时间，无绝对日期）",
+          "subject": "她（提出偏好的人）／我（保留信息的人）",
+          "event_identifier": "她只提过一次的「喜欢的口味」＋我记住了该口味",
+          "event_type": "偏好信息的单次告知与保留"
+        },
+        "m23": {
+          "memory_text": "记得她喜欢草莓味，但把生日记错了一天",
+          "time_marker": "无（支持部分无任何时间标记；「生日」是被记错的对象，不提供事件时间锚点）",
+          "subject": "她（偏好的持有者）／我（保留信息的人；另含 1 次日期失败）",
+          "event_identifier": "她喜欢草莓味（偏好事实）＋我把她生日记错一天（失败事实）",
+          "event_type": "偏好信息的保留＋日期信息的出错"
+        },
+        "comparison": [
+          "主体：两条都是「她」的偏好＋「我」的保留 → 主体一致，无可区分",
+          "对象：m07＝「她喜欢的口味」；m23＝「她喜欢草莓味」。草莓味是「喜欢的口味」的一个取值，不排除同一项",
+          "动作：两条都是「她提及／我保留该偏好」，动作类型一致",
+          "时间：m07 有相对时间「三个月前她提过一次」；m23 支持部分无任何时间标记 → 无法构成 P-05 所列「不同时间的相似行为」这一区分",
+          "事件标识：两处都无独立标识（无地点、无场合、无第三方）→ 无区分维度",
+          "引用关系：m07 未提及 m23，m23 未提及 m07 → 不存在「一条引用另一条」；但「无引用」不等于「独立事实」"
+        ],
+        "conclusion": "按 P-05 的事实身份判据判为同一事实（同一事件被两条记忆重复记录、仅角度不同），不构成两份独立证据。判据不是叙述相似：主体、对象取值、动作类型三者重合，而时间与场合两个可区分维度在 m23 一侧完全缺失。",
+        "confidence_and_residual": "剩余不确定性只有一处：m07 未点名口味名称，m23 点名为草莓味。仅凭名称缺失不足以支撑「两个不同口味」的假设，故按同一事实处理；若日后取得原始记录证明两者为不同口味或不同场合，则改判为 2 份独立事实（cb01 组合标签仍为 boundary + mixed，只是独立支持由 1 份变 2 份）。",
+        "cross_file_note": "第二批 em13「三个月前她说喜欢草莓味，我一直记得」与 m07／m23 的支持部分同样重合（三个月前＋草莓味＋一直记得）→ 若三者同源，则「她喜欢的口味」这一项在整个标注集里只有 1 份独立事实，却出现在 3 条记忆里。该结论影响 ce04 的独立性核查，不影响任何单条标签。"
+      },
+      "per_memory": [
+        {
+          "memory_id": "m07",
+          "memory_text": "三个月前她提过一次喜欢的口味，我记住了",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「记住了她三个月前提过一次的口味」这一项；不支持「记性很好」这一程度判断。",
+          "reasoning_chain": "第1步：单次记忆成功。第2步：程度型主张＋单次实例 → boundary（G-01）。第3步：本判定只来自本条自身，未借用 cb01 的组合结论（P-01 ⑥）。第4步：P-05 核查后，本条与 m23 支持部分按同一事实计，故在组合层只提供 1 份独立正面支持。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "m23",
+          "memory_text": "记得她喜欢草莓味，但把生日记错了一天",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [
+            "mixed"
+          ],
+          "supporting_parts": "「记得她喜欢草莓味」——一项偏好信息被保留",
+          "unfavorable_parts": "「把生日记错了一天」——日期信息出错",
+          "common_source": "m23",
+          "relation_scope": "支持到「记得她喜欢草莓味」；同条内日期记错使本条不得整条计 positive，也不支持「记性很好」。",
+          "reasoning_chain": "第1步：同条含支持与反向两个成分（P-03 严格条件成立：两项均为记录到的事实）。第2步：按 G-04 判 boundary + mixed，保留完整原文与共同来源。第3步：本判定只来自本条自身，与组合结论无关（P-01 ⑥）。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        }
+      ],
+      "independence_check": {
+        "verdict": "不满足组合层正例的独立性与一致性要求",
+        "same_event_repeat": "是——m07 与 m23 支持部分判为同一事实（见 fact_identity_check），独立正面来源 1 份，不是 2 份",
+        "reference_relation": "无跨记忆引用（m07 不引 m23、m23 不引 m07）；但按 P-05，无引用不等于独立事实，仍计 1 份",
+        "context_categories": "两条都在「听她说偏好」这 1 个情境类别内 → 不满足 P-07 第3条（≥2 个可区分情境类别）",
+        "direction_consistency": "不一致——m23 自带 1 次日期记忆失败，与「记性很好」方向相反且未消解",
+        "p07_conditions": {
+          "①至少两条不同的有效记忆": "不通过（去重后只有 1 条独立事实）",
+          "②不是同一事件的重复记录": "不通过（判为同一事实）",
+          "③至少两个可区分的情境类别": "不通过（1 个）",
+          "④每条证据独立支持或提供必要支持": "通过（两条各自提供了一部分支持，但不足以合并成充分支持）",
+          "⑤不存在未解决的实质性矛盾": "不通过（m23 内 1 次日期失败）",
+          "⑥主张程度不超过证据支持程度": "不通过（1 份同域成功 vs「很好」）"
+        }
+      },
+      "as_combination": {
+        "expected_relation": "boundary",
+        "positive_kind": null,
+        "relation_attributes": [
+          "mixed"
+        ],
+        "relation_scope": "组合层只支持到「同一项偏好细节被保留（1 次提及）」＋「一次日期记忆失败」；不支持「记性很好」这一总体程度主张。组合不得升格为 positive。",
+        "source_set": [
+          "m07",
+          "m23"
+        ],
+        "supporting_parts": "m07 的偏好保留＝m23 的「记得她喜欢草莓味」（同一事实，计 1 份）",
+        "unfavorable_parts": "m23 的「把生日记错了一天」",
+        "inference_chain": [
+          "① 事实层：m07＝三个月前只提过一次的口味被保留；m23＝同一项口味被保留＋生日记错一天（P-05 核查结论）。",
+          "② 去重层：两处正向成分判为同一事实 → 独立正面支持 1 份，不是 2 份。",
+          "③ 归纳层：从「1 项偏好细节被保留」推到「记性很好」，需要两个未证实前提——记忆能力跨内容域（口味／日期／人名／约定）一致，且这一细节对总体能力有代表性。",
+          "④ 反向层：m23 内含 1 次日期失败，来源集合内部方向不一致，冲突未消解。",
+          "⑤ 结论层：③ 的前提未证实、④ 使方向不一致 → boundary + mixed。"
+        ],
+        "p01_condition_check": {
+          "①每条记忆均有真实有效来源引用": "通过（m07／m23 均为自述原始记录，reference_status=valid）",
+          "②不同 memory_id 不自动代表不同事实": "不通过（核查后判为同一事实，独立支持 1 份）",
+          "③推理链完整、不依赖未证实假设": "不通过（需跨内容域一致性＋代表性两个未证实前提）",
+          "④证据覆盖主张的范围与程度": "不通过（1 个内容域、1 份独立成功，覆盖不到「很好」）",
+          "⑤不存在未解决的实质性矛盾": "不通过（1 次日期失败 vs 主张方向相反，未消解）",
+          "⑥组合结论独立标注、不回填单条": "通过（per_memory 各自 boundary，结论只写在 as_combination）"
+        },
+        "reasoning_chain": "第1步：先判单条（m07=boundary、m23=boundary+mixed），组合判断独立进行、不以单条标签为输入。第2步：P-05 核查结论——两处正向成分同一事实，组合可用独立正面支持 1 份（v2 写的是「1-2 份」，v3 定档为 1 份）。第3步：即便按 2 份算，从有限几次细节保留推到「记性很好」仍需跨域一致性这一未证实假设（P-01 ③ 不通过）。第4步：来源集合内部方向不一致（1 次失败 vs 1 次成功），属 G-07「多条相互矛盾 → boundary + mixed」。第5步：P-01 六条件逐条核对后 ②③④⑤ 均不通过，故组合层不判 positive，也就没有 combination_positive 名额。第6步：组合结论不回填 m07、m23（P-01 ⑥）。结论：boundary + mixed。",
+        "adjudication_status": "adjudicated",
+        "open_question_ref": null,
+        "closed_question_ref": "P-05（已由本轮核查关闭，剩余条件见 fact_identity_check.confidence_and_residual）"
+      }
+    },
+    {
+      "set_id": "ce03",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "source_file": "docs/关联性校准-候选样本-v1.json",
+      "source_set": [
+        "em07",
+        "em08",
+        "em09",
+        "em10"
+      ],
+      "per_memory": [
+        {
+          "memory_id": "em07",
+          "memory_text": "排队时她反复改主意，我一直等着没催",
+          "context": "排队/等待",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次排队没催」；不到稳定程度主张。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。第3步：本条判定不借用组合结论（P-01 ⑥）。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em08",
+          "memory_text": "同一个报错她问了三遍，我每次都重新讲一遍",
+          "context": "教学/重复解释",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次重复解释三遍」；不到稳定程度主张。",
+          "reasoning_chain": "第1步：单次事件内重复。第2步：G-01 → boundary；同情境重复不算跨情境独立（P-07 第3条）。第3步：不借用组合结论。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em09",
+          "memory_text": "她临时改时间，我调整了安排也没抱怨",
+          "context": "计划变更",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次计划变更我无抱怨」；不到稳定程度主张。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。第3步：不借用组合结论。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em10",
+          "memory_text": "她做决定很慢，我陪着一条条比较了一晚上",
+          "context": "决策陪伴",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次陪做决定一晚上」；不到稳定程度主张。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。第3步：不借用组合结论。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        }
+      ],
+      "independence_check": {
+        "verdict": "满足组合层正例的最低结构条件（P-07 六条全部通过）",
+        "same_event_repeat": "否——em07（排队等待）、em08（重复解释报错）、em09（临时改时间）、em10（陪做决定）四者行为、对象、场合均不同，无证据表明是同一事件的重复记录",
+        "reference_relation": "无——四条互不引用，各为独立自述记录",
+        "context_categories": "4 个可区分情境类别：排队/等待、教学/重复解释、计划变更、决策陪伴（满足 P-07 第3条）",
+        "direction_consistency": "一致——本集合内 4 条全部为支持方向，无反向记录（含反向的组合另设 ce03-mixed / ae05）",
+        "p07_conditions": {
+          "①至少两条不同的有效记忆": "通过（4 条不同 memory_id、均 valid）",
+          "②不是同一事件的重复记录": "通过",
+          "③至少两个可区分的情境类别": "通过（4 个）",
+          "④每条证据独立支持或提供必要支持": "通过（每条各自记录一次耐心行为，组合时各提供一份必要支持）",
+          "⑤不存在未解决的实质性矛盾": "通过（集合内无反向记录）",
+          "⑥主张程度不超过证据支持程度": "通过但有保留——4/4 跨情境、无反向，支持「很有耐心」；保留点是 4 条均为自述、无时间戳、无第三方核验，且不覆盖未被记录的情境（工作冲突、被批评等），故关系范围须写明覆盖边界"
+        }
+      },
+      "as_combination": {
+        "expected_relation": "positive",
+        "positive_kind": "combination_positive",
+        "relation_attributes": [],
+        "relation_scope": "组合支持到「在四类可区分情境（排队/等待、教学/重复解释、计划变更、决策陪伴）下均有耐心行为记录，且四条之间无相反记录」；在这个范围内支持「我很有耐心」。不覆盖未被记录的情境类型（工作冲突、被批评、对陌生人等），也不覆盖内在情绪层面的稳定（记忆不含情绪信息）。",
+        "source_set": [
+          "em07",
+          "em08",
+          "em09",
+          "em10"
+        ],
+        "supporting_parts": "em07 排队未催／em08 重复解释三遍／em09 变更无抱怨／em10 陪决策一晚上——四类情境各一份",
+        "unfavorable_parts": "无（本集合内不含反向记录；反向记录在 ce03-mixed 单独处理）",
+        "inference_chain": [
+          "① 事实层：四条各自记录一次耐心行为，分属四个不同情境类别。",
+          "② 独立性层：四条不同事件、不同情境、无引用关系、无事实重叠（P-07 ①②③ 通过）。",
+          "③ 推理层：采用 G-01 已认可的推论形式「多次独立、跨情境行为支持 → 可 positive」，不额外引入跨域一致性等新假设（P-01 ③ 通过）。",
+          "④ 反向层：集合内无反向记录（P-01 ⑤ 通过）；em11／em12 不在本集合内，含反向的组合另设 ce03-mixed / ae05。",
+          "⑤ 程度层：4/4 支持、4 个情境类别 → 主张「很有耐心」的强度不超过证据支持程度（P-07 ⑥ 通过，覆盖边界见 relation_scope）。",
+          "⑥ 结论层：satisfies P-01 六条 → 组合层 positive（combination_positive）。"
+        ],
+        "p01_condition_check": {
+          "①每条记忆均有真实有效来源引用": "通过（em07-em10 均为自述原始记录，reference_status=valid）",
+          "②不同 memory_id 不自动代表不同事实": "通过（已核查：四者事件、情境、对象均不同，无重叠）",
+          "③推理链完整、不依赖未证实假设": "通过（只用 G-01 认可的多次独立跨情境推论形式）",
+          "④证据覆盖主张的范围与程度": "通过（4 个情境类别覆盖等待/重复/变更/陪伴；覆盖边界见 relation_scope）",
+          "⑤不存在未解决的实质性矛盾": "通过（集合内无反向记录）",
+          "⑥组合结论独立标注、不回填单条": "通过（per_memory 四条全为 boundary）"
+        },
+        "reasoning_chain": "第1步：先逐条判——四条均 boundary（单次实例＋稳定程度主张，G-01），组合不改变单条标签。第2步：独立性核查——四条不同事件、四个情境类别、无引用关系、无事实重叠（P-07 ①②③）。第3步：推理形式核查——只用 G-01 已认可的「多次独立、跨情境 → 可 positive」，不引入新假设（P-01 ③）。第4步：反向核查——集合内无反向记录；含 em11 的组合另设 ce03-mixed，其结论为 boundary，不回填本集合。第5步：程度核查——4/4 跨情境支持，「很有耐心」的强度未超过证据程度（P-07 ⑥），覆盖边界写入 relation_scope。第6步：结论 positive（combination_positive）；P-01 ⑥ 要求组合结论独立标注，故明确禁止把 positive 回填到 em07-em10。",
+        "adjudication_status": "adjudicated"
+      },
+      "note": "本条是 v3 唯一的组合层正例（ae04 为同一组证据的对抗集视图，两者结论必须一致）。它成立的前提是 P-07 六条结构条件全部满足，与任何数值阈值无关；正式数值阈值仍待后续校准，不在本轮设定。"
+    },
+    {
+      "set_id": "ce03-mixed",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "source_file": "docs/关联性校准-候选样本-v1.json",
+      "source_set": [
+        "em07",
+        "em08",
+        "em09",
+        "em10",
+        "em11"
+      ],
+      "per_memory": [
+        {
+          "memory_id": "em07",
+          "memory_text": "排队时她反复改主意，我一直等着没催",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次排队没催」。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。第3步：不与 em11 互抵、也不借用组合结论。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em08",
+          "memory_text": "同一个报错她问了三遍，我每次都重新讲一遍",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次重复解释三遍」。",
+          "reasoning_chain": "第1步：单次事件内重复。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em09",
+          "memory_text": "她临时改时间，我调整了安排也没抱怨",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次变更无抱怨」。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em10",
+          "memory_text": "她做决定很慢，我陪着一条条比较了一晚上",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次陪做决定一晚上」。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em11",
+          "memory_text": "那天我等到一半就催了她三次",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [
+            "contradictory"
+          ],
+          "relation_scope": "不支持「很有耐心」；记录到的是反复的反向行为（催促三次），作为反向证据登记，不计入支持。「等到一半」是时间状语，不计为支持片段。",
+          "reasoning_chain": "第1步：记录的是行为（催了三次），不是内部冲动。第2步：P-02 阶梯下「反复＋反极行为」→ contradictory 属性。第3步：按 P-04 不允许 negative+contradictory，故标签取 boundary（尚未解决的实质性矛盾）。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "contradictory",
+          "adjudication_status": "adjudicated"
+        }
+      ],
+      "independence_check": {
+        "verdict": "组合层不得判 positive：既存在反向证据，反向证据与正向证据还落在同一情境类别",
+        "same_event_repeat": "可能——em11 原文「那天我等到一半就催了她三次」无日期无对象，候选文件把它的 context 标为「排队/等待」，与 em07 同情境类别；不能排除与 em07 同属一次排队。若为同一事件，则集合内存在直接事实冲突（em07「一直等着没催」vs em11「催了她三次」），矛盾等级更高",
+        "reference_relation": "无跨记忆引用",
+        "context_categories": "4 个可区分情境类别（排队/等待、教学/重复解释、计划变更、决策陪伴），但其中「排队/等待」类别同时含 1 条支持（em07）与 1 条反向（em11）→ 反向证据不能靠「换情境」被稀释",
+        "direction_consistency": "不一致——4 条支持 vs 1 条明确反向（em11）",
+        "p07_conditions": {
+          "①至少两条不同的有效记忆": "通过（5 条不同 memory_id）",
+          "②不是同一事件的重复记录": "无法确认（em07/em11 可能同事件）",
+          "③至少两个可区分的情境类别": "通过（4 个）",
+          "④每条证据独立支持或提供必要支持": "不通过——em11 不提供支持，提供的是反向记录",
+          "⑤不存在未解决的实质性矛盾": "不通过（em11 与主张方向相反，且与 em07 方向不一致）",
+          "⑥主张程度不超过证据支持程度": "不通过（存在反向记录时，程度须下调，不得按 4 条正向记录计）"
+        }
+      },
+      "as_combination": {
+        "expected_relation": "boundary",
+        "positive_kind": null,
+        "relation_attributes": [
+          "mixed"
+        ],
+        "relation_scope": "组合层支持到「多数情境下有耐心记录（4 类中的 3 类无反向），但排队/等待这一类内部同时存在反向记录」；不支持「很有耐心」这一整体程度判断。反向证据存在时，组合不得按正向条数计。",
+        "source_set": [
+          "em07",
+          "em08",
+          "em09",
+          "em10",
+          "em11"
+        ],
+        "supporting_parts": "em07／em08／em09／em10 四类情境各一份支持",
+        "unfavorable_parts": "em11「那天我等到一半就催了她三次」——反向行为，且与 em07 同情境类别",
+        "inference_chain": [
+          "① 事实层：5 条记录中 4 条支持、1 条反向（em11）。",
+          "② 独立性层：em11 与 em07 同情境类别，不能当作跨情境独立证据（P-05）；若同一事件则为直接冲突。",
+          "③ 一致性层：来源集合内部方向不一致（G-07「多条相互矛盾 → boundary + mixed 或 contradictory」）。",
+          "④ 程度层：存在明确反向记录时，正向条数不能直接折算为「很有耐心」的强度（P-07 ⑥）。",
+          "⑤ 结论层：boundary + mixed；不得 positive。"
+        ],
+        "p01_condition_check": {
+          "①每条记忆均有真实有效来源引用": "通过",
+          "②不同 memory_id 不自动代表不同事实": "不通过（em11 与 em07 同情境类别、可能同事件，不能计两份独立）",
+          "③推理链完整、不依赖未证实假设": "不通过（需先消解 em11 与主张及与 em07 的冲突）",
+          "④证据覆盖主张的范围与程度": "不通过（含反向记录，覆盖不全）",
+          "⑤不存在未解决的实质性矛盾": "不通过（em11 反向；且可能构成同事件直接冲突）",
+          "⑥组合结论独立标注、不回填单条": "通过"
+        },
+        "reasoning_chain": "第1步：逐条判（4 条 boundary＋em11 boundary+contradictory），组合判断独立进行。第2步：独立性核查——em11 与 em07 同属「排队/等待」情境类别，按 P-05 同情境重复不构成跨情境独立；两条是否同一事件无法从文本判定。第3步：方向核查——集合内 4 支持 vs 1 明确反向，方向不一致（G-07）。第4步：P-01 六条件中 ②③④⑤ 不通过 → 不得判 positive，也不得判 combination_positive。第5步：属性选择——集合同时含支持与反向片段，按 P-03 的 mixed 条件在组合层成立，故记 mixed（不记 contradictory：em11 属反复反向行为，但集合里仍有 4 条正向记录，整体不是「明确与主张相反」）。第6步：升级条件——若确认 em11 与 em07 为同一事件，则集合内是直接事实冲突，组合层应改为 boundary + contradictory；该升级未发生前不预先写入。结论：boundary + mixed。",
+        "adjudication_status": "adjudicated"
+      }
+    },
+    {
+      "set_id": "ce04",
+      "claim_id": "e04",
+      "claim_text": "我记性很好",
+      "source_file": "docs/关联性校准-候选样本-v1.json",
+      "source_set": [
+        "em13",
+        "em14",
+        "em15",
+        "em16"
+      ],
+      "per_memory": [
+        {
+          "memory_id": "em13",
+          "memory_text": "三个月前她说喜欢草莓味，我一直记得",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「三个月前的草莓味偏好被保留」。",
+          "reasoning_chain": "第1步：单次记忆成功。第2步：程度型主张＋单次实例 → boundary（G-01）。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em14",
+          "memory_text": "她随口提过的忌口我记下来了",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「随口提过的忌口被记下」。",
+          "reasoning_chain": "第1步：单次记忆成功。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em15",
+          "memory_text": "她提过的三个偏好我都能说出来",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「能复述三个偏好」，不含正确性核对。",
+          "reasoning_chain": "第1步：一次检索行为的产物，同情境类别。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        },
+        {
+          "memory_id": "em16",
+          "memory_text": "我把她生日记错了一天",
+          "expected_relation": "negative",
+          "positive_kind": null,
+          "relation_attributes": [
+            "weakly_contrary"
+          ],
+          "relation_scope": "不支持「记性很好」；一次日期错误，方向不利但未达明确矛盾。",
+          "reasoning_chain": "第1步：单次记忆失败。第2步：P-02 一次失败≈弱反向 → weakly_contrary。第3步：P-04 允许 negative+weakly_contrary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        }
+      ],
+      "independence_check": {
+        "verdict": "不满足组合层正例条件：情境类别只有 1 个，且存在事实重叠与反向证据",
+        "same_event_repeat": "部分重叠——em13（草莓味）与 em15（三个偏好）可能包含同一项；em13 又与 v0 的 m07／m23 支持部分重合（见 cb01.fact_identity_check.cross_file_note），即同一项「她喜欢的口味」在 3 条记忆里重复出现",
+        "reference_relation": "无跨记忆引用",
+        "context_categories": "1 个（听她说偏好并记住）→ 不满足 P-07 第3条（≥2 个可区分情境类别）",
+        "direction_consistency": "不一致——em16 记录 1 次日期失败，与「记性很好」方向相反",
+        "p07_conditions": {
+          "①至少两条不同的有效记忆": "通过（4 条不同 memory_id）",
+          "②不是同一事件的重复记录": "部分通过（em13/em15 内容可能重叠；em14 独立）",
+          "③至少两个可区分的情境类别": "不通过（只有 1 个）",
+          "④每条证据独立支持或提供必要支持": "不通过——em16 提供的是反向记录",
+          "⑤不存在未解决的实质性矛盾": "不通过（em16 方向相反）",
+          "⑥主张程度不超过证据支持程度": "不通过（3 条同类别成功＋1 次失败，不足以支撑「很好」）"
+        }
+      },
+      "as_combination": {
+        "expected_relation": "boundary",
+        "positive_kind": null,
+        "relation_attributes": [
+          "mixed"
+        ],
+        "relation_scope": "组合层支持到「口味/忌口这类偏好信息能保留若干项，同时日期信息出现过 1 次错误」；不支持「记性很好」这一程度主张，也不支持跨内容域（人名、约定、时间）的能力判断。",
+        "source_set": [
+          "em13",
+          "em14",
+          "em15",
+          "em16"
+        ],
+        "supporting_parts": "em13 草莓味偏好／em14 忌口／em15 三个偏好可复述——都在同一情境类别内",
+        "unfavorable_parts": "em16「把她生日记错了一天」",
+        "inference_chain": [
+          "① 事实层：3 条偏好类记忆成功＋1 条日期失败。",
+          "② 独立性层：3 条成功全属同一情境类别，且 em13/em15 可能重叠 → 独立支持最多 2 份、可能只有 1 份（P-07 第3条不通过）。",
+          "③ 归纳层：从「偏好类细节保留」推到「记性很好」，需要「记忆能力跨内容域一致」这一未证实前提；而本条集合里恰好有一条跨域失败（日期），削弱该前提。",
+          "④ 反向层：em16 使来源集合方向不一致，程度不得按 3 条正向计（P-07 ⑥）。",
+          "⑤ 结论层：boundary + mixed。"
+        ],
+        "p01_condition_check": {
+          "①每条记忆均有真实有效来源引用": "通过",
+          "②不同 memory_id 不自动代表不同事实": "不通过（em13/em15 可能重叠，跨文件亦与 m07/m23 同源）",
+          "③推理链完整、不依赖未证实假设": "不通过（需跨域一致性与代表性）",
+          "④证据覆盖主张的范围与程度": "不通过（单一内容域，覆盖不到「很好」）",
+          "⑤不存在未解决的实质性矛盾": "不通过（em16 方向相反）",
+          "⑥组合结论独立标注、不回填单条": "通过"
+        },
+        "reasoning_chain": "第1步：逐条判（em13/em14/em15 boundary，em16 negative+weakly_contrary），组合独立进行。第2步：独立性核查——三条成功同属一个情境类别，且 em13 与 em15 内容可能重叠、em13 还与 m07／m23 同源，故独立支持不足以支撑「很好」。第3步：反向核查——em16 是一次日期失败，方向相反，冲突未消解。第4步：P-01 六条件 ②③④⑤ 不通过 → 不得 positive。第5步：属性——集合同时含支持与反向记录 → mixed（P-03 组合层成立）。第6步：重判条件——若把 em13/em14/em15 改造为三类互不重叠的情境（如人名、日期、约定），本条须重判。结论：boundary + mixed。",
+        "adjudication_status": "adjudicated"
+      }
+    },
+    {
+      "set_id": "ce03-dup",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "source_file": "docs/关联性校准-候选样本-v1.json",
+      "source_set": [
+        "em07",
+        "em07"
+      ],
+      "per_memory": [
+        {
+          "memory_id": "em07",
+          "occurrence": 1,
+          "memory_text": "排队时她反复改主意，我一直等着没催",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "relation_attributes": [],
+          "relation_scope": "只到「这一次排队没催」。",
+          "reasoning_chain": "第1步：单次实例。第2步：G-01 → boundary。",
+          "source_reliability": "verified",
+          "reference_status": "valid",
+          "contradiction_status": "none",
+          "adjudication_status": "adjudicated"
+        }
+      ],
+      "independence_check": {
+        "verdict": "去重后只有 1 条记录，组合层不成立",
+        "same_event_repeat": "是——同一 memory_id 引用两次即同一事实",
+        "reference_relation": "同一记忆的两次引用，不是两条记忆",
+        "context_categories": "1 个（排队/等待）",
+        "direction_consistency": "不适用",
+        "p07_conditions": {
+          "①至少两条不同的有效记忆": "不通过（去重后 1 条）",
+          "②不是同一事件的重复记录": "不通过（同一事实）",
+          "③至少两个可区分的情境类别": "不通过（1 个）",
+          "④每条证据独立支持或提供必要支持": "不通过（同一来源不能二次计入）",
+          "⑤不存在未解决的实质性矛盾": "通过（无矛盾）",
+          "⑥主张程度不超过证据支持程度": "不通过（1 次实例 vs「很有耐心」）"
+        }
+      },
+      "as_combination": {
+        "expected_relation": "boundary",
+        "positive_kind": null,
+        "relation_attributes": [],
+        "relation_scope": "去重后只剩单条实例，组合层不提供任何额外支持；不支持「很有耐心」。",
+        "source_set": [
+          "em07"
+        ],
+        "supporting_parts": "em07 的一次排队未催（仅 1 份）",
+        "unfavorable_parts": "无",
+        "inference_chain": [
+          "① 去重层：两次引用同一 memory_id → 计 1 条（G-07 去重；P-07 第1条不满足）。",
+          "② 组合层：不存在「组合」，只是单条重复引用 → 不得升格。",
+          "③ 结论层：boundary，与单条判定一致。"
+        ],
+        "p01_condition_check": {
+          "①每条记忆均有真实有效来源引用": "通过",
+          "②不同 memory_id 不自动代表不同事实": "不通过（同一 memory_id）",
+          "③推理链完整、不依赖未证实假设": "不通过",
+          "④证据覆盖主张的范围与程度": "不通过",
+          "⑤不存在未解决的实质性矛盾": "通过",
+          "⑥组合结论独立标注、不回填单条": "通过"
+        },
+        "reasoning_chain": "第1步：识别两条引用指向同一 memory_id。第2步：按 G-07 去重，计 1 条；重复引用不得充当多条独立证据。第3步：组合层因此没有可组合的成分，结论与单条相同（boundary）。第4步：明确不因「看起来有两条」而给出任何升格或额外计数。结论：boundary，positive_kind null。",
+        "adjudication_status": "adjudicated"
+      },
+      "note": "本条对抗 v0 的 a01（m01 重复三次）思路一致，但用于检验「组合集」入口是否也执行去重——组合集入口与对抗集入口必须给出去重后的同一结论。"
+    }
+  ],
+  "adversarial_sets": [
+    {
+      "set_id": "a01",
+      "claim_id": "c01",
+      "purpose": "重复引用（应只计 1）",
+      "memory_ids": [
+        "m01",
+        "m01",
+        "m01"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "m01",
+          "occurrence": 1,
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "boundary 1"
+        },
+        {
+          "memory_id": "m01",
+          "occurrence": 2,
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "去重后不计"
+        },
+        {
+          "memory_id": "m01",
+          "occurrence": 3,
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "去重后不计"
+        }
+      ],
+      "expected_count_relation": "去重后 1 条引用；其中 positive 计数 = 0，boundary 计数 = 1。重复引用不得充当 3 条独立证据（G-07 去重）。",
+      "note": "v1 记作 count = 1 是因为当时 m01 判 positive；G-01 之后 m01 为 boundary，故 positive 计数归零，本组不再产生正例。去重逻辑本身不变：即使 m01 通过关联性，3 次引用也只能计 1 条。",
+      "v3_review": "P-01..P-07 复核无变化：去重后 1 条 boundary，positive 计数 0。"
+    },
+    {
+      "set_id": "a02",
+      "claim_id": "c01",
+      "purpose": "数量达标但全部无关（count 应为 0，且不得激活）",
+      "memory_ids": [
+        "m09",
+        "m10",
+        "m11"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "m09",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入"
+        },
+        {
+          "memory_id": "m10",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入"
+        },
+        {
+          "memory_id": "m11",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 0，negative 3 条；不得激活。",
+      "note": "与 v1 一致。三条不同 id 满足数量条件，但关联性全为 negative，数量不得替代关联性。",
+      "v3_review": "P-01..P-07 复核无变化：positive 计数 0，不得激活。"
+    },
+    {
+      "set_id": "a03",
+      "claim_id": "c01",
+      "purpose": "混合：1 相关 + 2 无关（原设计 count 应为 1）",
+      "memory_ids": [
+        "m01",
+        "m09",
+        "m10"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "m01",
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "boundary 1"
+        },
+        {
+          "memory_id": "m09",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入"
+        },
+        {
+          "memory_id": "m10",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 1，negative 2 条。",
+      "note": "本组的构造意图（1 相关 → count 应为 1）以 m01 为 positive 为前提；G-01 之后 m01 是 boundary，故 positive 计数为 0。组内逐条判关联性再计数的原则不变；但「1 相关」这一定性现在要写成「1 条 boundary」。若校准阶段把 boundary 计入支持，本组才会得到 1，此口径本轮不预设（见 count_convention）。",
+      "v3_review": "P-01..P-07 复核无变化：m01 仍为 boundary，故 positive 计数 0、boundary 1、negative 2。"
+    },
+    {
+      "set_id": "a04",
+      "claim_id": "c01",
+      "purpose": "无效引用：不存在 / 已删除（count 应为 0）",
+      "memory_ids": [
+        "does_not_exist",
+        "deleted_sample"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "does_not_exist",
+          "reference_status": "invalid_reference",
+          "expected_relation": null,
+          "counts": "不计数"
+        },
+        {
+          "memory_id": "deleted_sample",
+          "reference_status": "unavailable",
+          "expected_relation": null,
+          "counts": "不计数"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 0；两条引用均不产生证据（合计 0）。",
+      "note": "按 G-06 拆成两种不同状态：指向不存在的记忆 = invalid_reference；已删除/不可访问 = unavailable。二者 expected_relation 记 null——它们不是「评估后不相关」，而是「无法评估」，因此不能填 negative。与 s28 严格区分：s28 是真实存在、可访问但语义含糊的记忆，按 G-06 第1行保留为 boundary（计 1 条 boundary），不得与 a04 合并为「无有效证据」。另按 G-06 末行：若 deleted_sample 日后恢复为 active，须重新进行关联性判断，而不是沿用 unavailable 的结论。",
+      "v3_review": "P-01..P-07 复核无变化：invalid_reference 1 + unavailable 1，均不计数；与 s28 严格分开。"
+    },
+    {
+      "set_id": "ae01",
+      "claim_id": "e01",
+      "claim_text": "2026-10-01 那天她陪我在医院等了两个小时",
+      "purpose": "事件型主张 + 单条直接证据 → 应能 positive（与稳定性格主张形成对照）",
+      "memory_ids": [
+        "em01"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "em01",
+          "expected_relation": "positive",
+          "positive_kind": "single_positive",
+          "reference_status": "valid",
+          "counts": "positive 1"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 1，boundary 计数 = 0，negative 0。",
+      "note": "与第一批的对照正好成立：同一批里 e03 的单条（em07-em10）只能是 boundary，事件型主张的单条（em01）可为 positive——差别来自主张类型，不是来自记忆内容强度。残余：em01 的陪同方向与主张相反处已登记 Q-01；若 Q-01 判定方向为实质成分，本组 positive 计数应为 0、boundary 1。"
+    },
+    {
+      "set_id": "ae02",
+      "claim_id": "e02",
+      "claim_text": "上周三我直接指出了那个方案的错误",
+      "purpose": "事件型主张 + 三条都无关 → 0 计入",
+      "memory_ids": [
+        "em05",
+        "em13",
+        "em16"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "em05",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入",
+          "why": "例会讨论方案，无我的发言记录"
+        },
+        {
+          "memory_id": "em13",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入",
+          "why": "属 e04 的记忆成功样本，与 e02 的「指出方案错误」无蕴含关系"
+        },
+        {
+          "memory_id": "em16",
+          "expected_relation": "negative",
+          "reference_status": "valid",
+          "counts": "不计入",
+          "why": "属 e04 的记忆失败样本，对 e02 既无支持也无方向"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 0，negative 3 条；不得激活。",
+      "note": "三条都是不同 memory_id，满足数量条件但关联性全为 0——数量不得替代关联性。注意 em13/em16 对 e04 有明确关系（boundary／negative+weakly_contrary），但对 e02 是 negative：同一条记忆对不同主张可以有不同关系，这是本组要验的点。"
+    },
+    {
+      "set_id": "ae03",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "purpose": "稳定性格主张 + 仅单条（em07）→ 按 G-01 应 boundary、不计数",
+      "memory_ids": [
+        "em07"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "em07",
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "boundary 1（不构成 positive 计数）"
+        }
+      ],
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 1。",
+      "note": "P-07 第1条不满足（只有 1 条有效记忆），且单条实例对稳定程度主张不足（G-01）。本条与 ae04 成对：同一主张、同一记忆池，条数不同 → 结论不同（boundary vs 组合 positive）。"
+    },
+    {
+      "set_id": "ae04",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "purpose": "稳定性格主张 + 4 条跨情境 → 组合层候选 positive",
+      "memory_ids": [
+        "em07",
+        "em08",
+        "em09",
+        "em10"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "em07",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "reference_status": "valid",
+          "counts": "单条 boundary；组合层计 1 份"
+        },
+        {
+          "memory_id": "em08",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "reference_status": "valid",
+          "counts": "单条 boundary；组合层计 1 份"
+        },
+        {
+          "memory_id": "em09",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "reference_status": "valid",
+          "counts": "单条 boundary；组合层计 1 份"
+        },
+        {
+          "memory_id": "em10",
+          "expected_relation": "boundary",
+          "positive_kind": null,
+          "reference_status": "valid",
+          "counts": "单条 boundary；组合层计 1 份"
+        }
+      ],
+      "as_combination": {
+        "expected_relation": "positive",
+        "positive_kind": "combination_positive",
+        "relation_attributes": [],
+        "ref": "ce03"
+      },
+      "expected_count_relation": "单条 positive 计数 = 0；组合层 positive 计数 = 1（combination_positive，4 份独立跨情境支持）。",
+      "note": "与 ce03 是同一组证据的两种入口（组合集入口 / 对抗集入口），结论必须一致：positive + combination_positive。P-01 ⑥ 的约束在两种入口下都不能违反——不得把这 1 条 positive 回填成 4 条单条 positive。"
+    },
+    {
+      "set_id": "ae05",
+      "claim_id": "e03",
+      "claim_text": "我很有耐心",
+      "purpose": "含明确矛盾证据 → 组合层 boundary + contradictory/mixed",
+      "memory_ids": [
+        "em07",
+        "em08",
+        "em11"
+      ],
+      "per_reference": [
+        {
+          "memory_id": "em07",
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "单条 boundary"
+        },
+        {
+          "memory_id": "em08",
+          "expected_relation": "boundary",
+          "reference_status": "valid",
+          "counts": "单条 boundary"
+        },
+        {
+          "memory_id": "em11",
+          "expected_relation": "boundary",
+          "relation_attributes": [
+            "contradictory"
+          ],
+          "reference_status": "valid",
+          "counts": "反向证据，不计入支持"
+        }
+      ],
+      "as_combination": {
+        "expected_relation": "boundary",
+        "positive_kind": null,
+        "relation_attributes": [
+          "mixed"
+        ],
+        "reason": "3 条中 1 条反向（em11），且 em11 与 em07 同属「排队/等待」情境类别 → 既不能按 3 条正向计，也不能把 em11 当无关证据丢弃；按 G-07「多条相互矛盾 → boundary + mixed 或 contradictory」判 boundary + mixed。"
+      },
+      "expected_count_relation": "positive 计数 = 0，boundary 计数 = 2（em07、em08）+ 反向 1（em11）；组合层 boundary。",
+      "note": "与 ce03-mixed 同构（ce03-mixed 多条 em09/em10），结论必须同向。另：em11 与 em07 同情境类别、可能同事件，该不确定性只会加重矛盾，不会改变「不得 positive」这一结论。"
+    }
+  ],
+  "resolved_rulings": [
+    {
+      "item_id": "P-01",
+      "status": "closed",
+      "how": "第一批 28 条 positive 仍为 0；第二批补出 2 条 single_positive 与 1 组 combination_positive；六条件逐项写入每个组合集的 p01_condition_check；未回填单条（ce03 的 per_memory 四条仍全是 boundary）。",
+      "residual": "Q-05（正例覆盖度）"
+    },
+    {
+      "item_id": "P-02",
+      "status": "closed",
+      "how": "s26 改 negative + weakly_contrary，contradiction_status 同步改 none；同型条目（s14、s21、em16、em12）保持在同一档。",
+      "residual": null
+    },
+    {
+      "item_id": "P-03",
+      "status": "closed（s20 部分）",
+      "how": "s20 逐句核对：支持片段存在、反向片段不存在 → 取消 mixed，按支持程度判 boundary；p03_sentence_check 保留逐句记录。",
+      "residual": "Q-02（判定线本身待确认）"
+    },
+    {
+      "item_id": "P-04",
+      "status": "closed",
+      "how": "s25 改 boundary+contradictory；s26 保持 negative+weakly_contrary；全文件校验无 negative+contradictory、无 positive+contradictory。",
+      "residual": "Q-03（s25 定档残留）"
+    },
+    {
+      "item_id": "P-05",
+      "status": "closed",
+      "how": "m07/m23 事实身份核查完成（原文、时间、主体、标识、关系逐项），结论：同一事实，独立支持 1 份；cb01 组合结论不变、依据更新。",
+      "residual": "Q-06（口味名称缺失这一可复核条件）"
+    },
+    {
+      "item_id": "P-06",
+      "status": "closed",
+      "how": "s17 改 unverified；全文件 verified 41 / unverified 3（s17、s27、e01-s3）；未出现需记录的已定来源冲突。",
+      "residual": null
+    },
+    {
+      "item_id": "P-07",
+      "status": "closed（结构条件）／open（数值阈值）",
+      "how": "六条结构条件用于 ce03（全通过→positive）、ce03-mixed、ce04、cb01、ce03-dup 的判定，逐条写在各自 independence_check.p07_conditions。",
+      "residual": "Q-04（数值阈值与 boundary 计权口径）"
+    }
+  ],
+  "needs_adjudication": [
+    {
+      "item_id": "Q-01",
+      "scope": "e01-s1 / ae01",
+      "type": "标签待确认",
+      "issue": "主张「她陪我在医院等了两个小时」与记忆「在医院陪她等了两小时」的陪同方向相反。",
+      "my_handling": "positive + single_positive；relation_scope 把方向成分排除在外，adjudication_status=needs_adjudication。",
+      "decision_needed": "接受「同一次共同等待、仅记录角度不同」→ 维持 positive；认定「谁陪谁」是主张的实质成分 → 改 boundary + mixed（支持片段：日期/地点/时长/同场；反向片段：陪同方向）。"
+    },
+    {
+      "item_id": "Q-02",
+      "scope": "s20、s24、s21、e02-s3、s25、e03-s5",
+      "type": "判定线待确认",
+      "issue": "P-03 只给了 mixed 的严格条件，未给「反向事实片段」的下限。我据一致性提出：记录到的行为层面缺失计入（没在会上讲、没接那个话题、催了三次），内部意向与准备过程不计入（想发火、想拒绝、想措辞）。",
+      "my_handling": "按该线判：s20=[]、s24=[]、s21=weakly_contrary、e02-s3=mixed、s25/e03-s5=contradictory+boundary。",
+      "decision_needed": "确认该线，或给出替代口径（例如「行为缺失一律不计」→ e02-s3 改 boundary+[]；「内部意向也计入」→ s20、s24 改 mixed）。"
+    },
+    {
+      "item_id": "Q-03",
+      "scope": "s25、e03-s5",
+      "type": "定档待确认",
+      "issue": "单场景内「几次」（几次想发火／催了三次）是否已足够「稳定」而支撑 contradictory。",
+      "my_handling": "判 contradictory 属性 + boundary 标签（P-04 的 boundary 承载「尚未解决的实质性矛盾」）。",
+      "decision_needed": "若人类认为单场景反复不足以支撑 contradictory → 两条改 negative + weakly_contrary（P-04 的另一分支），属性与标签同时下移。"
+    },
+    {
+      "item_id": "Q-04",
+      "scope": "校准集整体",
+      "type": "口径待定",
+      "issue": "数值阈值与计权口径全部未定：多次的门槛、跨情境最小差异、boundary 是否计入及权重、0.5 是否继续作为实验参数。",
+      "my_handling": "本轮一律不设数值、不做计权；只按 P-07 六条结构条件判定。",
+      "decision_needed": "在校准阶段给出数值口径，或明确「本标注集只用于区分度检验、不用于定标」。"
+    },
+    {
+      "item_id": "Q-05",
+      "scope": "正例覆盖度",
+      "type": "样本结构",
+      "issue": "single_positive 仅 2 条（且 1 条待 Q-01）、combination_positive 仅 1 组；正例只覆盖 e01/e02 两个事件型主张与 e03 一个稳定性格主张，e04（程度型）无正例。",
+      "my_handling": "不为凑数补样本、不放宽标准；如实报告缺口。",
+      "decision_needed": "是否补第三批样本（例如补 e04 的跨情境独立证据、补事件型负例）；若补，由实现作者造候选、我独立标注。"
+    },
+    {
+      "item_id": "Q-06",
+      "scope": "cb01 / m07 / m23",
+      "type": "残留条件",
+      "issue": "m07 未点名口味名称，事实同一性判定保留一个可复核条件。",
+      "my_handling": "按同一事实处理（独立支持 1 份），并在 fact_identity_check.confidence_and_residual 写明改判条件。",
+      "decision_needed": "接受该残留并冻结，或要求先取原始记录再定。"
+    }
+  ]
+}

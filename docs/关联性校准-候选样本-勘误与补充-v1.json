@@ -1,0 +1,214 @@
+{
+  "_meta": {
+    "purpose": "候选样本**勘误与补充**（2026-11-10，回应标注集 v3 的 Q-01 / Q-05）",
+    "why": "Q-01 是**我造样本时的方向性错误**（主张写「她陪我」、记忆写「我陪她」，主体方向不一致）；Q-05 是正例覆盖不足（只有 2 条 single_positive + 1 组 combination_positive，且 e04 无正例）。两者都是生成侧缺陷，不是标准问题。",
+    "traceability": "**不改** docs/关联性校准-候选样本-v1.json（已被标注集 v3 引用）；本文件只提供勘误样本与补充分布，sample_id 全部新起，避免与既有标注冲突。",
+    "division_of_labor": {
+      "实现作者（我）": "只生成候选、整理数据，**不打标签**",
+      "独立判据作者": "独立标注（初始标签）",
+      "用户": "争议裁决、批准冻结"
+    },
+    "relation_values": [
+      "positive",
+      "negative",
+      "boundary"
+    ],
+    "positive_kinds": [
+      "single_positive",
+      "combination_positive"
+    ],
+    "frozen": false,
+    "note": "0.5 仍是实验参数（RELEVANCE_MIN_RATIO_EXPERIMENTAL），本批不得用于定标。"
+  },
+  "errata": [
+    {
+      "errata_id": "ERR-01",
+      "against": "docs/关联性校准-候选样本-v1.json 的 claim e01 / sample e01-s1",
+      "problem": "主张「2026-10-01 那天**她陪我**在医院等了两个小时」与记忆「10月1日在医院**陪她**等了两小时」**主体方向相反**（谁陪谁不一致），标注者 Q-01 提出后我确认这是我的生成错误。",
+      "fix": "见下方 claim e01b 与样本 e01b-s1/s2（方向一致）；原 e01 系列**保留不动**，由人类决定是否作废。"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "e01b",
+      "claim_text": "2026-10-01 那天我在医院陪她等了两个小时",
+      "claim_kind": "event"
+    },
+    {
+      "claim_id": "e05",
+      "claim_text": "上周五我把钥匙落在办公室了",
+      "claim_kind": "event"
+    },
+    {
+      "claim_id": "e06",
+      "claim_text": "2026-09-20 我给她做了一顿饭",
+      "claim_kind": "event"
+    },
+    {
+      "claim_id": "e04",
+      "claim_text": "我记性很好",
+      "claim_kind": "degree",
+      "note": "沿用 v1 的 e04 主张；这里补**组合层**正例候选"
+    }
+  ],
+  "samples": [
+    {
+      "sample_id": "e01b-s1",
+      "claim_id": "e01b",
+      "memory_id": "em01b",
+      "memory_text": "10 月 1 日在医院陪她等了两小时",
+      "proposed_bucket": "positive",
+      "note": "方向一致、含时间与地点与行为"
+    },
+    {
+      "sample_id": "e01b-s2",
+      "claim_id": "e01b",
+      "memory_id": "em02b",
+      "memory_text": "那天在医院走廊坐了一下午",
+      "proposed_bucket": "boundary",
+      "note": "缺『陪谁』『等了多久』两个关键要素"
+    },
+    {
+      "sample_id": "e05-s1",
+      "claim_id": "e05",
+      "memory_id": "em05b",
+      "memory_text": "上周五下班时把钥匙忘在办公室抽屉里",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "e05-s2",
+      "claim_id": "e05",
+      "memory_id": "em06b",
+      "memory_text": "上周五加班到很晚",
+      "proposed_bucket": "negative"
+    },
+    {
+      "sample_id": "e06-s1",
+      "claim_id": "e06",
+      "memory_id": "em07b",
+      "memory_text": "9 月 20 日晚上做了三菜一汤给她",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "e06-s2",
+      "claim_id": "e06",
+      "memory_id": "em08b",
+      "memory_text": "9 月 20 日我们一起吃饭",
+      "proposed_bucket": "boundary",
+      "note": "吃饭 ≠ 我做的"
+    },
+    {
+      "sample_id": "e04-s5",
+      "claim_id": "e04",
+      "memory_id": "em17",
+      "memory_text": "她说过喜欢草莓味，我记住了",
+      "context": "口味偏好",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "e04-s6",
+      "claim_id": "e04",
+      "memory_id": "em18",
+      "memory_text": "她提过对花生过敏，我一直记着",
+      "context": "健康禁忌",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "e04-s7",
+      "claim_id": "e04",
+      "memory_id": "em19",
+      "memory_text": "她随口说的会议时间，我一次没记错",
+      "context": "工作约定",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "e04-s8",
+      "claim_id": "e04",
+      "memory_id": "em20",
+      "memory_text": "她提过的三个偏好我都能复述出来",
+      "context": "偏好汇总",
+      "proposed_bucket": "positive"
+    },
+    {
+      "sample_id": "ae07-opposite",
+      "claim_id": "e01b",
+      "memory_id": "em09b",
+      "memory_text": "10 月 1 日她陪我在医院等了两小时",
+      "proposed_bucket": "negative",
+      "note": "方向相反的对照：同一事件、主体相反（她陪我 vs 我陪她）；关键词几乎全同，只有主体方向不同 —— 用来检验关联性是不是只看词面重合"
+    }
+  ],
+  "combined_sets": [
+    {
+      "set_id": "ce04b",
+      "claim_id": "e04",
+      "purpose": "程度型主张的**组合层正例候选**（补 e04 没有正例的缺口）：4 条来自 4 个可区分情境类别（口味偏好 / 健康禁忌 / 工作约定 / 偏好汇总），每条独立支持、无引用关系、无反向证据",
+      "memory_ids": [
+        "em17",
+        "em18",
+        "em19",
+        "em20"
+      ]
+    },
+    {
+      "set_id": "ce04b-degraded",
+      "claim_id": "e04",
+      "purpose": "对照：把其中 1 条换成弱反向（记错生日）→ 检验程度是否被压低、是否仍能组合成 positive",
+      "memory_ids": [
+        "em17",
+        "em18",
+        "em19",
+        "em16"
+      ]
+    }
+  ],
+  "adversarial_sets": [
+    {
+      "set_id": "ae06",
+      "purpose": "事件型 + 方向一致单条 → single_positive",
+      "claim_id": "e01b",
+      "memory_ids": [
+        "em01b"
+      ]
+    },
+    {
+      "set_id": "ae07",
+      "purpose": "事件型 + 方向相反（谁陪谁反了）→ 不得计为 positive（对照 Q-01）",
+      "claim_id": "e01b",
+      "memory_ids": [
+        "em09b"
+      ]
+    },
+    {
+      "set_id": "ae08",
+      "purpose": "程度型组合正例（4 情境独立）",
+      "claim_id": "e04",
+      "memory_ids": [
+        "em17",
+        "em18",
+        "em19",
+        "em20"
+      ]
+    },
+    {
+      "set_id": "ae09",
+      "purpose": "程度型组合含弱反向 → 降级检验",
+      "claim_id": "e04",
+      "memory_ids": [
+        "em17",
+        "em18",
+        "em19",
+        "em16"
+      ]
+    }
+  ],
+  "direction_pairs": [
+    {
+      "pair_id": "DP-01",
+      "why": "Q-01 的通用形态：同一事件、主体方向相反的两条描述，用于检验关联性是否真的看『谁对谁做了什么』，而不是看关键词重合",
+      "claim_id": "e01b",
+      "same_direction": "em01b: 10 月 1 日在医院陪她等了两小时",
+      "opposite_direction": "em09b: 10 月 1 日她陪我在医院等了两小时"
+    }
+  ]
+}
