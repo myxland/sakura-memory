@@ -52,7 +52,6 @@ const CAT = {
 const CNT = { pass: 0, fail: 0 }
 const BY_CAT = new Map(Object.values(CAT).map((c) => [c, { pass: 0, fail: 0 }]))
 const FAILS = []
-const SKIPS = []
 const SEEN_IDS = []
 const ID_DUP = []
 
@@ -99,19 +98,6 @@ function check(cat, id, name, cond, detail = '') {
 /** 断言的具体内容放在 name 里；id 是稳定引用（覆盖表用它） */
 const eq = (cat, id, name, actual, expected) =>
   check(cat, id, name, same(actual, expected), `实际=${show(actual)} 期望=${show(expected)}`)
-/**
- * **已知缺口 / 待实现**的显式跳过（人类裁决允许的两种处置之一）。
- *   · 计入 SKIPS 单独报告，**不计 pass 也不计 fail**（不假绿：不会被当成"已验收"）；
- *   · id 仍进 SEEN_IDS，覆盖表照旧核对"这条有人管"，缺口不会因为跳过而从覆盖表消失；
- *   · 只在"实现确实还没有这个能力"时使用，并配一条 tripwire 自检：实现补上后 tripwire 转红，
- *     逼着把跳过改回硬断言（否则跳过会变成永久假绿）。
- */
-function skip(cat, id, name, why) {
-  if (SEEN_IDS.includes(id)) ID_DUP.push(id)
-  SEEN_IDS.push(id)
-  SKIPS.push({ cat, id, name, why })
-  console.log(`⊘ [已知缺口·跳过] ${id} ${name}  ← ${why}`)
-}
 
 // ════════════════════════════════════════════════════════════════════
 // 1. 文档锚（期望值来源；缺文档/条目数变化 → 判据自检红，不静默换锚）
@@ -188,7 +174,7 @@ const COVERAGE = [
   ['H2', '（裁决1）not_evaluable 不得被转换成 irrelevant/uncertain', ['3S-H2']],
   ['H3', '（裁决1）兼容字段 status 与 evaluation_status 不得冲突', ['3S-H3']],
   ['H4', '（裁决2）同一证据内支持+反向 → uncertain/mixed_evidence', ['3S-H4']],
-  ['H5', '（裁决2）跨证据同范围冲突 → uncertain/unresolved_contradiction ——**已知缺口·待实现**', ['3S-H5', '3S-H5t']],
+  ['H5', '（裁决2）跨证据同范围冲突 → uncertain/unresolved_contradiction（含 3 类排除项 + 可追溯性 + count 一致）', ['3S-H5', '3S-H5b', '3S-H5c', '3S-H5d', '3S-H5e', '3S-H5f', '3S-H5g', '3S-H5h']],
   ['H6', '（裁决2）只有反向、无支持事实 → 不得 mixed_evidence（irrelevant + ADVERSE_ONLY）', ['3S-H6']],
   ['H7', '（裁决2）时间/情境范围可区分的正反事实 → 不得仅凭表面冲突判 unresolved_contradiction', ['3S-H7']],
   ['H8', '（裁决2）取消无条件否定优先：支持片段不得被反向片段简单覆盖', ['3S-H8']],
@@ -1074,32 +1060,128 @@ const ADVERSE_ONLY = 'ADVERSE_ONLY'
     [dMn, dMd].every((d) => !d?.__err && d?.status === ST.UNCERTAIN && d?.reason === UR.MIXED_EVIDENCE),
     show([dec(dMn), dec(dMd)]))
 
-  // ── 第 5 款：**跨证据**同范围冲突 → uncertain / unresolved_contradiction（已知缺口 · 待实现）──
-  // 处置选择（人类给了两个选项）：**跳过并标注**，原因 ——
-  //   ① 本轮实现完全没有跨证据比对层（各引用独立判定），写红会让"A 级全绿"永远不可达；
-  //   ② 但缺口不能消失：本条计入 SKIPS 单独报告，并配 3S-H5t 的 tripwire（实现补上后 tripwire 转红，
-  //      逼着把本条从跳过改回硬断言），避免"跳过 = 永久假绿"。
-  seed(db, 'h_x_pos', CL)                 // 支持证据
-  seed(db, 'h_x_neg', '我没有耐心')        // 同范围、同主语的明确反向证据
-  const dXp = evalRef(db, CL, 'h_x_pos')
-  const dXn = evalRef(db, CL, 'h_x_neg')
-  const xRefs = (() => { const r = refresh(db, CL, [], [{ memory_id: 'h_x_pos' }, { memory_id: 'h_x_neg' }], { at: iso(T_A) }); return r?.__err ? [] : (r?.refs ?? []) })()
-  const crossJudged = [dXp, dXn].every((d) => !d?.__err && d?.status === ST.UNCERTAIN && d?.reason === UR.UNRESOLVED_CONTRADICTION)
-  if (crossJudged) {
-    check(CAT.MISMATCH, '3S-H5',
-      '裁决2-③：两条**同范围互斥**证据（支持 1 条 + 明确反向 1 条）→ 都必须 uncertain + unresolved_contradiction',
-      crossJudged, show([dec(dXp), dec(dXn)]))
-  } else {
-    skip(CAT.GAP, '3S-H5',
-      '裁决2-③：跨证据同范围冲突 → uncertain / unresolved_contradiction',
-      `待实现（已知缺口）：本轮实现没有跨证据比对层，两条各自独立判为 ${show([dec(dXp), dec(dXn)])}`)
-  }
-  check(CAT.SELF, '3S-H5t',
-    '缺口 tripwire（跨证据比对仍**待实现**）：两条同范围互斥证据各自独立判定、**没有任何一条**落 unresolved_contradiction（实测 = valid / irrelevant·ADVERSE_ONLY，且 refreshRefs 只把支持那条计入 count）—— 本条一旦转红，说明实现补上了跨证据层，请把 3S-H5 从"跳过"改回硬断言',
-    !crossJudged
-    && [dXp, dXn].every((d) => !d?.__err && String(d?.reason ?? '') !== UR.UNRESOLVED_CONTRADICTION)
-    && xRefs.length === 2 && xRefs.every((r) => String(r?.reason ?? '') !== UR.UNRESOLVED_CONTRADICTION),
-    show([dec(dXp), dec(dXn), xRefs.map((r) => `${r.memory_id}:${r.status}/${r.reason}`)]))
+  // ── 第 5 款：**跨证据**同范围冲突 → uncertain / unresolved_contradiction ──
+  // 状态变更（2026-11-11）：实现已补 `resolveCrossEvidence`（范围 = 同一 claim 的引用集合），
+  // 原先的"缺口跳过 + tripwire"按设计翻成**正向硬断言**；本节按人类给的 7 条要求逐条落地。
+  seed(db, 'h_x_pos', CL)                 // 支持证据 → 单条判定 valid
+  seed(db, 'h_x_neg', '我没有耐心')        // 同范围、同主语的明确反向证据 → 单条判定 irrelevant/ADVERSE_ONLY
+  const cross1 = refresh(db, CL, [], [{ memory_id: 'h_x_pos' }, { memory_id: 'h_x_neg' }], { at: iso(T_A) })
+  const xRefs = cross1?.__err ? [] : (cross1?.refs ?? [])
+  const xTrace = cross1?.__err ? [] : (cross1?.cross_evidence_trace ?? [])
+  const xPos = xRefs.find((r) => String(r?.memory_id) === 'h_x_pos') ?? {}
+  const xNeg = xRefs.find((r) => String(r?.memory_id) === 'h_x_neg') ?? {}
+  const traceVerdicts = (t) => (Array.isArray(t) ? t.map((x) => String(x?.verdict ?? '')) : [])
+  // ① 同 claim + 同 context_category（都未标 ⇒ 同一适用范围）+ 一支持一反向 → 反向那条 uncertain/unresolved_contradiction
+  check(CAT.MISSING, '3S-H5',
+    '裁决2-③：同一 claim、同一适用范围（context_category 都未标）、一条支持 + 一条明确反向 → **反向那条**转发 uncertain + unresolved_contradiction（三字段同步：decision_state=uncertain、evaluation_status=evaluable、status=uncertain），支持那条保持 valid',
+    !cross1?.__err
+    && String(xNeg?.status) === ST.UNCERTAIN
+    && String(xNeg?.reason) === UR.UNRESOLVED_CONTRADICTION
+    && String(xNeg?.decision_state) === ST.UNCERTAIN
+    && String(xNeg?.evaluation_status) === 'evaluable'
+    && String(xPos?.status) === ST.VALID && String(xPos?.reason ?? 'null') === 'null',
+    cross1?.__err ? `refreshRefs 抛错：${cross1.__err}` : show({ 支持: dec(xPos), 反向: dec(xNeg), ds: xNeg?.decision_state, trace: xTrace }))
+
+  // ② context_category **不同** → 不同适用范围可同时成立，**不得**判矛盾
+  const cross2 = refresh(db, CL, [
+    { memory_id: 'h_x_pos', status: ST.VALID, reason: null, context: { claim_scope: null, context_category: '工作', source_reliability: null } },
+    { memory_id: 'h_x_neg', status: ST.IRRELEVANT, reason: ADVERSE_ONLY, context: { claim_scope: null, context_category: '家务', source_reliability: null } },
+  ], [], { at: iso(T_A + HOUR) })
+  const yRefs = cross2?.__err ? [] : (cross2?.refs ?? [])
+  const yNeg = yRefs.find((r) => String(r?.memory_id) === 'h_x_neg') ?? {}
+  check(CAT.MISMATCH, '3S-H5b',
+    '裁决2-③ 排除项①：两条证据的 context_category **不同**（工作 / 家务）→ 不同情境可同时成立，**不得**判跨证据矛盾（反向那条仍是 irrelevant/ADVERSE_ONLY），且 trace 必须记 different_scope_not_contradiction（判定理由可审计，不是"悄悄没判"）',
+    !cross2?.__err
+    && String(yNeg?.status) === ST.IRRELEVANT && String(yNeg?.reason) === ADVERSE_ONLY
+    && traceVerdicts(cross2?.cross_evidence_trace).includes('different_scope_not_contradiction')
+    && !traceVerdicts(cross2?.cross_evidence_trace).includes('contradiction_marked'),
+    cross2?.__err ? `refreshRefs 抛错：${cross2.__err}` : show({ 反向: dec(yNeg), trace: cross2?.cross_evidence_trace }))
+
+  // ③ 反向那条**来源不可核验**（source_reliability=unverified）→ 不得强行判矛盾
+  const cross3 = refresh(db, CL, [
+    { memory_id: 'h_x_pos', status: ST.VALID, reason: null, context: { claim_scope: null, context_category: '工作', source_reliability: null } },
+    { memory_id: 'h_x_neg', status: ST.IRRELEVANT, reason: ADVERSE_ONLY, context: { claim_scope: null, context_category: '工作', source_reliability: 'unverified' } },
+  ], [], { at: iso(T_A + 2 * HOUR) })
+  const zRefs = cross3?.__err ? [] : (cross3?.refs ?? [])
+  const zNeg = zRefs.find((r) => String(r?.memory_id) === 'h_x_neg') ?? {}
+  check(CAT.MISMATCH, '3S-H5c',
+    '裁决2-③ 排除项②：反向那条 `context.source_reliability = "unverified"` → **不得**判跨证据矛盾（来源不可核验的事实不足以推翻支持事实），trace 必须记 source_unverified_not_contradiction',
+    !cross3?.__err
+    && String(zNeg?.status) === ST.IRRELEVANT && String(zNeg?.reason) === ADVERSE_ONLY
+    && traceVerdicts(cross3?.cross_evidence_trace).includes('source_unverified_not_contradiction')
+    && !traceVerdicts(cross3?.cross_evidence_trace).includes('contradiction_marked'),
+    cross3?.__err ? `refreshRefs 抛错：${cross3.__err}` : show({ 反向: dec(zNeg), trace: cross3?.cross_evidence_trace }))
+
+  // ④ 反向那条是**同一事件转述**（fact_identity.independence_status='same_event_restatement'）→ 不得判矛盾
+  //    ⚠️ 走 resolveCrossEvidence 的**单元层**：refreshRefs 目前不把 fact_identity 落库（3S-H5f 登记该接线缺口），
+  //    所以这条规则在生产路径上暂时不可达 —— 规则本身必须正确，缺口另行登记，不假装端到端已通。
+  const uSup = { memory_id: 'h_unit_pos', status: ST.VALID, reason: null, context: { context_category: '工作', source_reliability: null }, status_history: [] }
+  const uAdv = { memory_id: 'h_unit_neg', status: ST.IRRELEVANT, reason: ADVERSE_ONLY, context: { context_category: '工作', source_reliability: null }, fact_identity: { independence_status: 'same_event_restatement' }, status_history: [] }
+  const uOut = (() => { try { return C.resolveCrossEvidence([uSup, uAdv]) } catch (e) { return { __err: String(e?.message ?? e) } } })()
+  check(CAT.MISSING, '3S-H5d',
+    '裁决2-③ 排除项③：反向那条 `fact_identity.independence_status === "same_event_restatement"`（同一事件的转述，不是独立来源）→ **不得**判跨证据矛盾，trace 必须记 same_fact_not_contradiction（单元层：resolveCrossEvidence 直接入参）',
+    !uOut.__err
+    && uOut.changed === false
+    && String(uOut.refs?.[1]?.status) === ST.IRRELEVANT && String(uOut.refs?.[1]?.reason) === ADVERSE_ONLY
+    && traceVerdicts(uOut.trace).includes('same_fact_not_contradiction'),
+    uOut.__err ? `resolveCrossEvidence 抛错：${uOut.__err}` : show({ changed: uOut.changed, refs: uOut.refs?.map((r) => `${r.memory_id}:${r.status}/${r.reason}`), trace: uOut.trace }))
+
+  // ⑤ 只有反向、没有支持（单条）→ 仍 irrelevant/ADVERSE_ONLY，**不得**被跨证据层改成矛盾
+  const cross5 = refresh(db, CL, [], [{ memory_id: 'h_x_neg' }], { at: iso(T_A + 3 * HOUR) })
+  const wRefs = cross5?.__err ? [] : (cross5?.refs ?? [])
+  const wNeg = wRefs.find((r) => String(r?.memory_id) === 'h_x_neg') ?? {}
+  check(CAT.MISMATCH, '3S-H5e',
+    '裁决2 边界：只有反向、没有支持事实（单条引用）→ 仍必须是 irrelevant + ADVERSE_ONLY（**不得**因为没有比较对手就被改成矛盾），count = 0，且 trace 里没有任何 contradiction_marked',
+    !cross5?.__err
+    && String(wNeg?.status) === ST.IRRELEVANT && String(wNeg?.reason) === ADVERSE_ONLY
+    && Number(cross5?.count) === 0
+    && !traceVerdicts(cross5?.cross_evidence_trace).includes('contradiction_marked'),
+    cross5?.__err ? `refreshRefs 抛错：${cross5.__err}` : show({ 反向: dec(wNeg), count: cross5?.count, trace: cross5?.cross_evidence_trace }))
+
+  // ⑤b 接线缺口（静态）：fact_identity 未随 refreshRefs 落库 ⇒ 第 ④ 条规则在生产路径不可达
+  check(CAT.SELF, '3S-H5f',
+    '接线缺口登记：`refreshRefs` 落库的引用记录**不含 `fact_identity`**（claims.js 里 refs.push 只拷 status/reason/ratio/context/status_history）⇒ 3S-H5d 的"同一事件转述不得判矛盾"在真实链路上**暂不可达**。本条断言"当前确实不可达"；实现把 fact_identity 落库后本条会转红，届时请把 3S-H5d 升级为端到端断言',
+    (() => {
+      try {
+        const src = fs.readFileSync(path.join(CORE, 'claims.js'), 'utf8')
+        const pushStart = src.indexOf('refs.push({')
+        const pushEnd = src.indexOf('})', src.indexOf('status_history: history,', pushStart))
+        const body = pushStart >= 0 ? src.slice(pushStart, pushEnd > 0 ? pushEnd : pushStart + 2000) : ''
+        return body.length > 0 && !/fact_identity/.test(body)
+      } catch { return false }
+    })(),
+    '（静态扫描 claims.js 的 refs.push 记录字段）')
+
+  // ⑥ 可追溯性：判定为矛盾时必须带完整结构 + status_history 追加 cross_evidence 条目（含算法版本）
+  const ce = xNeg?.cross_evidence ?? {}
+  const ceHist = (Array.isArray(xNeg?.status_history) ? xNeg.status_history : []).filter((h) => String(h?.trigger) === 'cross_evidence')
+  check(CAT.MISMATCH, '3S-H5g',
+    '裁决2-③ 可追溯性：判为矛盾的反向引用必须带 cross_evidence.{compared_with, scope, verdict, support_ref, adverse_ref, basis} 六个字段（verdict=same_scope_unresolvable_conflict），且 status_history 里追加 `trigger === "cross_evidence"` 的条目（from=irrelevant→to=uncertain，并带 algorithm_version）—— 只给一个字符串等于不可审计',
+    ['compared_with', 'scope', 'verdict', 'support_ref', 'adverse_ref', 'basis'].every((k) => ce?.[k] !== undefined)
+    && String(ce?.verdict) === 'same_scope_unresolvable_conflict'
+    && same(ce?.compared_with, ['h_x_pos', 'h_x_neg'])
+    && String(ce?.support_ref) === 'h_x_pos' && String(ce?.adverse_ref) === 'h_x_neg'
+    && ceHist.length === 1
+    && String(ceHist[0]?.from) === ST.IRRELEVANT && String(ceHist[0]?.to) === ST.UNCERTAIN
+    && typeof ceHist[0]?.algorithm_version === 'string' && ceHist[0].algorithm_version.length > 0,
+    show({ cross_evidence: ce, crossHist: ceHist }))
+
+  // ⑦ count 一致性：被判矛盾的引用**不计入** evidence_count
+  const cross7 = (() => {
+    const d7 = freshDb()
+    for (const id of ['h_c1', 'h_c2', 'h_c3']) seed(d7, id, MEM_R75)
+    seed(d7, 'h_cneg', '我没有耐心')
+    return refresh(d7, CL, [], ['h_c1', 'h_c2', 'h_c3', 'h_cneg'].map((memory_id) => ({ memory_id })), { at: iso(T_A) })
+  })()
+  const c7Refs = cross7?.__err ? [] : (cross7?.refs ?? [])
+  const c7Neg = c7Refs.find((r) => String(r?.memory_id) === 'h_cneg') ?? {}
+  check(CAT.MISMATCH, '3S-H5h',
+    '裁决2-③ count 一致：3 条支持 + 1 条被判矛盾的引用 → evidence_count = 3（矛盾那条 decision_state=uncertain **不计入**；若 number 变 4 = 矛盾证据被当成支持，变 2 = 矛盾把支持也拖下水）',
+    !cross7?.__err
+    && Number(cross7?.count) === 3
+    && String(c7Neg?.decision_state) === ST.UNCERTAIN
+    && c7Refs.filter((r) => String(r?.decision_state ?? r?.status) === ST.VALID).length === 3,
+    cross7?.__err ? `refreshRefs 抛错：${cross7.__err}` : show({ count: cross7?.count, refs: c7Refs.map((r) => `${r.memory_id}:${r.decision_state ?? r.status}/${r.reason}`) }))
 
   // ── 第 6 款：只有反向、没有支持 → **不得** mixed_evidence ──
   seed(db, 'h_adv_only', '我没有耐心')
@@ -1193,24 +1275,29 @@ const ADVERSE_ONLY = 'ADVERSE_ONLY'
 //   旧夹具只有 0 / 0.25 / 0.5 / 0.75 / 1（步长 0.25）：阈值整体挪 0.05 时**行为断言零红**，
 //   等于"边界语义"根本没被守住（3S-2 只靠注入精确值，不检验**默认**常量是否被挪动）。
 //   做法：用一条 21 字 / 20 个互不相同 bigram 的句子，证据取它的前 k+1 个字 ⇒ 覆盖率**恰好 k/20**，
-//   于是 lo-0.05 / lo / lo+0.05 / hi-0.05 / hi / hi+0.05 六个点都能精确造出（0.05 一格）。
-//   六个目标比例由导出常量 LO / HI 推出 —— 仍然**不把数字写成设计规定**（§四）。
+//   于是 0.30 / 0.35 / 0.40 / 0.55 / 0.60 / 0.65 六个点能精确造出（0.05 一格）。
+//   ⚠️ 六个比例是**固定夹具基线**（= 2026-11-11 的 lo-0.05 / lo / lo+0.05 / hi-0.05 / hi / hi+0.05），
+//      而**不是**跟着 LO/HI 现算 —— 否则夹具会跟着常量一起漂，0.05 敏感度归零（本条第一版的真实教训：
+//      lo 从 0.35 改到 0.40 时只有文档锚 3S-0d 红、6 条行为断言全绿 = 假判据）。
+//      3S-T0 因此额外把"夹具基线 ≡ 当前导出常量"作为一个**可失败的锚**锁住：常量改动属正当（§四 未批准数值），
+//      但必须同步重做六点夹具并更新本行（红 → 人看消息 → 重标定），不得让夹具悄悄跟着漂。
 // ════════════════════════════════════════════════════════════════════
 const SPLIT_CLAIM = '春风又绿江南岸何时照我还乡山重水复柳暗花明'   // 21 字（无方向词/无否定词）
 {
+  const SIX_RATIOS = [0.30, 0.35, 0.40, 0.55, 0.60, 0.65]   // 固定夹具基线（不随常量漂）
   const SPLIT_N = (() => { try { return C.tokensOf(SPLIT_CLAIM).length } catch { return NaN } })()
-  const targets = [LO - 0.05, LO, LO + 0.05, HI - 0.05, HI, HI + 0.05].map((t) => Number(Number(t).toFixed(4)))
   const sliceFor = (t) => SPLIT_CLAIM.slice(0, Math.round(t * SPLIT_N) + 1)
-  const measured = targets.map((t) => { try { return Number(C.relevanceOf(SPLIT_CLAIM, sliceFor(t)).ratio) } catch { return NaN } })
-  const exact = targets.map((t) => Number.isInteger(Math.round(t * SPLIT_N)) && Math.abs(t * SPLIT_N - Math.round(t * SPLIT_N)) < 1e-6)
+  const measured = SIX_RATIOS.map((t) => { try { return Number(C.relevanceOf(SPLIT_CLAIM, sliceFor(t)).ratio) } catch { return NaN } })
+  const exact = SIX_RATIOS.map((t) => Math.abs(t * SPLIT_N - Math.round(t * SPLIT_N)) < 1e-6)
   check(CAT.SELF, '3S-T0',
-    `六点夹具标定：长句「${SPLIT_CLAIM}」的 ${show(SPLIT_N)} 个 bigram 上，六个证据切片必须**精确**落在 ${show(targets)}（+5e-3 内；不精确 ⇒ 边界断言退化成"碰巧"，挪 0.05 也不会红）`,
-    Number.isFinite(SPLIT_N) && SPLIT_N >= 20 && exact.every(Boolean)
-    && targets.every((t, i) => Math.abs(measured[i] - t) < 5e-3),
-    `实测=${show(measured)} 期望=${show(targets)} 可整除=${show(exact)} tokens=${show(SPLIT_N)}`)
+    `六点夹具标定 + 基线锚：长句「${SPLIT_CLAIM}」必须给出 ${show(SPLIT_N)} 个互不相同的 bigram（=20，保证 0.05 一格可切），六个切片实测覆盖率必须等于固定基线 ${show(SIX_RATIOS)}（+5e-3 内），且**基线中间两点 == 当前导出常量**（lo=${show(LO)} 应 = 0.35、hi=${show(HI)} 应 = 0.60）。常量被改动（哪怕 0.05）⇒ 本条红：请按新常量重做六点夹具并更新本行，别让夹具跟着漂（§四：数值未批准，但夹具必须钉住）`,
+    Number.isFinite(SPLIT_N) && SPLIT_N === 20 && exact.every(Boolean)
+    && SIX_RATIOS.every((t, i) => Math.abs(measured[i] - t) < 5e-3)
+    && Math.abs(LO - SIX_RATIOS[1]) < 1e-9 && Math.abs(HI - SIX_RATIOS[4]) < 1e-9,
+    `tokens=${show(SPLIT_N)} 实测=${show(measured)} 基线=${show(SIX_RATIOS)} 可整除=${show(exact)} lo=${show(LO)} hi=${show(HI)}`)
 
   const db = freshDb()
-  const ids = targets.map((t, i) => { const id = `t_${i}`; seed(db, id, sliceFor(t)); return id })
+  const ids = SIX_RATIOS.map((t, i) => { const id = `t_${i}`; seed(db, id, sliceFor(t)); return id })
   const ds = ids.map((id) => evalRef(db, SPLIT_CLAIM, id))
   const decs = ds.map(dec)
   const BELOW = `${ST.IRRELEVANT}/IRRELEVANT_EVIDENCE`
@@ -1218,14 +1305,14 @@ const SPLIT_CLAIM = '春风又绿江南岸何时照我还乡山重水复柳暗�
   const ABOVE = `${ST.VALID}/null`
   const label = ['lo-0.05', 'lo', 'lo+0.05', 'hi-0.05', 'hi', 'hi+0.05']
 
-  eq(CAT.MISMATCH, '3S-T1', `${label[0]}（r=${show(targets[0])} < lo=${show(LO)}）→ ${BELOW}（低于下界的第一支）`, decs[0], BELOW)
-  eq(CAT.MISMATCH, '3S-T2', `${label[1]}（r=${show(targets[1])} 恰等于 lo）→ ${INBAND}（下界含等号；判成 irrelevant = 把闭区间写成开区间）`, decs[1], INBAND)
-  eq(CAT.MISMATCH, '3S-T3', `${label[2]}（r=${show(targets[2])} 比 lo 高 0.05）→ ${INBAND}（区间内）`, decs[2], INBAND)
-  eq(CAT.MISMATCH, '3S-T4', `${label[3]}（r=${show(targets[3])} 比 hi=${show(HI)} 低 0.05）→ ${INBAND}（区间内；判成 valid = 上界左移）`, decs[3], INBAND)
-  eq(CAT.MISMATCH, '3S-T5', `${label[4]}（r=${show(targets[4])} 恰等于 hi）→ ${INBAND}（上界含等号；判成 valid = 把右端写成开区间）`, decs[4], INBAND)
-  eq(CAT.MISMATCH, '3S-T6', `${label[5]}（r=${show(targets[5])} 比 hi 高 0.05）→ ${ABOVE}（高于上界才 valid，且 reason=null）`, decs[5], ABOVE)
+  eq(CAT.MISMATCH, '3S-T1', `${label[0]}（r=${show(SIX_RATIOS[0])} < lo=${show(LO)}）→ ${BELOW}（低于下界的第一支）`, decs[0], BELOW)
+  eq(CAT.MISMATCH, '3S-T2', `${label[1]}（r=${show(SIX_RATIOS[1])} 应恰等于 lo）→ ${INBAND}（下界含等号；判成 irrelevant = 把闭区间写成开区间）`, decs[1], INBAND)
+  eq(CAT.MISMATCH, '3S-T3', `${label[2]}（r=${show(SIX_RATIOS[2])} 比 lo 高 0.05 的量级）→ ${INBAND}（区间内）`, decs[2], INBAND)
+  eq(CAT.MISMATCH, '3S-T4', `${label[3]}（r=${show(SIX_RATIOS[3])} 比 hi=${show(HI)} 低 0.05 的量级）→ ${INBAND}（区间内；判成 valid = 上界左移）`, decs[3], INBAND)
+  eq(CAT.MISMATCH, '3S-T5', `${label[4]}（r=${show(SIX_RATIOS[4])} 应恰等于 hi）→ ${INBAND}（上界含等号；判成 valid = 把右端写成开区间）`, decs[4], INBAND)
+  eq(CAT.MISMATCH, '3S-T6', `${label[5]}（r=${show(SIX_RATIOS[5])} 比 hi 高 0.05 的量级）→ ${ABOVE}（高于上界才 valid，且 reason=null）`, decs[5], ABOVE)
   check(CAT.MISMATCH, '3S-T7',
-    `六点判定按比例**单调不减**且只在 0.05 的两处交界变档（可达档序 irrelevant→uncertain→valid；变档位置必须恰在 lo-0.05↔lo 与 hi↔hi+0.05 之间）—— 阈值整体挪 0.05 会让变档位置错位，这条必须红`,
+    '六点判定按比例**单调不减**且只在 0.05 的两处交界变档（档序 irrelevant→uncertain→valid；变档位置必须恰在 lo-0.05↔lo 与 hi↔hi+0.05 之间）—— 阈值整体挪 0.05 会让变档位置错位，这条必须红',
     (() => {
       const rank = { [ST.IRRELEVANT]: 0, [ST.UNCERTAIN]: 1, [ST.VALID]: 2 }
       const rs = ds.map((d) => (d && !d.__err ? rank[String(d.status)] : undefined))
@@ -1236,9 +1323,9 @@ const SPLIT_CLAIM = '春风又绿江南岸何时照我还乡山重水复柳暗�
     })(),
     show(decs))
   check(CAT.MISMATCH, '3S-T8',
-    '六点的 ratio 字段如实回填六个精确比例（0.30 / 0.35 / 0.40 / 0.55 / 0.60 / 0.65 这一档，不四舍五入到 0.25 档）——状态对但比例编造同样是错',
-    same(ds.map((d) => (d?.__err ? 'ERR' : Number(d?.ratio))), targets),
-    `实际=${show(ds.map((d) => d?.ratio))} 期望=${show(targets)}`)
+    '六点的 ratio 字段如实回填六个精确比例（0.30 / 0.35 / 0.40 / 0.55 / 0.60 / 0.65，不四舍五入到 0.25 档）——状态对但比例编造同样是错',
+    same(ds.map((d) => (d?.__err ? 'ERR' : Number(d?.ratio))), SIX_RATIOS),
+    `实际=${show(ds.map((d) => d?.ratio))} 期望=${show(SIX_RATIOS)}`)
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -1263,16 +1350,13 @@ console.log('\n═══ 覆盖表（§七 要求 ↔ 断言 id；条数随文�
 for (const [no, what, ids] of COVERAGE) console.log(` ${String(no).padStart(2)}. ${what}\n     → ${ids.join(' ')}`)
 console.log(`\n═══ 按类别统计 ═══`)
 for (const [cat, c] of BY_CAT) console.log(` ${cat}：${c.pass} 通过 / ${c.fail} 失败`)
-if (SKIPS.length) {
-  console.log(`\n═══ 已知缺口 / 待实现（显式跳过 ${SKIPS.length} 条：不计通过、不计失败、单独报告）═══`)
-  for (const s of SKIPS) console.log(` ⊘ [${s.cat}] ${s.id} ${s.name}\n     ← ${s.why}`)
-}
 console.log('\n═══ 无法判定的点（已按"实现必须显式声明/能力边界"处理）═══')
 const UNDECIDED = [
   '【已关闭·R1 回写】E-8（方向相反 → `irrelevant` + `direction_conflict`）与 E-3（正文不可读 → `not_evaluable`）**已回写文档**（§〇 修订索引 / §二 / §二.1 / §三 / §七 / §九 / §十 / §十二）。原登记的两条"文档漂移"已失效：3S-3b / 3S-3f / 3S-7f / 3S-7k / 3S-8g 与文档现行口径一致。',
-  '【已关闭·人类裁决 2（2026-11-10 23:5x）】原登记"支持 + 否定并存到底落 mixed 还是 unresolved_contradiction、文档两条口径重叠未给优先级"已由裁决关闭：**同一证据内**支持+反向 = `mixed_evidence`（3S-6c / 3S-H4 / 3S-H8）；**只有**反向无支持 = `irrelevant` + `ADVERSE_ONLY`（3S-5f / 3S-H6）；**跨证据**同范围冲突才用 `unresolved_contradiction`（3S-H5，待实现）。"否定优先"这一旧优先级被明确取消。',
+  '【已关闭·人类裁决 2（2026-11-10 23:5x）】原登记"支持 + 否定并存到底落 mixed 还是 unresolved_contradiction、文档两条口径重叠未给优先级"已由裁决关闭：**同一证据内**支持+反向 = `mixed_evidence`（3S-6c / 3S-H4 / 3S-H8）；**只有**反向无支持 = `irrelevant` + `ADVERSE_ONLY`（3S-5f / 3S-H6）；**跨证据**同范围冲突才用 `unresolved_contradiction`。"否定优先"这一旧优先级被明确取消。',
   '【已关闭·人类裁决 1（2026-11-10 23:5x）】三字段分离落地：`decision_state`（权威关联性结果）/ `evaluation_status`（是否具备评估条件）/ `evaluation_origin`（历史来源身份，粘性）；`status` 降级为**兼容别名**（= decision_state）。判据在 3S-H1～H3、H10 上锁"not_evaluable 时 decision_state 必须 null、不得伪装成 irrelevant/uncertain、compat 字段不得与之冲突、且必须可单独报告数量/比例/原因"。',
-  '【已知缺口·待实现，3S-H5 跳过】**跨证据同范围冲突** → `uncertain` + `unresolved_contradiction`：本轮实现没有跨证据比对层（每条引用独立判定），实测"支持 1 条 + 反向 1 条" = valid / irrelevant·ADVERSE_ONLY，且 refreshRefs 只把支持那条计入 count。处置 = **跳过并标注**（计入 SKIPS、单独报告），理由：写红会让"A 级全绿"永远不可达；同时用 3S-H5t 的 tripwire 防止跳过变成永久假绿（实现补上跨证据层 ⇒ tripwire 转红 ⇒ 把 3S-H5 改回硬断言）。',
+  '【已关闭·跨证据缺口（2026-11-11，commit ba06f2c）】原"本轮实现没有跨证据比对层 ⇒ 3S-H5 跳过 + 3S-H5t tripwire"的处置已随实现落地而关闭：`resolveCrossEvidence(refs)` 在 `refreshRefs` 内对**同一 claim 的引用集合**做同适用范围比对，判矛盾时把反向那条降为 `uncertain` + `unresolved_contradiction` 并写 `cross_evidence` 结构与 `trigger: cross_evidence` 历史条目。本判据已翻成 8 条正向硬断言（3S-H5 / H5b / H5c / H5d / H5e / H5f / H5g / H5h），**不再有跳过分支**。',
+  '【接线缺口·已登记，3S-H5f】`refreshRefs` 落库的引用记录**不含 `fact_identity`**（refs.push 只拷 status/reason/ratio/context/status_history）⇒ "同一事件转述不得判矛盾"这条规则在生产路径上**暂不可达**，故 3S-H5d 在 `resolveCrossEvidence` 的单元层验证，3S-H5f 静态断言"当前确实不可达"。实现把 fact_identity 落库后 3S-H5f 会转红：届时把 3S-H5d 升级成端到端断言即可。',
   '【文档漂移·未回写，判据跟裁决走】`docs/三态判定-接口与迁移方案-v1.md` 尚未回写裁决 1（三字段）与裁决 2（取消否定优先）：§二 仍把 `mixed_evidence`/`unresolved_contradiction` 写成同层并列、§九/§十二 仍只描述 status 单字段。3S-6c / 3S-H1～H9 的期望值取自**人类原文**；文档回写后本条应删除（若文档改回旧口径，只需回退 3S-6c 与 3S-H5～H8）。',
   '§二 只给 mixed_evidence / unresolved_contradiction 的**语义描述**，没给检测规则；本判据的夹具取最字面口径：4/5/8 用「同一证据内 gist 支持 + detail 反向」，6 用「片段含显式否定且触及主张关键词」。实现如何归类"否定型反向"与"方向型反向"属实现自由，判据不规定算法。',
   '§五 / §十二 未定"重评之后 `evaluation_origin` 是否可变"：判据只锁"旧记录首读 = legacy_binary（3S-8d）、粘性仍为 legacy_binary（3S-8g）、本次新引用 = three_state（3S-8e）"，不规定重评后的取值时机。',
@@ -1289,6 +1373,5 @@ if (FAILS.length) {
   console.log('\n═══ 失败明细 ═══')
   for (const f of FAILS) console.log(` ✗ [${f.cat}] ${f.id} ${f.name}${f.detail ? `  ← ${f.detail}` : ''}`)
 }
-console.log(`\n已知缺口跳过：${SKIPS.length} 条（不计通过、不计失败，明细见上）`)
 console.log(`\n结果：${CNT.pass} 通过 / ${CNT.fail} 失败`)
 process.exit(CNT.fail ? 1 : 0)
