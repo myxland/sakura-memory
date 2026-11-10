@@ -1,0 +1,34 @@
+# 依赖与产物
+node_modules/
+*.log
+!docs/mutation-run-v*.log
+*.pack
+archive/
+test/independent/archive/
+
+# 模型权重（体积大，按需下载）
+models/
+*.onnx
+*.bin
+*.safetensors
+
+# 本机/编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 凭据：**任何凭据都不得进仓库**
+*.credentials
+*credential*.txt
+.env
+.env.*
+secrets/
+_private/
+
+# 临时与沙箱
+_tmp*/
+tmp/
+dist/
+coverage/
