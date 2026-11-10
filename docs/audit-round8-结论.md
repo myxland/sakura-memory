@@ -77,3 +77,38 @@
 3. **然后 P1**：三档分流、五道闸证据闸、死参数/死列清理、`canReconsolidate`/`solidifySkill` 接线；
 4. **最后**：`scripts/doc-consistency.mjs`（§12.6 24 项）+ §4.1 口径表；
 5. 每完成一批 → 变异重跑（当前 v107：458 → 442 killed / 16 survived / 0 invalid / 1 retired）。
+
+
+## 六、人类裁决（2026-11-10）：§7.5 #4 的实现边界
+
+> **设计要求**：过期、被取代、撤回的档案不得被标记为当前有效。
+>
+> **第一版实际实现**：当前 schema 尚未提供统一的档案生命周期状态字段，因此第一版**不声称**能够直接验证档案是否过期、被取代或撤回。现阶段仅验证注入的稳定锚与数据库当前档案内容的**一致性**：宪法档案非空；注入正文包含数据库当前档案的必要关键内容；空注入不能通过一致性检查。
+>
+> **能力边界**：上述检查属于内容一致性检查，**不等价于**档案生命周期状态检查。不得据此宣称已经验证过期、被取代或撤回档案不会被标记为当前有效。
+>
+> **后续扩展**：当档案生命周期状态具备正式的数据载体、状态迁移规则和可验证查询接口后，再补充生命周期状态判据。**不得仅为使当前判据通过而虚构状态或放宽断言。**
+
+### 落地（机器可读，防"以后悄悄升格"）
+
+`core/assembly.js` 新增 `SELF_CHECK_CAPABILITIES`，并把能力边界随自检项一起返回：
+
+```js
+SELF_CHECK_CAPABILITIES.profile_valid = {
+  scope: 'content_consistency',      // 只做内容一致性
+  lifecycleChecked: false,           // **不**验证过期/被取代/撤回
+  checks:    ['constitution_non_empty', 'injected_contains_profile_key', 'reject_empty_injection'],
+  notChecked:['expired', 'superseded', 'withdrawn', 'is_current'],
+  reason:    'schema 无档案生命周期状态载体（无同时具备 status 与 is_current 的表）；按裁决不虚构状态、不为通过而放宽',
+  extendWhen:'生命周期状态具备正式数据载体 + 状态迁移规则 + 可验证查询接口后',
+}
+```
+
+自检项 #4 的**名称与判据文字**也同步改口，不再声称生命周期语义：
+
+| | 改前 | 改后 |
+|---|---|---|
+| name | 档案有效性 | **档案一致性（非生命周期）** |
+| criterion | 过期/被取代/撤回的档案没有被标记为当前有效 | 宪法非空 + 注入正文含当前档案关键串 + 空注入不过（**不验证**过期/被取代/撤回） |
+
+判据侧由独立作者加两条守边界（待办）：① `capability.scope === 'content_consistency'` 且 `lifecycleChecked === false`；② 自检项名称/判据文字**不得**出现"过期/被取代/撤回已验证"这类声称（否则红）。

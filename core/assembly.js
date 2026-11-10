@@ -105,7 +105,7 @@ export const SELF_CHECKS = Object.freeze([
   Object.freeze({ no: 1, key: 'schema_ready', name: '表/索引/触发器就绪', criterion: '建表数与清单一致', level: 'fail' }),
   Object.freeze({ no: 2, key: 'fts_ready', name: 'FTS 索引可用', criterion: '三索引均可查询', level: 'fail' }),
   Object.freeze({ no: 3, key: 'params_effective', name: '参数生效', criterion: '实际加载的预算/阈值与 config_version 一致', level: 'fail' }),
-  Object.freeze({ no: 4, key: 'profile_valid', name: '档案有效性', criterion: '过期/被取代/撤回的档案没有被标记为当前有效', level: 'fail' }),
+  Object.freeze({ no: 4, key: 'profile_valid', name: '档案有效性', criterion: '第一版只做内容一致性（宪法非空 + 注入正文含当前档案关键串 + 拒绝空注入）；**不验证**过期/被取代/撤回，见 SELF_CHECK_CAPABILITIES.profile_valid', level: 'fail' }),
   Object.freeze({ no: 5, key: 'inject_unique', name: '注入唯一', criterion: '无重复注册', level: 'warn' }),
   Object.freeze({ no: 6, key: 'persona_initialized', name: '人格已初始化', criterion: '宪法与版本号可读', level: 'warn' }),
   Object.freeze({ no: 7, key: 'habit_timer', name: '习惯消退定时器运行', criterion: '定时器在册', level: 'warn' }),
@@ -220,6 +220,23 @@ function checkItem(check, ctx) {
   }
 }
 
+/**
+ * 自检项的**能力边界**（人类 2026-11-10 裁决，§7.5 #4）：
+ * 设计原文要求"过期/被取代/撤回的档案不得被标记为当前有效"，
+ * 但 schema 目前**没有**档案生命周期状态的数据载体 → 第一版只做**内容一致性**，
+ * 且必须把边界写成可判的（不得据此宣称已验证生命周期）。
+ */
+export const SELF_CHECK_CAPABILITIES = Object.freeze({
+  profile_valid: Object.freeze({
+    scope: 'content_consistency',     // 只做内容一致性
+    lifecycleChecked: false,          // **不**验证过期/被取代/撤回
+    checks: Object.freeze(['constitution_non_empty', 'injected_contains_profile_key', 'reject_empty_injection']),
+    notChecked: Object.freeze(['expired', 'superseded', 'withdrawn', 'is_current']),
+    reason: 'schema 无档案生命周期状态载体（无同时具备 status 与 is_current 的表）；按裁决不虚构状态、不为通过而放宽',
+    extendWhen: '生命周期状态具备正式数据载体 + 状态迁移规则 + 可验证查询接口后',
+  }),
+})
+
 export function runSelfCheck(payload = {}) {
   const ctx = {
     db: payload.db ?? null,
@@ -233,6 +250,8 @@ export function runSelfCheck(payload = {}) {
   const items = SELF_CHECKS.map((c) => ({
     key: c.key, no: c.no, name: c.name, level: c.level,
     ok: checkItem(c, ctx) === true,
+    // 能力边界随每项一起返回（人类 2026-11-10 裁决：不得过度声称）
+    ...(SELF_CHECK_CAPABILITIES[c.key] ? { capability: SELF_CHECK_CAPABILITIES[c.key] } : {}),
   }))
   const breaker = payload.breaker
   if (breaker && typeof breaker.recordFailure === 'function') {
