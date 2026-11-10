@@ -3106,6 +3106,38 @@ if (!FOUND.checkDecl) {
       + `与声明不同源 ${offSource.length} 个`
       + (offSource.length ? `（不同源：${fmt(offSource.map((x) => `${x.modName}.${x.sym}`))}）` : ''))
 
+    // ── T-06e / T-06e2 / T-06e3（人类：补"顺序"这一格）─────────────────────────
+    // T-06b 已经是**序列**比较（`JSON.stringify(list.map(chKey))`），不是集合比较；
+    // 但它比的是"导出 vs 声明"——**声明本身被换序**时两边一起反，T-06b 仍然绿。
+    // 所以这里补三条**与文档对齐**的顺序断言（§7.5 表格的 # 1..10 就是唯一权威顺序）：
+    //   T-06e  ：声明数组的 `no` 顺序必须逐项 = 文档 # 顺序
+    //   T-06e2 ：声明必须覆盖文档全部 #（缺任何一项，# 序列就无从对齐）
+    //   T-06e3 ：运行时 key 序列必须 = **按文档 # 排序后**的声明序列（不是"与声明数组顺序一致"）
+    {
+      const declArr = arr(V_('checkDecl'))
+      const declNoSeq = declArr.map(chNo)
+      const docNoSeq = DOC_CHECKS.map((c) => c.n)
+      eq('T-06e', declNoSeq, docNoSeq,
+        '§7.5 清单的**声明顺序**必须逐项等于文档表格的 # 顺序（1..10）——换序同样是"第二份规则集"；'
+        + '（T-06b 只比"导出 vs 声明"，两边一起反它看不出来；本条比"声明 vs 文档"）')
+      const keyByNo = new Map(declArr.map((c) => [chNo(c), chKey(c)]))
+      const docOrderedKeys = docNoSeq.map((n) => keyByNo.get(n))
+      ok('T-06e2', docNoSeq.every((n) => typeof keyByNo.get(n) === 'string' && keyByNo.get(n).length > 0),
+        `§7.5 声明必须覆盖文档全部 ${docNoSeq.length} 个 # 且各有 key`
+        + `（缺：${fmt(docNoSeq.filter((n) => !keyByNo.has(n)))}）`, 'contract')
+      if (has('selfCheck')) {
+        const dbT2 = seedIdentity(freshDb())
+        const rt2 = await callSelfCheck({ db: dbT2, nowMs: T0 })
+        dbT2.close()
+        const rtSeq = rt2.error ? [`调用失败:${rt2.error.message}`] : rt2.value.items.map(itemKey)
+        eq('T-06e3', rtSeq, docOrderedKeys,
+          '§7.5 运行时自检的 key 序列必须等于**按文档 # 排序**的声明序列（不是"与声明数组顺序一致"）'
+          + '——声明被反转时这条会红，而 T-06c 不会')
+      } else {
+        ok('T-06e3', false, '自检入口缺失，运行时顺序不可核对', 'impl')
+      }
+    }
+
     // ── T-06c：运行时也必须同源（声明 ⇄ runSelfCheck ⇄ diagBoot 三条 key 序列逐项相等）──
     if (!has('selfCheck')) {
       ok('T-06c', false, '自检入口缺失，运行时同源不可核对', 'impl')
