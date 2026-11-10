@@ -1279,12 +1279,16 @@ const VG_SIG = (res) => refsOf(res).map((x) => `${refId(x)}|${fmt(VG_CHANS(x))}|
 // 所以缺文件时记一条 skip（报告里会点名"未执行"），**不判红**；有文件时才断言可就位。
 {
   const onnx = path.join(REPO, 'models', 'bge-small-zh-onnx', 'onnx', 'model_quantized.onnx')
+  const tok = path.join(REPO, 'models', 'bge-small-zh-onnx', 'tokenizer.json')
   if (!fs.existsSync(onnx)) {
     skipBlock('M-1 本地模型文件', '模型未随仓库分发（models/ 在 .gitignore 里），干净克隆上不判红')
   } else {
     const st = isFn(VG_MODEL_STATUS) ? VG_MODEL_STATUS() : null
-    ok('M-1', true,
-      `本地 ONNX 权重就位：${path.basename(onnx)}（存在性检查，不做推理）`)
+    // 不是"存在就绿"：权重不得为空壳、分词器也要在（缺任一件，embedText 只会恒返回 null）
+    const size = fs.statSync(onnx).size
+    ok('M-1', size > 1e6 && fs.existsSync(tok),
+      `本地 ONNX 权重必须是可用的实体文件（${path.basename(onnx)} ${fmt(size)} B）且分词器同在`
+      + `（tokenizer.json ${fmt(fs.existsSync(tok))}）；存在性检查，不做推理`)
     ok('M-1b', isObj(st) && st.available === true && Number(st.dim) === 512 && st.reason === null,
       'V 通道必须自报"本地模型可用 + 512 维"且无失败原因（实得 '
       + `${fmt(st && { available: st.available, dim: st.dim, reason: st.reason })}）；本条只查存在性与声明`, 'contract')
