@@ -46,6 +46,11 @@
  *   · A-miss     = A 级全绿（也就是"验收漏检"）
  *   · BOTH-MISS  = A 与 B 都全绿（真正需要补的洞）
  *   · invalid    = 目标串在该文件中不是"恰好 1 次"（变异没生效，不算通过）
+ *   · retired    = 靶**已被修好**、find 串在文档/实现里已不存在（条目自带 `retired:` 说明）。
+ *                  这种行为与 invalid 同形（命中 0 次），但性质相反：不是"变异没生效"，
+ *                  是"缺陷已修，靶的目标不存在了"。所以它**不跑、不计入分母、不算 invalid**，
+ *                  只在明细/汇总里单独列 `retired`；前置守卫（find 恰好 1 次）不再适用。
+ *                  退役必须先证明"已有人守住同类缺陷"（正向断言），不能靠删靶降覆盖（方法论 74）。
  *
  * 隔离：**不碰工作区里的真文件**。脚本把 `mind-persona/next` 与设计文档整树复制到
  * `%TEMP%/dsh-mutcheck-*` 沙箱，所有变异只发生在沙箱副本上，跑完删沙箱。
@@ -56,6 +61,7 @@
  *
  * 用法：node next/test/independent/mutation-check.test.mjs
  * 退出码：0 = 全部被 A 级杀死；1 = 存在 A-miss / BOTH-MISS / invalid；2 = 前置失败或基线不绿。
+ *   `retired` 不计分、不进退出码（0/1/2 三种都与它无关）。
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -78,6 +84,7 @@ const RUN_TIMEOUT_MS = 180_000
 // 变异体清单
 //   kind: 'doc' = 改设计文档；'impl' = 改实现（代码或 DDL）
 //   find 必须在该文件中**恰好出现 1 次**（否则记 invalid）。
+//   带 `retired:` 的条目**不跑**：它表示靶已被修好、find 串已不存在，计分见文件头 `retired`。
 //   含 \n 的目标串会按目标文件的实际行尾（CRLF/LF）自动适配。
 // ─────────────────────────────────────────────────────────────
 const MUTANTS = [
@@ -2656,6 +2663,8 @@ const MUTANTS = [
     what: '文档 §16 的 P1-10 被改成带了前缀 V322-（规则 D 应红：两条同时）',
     find: '| P1-10 | 状态事件 |',
     replace: '| V322-P1-10 | 状态事件 |',
+    retired: 'v3.2.7 R4 已把 §16.4 的裸编号补成 V322- 前缀，本靶的 find 串不再存在；'
+           + '该缺陷已由 batch8-compaction 的 B22-02 正向断言守住（再出现裸编号即红）',
   },
   {
     id: 'D52-02', batch: 1, kind: 'impl', file: 'pending',
@@ -3500,6 +3509,14 @@ function planMutation(m) {
 
 for (const [i, m] of SELECTED.entries()) {
   const tag = `[${String(i + 1).padStart(2, '0')}/${MUTANTS.length}] ${m.id}`
+
+  if (m.retired) {
+    // 退役靶：该缺陷已被修好，find 串不复存在 ⇒ 不跑、不计分、不算 invalid（见文件头 `retired`）。
+    results.push({ ...m, batch: m.batch || 1, verdict: 'retired', aKilled: false, bKilled: false, reason: m.retired })
+    console.log(`${tag} retired  ｜ ${m.what}\n         ↳ ${m.retired}`)
+    continue
+  }
+
   const plan = planMutation(m)
 
   if (plan.invalid) {
