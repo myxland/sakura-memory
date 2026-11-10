@@ -4,7 +4,7 @@ import { checkSummary, withinJobLimit, CONSOLIDATION_JOBS, dailyCard } from './c
 import { assertConsolidatableEpistemic } from './epistemic.js'
 import { recordRelationshipEvent, applyRelationEvent } from './relation.js'
 import { applyDrift } from './persona.js'
-import { recordStumble } from './learn.js'
+import { recordStumble, solidifySkill } from './learn.js'
 import { runGates, DEFAULT_GATES, lockOfDim, TRAIT_DIMS } from './locks.js'
 import { passesGate as decayPassesGate, strengthAtT, lifecycleState } from './decay.js'
 /**
@@ -142,8 +142,8 @@ const API_CATALOG_META = Object.freeze({
     // 说明：判据 I-memory.maintain 校验"实际出参键集 == 声明键集"，所以 output 必须写全；
     // 同时用 extraOutput 显式标出"哪些不属于文档 10 键"，避免"文档键集"这条纪律被悄悄稀释。
     output: ['at', 'nowMs', 'checked', 'transitioned', 'embeddingsMissing', 'weakest', 'pack', 'steps', 'degraded', 'ok',
-      'reinforced', 'habitsDecayed', 'habitsPromoted', 'outbox', 'outboxResult'],
-    extraOutput: ['reinforced', 'habitsDecayed', 'habitsPromoted', 'outbox', 'outboxResult'],
+      'reinforced', 'habitsDecayed', 'habitsPromoted', 'skillsSolidified', 'outbox', 'outboxResult'],
+    extraOutput: ['reinforced', 'habitsDecayed', 'habitsPromoted', 'skillsSolidified', 'outbox', 'outboxResult'],
     // **天然幂等**（同 db + 同 nowMs 结果确定）→ 与 8 个写方法同列 `idempotent:true`；
     // 但**不要求** `idempotency_key`（`requiresIdempotencyKey:false`），因此不进"缺 key 必须报错"那 8 个的检查。
     idempotent: true,
@@ -857,6 +857,28 @@ export function createApi(options = {}) {
         push('reinforce', true, 'skipped:not_requested')
       }
 
+      // ⑤d §8.2：**反复踩坑 → 固化技能**（W-2 认知/学习链）。
+      // 设计口径（registry §8.2 理由行）："反复踩坑计数（≥3 次才固化技能）"。
+      // 原先 recordStumble 只在失败路径写、**没有任何人读** → stumbles 只进不出，
+      // solidifySkill 零调用 → "≥3 次踩坑固化技能"这条规则在生产上永不发生。
+      // 这里按签名聚合并固化（数据驱动：计数来自 stumbles 表，不靠模型判断）。
+      let skillsSolidified = 0
+      if (opts.solidifySkills !== false) {
+        try {
+          const groups = db.prepare('SELECT signature, COUNT(*) AS c FROM stumbles GROUP BY signature HAVING c >= 3').all()
+          // 只把**新固化**的算进计数：solidifySkill 对已存在的技能也返回 solidified:true，
+          // 直接累加会让"每次 maintain 都 +1"，读起来像一直在固化（判据会问"到底新增了几个"）。
+          const before = new Set((() => { try { return db.prepare('SELECT id FROM skills').all().map((x) => String(x.id)) } catch { return [] } })())
+          for (const g of groups) {
+            const r2 = solidifySkill(db, { signature: String(g.signature), at: new Date(Number(clock) || 0).toISOString() })
+            if (r2.solidified && r2.skillId && !before.has(String(r2.skillId))) skillsSolidified += 1
+          }
+          push('skills', true, `solidified=${skillsSolidified}`)
+        } catch (e2) { push('skills', false, String(e2.message)); degraded.push('skills') }
+      } else {
+        push('skills', true, 'skipped:not_requested')
+      }
+
       // ⑤c §6.5：**习惯消退与升格**（第八轮 A 组点名：persona.decayHabits 零调用，
       // 于是"习惯会消退"只写在函数里，从没在运行期发生过）。
       //   · decayHabits：按 (habit_id, period_start) 幂等，每个沉寂周期 h 降一档并写 habit_events('decay')
@@ -919,7 +941,7 @@ export function createApi(options = {}) {
         reinforced,
         habitsDecayed,
         habitsPromoted,
-
+        skillsSolidified,
         outbox: outboxCounts,
         outboxResult,
         weakest: scored.slice().sort((a, b) => a.strength - b.strength).slice(0, 5)
