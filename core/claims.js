@@ -139,8 +139,73 @@ export function deriveEvidence(db, claimText, refs = [], { minRatio = RELEVANCE_
  *           重复 maintain 且状态未变时**不追加**历史（幂等）。
  */
 export const REF_STATUS = Object.freeze({
-  VALID: 'valid', IRRELEVANT: 'irrelevant', BOUNDARY: 'boundary', UNAVAILABLE: 'unavailable', INVALID: 'invalid',
+  VALID: 'valid',
+  IRRELEVANT: 'irrelevant',
+  // 三态决策（裁决 A-1/X-02）：uncertain = 有关联但不足以可靠判断支持/不支持。
+  // ⚠️ 算法状态名是 uncertain；人工标签名是 boundary —— **两者建立映射，不可混为一谈**。
+  UNCERTAIN: 'uncertain',
+  /** @deprecated 历史别名（v2 时期使用），读取时等价于 uncertin，仅用于兼容旧数据 */
+  BOUNDARY: 'boundary',
+  UNAVAILABLE: 'unavailable',
+  INVALID: 'invalid',
 })
+
+/** uncertain 的**原因码**（A-1/X-02：必须说明"为什么不能可靠二值判断"，不得只记一个笼统 uncertain） */
+export const UNCERTAIN_REASON = Object.freeze({
+  DIRECTION_MISSING: 'direction_missing',
+  DIRECTION_CONFLICT: 'direction_conflict',   // 方向明确相反（X-01：不得判 valid）
+  SCOPE_INSUFFICIENT: 'scope_insufficient',
+  MIXED_EVIDENCE: 'mixed_evidence',
+  UNRESOLVED_CONTRADICTION: 'unresolved_contradiction',
+  SOURCE_UNCERTAIN: 'source_uncertain',
+  INSUFFICIENT_EVIDENCE: 'insufficient_evidence',
+})
+
+/** 实验参数（A-1）：lo/hi **不批准任何具体数值**，这里只给占位默认，改名不得当正式阈值 */
+export const RELEVANCE_LOWER_BOUND_EXPERIMENTAL = 0.35
+export const RELEVANCE_UPPER_BOUND_EXPERIMENTAL = 0.6
+
+/**
+ * 事实关系检查（三态决策的**第 1 层**，先于相似度）：
+ *   · 方向：识别"我陪她 / 她陪我 / 陪我 / 陪她"这类主体-客体关系；
+ *     主张与证据方向**明确相反** → conflict；证据**缺方向信息** → missing；
+ *   · 作用域：主张带 scope（有界）时，证据的 context_category 必须落在 scope 覆盖内，
+ *     否则 scope_insufficient（不得仅凭词面相似判 valid）。
+ * 这是**规则层**，能力有限：它只能识别显式方向词与显式 context_category，
+ * 不做语义推理 —— 识别不到的按"缺失"处理（保守，不猜）。
+ */
+export function directionOf(text) {
+  const s = String(text ?? '')
+  // 优先匹配"A 陪 B"结构；A/B 用代词或"他/她/我/你"
+  const m = s.match(/(我|她|他|你|对方)\s*陪\s*(我|她|他|你|对方)/)
+  if (m) return { from: m[1], to: m[2] }
+  if (/(陪我|陪她|陪他)/.test(s)) return { from: null, to: s.includes('陪我') ? '我' : (s.includes('陪她') ? '她' : '他') }
+  if (/(我陪|她陪|他陪)/.test(s)) return { from: s.includes('我陪') ? '我' : (s.includes('她陪') ? '她' : '他'), to: null }
+  return null
+}
+
+export function directionRelation(claimText, memoryText) {
+  const a = directionOf(claimText)
+  const b = directionOf(memoryText)
+  if (!a || !b) return { verdict: 'missing', claim: a, memory: b }
+  const same = a.from === b.from && a.to === b.to
+  if (same) return { verdict: 'same', claim: a, memory: b }
+  // 主体/客体互换 = 明确相反
+  const swapped = a.from === b.to && a.to === b.from
+  return { verdict: swapped ? 'conflict' : 'unknown', claim: a, memory: b }
+}
+
+/** 主张作用域是否覆盖证据 domain（有界主张才检查） */
+export function scopeCovers(claimScope, contextCategory) {
+  const scope = String(claimScope ?? '').trim()
+  if (!scope) return { bounded: false, covered: true }
+  const cat = String(contextCategory ?? '').trim()
+  if (!cat) return { bounded: true, covered: false }   // 有界主张但证据无 domain → 无法确认覆盖
+  const scopeTokens = new Set(tokensOf(scope))
+  const catTokens = tokensOf(cat)
+  const hit = catTokens.filter((t) => scopeTokens.has(t))
+  return { bounded: true, covered: hit.length > 0 }
+}
 
 /** 把 refValidityOf 的失败原因映射到 v2 状态 */
 function statusOfInvalidReason(reason) {
@@ -153,21 +218,60 @@ function statusOfInvalidReason(reason) {
  * 重新评估**单条**引用尝试的当前状态（纯读，不写库）。
  * @returns {{ memory_id:string, status:string, reason:string|null, ratio:number|null }}
  */
-export function evaluateRef(db, claimText, memoryId, { minRatio = RELEVANCE_MIN_RATIO_EXPERIMENTAL } = {}) {
+export function evaluateRef(db, claimText, memoryId, {
+  lo = RELEVANCE_LOWER_BOUND_EXPERIMENTAL,
+  hi = RELEVANCE_UPPER_BOUND_EXPERIMENTAL,
+  claimScope = null,
+  contextCategory = null,
+  sourceReliability = null,
+} = {}) {
   const mid = String(memoryId ?? '')
-  if (!mid) return { memory_id: null, status: REF_STATUS.INVALID, reason: 'EMPTY_REF', ratio: null }
+  // 层 4：证据治理（可用性）
+  if (!mid) return { memory_id: null, status: REF_STATUS.INVALID, reason: 'EMPTY_REF', ratio: null, decision_model: 'three_state' }
   const v = refValidityOf(db, mid)
-  if (!v.ok) return { memory_id: mid, status: statusOfInvalidReason(v.reason), reason: v.reason, ratio: null }
+  if (!v.ok) return { memory_id: mid, status: statusOfInvalidReason(v.reason), reason: v.reason, ratio: null, decision_model: 'three_state' }
   const memText = `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`.trim()
-  // 「关联性**不明确 / 无法计算**」→ `boundary`，**不得**当成 irrelevant
-  // （裁决 R8-4 原文：「关联性不明确、无法计算或证据不足时，不得激活」）。
-  // 典型情形：记忆存在但正文为空 —— 没有可判定的文本，既不能说无关，也不能说支持。
   if (memText === '') {
-    return { memory_id: mid, status: REF_STATUS.BOUNDARY, reason: 'RELEVANCE_UNCOMPUTABLE', ratio: null }
+    // 记忆存在但无正文 —— 无法计算相似度 → uncertain(insufficient_evidence)
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.INSUFFICIENT_EVIDENCE, ratio: null, decision_model: 'three_state' }
   }
-  const rel = relevanceOf(claimText, memText, { minRatio })
-  if (!rel.ok) return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: rel.ratio }
-  return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: rel.ratio }
+  // 层 1：事实关系（方向优先于相似度 —— X-01）
+  const dir = directionRelation(claimText, memText)
+  if (dir.verdict === 'conflict') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.DIRECTION_CONFLICT, ratio: null, direction: dir.verdict, decision_model: 'three_state' }
+  }
+  if (dir.verdict === 'missing' && dir.claim) {
+    // 方向信息不足：**不得**判 valid（X-01 第二行）；也不因词面相似而判 valid。
+    // 只要主张本身带方向词、而证据读不出方向，且相似度达下界 → 归 direction_missing（专属原因码）。
+    const rel0 = relevanceOf(claimText, memText)
+    if (rel0.ratio >= lo) {
+      return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.DIRECTION_MISSING, ratio: rel0.ratio, direction: 'missing', decision_model: 'three_state' }
+    }
+  }
+  // 层 1b：作用域覆盖（有界主张）
+  const sc = scopeCovers(claimScope, contextCategory)
+  if (sc.bounded && !sc.covered) {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SCOPE_INSUFFICIENT, ratio: null, scope: sc, decision_model: 'three_state' }
+  }
+  // 来源可靠性（X-02 原因码之一）：unverified 不直接判 uncertain —— 只在与低相似度叠加时保守
+  // 层 2/3：相似度区间决策
+  const rel = relevanceOf(claimText, memText)
+  const r = rel.ratio
+  if (r < lo) {
+    // 有界主张 + 作用域已覆盖 + 词面不匹配 → 不能判"无关"（语义上可能相关，只是词面不同）
+    if (sc.bounded && sc.covered) {
+      return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SCOPE_INSUFFICIENT, ratio: r, scope: sc, decision_model: 'three_state' }
+    }
+    // 低于下界：无关；但来源不可核实 + 且有关键词痕迹 → 保守为 uncertain(source_uncertain)
+    if (sourceReliability === 'unverified' && r > 0) {
+      return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.SOURCE_UNCERTAIN, ratio: r, decision_model: 'three_state' }
+    }
+    return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: 'IRRELEVANT_EVIDENCE', ratio: r, decision_model: 'three_state' }
+  }
+  if (r <= hi) {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.INSUFFICIENT_EVIDENCE, ratio: r, decision_model: 'three_state' }
+  }
+  return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: r, decision_model: 'three_state' }
 }
 
 /**
