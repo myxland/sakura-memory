@@ -144,6 +144,8 @@ export const REF_STATUS = Object.freeze({
   // 三态决策（裁决 A-1/X-02）：uncertain = 有关联但不足以可靠判断支持/不支持。
   // ⚠️ 算法状态名是 uncertain；人工标签名是 boundary —— **两者建立映射，不可混为一谈**。
   UNCERTAIN: 'uncertain',
+  /** 正文不可读/缺失/损坏 → 无法形成可评估事实（E-3：从对应指标分母排除并记原因） */
+  NOT_EVALUABLE: 'not_evaluable',
   /** @deprecated 历史别名（v2 时期使用），读取时等价于 uncertin，仅用于兼容旧数据 */
   BOUNDARY: 'boundary',
   UNAVAILABLE: 'unavailable',
@@ -232,13 +234,18 @@ export function evaluateRef(db, claimText, memoryId, {
   if (!v.ok) return { memory_id: mid, status: statusOfInvalidReason(v.reason), reason: v.reason, ratio: null, decision_model: 'three_state' }
   const memText = `${v.row.gist ?? ''}\n${v.row.detail ?? ''}`.trim()
   if (memText === '') {
-    // 记忆存在但无正文 —— 无法计算相似度 → uncertain(insufficient_evidence)
-    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.INSUFFICIENT_EVIDENCE, ratio: null, decision_model: 'three_state' }
+    // 裁决 E-3：正文不可读/缺失/损坏 → **not_evaluable**（不计入任何指标的分母，单独记录原因）；
+    // 原实现记为 uncertain(insufficient_evidence) 会把"无法评估"混进"不确定"，导致分母被污染。
+    return { memory_id: mid, status: REF_STATUS.NOT_EVALUABLE, reason: 'TEXT_UNREADABLE', ratio: null, decision_model: 'three_state' }
   }
   // 层 1：事实关系（方向优先于相似度 —— X-01）
   const dir = directionRelation(claimText, memText)
   if (dir.verdict === 'conflict') {
-    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.DIRECTION_CONFLICT, ratio: null, direction: dir.verdict, decision_model: 'three_state' }
+    // 裁决 E-8：方向明确相反、且不存在其他支持关系 → **irrelevant + direction_conflict**；
+    // 只有"方向关系本身无法可靠判断"才用 uncertain + direction_missing。
+    // 说明：本实现不做"同一证据还含其他支持事实"的整体判断（能力边界已登记），
+    // 因此统一走 irrelevant；若日后加入整段证据语义判断，此分支需重新裁决。
+    return { memory_id: mid, status: REF_STATUS.IRRELEVANT, reason: UNCERTAIN_REASON.DIRECTION_CONFLICT, ratio: null, direction: dir.verdict, decision_model: 'three_state' }
   }
   if (dir.verdict === 'missing' && dir.claim) {
     // 方向信息不足：**不得**判 valid（X-01 第二行）；也不因词面相似而判 valid。
