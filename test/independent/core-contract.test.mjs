@@ -2621,6 +2621,12 @@ const RESERVED_EXPORTS_JUDGE = Object.freeze({
   'security.js:RECEIPT_STATES': RJ_JUDGE_ONLY,
   'security.js:derive': RJ_JUDGE_ONLY,
   // ── B. 判据与生产代码都无引用（连「名字探测」都没有：纯零调用者）──
+  // 注：`channels.js` 里的 bm25Channel / lexicalRank / vectorRank / cosineChannel / graphExpand …
+  // 是**同一份实现的别名**（`export const bm25Channel = lexicalChannel`，channels.js 尾部一段），
+  // 不是第二份代码：别名名的 refs 天然为 0（声明点自己扣掉），所以必须留登记，删了立刻报孤儿；
+  // 与"实现写好没人调"不同，实现本体 lexicalChannel/vectorChannel/graphChannel 有真实调用，别名只是候选命名。
+  // 反例（已接线，不得登记）：retrieval.js 的 timeChannel / affectChannel / prospectiveChannel
+  // 现由 channels.js 委托调用（T/A/P 三路），已移出本台账，不要再加回。
   'api.js:ERROR_TRIGGERS': RJ_NO_REF,
   'api.js:PARAM_EXTRA_KEYS': RJ_NO_REF,
   'api.js:buildApi': RJ_NO_REF,
@@ -2703,10 +2709,7 @@ const RESERVED_EXPORTS_JUDGE = Object.freeze({
   'retrieval.js:INTENTION_BONUS': RJ_NO_REF,
   'retrieval.js:PIPELINE_ORDER': RJ_NO_REF,
   'retrieval.js:RERANK_FEATURES': RJ_NO_REF,
-  'retrieval.js:affectChannel': RJ_NO_REF,
   'retrieval.js:moodCongruenceOf': RJ_NO_REF,
-  'retrieval.js:prospectiveChannel': RJ_NO_REF,
-  'retrieval.js:timeChannel': RJ_NO_REF,
   'retrieval.js:timeFitOf': RJ_NO_REF,
   'security.js:AUTH_REASON_TO_CODE': RJ_NO_REF,
   'security.js:authorizeRequest': RJ_NO_REF,

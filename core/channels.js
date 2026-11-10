@@ -11,6 +11,7 @@
  *   · 通道隔离：单通道故障（索引缺失等）不得拖垮整次召回，且"坏了"必须在报告里可见
  */
 import { getParam } from './params.js'
+import { timeChannel, affectChannel, prospectiveChannel } from './retrieval.js'
 import { CHANNEL_WEIGHTS } from './recall.js'
 
 const clamp01 = (x) => Math.min(1, Math.max(0, Number(x) || 0))
@@ -349,69 +350,46 @@ export function runChannels(dbOrPayload, optsMaybe = {}) {
   })
   put('G', graphHops > 0 && seeds.length > 0, () => graphChannel({ db, seeds, hops: graphHops }).hits)
 
-  // ── T / A / P 的**真实 producer**（第八轮 B 组缺陷②）──
-  // 原来这三路只读 `opts.timeHits / affectHits / prospectiveHits` —— 全仓没有任何地方写它们，
-  // 于是"给全 timeAnchor+mood+intentions"也只是 `enabled:true, hits:[]`（假接线）。
-  // 现在：**显式注入优先**（宿主/测试可用），否则从候选/库里真算。
+  // ── T / A / P 的 producer（**D-dup 处置后只保留 retrieval.js 一套实现**）──
+  // 背景：channels.js 原先自己写了一套简化版（T 按 |occurred_at−anchor|、A 按 |valence−moodValence|、
+  // P 按 memory_id/文本相交），而 retrieval.js 里早有一套更贴文档的实现：
+  //   · T：候选必须**落进 [from,to] 区间**，再按"离区间中心最近"排名（§5.6.1）
+  //   · A："同号加分"的**逆否** —— 异号与 valence=0 不算 A 通道命中（§5.6.1）
+  //   · P：只有"open 且 due_at > now"的前瞻算命中（§5.6.1）
+  // 同一语义两份实现必然漂移 → 这里改成"channels 只做名次→hits 的适配"，判定逻辑不在这里。
+  // 显式注入（timeHits/affectHits/prospectiveHits）仍优先，供宿主与判据注入。
   const toMs = (x) => {
     if (x === undefined || x === null || x === '') return null
     const t = typeof x === 'number' ? x : Date.parse(String(x))
     return Number.isFinite(t) ? t : null
   }
-  const withLimit = (arr) => arr.slice(0, Number(opts.limit ?? opts.topK ?? 5))
-  const candTime = (c) => toMs(c.occurred_at ?? c.occurredAt ?? c.created_at ?? c.createdAt)
+  const rankMapToHits = (rankMap) => Array.from(rankMap.entries())
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, Number(opts.limit ?? opts.topK ?? 5))
+    .map(([id, rank]) => ({ id: String(id), score: Number((1 / (1 + rank)).toFixed(6)) }))
 
-  // T（时间）：离 timeAnchor 越近越好；无 anchor 时不启用
-  put('T', toMs(opts.timeAnchor ?? opts.from ?? opts.to) !== null, () => {
+  const anchorIn = opts.timeAnchor ?? opts.from ?? opts.to
+  put('T', toMs(anchorIn) !== null, () => {
     if (Array.isArray(opts.timeHits)) return opts.timeHits
-    const anchor = toMs(opts.timeAnchor ?? opts.from ?? opts.to)
-    const scored = candidateList
-      .map((c) => ({ id: String(c.id), t: candTime(c) }))
-      .filter((x) => x.t !== null)
-      .map((x) => ({ id: x.id, gapDays: Math.abs(x.t - anchor) / 86400000 }))
-      .sort((a, b) => (a.gapDays - b.gapDays) || a.id.localeCompare(b.id))
-    return withLimit(scored.map((x) => ({ id: x.id, score: 1 / (1 + x.gapDays) })))
+    const from = opts.from ?? opts.timeAnchor
+    const to = opts.to ?? opts.timeAnchor
+    return rankMapToHits(timeChannel({ candidates: candidateList, anchor: { from, to } }))
   })
 
-  // A（情感）：候选的情感价 `memories.valence` 与当前 moodValence 越接近越好
-  put('A', Number.isFinite(Number(opts.moodValence)), () => {
+  const moodIn = Number(opts.moodValence)
+  put('A', Number.isFinite(moodIn), () => {
     if (Array.isArray(opts.affectHits)) return opts.affectHits
-    const want = Number(opts.moodValence)
-    const scored = candidateList
-      .map((c) => ({ id: String(c.id), v: Number(c.valence) }))
-      .filter((x) => Number.isFinite(x.v))
-      .map((x) => ({ id: x.id, gap: Math.abs(x.v - want) }))
-      .sort((a, b) => (a.gap - b.gap) || a.id.localeCompare(b.id))
-    return withLimit(scored.map((x) => ({ id: x.id, score: 1 / (1 + x.gap) })))
+    return rankMapToHits(affectChannel({ candidates: candidateList, mood: { valence: moodIn } }))
   })
 
-  // P（前瞻/意图）：未完成 intentions 关联到的记忆优先；否则用意图文本与候选词面相交
   put('P', Array.isArray(opts.intentions) || Boolean(db), () => {
     if (Array.isArray(opts.prospectiveHits)) return opts.prospectiveHits
-    const ids = new Set()
+    let rows = []
     if (db) {
-      try {
-        for (const r of db.prepare("SELECT memory_id, text FROM intentions WHERE status IN ('pending','open','active') AND memory_id IS NOT NULL").all()) {
-          ids.add(String(r.memory_id).slice(0, 0) + String(r.memory_id))
-        }
-      } catch { /* 表不存在时退回纯文本匹配 */ }
+      try { rows = db.prepare('SELECT id, text, status, due_at, memory_id FROM intentions').all() } catch { rows = [] }
     }
-    const scored = candidateList
-      .map((c) => {
-        const id = String(c.id)
-        if (ids.has(id)) return { id, score: 1 }
-        const told = Array.isArray(opts.intentions)
-          ? opts.intentions.map((i) => String(i?.text ?? i ?? '')).join(' ').toLowerCase()
-          : ''
-        if (!told) return null
-        const text = String(c.gist ?? '').toLowerCase()
-        let tf = 0
-        for (const w of told.split(/\s+/).filter(Boolean)) if (text.includes(w)) tf += 1
-        return tf > 0 ? { id, score: tf } : null
-      })
-      .filter(Boolean)
-      .sort((a, b) => (b.score - a.score) || a.id.localeCompare(b.id))
-    return withLimit(scored)
+    const intentions = rows.length ? rows : (Array.isArray(opts.intentions) ? opts.intentions : [])
+    return rankMapToHits(prospectiveChannel({ intentions, candidates: candidateList, now: opts.now ?? opts.nowMs ?? 0 }))
   })
 
 
