@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * 独立性变异检验（mutation check）—— v88。
  *   v1：判据 = 实现者自己写的 7 个测试（B 级）
@@ -2129,9 +2129,9 @@ const MUTANTS = [
   },
   {
     id: 'D5-07', batch: 5, kind: 'impl', file: 'dlcm',
-    what: 'refs 相关性公式改成 (n-i)/n（可达 1，破坏严格递减/小于 1）',
-    find: '      score: Number((((egress.length - i) / (egress.length + 1))).toFixed(6)),',
-    replace: '      score: Number((((egress.length - i) / egress.length)).toFixed(6)),',
+    what: 'refs 相关性分母少 1（分数可达 1，破坏严格递减/小于 1）',
+    find: "score: Number((((order.length - i) / (order.length + 1))).toFixed(6)),",
+    replace: "score: Number((((order.length - i) / (order.length))).toFixed(6)),",
   },
   {
     id: 'D5-08', batch: 5, kind: 'impl', file: 'assembly',
@@ -2994,7 +2994,7 @@ const LABEL = {
 const SANDBOX_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), `dsh-mutcheck-${process.pid}-`))
 const SB_PERSONA = path.join(SANDBOX_ROOT, 'mind-persona')
 const SB_NEXT = path.join(SB_PERSONA, 'next')
-const SB_DOC = path.join(SANDBOX_ROOT, DOC_NAME)
+const SB_DOC = path.join(SB_NEXT, DOC_NAME)   // 新布局：文档在仓库根 = SB_NEXT（_doc.mjs 以 REPO=test 上一级 定位）
 let sandboxAlive = true
 
 const teardown = () => {
@@ -3326,6 +3326,15 @@ for (const [i, m] of SELECTED.entries()) {
     process.exit(2)
   }
 
+  // ── 守卫（方法论「空集让断言通过」第三种形态）────────────────
+  // 某轮 A 级 "一条断言都没跑"（崩溃/读不到文档/路径错）时，**不得记 survived**：
+  // 那不是"变异体骗过判据"，是"判据根本没跑"。记 invalid 并中止整轮。
+  if (a.pass === 0 && a.fail === 0) {
+    results.push({ ...m, batch: m.batch || 1, verdict: 'invalid', aKilled: false, bKilled: false,
+      aReason: `A 级 0 条断言（未跑起来：${(a.crashed || []).join(',') || '无结果行'}）`, bReason: null, aPass: 0, aFail: 0 })
+    console.log(`${tag} invalid（A 级 0 条断言：未跑起来，不计 survived）｜ ${m.what}`)
+    continue
+  }
   const aReason = killedOf(a, 'A 级')
   const bReason = killedOf(b, 'B 级')
   const aKilled = aReason !== null
