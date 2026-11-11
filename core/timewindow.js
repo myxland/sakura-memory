@@ -16,7 +16,12 @@ export const WINDOW_STATUS = Object.freeze({
   NO_CANDIDATES: 'no_candidates',
   TIMEZONE_MISSING: 'timezone_missing',
   TIMEZONE_INVALID: 'timezone_invalid',
+  LOCAL_TIME_NONEXISTENT: 'local_time_nonexistent',
 })
+
+/** A-1：W7/W8/W5 均要求显式 IANA 时区 */
+const tzOk = (tz) => typeof tz === 'string' && tz.trim() !== '' && (() => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date(0)); return true } catch { return false } })()
+const tzStatus = (tz) => (typeof tz === 'string' && tz.trim() !== '' ? WINDOW_STATUS.TIMEZONE_INVALID : WINDOW_STATUS.TIMEZONE_MISSING)
 
 // ── 时区工具（不引入依赖；用 Intl 取当地日历分量，边界各自换算，避免固定 168h）
 
@@ -50,6 +55,32 @@ function localToUtc(y, m, d, H, M, tz) {
     ms += diff
   }
   return ms
+}
+
+/** 当地日历时间 → UTC（严格版）：
+ *  - 先迭代求解，再回验当地分量；
+ *  - 得到两个候选（含 DST 回拨的重复时刻），按回验结果分类：
+ *    ok（唯一）/ ambiguous（重复，两个都成立）/ nonexistent（不存在，如春季跳过的 02:00）。 */
+function localToUtcStrict(y, m, d, H, M, tz) {
+  const want = { y, m, d, H, M }
+  const same = (p) => p.y === want.y && p.m === want.m && p.d === want.d && p.H === want.H && p.M === want.M
+  const solve = (shiftHours) => {
+    let ms = Date.UTC(y, m - 1, d, H, M, 0) + shiftHours * 3600000
+    for (let i = 0; i < 3; i += 1) {
+      const p = zonedParts(ms, tz)
+      const diff = Date.UTC(want.y, want.m - 1, want.d, want.H, want.M, 0) - Date.UTC(p.y, p.m - 1, p.d, p.H, p.M, 0)
+      if (diff === 0) break
+      ms += diff
+    }
+    return same(zonedParts(ms, tz)) ? ms : null
+  }
+  const a = solve(0)
+  const b = solve(-1)     // DST 回拨：同一墙钟时间出现两次
+  const c = solve(1)
+  const uniq = [...new Set([a, b, c].filter((x) => x !== null))]
+  if (uniq.length === 0) return { status: 'nonexistent', msList: [] }
+  if (uniq.length === 1) return { status: 'ok', msList: uniq }
+  return { status: 'ambiguous', msList: uniq.sort((x, y2) => x - y2) }
 }
 
 /** 当地日期所在周的星期一（Gregorian，周一为周首） */
@@ -169,40 +200,66 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
     }
   }
 
-  // ── W8 相对日（优先：短词、无歧义）
+  // ── W8 相对日（A-1：必须显式 timezone；按**当地日历**换算，非 UTC 日界）
   for (const [token, off] of Object.entries(DAY_OFFSETS)) {
     if (raw.includes(token)) {
-      const base = new Date(dayStartMs(now) + off * DAY_MS)
-      const startMs = base.getTime()
-      const endMs = startMs + DAY_MS
-      const precision = { left: 'date', right: 'date', aggregate: 'date' }
-      // 单候选 → N1 满足；相对日无 daypart 歧义 → N4 满足
+      if (!tzOk(timezone)) return empty(tzStatus(timezone), { family: 'W8' })
+      const p = zonedParts(now.getTime(), timezone)
+      const localDay = new Date(Date.UTC(p.y, p.m - 1, p.d) + off * DAY_MS)
+      const y = localDay.getUTCFullYear(), mo = localDay.getUTCMonth() + 1, da = localDay.getUTCDate()
+      const nextDay = new Date(Date.UTC(y, mo - 1, da) + DAY_MS)
+      const s = localToUtcStrict(y, mo, da, 0, 0, timezone)
+      const e = localToUtcStrict(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate(), 0, 0, timezone)
+      if (s.status !== 'ok' || e.status !== 'ok') {
+        notes.push('当地日界在该时区不存在（DST 跳过整段边界）→ 不生成伪造区间')
+        return empty(WINDOW_STATUS.LOCAL_TIME_NONEXISTENT, { family: 'W8' })
+      }
+      const startMs = s.msList[0], endMs = e.msList[0]
+      const hours = (endMs - startMs) / 3600000
+      notes.push(`相对日「${token}」→ 当地日界 00:00–次日 00:00（按 ${timezone} 日历换算）`, `实际长度 ${hours} 小时（DST 日可能为 23/25）`)
       return {
         raw, family: 'W8', status: WINDOW_STATUS.OK,
         candidates: [{ startMs, endMs }],
         interval_constructible: true,
-        boundary: { left: base.toISOString(), right: new Date(endMs).toISOString() },
-        precision, normalized: true, n1: true, n4: true,
-        notes: [`相对日「${token}」→ 当地日界 [00:00, 次日 00:00)`, `calendar_rule=${calendarRule}`],
+        boundary: { left: new Date(startMs).toISOString(), right: new Date(endMs).toISOString() },
+        precision: { left: 'date', right: 'date', aggregate: 'date' },
+        normalized: true, n1: true, n4: true,
+        timezone, calendarRule, hours,
+        notes,
       }
     }
   }
 
-  // ── W7 双钟点
+  // ── W7 双钟点（A-1：必须显式 timezone；按当地日历换算；DST 不存在/重复分别处理）
   const units = extractHours(raw)
   if (units.length === 2) {
+    if (!tzOk(timezone)) return empty(tzStatus(timezone), { family: 'W7' })
     const [a, b] = units
-    const base = dayStartMs(now)
+    const lp = zonedParts(now.getTime(), timezone)
     const cands = []
+    const dstNotes = []
+    let nonexistent = false
     for (const h1 of a.hours) {
       for (const h2 of b.hours) {
-        if (h1 < h2) cands.push({ startMs: base + h1 * HOUR_MS, endMs: base + h2 * HOUR_MS })
+        if (!(h1 < h2)) continue
+        const s = localToUtcStrict(lp.y, lp.m, lp.d, h1, 0, timezone)
+        const e = localToUtcStrict(lp.y, lp.m, lp.d, h2, 0, timezone)
+        if (s.status === 'nonexistent' || e.status === 'nonexistent') { nonexistent = true; continue }
+        for (const sm of s.msList) for (const em of e.msList) {
+          if (sm < em) cands.push({ startMs: sm, endMs: em })
+        }
+        if (s.status === 'ambiguous' || e.status === 'ambiguous') dstNotes.push(`当地 ${h1}:00–${h2}:00 在 DST 回拨处重复，保留多个候选`)
       }
+    }
+    if (nonexistent && cands.length === 0) {
+      notes.push('所请求的当地钟点落在 DST 跳过区间，**不存在** → 不生成伪造区间')
+      return empty(WINDOW_STATUS.LOCAL_TIME_NONEXISTENT, { family: 'W7' })
     }
     if (cands.length === 0) {
       notes.push('两个钟点无法构成同日 start<end 的组合')
       return empty(WINDOW_STATUS.NO_CANDIDATES, { family: 'W7' })
     }
+    notes.push(...dstNotes)
     const ambiguousA = a.hours.length > 1
     const ambiguousB = b.hours.length > 1
     const n4 = !(ambiguousA || ambiguousB)   // daypart 消歧规则未定义 → 有歧义即 N4 不满足

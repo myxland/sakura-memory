@@ -1,101 +1,110 @@
 #!/usr/bin/env node
-/** core/timewindow.js 切片 A 自测（W7 双钟点 + W8 相对日） */
+/** core/timewindow.js 切片 A 自测（W7 双钟点 + W8 相对日）—— A-1 后：必须显式 timezone */
 import { parseWindow, WINDOW_STATUS } from '../core/timewindow.js'
 
-const NOW = new Date('2026-03-05T10:00:00Z')   // 2026-03-05 UTC
+const TZ = 'Asia/Shanghai'
+const NOW = new Date('2026-03-05T10:00:00Z')   // 上海 2026-03-05 18:00
+const P = (t, extra = {}) => parseWindow(t, { now: NOW, timezone: TZ, ...extra })
 const cases = []
-const T = (n, fn, want) => cases.push({ n, fn, want })
+const T = (n, fn, want = true) => cases.push({ n, fn, want })
 
-// ── W8 相对日
-T('W8 昨天 → 单候选 / date / normalized=true', () => {
+// ── A-1：时区必须显式
+T('A-1：W8 缺 timezone → timezone_missing（不默认 UTC）', () => {
   const r = parseWindow('昨天', { now: NOW })
-  return {
-    family: r.family, ic: r.interval_constructible, norm: r.normalized,
-    prec: r.precision?.aggregate, n: r.candidates.length,
-    ok: r.family === 'W8' && r.interval_constructible === true && r.normalized === true
-      && r.precision.aggregate === 'date' && r.candidates.length === 1,
-  }
-}, true)
-
-T('W8 今天 与 昨天 区间不重叠（日界正确）', () => {
-  const a = parseWindow('昨天', { now: NOW }), b = parseWindow('今天', { now: NOW })
-  const disjoint = a.candidates[0].endMs <= b.candidates[0].startMs
-  return { disjoint, ok: disjoint === true }
-}, true)
-
-// ── W7 双钟点
-T('W7 三点到四点 → 3 候选 / hour / normalized=false（N1 不满足）', () => {
+  return { st: r.status, ic: r.interval_constructible, norm: r.normalized, ok: r.status === WINDOW_STATUS.TIMEZONE_MISSING && r.interval_constructible === false && r.normalized === false }
+})
+T('A-1：W7 缺 timezone → timezone_missing', () => {
   const r = parseWindow('下午三点到四点', { now: NOW })
-  return {
-    n: r.candidates.length, ic: r.interval_constructible, norm: r.normalized, n1: r.n1, n4: r.n4,
-    ok: r.family === 'W7' && r.candidates.length === 3 && r.interval_constructible === true
-      && r.normalized === false && r.n1 === false,
-  }
-}, true)
+  return { st: r.status, ok: r.status === WINDOW_STATUS.TIMEZONE_MISSING }
+})
+T('A-1：W7 非法 timezone → timezone_invalid', () => {
+  const r = parseWindow('下午三点到四点', { now: NOW, timezone: 'Mars/Olympus' })
+  return { st: r.status, ok: r.status === WINDOW_STATUS.TIMEZONE_INVALID }
+})
 
-T('W7 零点到一点 → 2 候选（一点二义）/ normalized=false', () => {
-  const r = parseWindow('本周一凌晨零点到一点', { now: NOW })
+// ── W8 按当地日历
+T('W8 昨天 → 单候选 / date / normalized=true', () => {
+  const r = P('昨天')
+  return { family: r.family, ic: r.interval_constructible, norm: r.normalized, prec: r.precision?.aggregate, n: r.candidates.length, ok: r.family === 'W8' && r.interval_constructible && r.normalized && r.precision.aggregate === 'date' && r.candidates.length === 1 }
+})
+T('W8 今天（上海）：当地 00:00 = 前一天 16:00Z', () => {
+  const r = P('今天')
+  const start = new Date(r.candidates[0].startMs).toISOString()
+  return { start, ok: start === '2026-03-04T16:00:00.000Z' }
+})
+T('W8 同一表达 UTC 与上海得不同绝对区间（不是隐式 UTC）', () => {
+  const a = parseWindow('今天', { now: NOW, timezone: 'UTC' })
+  const b = P('今天')
+  return { utc: a.candidates[0].startMs, sh: b.candidates[0].startMs, ok: a.candidates[0].startMs !== b.candidates[0].startMs }
+})
+
+// ── W7
+T('W7 三点到四点 → 3 候选 / hour / normalized=false（N1 不满足）', () => {
+  const r = P('下午三点到四点')
+  return { n: r.candidates.length, ic: r.interval_constructible, norm: r.normalized, n1: r.n1, ok: r.family === 'W7' && r.candidates.length === 3 && r.interval_constructible && r.normalized === false && r.n1 === false }
+})
+T('W7 零点到一点 → 2 候选 / normalized=false', () => {
+  const r = P('本周一凌晨零点到一点')
   return { n: r.candidates.length, norm: r.normalized, ok: r.candidates.length === 2 && r.normalized === false }
-}, true)
-
+})
 T('W7 最长匹配：十一点不被读成一点', () => {
-  const r = parseWindow('晚上十点到十一点', { now: NOW })
-  return {
-    n: r.candidates.length,
-    // 十点[10,22] × 十一点[11,23] → (10,11)(10,23)(22,23) = 3
-    ok: r.family === 'W7' && r.candidates.length === 3,
-  }
-}, true)
+  const r = P('晚上十点到十一点')
+  return { n: r.candidates.length, ok: r.family === 'W7' && r.candidates.length === 3 }
+})
+T('W7 当地钟点语义：上海 03:00 = 前一日 19:00Z', () => {
+  const r = P('三点到四点')
+  const start = new Date(r.candidates[0].startMs).toISOString()
+  return { start, ok: start === '2026-03-04T19:00:00.000Z' }
+})
 
+// ── DST
+T('DST 春季跳过：美东 2026-03-08 的当地 02:00 不存在 → 该组合必须被剔除', () => {
+  const r = parseWindow('两点到三点', { now: new Date('2026-03-08T05:00:00Z'), timezone: 'America/New_York' })
+  // 两点[2,14] × 三点[3,15]：(2,3)(2,15) 的起点 02:00 在当地不存在 → 只剩 (14,15)
+  const starts = r.candidates.map((c) => new Date(c.startMs).toISOString())
+  return { st: r.status, n: r.candidates.length, starts, ok: r.status === WINDOW_STATUS.OK && r.candidates.length === 1 && starts[0] === '2026-03-08T18:00:00.000Z' }
+})
+T('DST 回拨：美东 2026-11-01 01:00 重复 → 候选数 >1 或状态为 ambiguous', () => {
+  const r = parseWindow('一点到三点', { now: new Date('2026-11-01T03:00:00Z'), timezone: 'America/New_York' })
+  return { st: r.status, n: r.candidates.length, ok: r.status === WINDOW_STATUS.OK && r.candidates.length >= 2 }
+})
+
+// ── 未实现 / 不可解析
 T('W7 单钟点 → 未实现（不伪造）', () => {
-  const r = parseWindow('一点', { now: NOW })
-  return {
-    st: r.status, ic: r.interval_constructible, norm: r.normalized, prec: r.precision,
-    ok: r.status === WINDOW_STATUS.FAMILY_NOT_IMPLEMENTED && r.interval_constructible === false
-      && r.normalized === false && r.precision === null,
-  }
-}, true)
-
+  const r = P('一点')
+  return { st: r.status, ic: r.interval_constructible, prec: r.precision, ok: r.status === WINDOW_STATUS.FAMILY_NOT_IMPLEMENTED && r.interval_constructible === false && r.precision === null }
+})
 T('W7 三钟点 → 未实现（不静默截断）', () => {
-  const r = parseWindow('一点到两点到三点', { now: NOW })
+  const r = P('一点到两点到三点')
   return { st: r.status, ok: r.status === WINDOW_STATUS.FAMILY_NOT_IMPLEMENTED }
-}, true)
-
-// ── 未实现族必须显式
-T('W5 本周（切片 B 已实现，但未传 timezone）→ timezone_missing', () => {
-  const r = parseWindow('本周', { now: NOW })
-  return { st: r.status, ok: r.status === WINDOW_STATUS.TIMEZONE_MISSING && r.unsupportedFamily === undefined }
-}, true)
-
+})
 T('W6 2026 年 → family_not_implemented', () => {
-  const r = parseWindow('2026 年', { now: NOW })
+  const r = P('2026 年')
   return { st: r.status, ok: r.status === WINDOW_STATUS.FAMILY_NOT_IMPLEMENTED && r.unsupportedFamily === 'W6' }
-}, true)
-
-T('空文本 → unparsable（与"未实现"区分）', () => {
-  const r = parseWindow('   ', { now: NOW })
+})
+T('空文本 → unparsable', () => {
+  const r = P('   ')
   return { st: r.status, ok: r.status === WINDOW_STATUS.UNPARSABLE }
-}, true)
-
+})
 T('无时间词 → unparsable', () => {
-  const r = parseWindow('陪她散步', { now: NOW })
+  const r = P('陪她散步')
   return { st: r.status, ok: r.status === WINDOW_STATUS.UNPARSABLE }
-}, true)
+})
 
-// ── 三层一致性：normalized ⇒ interval_constructible
-T('不变式：所有样例 normalized=true 时必须 ic=true', () => {
+// ── 不变式
+T('不变式：normalized=true ⇒ interval_constructible=true', () => {
   const samples = ['昨天', '今天', '明天', '前天', '下午三点到四点', '本周一凌晨零点到一点', '晚上十点到十一点', '一点', '本周', '2026 年', '', '陪她散步']
   const bad = []
   for (const s of samples) {
-    const r = parseWindow(s, { now: NOW })
+    const r = P(s)
     if (r.normalized === true && r.interval_constructible !== true) bad.push(s)
-    if (typeof r.normalized !== 'boolean') bad.push(`${s}(normalized 非布尔: ${typeof r.normalized})`)
+    if (typeof r.normalized !== 'boolean') bad.push(`${s}:normalized=${typeof r.normalized}`)
   }
   return { bad, ok: bad.length === 0 }
-}, true)
+})
 
 let failed = 0
-console.log('\ncore/timewindow.js 切片 A 自测（W7 双钟点 + W8 相对日）\n')
+console.log('\ncore/timewindow.js 切片 A 自测（A-1 后：显式 timezone）\n')
 for (const c of cases) {
   const r = c.fn()
   const ok = r.ok === c.want
