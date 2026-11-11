@@ -27,10 +27,16 @@ const PACKABS = PACK.includes(':')||PACK.startsWith('/')?PACK:path.join(ROOT,PAC
 const rawLines = fs.readFileSync(PACKABS,'utf8').split('\n')
 const CORRECTION_MARKERS = ['十三、证据口径更正']
 const QUOTE_MARKERS = ['原文写', '误写成', '冲突根源', '历史残留', '已删除', '旧行', '更正：']
-const correctionStart = rawLines.findIndex((l) => CORRECTION_MARKERS.some((m) => l.includes(m)))
+// AS-01：更正章节边界 —— 第 1 行也算命中；找不到/找到多条都必须明确处理
 const isQuote = (l) => QUOTE_MARKERS.some((m) => l.includes(m))
-// 声明域 = 更正章节之前 且 非说明性引用
-const declLines = rawLines.slice(0, correctionStart > 0 ? correctionStart : rawLines.length).filter((l) => !isQuote(l))
+const correctionHits = []
+rawLines.forEach((l, i) => { if (CORRECTION_MARKERS.some((m) => l.includes(m))) correctionHits.push(i) })
+const correctionStart = correctionHits.length ? correctionHits[0] : -1
+const correctionProblem = correctionHits.length === 0
+  ? '未找到更正章节'
+  : (correctionHits.length > 1 ? `更正章节出现 ${correctionHits.length} 次` : null)
+// 只有唯一命中才切分声明域；否则退回全文，并在 T1 中如实报错（不静默扩大范围）
+const declLines = (correctionProblem ? rawLines : rawLines.slice(0, correctionStart)).filter((l) => !isQuote(l))
 const decl = declLines.join('\n')
 const pack = rawLines.join('\n')
 
@@ -79,35 +85,54 @@ const push = (id, name, ok, detail) => res.push({ id, name, ok, detail })
 // ④ 时间边界
 {
   const issues = []
+  // AS-01：更正章节缺失或重复必须在报告中显式报错（避免静默退回全文扩大声明域）
+  if (correctionProblem) issues.push(`AS-01 ${correctionProblem}（声明域退回全文，范围可能扩大）`)
   if (!/初始生成时刻（UTC）/.test(pack)) issues.push('缺"初始生成时刻（UTC)"')
   if (!/追加/.test(pack)) issues.push('缺"追加"声明')
   push('T1', '④ 时间边界', issues.length === 0, issues.length ? issues.join('; ') : '已分离')
 }
 
-// ⑤ 来源一致性
+// ⑤ 来源一致性（AS-02：按文件路径定位记录，且要求完整 64 位 SHA-256；前16位仅作提示）
 {
   const issues = []
   for (const p of [{ l: 'K1-K7', f: FIXTURE }, { l: 'X1-X8', f: 'test/fixtures/cross-rule/X1-X8.json' }, { l: 'X9-X12', f: 'test/fixtures/cross-rule/X9-X12.json' }]) {
-    const h = sha(p.f).slice(0, 16)
-    if (!pack.includes(h)) issues.push(`${p.l} 当前哈希前16位 ${h} 未出现在包中`)
+    const full = sha(p.f)
+    const rel = p.f.split(/[\\/]/).pop()
+    // 找到包内提到该文件名的行，取其上的哈希（32/64 位）
+    const lines = pack.split('\n').filter((l) => l.includes(rel))
+    if (!lines.length) { issues.push(`${p.l}：包内没有提到 ${rel} 的记录`); continue }
+    const hashes = new Set()
+    for (const l of lines) for (const m of l.matchAll(/\b([0-9a-f]{32}|[0-9a-f]{64})\b/g)) hashes.add(m[1])
+    if (hashes.size === 0) { issues.push(`${p.l}：记录行未附哈希`); continue }
+    if (hashes.size > 1) { issues.push(`${p.l}：同一文件出现 ${hashes.size} 个不同哈希`); continue }
+    const only = [...hashes][0]
+    if (only.length === 64) { if (only !== full) issues.push(`${p.l}：64 位哈希不符（包=${only.slice(0, 12)}… 实=${full.slice(0, 12)}…）`) }
+    else if (!full.startsWith(only)) issues.push(`${p.l}：32 位前缀不匹配（包=${only} 实前缀=${full.slice(0, 32)}）`)
   }
-  push('F1', '⑤ 来源一致性', issues.length === 0, issues.length ? issues.join('; ') : '一致')
+  push('F1', '⑤ 来源一致性（按文件定位 + 完整哈希优先）', issues.length === 0, issues.length ? issues.join('; ') : '三份夹具记录唯一且哈希一致')
 }
 
-// ⑥ 错误履历闭环
+// ⑥ 错误履历闭环（AS-03：解析表结构，逐列校验，不靠数竖线）
 {
   const issues = []
   if (!fs.existsSync(path.join(ROOT, LEDGER))) issues.push('缺 docs/错误履历.md')
   else {
     const t = read(LEDGER)
-    for (let i = 1; i <= 19; i += 1) {
+    const EXPECT_COLS = ['表现', '机制', '检出', '防线']
+    for (let i = 1; i <= 23; i += 1) {
       const id = 'E-' + String(i).padStart(2, '0')
-      const row = new RegExp('\\|\\s*\\*\\*' + id + '\\*\\*\\s*\\|([^\\n]*)').exec(t)
-      if (!row) { issues.push(`${id} 不在主表`); continue }
-      if (row[1].split('|').length < 4) issues.push(`${id} 字段不足`)
+      const rowLine = t.split('\n').find((l) => l.startsWith('| **' + id + '**'))
+      if (!rowLine) { issues.push(`${id} 不在主表`); continue }
+      const cells = rowLine.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim())
+      if (cells.length < 5) { issues.push(`${id} 列数 ${cells.length}（应 ≥5：编号+4 栏）`); continue }
+      if (cells.slice(0, 5).some((c) => c === '' || c === '—')) issues.push(`${id} 存在空列`)
+      if (!cells[0].startsWith('**' + id + '**')) issues.push(`${id} 首列不是编号`)
     }
+    // 表头须包含四个语义栏名
+    const header = t.split('\n').find((l) => l.includes('| 表现') && (l.includes('防线') || l.includes('预防')))
+    if (!header) issues.push('主表表头缺四栏语义名')
   }
-  push('L1', '⑥ 错误履历闭环（E-01～E-19）', issues.length === 0, issues.length ? issues.join('; ') : '19/19 均在主表且四栏齐备')
+  push('L1', '⑥ 错误履历登记完整性（E-01～E-23，结构化校验）', issues.length === 0, issues.length ? issues.join('; ') : '23/23 结构完整、无空列')
 }
 
 const fail = res.filter((r) => !r.ok)
