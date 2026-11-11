@@ -26,10 +26,27 @@ const HOURS = {
   十一点: { values: [11, 23], needsDaypart: true, why: '11/23 二义' },
 }
 const DAYPART_RE = /(凌晨|上午|下午|晚上|早上|中午)/
+/** Q-60：本脚本仅实现 W7（钟点单元）+ 整窗回退；W1/W5/W6/W8 未实现，
+ *  不得用于 K3-01/K4-02/K6-01/K7-01 等依赖 W1/W5/W6/W8 的样本。 */
+const SCRIPT_RULE_COVERAGE = ['W7', 'whole-window-fallback']
 
 function analyze(text) {
   const t = String(text ?? '')
-  const units = Object.keys(HOURS).filter((k) => t.includes(k))
+  // Q-59 修复：最长匹配优先 + 占用区间，避免「十一点」被同时识别为「一点」
+  const keys = Object.keys(HOURS).sort((a, b) => b.length - a.length)
+  const taken = []
+  const units = []
+  for (const k of keys) {
+    let idx = t.indexOf(k)
+    while (idx !== -1) {
+      const end = idx + k.length
+      const overlap = taken.some(([s, e]) => idx < e && s < end)
+      if (!overlap) { units.push(k); taken.push([idx, end]) }
+      idx = t.indexOf(k, idx + 1)
+    }
+  }
+  // 按原出现顺序排序
+  units.sort((a, b) => t.indexOf(a) - t.indexOf(b))
   const hasWeek = /(本周|上周|下周)/.test(t)
   const daypart = (t.match(DAYPART_RE) ?? [])[1] ?? null
   const notes = []

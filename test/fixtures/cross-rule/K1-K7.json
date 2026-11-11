@@ -39,15 +39,53 @@
     "written_at": "2026-11-11T10:40:00+08:00（= 2026-11-11T02:40:00Z，Asia/Hong_Kong）——13 条 expected 全部写完的时刻。此前与此后均未运行任何判据（node/npm/pnpm/.mjs 执行次数 = 0）。",
     "counts": {
       "total_cases": 13,
-      "per_gap": { "K1": 1, "K2": 6, "K3": 2, "K4": 2, "K5": 0, "K6": 1, "K7": 1 },
-      "K2_sub_items": ["K2(a)", "K2(b)", "K2(c)", "K2(d)", "K2(e)", "K2(f)"],
-      "K5_attached_to": ["K1-01", "K4-01", "K4-02", "K7-01"],
-      "K5_asserted_fields": ["precision.left", "precision.right", "precision.aggregate", "timezone", "normalized"],
-      "cases_asserting_calendar_rule": ["K2-01", "K2-02", "K2-03", "K2-04", "K2-05", "K2-06", "K7-01"],
+      "per_gap": {
+        "K1": 1,
+        "K2": 6,
+        "K3": 2,
+        "K4": 2,
+        "K5": 0,
+        "K6": 1,
+        "K7": 1
+      },
+      "K2_sub_items": [
+        "K2(a)",
+        "K2(b)",
+        "K2(c)",
+        "K2(d)",
+        "K2(e)",
+        "K2(f)"
+      ],
+      "K5_attached_to": [
+        "K1-01",
+        "K4-01",
+        "K4-02",
+        "K7-01"
+      ],
+      "K5_asserted_fields": [
+        "precision.left",
+        "precision.right",
+        "precision.aggregate",
+        "timezone",
+        "normalized"
+      ],
+      "cases_asserting_calendar_rule": [
+        "K2-01",
+        "K2-02",
+        "K2-03",
+        "K2-04",
+        "K2-05",
+        "K2-06",
+        "K7-01"
+      ],
       "dst_case_id": "K2-05",
       "decision_state_pinned": 10,
       "decision_state_contested": 3,
-      "decision_state_contested_cases": ["K2-03", "K2-04", "K2-05"],
+      "decision_state_contested_cases": [
+        "K2-03",
+        "K2-04",
+        "K2-05"
+      ],
       "contested_reason": "沿用 Q-01（X1-X8 §五）：disjoint 且方向相反时的落点（irrelevant+direction_conflict ／ uncertain+scope_insufficient 两读法）。**不新增歧义**，与 X10-01 / X10-02 同一口径。",
       "deviations_from_suggestion": 3,
       "deviations_list": [
@@ -273,17 +311,108 @@
         "conclusion": "本文件全部被同步字段**当前没有可执行消费者**，故 11 项均可按叙述文字直改；**无字段需要暂停**。"
       },
       "items": [
-        { "id": "D-4", "path": "cases[K1-01].inputs.time.expectedPrecision_note", "old_value": "left = a = 主张窗 **second**……", "new_value": "left = a = 主张窗 **hour**（§13.8 ①：09:00 / 18:00 两侧边界只显式到小时）…… + 追加 C1-c 同步说明", "basis": "§13.8 ① + §13.9", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-5", "path": "cases[K1-01].inputs.claimScope.window.precision_basis", "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（登记 R-prec-multihour）", "new_value": "§13.8 ① 表行『09:00–18:00 → hour』+ §13.9：跨度 9 小时不参与；原兜底已由 §13.8 ① 取代、residual 已关闭", "basis": "§13.8 ① ④ + §13.9", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-6", "path": "cases[K1-01].expected.distinguishing_errors[3].caught_by", "old_value": "must.precision = **{left: second**, right: unknown}", "new_value": "must.precision = **{left: hour**, right: unknown}", "basis": "§13.8 ①（与 must.precision 现值一致）", "consumer": "无（0 命中）", "status": "done", "note": "该字段是**说明文本**（描述错误实现会被哪条断言抓到），不是断言本身；must.precision 的实际取值未动。" },
-        { "id": "D-7", "path": "cases[K2-02].inputs.time.expectedPrecision_note", "old_value": "right = b = 上周二 09:00–18:00 → **second**）+ §12.1 行 2（mixed）", "new_value": "right = b = 上周二 09:00–18:00 → **hour**（§13.8 ①：两侧边界只显式到小时）+ §12.1 行 2（date ≠ hour → mixed）", "basis": "§13.8 ① + §12.1 行 2", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-8", "path": "cases[K2-02].inputs.time.memoryWindow.precision_basis", "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（R-prec-multihour）", "new_value": "§13.8 ① 表行『09:00–18:00 → hour』+ §13.9：跨度不参与 → hour；原兜底已取代、residual 已关闭", "basis": "§13.8 ① ④ + §13.9", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-9", "path": "cases[K2-06].inputs.time.memoryWindow.precision_basis", "old_value": "同上（保留声明值 **second**）", "new_value": "同上（→ **hour**）", "basis": "同上", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-10", "path": "cases[K6-01].inputs.time.expectedPrecision_note", "old_value": "§12.1 行 1（两端同为 **second** → **second**）", "new_value": "§12.1 行 1（两端同为 **hour** → **hour**；§13.8 ①：两侧边界只显式到小时，跨度不参与）+ 追加 C1-c 同步说明", "basis": "§13.8 ① + §13.9 + §12.1 行 1", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-11a", "path": "cases[K6-01].inputs.claimScope.window.precision_basis", "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（R-prec-multihour）", "new_value": "§13.8 ①（09:00 / 12:00 只显式到小时；跨度 3 小时不参与）+ §13.9 → **hour**", "basis": "§13.8 ① ④ + §13.9", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-11b", "path": "cases[K6-01].inputs.time.memoryWindow.precision_basis", "old_value": "§13.1 表无对应行 → 保留声明值 **second**（R-prec-multihour）", "new_value": "§13.8 ①（11:00 / 14:00 只显式到小时；跨度 3 小时不参与）+ §13.9 → **hour**", "basis": "§13.8 ① ④ + §13.9", "consumer": "无（0 命中）", "status": "done" },
-        { "id": "D-12", "path": "meta.residuals[3]（R-prec-multihour）", "old_value": "……本文件**一律按声明值 `second` 处理**（K1-01 的主张窗、K2-02 的记忆窗）……", "new_value": "**原文逐字保留** + 追加「→ **C1-c 文字面同步（§13.8 ① / §13.9 = 已批准契约）：该裁决请求已关闭** —— 多小数小时窗按边界表达精度记 `hour`（4 条已落），§13.8 ④ 禁止用跨度推精度。原文保留为历史。」", "basis": "§13.8 ① ④ + §13.9；硬约束 ⑤", "consumer": "无（0 命中）", "status": "done", "note": "与同文件 residuals[0]（R-month）的『原文保留 + 追加状态』处理一致。" },
-        { "id": "D-15", "path": "meta.baseline.sibling_file_X9_X12.sha256（= 3dd9065d…）+ 同对象 note", "old_value": "sha256 = 3dd9065d…（C1 前版本）；note 只说『仅记录被引用的版本』", "new_value": "**哈希值保留不追改**（它是『被引用那一版』的历史标识，非当前实况）；note 追加澄清：该文件已历 C1 / C1-b / C1-c 三轮，现值已不等于此哈希，当前实况以实际文件哈希为准（逐轮值见复核结论第 5 版 §E.1）", "basis": "硬约束 ⑤『不删除历史版本 / 不追改历史值』", "consumer": "无（0 命中）", "status": "done", "note": "该处是**哈希值**不是叙述句，按『值不动 + 叙述澄清』处理；若人类要求把它改成当前实况哈希，属另一项裁决（值会随每轮修订再次变旧，故不建议）。" }
+        {
+          "id": "D-4",
+          "path": "cases[K1-01].inputs.time.expectedPrecision_note",
+          "old_value": "left = a = 主张窗 **second**……",
+          "new_value": "left = a = 主张窗 **hour**（§13.8 ①：09:00 / 18:00 两侧边界只显式到小时）…… + 追加 C1-c 同步说明",
+          "basis": "§13.8 ① + §13.9",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-5",
+          "path": "cases[K1-01].inputs.claimScope.window.precision_basis",
+          "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（登记 R-prec-multihour）",
+          "new_value": "§13.8 ① 表行『09:00–18:00 → hour』+ §13.9：跨度 9 小时不参与；原兜底已由 §13.8 ① 取代、residual 已关闭",
+          "basis": "§13.8 ① ④ + §13.9",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-6",
+          "path": "cases[K1-01].expected.distinguishing_errors[3].caught_by",
+          "old_value": "must.precision = **{left: second**, right: unknown}",
+          "new_value": "must.precision = **{left: hour**, right: unknown}",
+          "basis": "§13.8 ①（与 must.precision 现值一致）",
+          "consumer": "无（0 命中）",
+          "status": "done",
+          "note": "该字段是**说明文本**（描述错误实现会被哪条断言抓到），不是断言本身；must.precision 的实际取值未动。"
+        },
+        {
+          "id": "D-7",
+          "path": "cases[K2-02].inputs.time.expectedPrecision_note",
+          "old_value": "right = b = 上周二 09:00–18:00 → **second**）+ §12.1 行 2（mixed）",
+          "new_value": "right = b = 上周二 09:00–18:00 → **hour**（§13.8 ①：两侧边界只显式到小时）+ §12.1 行 2（date ≠ hour → mixed）",
+          "basis": "§13.8 ① + §12.1 行 2",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-8",
+          "path": "cases[K2-02].inputs.time.memoryWindow.precision_basis",
+          "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（R-prec-multihour）",
+          "new_value": "§13.8 ① 表行『09:00–18:00 → hour』+ §13.9：跨度不参与 → hour；原兜底已取代、residual 已关闭",
+          "basis": "§13.8 ① ④ + §13.9",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-9",
+          "path": "cases[K2-06].inputs.time.memoryWindow.precision_basis",
+          "old_value": "同上（保留声明值 **second**）",
+          "new_value": "同上（→ **hour**）",
+          "basis": "同上",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-10",
+          "path": "cases[K6-01].inputs.time.expectedPrecision_note",
+          "old_value": "§12.1 行 1（两端同为 **second** → **second**）",
+          "new_value": "§12.1 行 1（两端同为 **hour** → **hour**；§13.8 ①：两侧边界只显式到小时，跨度不参与）+ 追加 C1-c 同步说明",
+          "basis": "§13.8 ① + §13.9 + §12.1 行 1",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-11a",
+          "path": "cases[K6-01].inputs.claimScope.window.precision_basis",
+          "old_value": "§13.1 表无『多小数小时窗』行 → 保留声明值 **second**（R-prec-multihour）",
+          "new_value": "§13.8 ①（09:00 / 12:00 只显式到小时；跨度 3 小时不参与）+ §13.9 → **hour**",
+          "basis": "§13.8 ① ④ + §13.9",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-11b",
+          "path": "cases[K6-01].inputs.time.memoryWindow.precision_basis",
+          "old_value": "§13.1 表无对应行 → 保留声明值 **second**（R-prec-multihour）",
+          "new_value": "§13.8 ①（11:00 / 14:00 只显式到小时；跨度 3 小时不参与）+ §13.9 → **hour**",
+          "basis": "§13.8 ① ④ + §13.9",
+          "consumer": "无（0 命中）",
+          "status": "done"
+        },
+        {
+          "id": "D-12",
+          "path": "meta.residuals[3]（R-prec-multihour）",
+          "old_value": "……本文件**一律按声明值 `second` 处理**（K1-01 的主张窗、K2-02 的记忆窗）……",
+          "new_value": "**原文逐字保留** + 追加「→ **C1-c 文字面同步（§13.8 ① / §13.9 = 已批准契约）：该裁决请求已关闭** —— 多小数小时窗按边界表达精度记 `hour`（4 条已落），§13.8 ④ 禁止用跨度推精度。原文保留为历史。」",
+          "basis": "§13.8 ① ④ + §13.9；硬约束 ⑤",
+          "consumer": "无（0 命中）",
+          "status": "done",
+          "note": "与同文件 residuals[0]（R-month）的『原文保留 + 追加状态』处理一致。"
+        },
+        {
+          "id": "D-15",
+          "path": "meta.baseline.sibling_file_X9_X12.sha256（= 3dd9065d…）+ 同对象 note",
+          "old_value": "sha256 = 3dd9065d…（C1 前版本）；note 只说『仅记录被引用的版本』",
+          "new_value": "**哈希值保留不追改**（它是『被引用那一版』的历史标识，非当前实况）；note 追加澄清：该文件已历 C1 / C1-b / C1-c 三轮，现值已不等于此哈希，当前实况以实际文件哈希为准（逐轮值见复核结论第 5 版 §E.1）",
+          "basis": "硬约束 ⑤『不删除历史版本 / 不追改历史值』",
+          "consumer": "无（0 命中）",
+          "status": "done",
+          "note": "该处是**哈希值**不是叙述句，按『值不动 + 叙述澄清』处理；若人类要求把它改成当前实况哈希，属另一项裁决（值会随每轮修订再次变旧，故不建议）。"
+        }
       ],
       "narrative_still_stale_registered": {
         "note": "以下不在第 4 版 §D 的 17 项字面范围内，按『不扩大授权』**未改**，仅登记：",
@@ -599,7 +728,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-10T09:00:00+08:00",
@@ -617,7 +751,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -637,7 +776,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（主张侧，= A）；b := time.memoryWindow（记忆侧，= B）。§13.3：不得交换；precision.left ↔ a、precision.right ↔ b",
           "expectedWindowRelation": "contained_by",
-          "expectedPrecision": { "left": "hour", "right": "unknown", "aggregate": "unknown" },
+          "expectedPrecision": {
+            "left": "hour",
+            "right": "unknown",
+            "aggregate": "unknown"
+          },
           "expectedPrecision_note": "§13.3（left = a = 主张窗 hour（§13.8 ①：09:00 / 18:00 两侧边界只显式到小时）；right = b = 记忆窗 unknown）+ §12.1 行 4（任意 | unknown → unknown）。**C1-c 文字面同步**：left 原写 second，已按 §13.8 ① / §13.9 校正为 hour（见 adjustment_c1b）。**关键**：aggregate = unknown 而 relation 仍可算（§12.1 第 1 条：aggregate 不改变 relation）",
           "expectedBasis": "explicit",
           "why_contained_by": "A（3/10 09:00–18:00）严格落在 B（3/10 整日 00:00–24:00）内 → §8.1① CONTAINED_BY = B 包含 A"
@@ -650,32 +793,79 @@
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["contained_by"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "precision": [{ "left": "hour", "right": "unknown", "aggregate": "unknown" }],
-          "basis": ["explicit"],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true]
+          "window_relation": [
+            "contained_by"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "precision": [
+            {
+              "left": "hour",
+              "right": "unknown",
+              "aggregate": "unknown"
+            }
+          ],
+          "basis": [
+            "explicit"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            true
+          ]
         },
         "must_not": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "contradiction_check_performed": [false],
-          "decision_state": ["valid", "uncertain", "null"],
-          "reason": ["unresolved_contradiction", "scope_insufficient"],
-          "attribute": ["contradictory"],
-          "counted": [true]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "contradiction_check_performed": [
+            false
+          ],
+          "decision_state": [
+            "valid",
+            "uncertain",
+            "null"
+          ],
+          "reason": [
+            "unresolved_contradiction",
+            "scope_insufficient"
+          ],
+          "attribute": [
+            "contradictory"
+          ],
+          "counted": [
+            true
+          ]
         },
         "coverage_note": "K1 的**唯一**目的：把 §12.1 的两种 unknown 分开。本条 = 『精度未知但区间可构造』→ aggregate = unknown **但** relation 照样算出 contained_by、windowsComparable = true、矛盾检查必须发生。X9-05 = 『区间本身不可构造』→ relation 必须 unknown。K5 附着断言：precision.left / timezone / normalized。"
       },
       "fact_basis": "记忆窗的 start/end 由已规范化时间字段给出（区间可构造：3/10 当地完整自然日），但**精度标签缺失** → right = unknown。§12.1 末条要求两种 unknown 分别覆盖：本条是『精度未知但区间可构造』，§12.1 第 1 条明文『aggregate = unknown 不改变 relation 的计算』→ relation 仍由真实区间算得 contained_by，§9.1 下 windowsComparable = true。方向相反（她陪我 vs 我陪她）且『陪』可互惠同真（1.11.2 四元组不成立）、B-58 禁止仅凭句式判 contradictory → 不得 contradictory；scope 完全被覆盖 → 不得 scope_insufficient（X9-02 同款反向锁）；落点 irrelevant + direction_conflict（E-8 / 1.10.4）。",
       "design_ref": "设计 §12.1 末条（两种 unknown 判据须分别覆盖）+ §12.1 第 1 条（aggregate = unknown 不改变 relation）+ §12.1 行 4（任意 | unknown → unknown）+ §13.1（精度 = 窗口自身精度；区间可构造与标签缺失是两件事）+ §13.3（left ↔ a、right ↔ b）+ §11.1①（三段契约）+ §9.1（windowsComparable 由 relation 决定）+ §8.1①（CONTAINED_BY）；规范 v3 1.11.2 / 1.11.3 / 1.10.4 / A-148①③ / B-58 / 附录 E-8",
       "distinguishing_errors": [
-        { "wrong_implementation": "把『精度未知』直接当成『区间未知』→ 输出 relation = unknown / windowsComparable = false", "caught_by": "must.window_relation = [contained_by] + must_not.window_relation = [unknown] + must.windowsComparable = [true]" },
-        { "wrong_implementation": "用 aggregate 反写区间（§11.1 约束 4 明令禁止）→ 把区间压成 unknown 或缩成单点", "caught_by": "同上（relation 与 windowsComparable 同时失配）" },
-        { "wrong_implementation": "一端 unknown 就硬判 mixed（§11.1② 残留读法）", "caught_by": "must.precision.aggregate = unknown" },
-        { "wrong_implementation": "left/right 互换（以 memory 作 a）", "caught_by": "must.precision = {left: hour, right: unknown}（交换后 left = unknown）" }
+        {
+          "wrong_implementation": "把『精度未知』直接当成『区间未知』→ 输出 relation = unknown / windowsComparable = false",
+          "caught_by": "must.window_relation = [contained_by] + must_not.window_relation = [unknown] + must.windowsComparable = [true]"
+        },
+        {
+          "wrong_implementation": "用 aggregate 反写区间（§11.1 约束 4 明令禁止）→ 把区间压成 unknown 或缩成单点",
+          "caught_by": "同上（relation 与 windowsComparable 同时失配）"
+        },
+        {
+          "wrong_implementation": "一端 unknown 就硬判 mixed（§11.1② 残留读法）",
+          "caught_by": "must.precision.aggregate = unknown"
+        },
+        {
+          "wrong_implementation": "left/right 互换（以 memory 作 a）",
+          "caught_by": "must.precision = {left: hour, right: unknown}（交换后 left = unknown）"
+        }
       ],
       "adjustment_c1b": {
         "level": "C1-b",
@@ -750,7 +940,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-09T00:00:00+08:00",
@@ -760,7 +955,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "本周",
             "precision_basis": "§13.1 表行 2 + §10.1 末条：周表达展开为日期区间 → date（**不新增 week precision**）",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -770,7 +970,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -790,7 +995,10 @@
               "level": "H-3",
               "original_expression": "本周日晚上十点到十一点",
               "raw_text_preserved": true,
-              "original_endpoints_before_h3": { "start": "2026-03-15T22:00:00+08:00", "end": "2026-03-15T23:00:00+08:00" },
+              "original_endpoints_before_h3": {
+                "start": "2026-03-15T22:00:00+08:00",
+                "end": "2026-03-15T23:00:00+08:00"
+              },
               "depends_on_am_pm_disambiguation": true,
               "dependency_basis": "左边界『晚上十点』须由『晚上』把钟点 10 消歧为 22:00（10:00 与 22:00 二义）；右边界『十一点』**自身不带日内时段词**，只能靠『晚上』越过『到』分布到右边界才得 23:00，否则读作 11:00（且 end < start）。设计既未定义『时段词是否分布到第二个边界』，也未给边界级 daypart 字段/构造表 ⇒ 两端点均依赖**未定义的 AM/PM 消歧**。",
               "non_authoritative_candidates": {
@@ -801,12 +1009,21 @@
               },
               "why_not_reliably_constructible": "要让 end 定值，必须援引一条设计未给出的规则（时段词跨『到』分布到右边界）；两候选互斥、设计未裁定，H-3 之前夹具把候选 a 当唯一解写死。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3（left = a = 本周 → date；right = b = 本周日 22:00–23:00 → hour）+ §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -821,37 +1038,99 @@
         "direction_state": "same",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [false],
-          "basis": ["normalized_relative"],
-          "counted": [false],
-          "effective_evidence_ref": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            false
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "counted": [
+            false
+          ],
+          "effective_evidence_ref": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "disjoint", "contained_by", "equal", "overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "reason": ["unresolved_contradiction"],
-          "decision_state": ["valid", "irrelevant", "null"],
-          "counted": [true],
-          "effective_evidence_ref": [true],
-          "calendar_rule": [null],
-          "basis": ["explicit", "unknown"]
+          "window_relation": [
+            "contains",
+            "disjoint",
+            "contained_by",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant",
+            "null"
+          ],
+          "counted": [
+            true
+          ],
+          "effective_evidence_ref": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ],
+          "basis": [
+            "explicit",
+            "unknown"
+          ]
         },
         "coverage_note": "K2(a)：『本周』= [本周一 00:00, 下周一 00:00)。同时是**防过度保守锚点**（周窗必须容纳周内探针 → contains）与 **K2-05 的窗内对照**（同款日历展开、无 DST 情形）。assert 了 calendar_rule = gregorian / timezone / basis = normalized_relative，以及 `normalized` 的**具体取值**：比较结果 **must.normalized = [false]**（本条**无** `must_not.normalized` 该键）、记忆窗 **inputs.time.memoryWindow.relative_time_basis.normalized = false**、主张窗（本周）侧仍为 `true`（K5 之外新增的契约字段断言）。**H-8-1 叙述同步（2026-11-11，人类批准）**：原文只写『assert 了 normalized』而未写取值，此处按 H-7 裁决落地后的实测值补全为上述三处，**未改任何断言取值**。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "『本周』按 §12.3 表行 1 展开为 [2026-03-09T00:00:00+08:00, 2026-03-16T00:00:00+08:00)（2026-03-09 为周一；reference_time 2026-03-11 落在该周内），§11.4 规定以星期一为起始日、必须绑 timezone + calendar_rule: gregorian。三件套齐备（reference_time / timezone / calendar_rule）→ **主张窗 A**（本周）在 §8.1③ 下 normalized = true、basis = normalized_relative。**记忆窗 B**（本周日晚上十点到十一点）的端点依赖未定义的边界级 daypart 消歧 → 不能归一化为可靠、权威、可供时间窗比较使用的标准区间 → **B 侧 normalized = false、interval_constructible = false、start/end = null**（§13.10 · I-01 末条）——此处 `normalized` 是「归一化结果是否可靠」的处理结果状态，与 `precision`（表达元数据，right 仍为 hour）及 `interval_constructible`（能否构造可靠区间）三者**互不推导**（§13.10 · I-02）；比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。端点为空 → 两窗不可比 → relation = unknown（§9.1）、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。方向同向、来源 verified、完整性 complete、evaluable、origin = three_state 均未变。",
       "design_ref": "设计 §12.3 表行 1（本周 = [本周一 00:00:00.000, 下周一 00:00:00.000)）+ §11.4（周一起始 + 必须绑 timezone/calendar_rule）+ §13.2（calendar_rule = gregorian；周区间按当地日历边界，不得固定 168h）+ §13.1（周表达展开后 precision = date，不新增 week precision）+ §10.1 末条 + §一 半开端点规则 + §8.1③（相对时间三件套）+ §9.1（unknown → windowsComparable = false，不得进入矛盾检查）+ §13.10 · I-01 末条（无边界级 daypart 构造规则 → 该窗不可可靠归一化）+ §13.10 · I-02（precision / normalized / interval_constructible 三层分离）+ §9.7（端点不可靠 → counted = false）；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "以**周日**为周首（A = [3/8, 3/15)）", "caught_by": "must.window_relation = [unknown]（该实现给出任何具体关系即违反）+ must_not.window_relation 五点（contains / disjoint / contained_by / equal / overlap）——该实现得 disjoint 时仍被抓住（同时违反 must 与 must_not），但『以周日为周首』与『端点构造错误』在本条内不可区分（§13.10 · I-01 末条）" },
-        { "wrong_implementation": "把『本周』当『最近 7 天』滚动窗（[3/5, 3/12) 之类）", "caught_by": "同上" },
-        { "wrong_implementation": "周窗 end 取『下周日 24:00』（多算一天）", "caught_by": "本条抓不住（探针仍在窗内）—— 由 K2-03 / K2-04 的端点探针承担，已登记" },
-        { "wrong_implementation": "calendar_rule 恒返回 null / 缺失", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
-        { "wrong_implementation": "timezone 取服务器本地或 UTC", "caught_by": "must.timezone = [Asia/Hong_Kong]" }
+        {
+          "wrong_implementation": "以**周日**为周首（A = [3/8, 3/15)）",
+          "caught_by": "must.window_relation = [unknown]（该实现给出任何具体关系即违反）+ must_not.window_relation 五点（contains / disjoint / contained_by / equal / overlap）——该实现得 disjoint 时仍被抓住（同时违反 must 与 must_not），但『以周日为周首』与『端点构造错误』在本条内不可区分（§13.10 · I-01 末条）"
+        },
+        {
+          "wrong_implementation": "把『本周』当『最近 7 天』滚动窗（[3/5, 3/12) 之类）",
+          "caught_by": "同上"
+        },
+        {
+          "wrong_implementation": "周窗 end 取『下周日 24:00』（多算一天）",
+          "caught_by": "本条抓不住（探针仍在窗内）—— 由 K2-03 / K2-04 的端点探针承担，已登记"
+        },
+        {
+          "wrong_implementation": "calendar_rule 恒返回 null / 缺失",
+          "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]"
+        },
+        {
+          "wrong_implementation": "timezone 取服务器本地或 UTC",
+          "caught_by": "must.timezone = [Asia/Hong_Kong]"
+        }
       ]
     },
     {
@@ -868,7 +1147,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-02T00:00:00+08:00",
@@ -878,7 +1162,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "上周",
             "precision_basis": "§13.1 表行 2：周表达展开为日期区间 → date",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -888,7 +1177,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -908,7 +1202,10 @@
               "level": "H-3",
               "original_expression": "上周二上午九点到下午六点",
               "raw_text_preserved": true,
-              "original_endpoints_before_h3": { "start": "2026-03-03T09:00:00+08:00", "end": "2026-03-03T18:00:00+08:00" },
+              "original_endpoints_before_h3": {
+                "start": "2026-03-03T09:00:00+08:00",
+                "end": "2026-03-03T18:00:00+08:00"
+              },
               "depends_on_am_pm_disambiguation": true,
               "dependency_basis": "两端各带时段词：『上午九点』须由『上午』把钟点 9 消歧为 09:00（9:00 与 21:00 二义）；『下午六点』须由『下午』把钟点 6 消歧为 18:00（6:00 与 18:00 二义）。设计未定义『上午 / 下午』的取值域（12:00 归谁、下午是否含 18:00），也未给 daypart → 区间 的构造表 ⇒ 两端点均依赖**未定义的 AM/PM 消歧**。",
               "non_authoritative_candidates": {
@@ -919,12 +1216,21 @@
               },
               "why_not_reliably_constructible": "两端点的定值都要先有一张『daypart → 小时区间』的构造表（含 12:00 / 18:00 归属），§13.10 · I-01 只给了窗口级字段名，未给该表。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3（left = a = 上周 → date；right = b = 上周二 09:00–18:00 → hour（§13.8 ①：两侧边界只显式到小时））+ §12.1 行 2（date ≠ hour → mixed）。**C1-c 文字面同步**：right 原写 second，已按 §13.8 ① / §13.9 校正为 hour（见 adjustment_c1b）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian"
@@ -938,32 +1244,81 @@
         "direction_state": "same",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [false],
-          "basis": ["normalized_relative"],
-          "counted": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            false
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "counted": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "disjoint", "contained_by", "equal", "overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "reason": ["unresolved_contradiction"],
-          "decision_state": ["valid", "irrelevant", "null"],
-          "counted": [true],
-          "calendar_rule": [null]
+          "window_relation": [
+            "contains",
+            "disjoint",
+            "contained_by",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant",
+            "null"
+          ],
+          "counted": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ]
         },
         "coverage_note": "K2(b)：『上周』= [上周一, 本周一) —— **v1.5 相对 v1.4 的核心修正**（上周不是本周区间）。核心断言是 must_not.window_relation 的反向锁：任何把上周做成别的区间的实现都会落 disjoint。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "§12.3 表行 2 明文：上周 = [上周一 00:00:00.000, 本周一 00:00:00.000) = [2026-03-02T00:00:00+08:00, 2026-03-09T00:00:00+08:00)（本周一 = 2026-03-09）。§12.3 末条：『上周』不得复用『本周』区间。记忆窗原始表达是『上周二上午九点到下午六点』：钟点 9 / 6 各带 AM/PM 二义，且设计未给 `daypart → 小时区间` 构造表 → 端点不可可靠构造 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；`normalized` = 归一化结果是否可靠，与 `precision`（right 仍为 hour）及 `interval_constructible` 三者**互不推导**，§13.10 · I-02）。**主张窗 A**（上周）三件套齐备 → A 侧 normalized = true、basis = normalized_relative；比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。方向同向、其余轴全好。",
       "design_ref": "设计 §12.3 表行 2（上周 = [上周一 00:00:00.000, 本周一 00:00:00.000)）+ §12.3 末条（不得复用本周区间）+ §11.4（周一起始 + timezone/calendar_rule 绑定）+ §13.2（gregorian；当地日历边界）+ §13.1（周窗 precision = date）+ §8.1③ + §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "上周复用本周区间（[3/9, 3/16)）", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——H-3 起本条不以 contains / disjoint 之差判读『上周 ↔ 本周偏移』，该判别力由 K2-03 / K2-04 的端点探针承担（§13.10 · I-01 末条）" },
-        { "wrong_implementation": "上周按『上上周』偏移（[2/23, 3/2)）", "caught_by": "同上" },
-        { "wrong_implementation": "上周做成 [上周日, 本周日) → 3/3 仍在内", "caught_by": "本条抓不住，由 K2-03 的端点探针承担（已登记）" }
+        {
+          "wrong_implementation": "上周复用本周区间（[3/9, 3/16)）",
+          "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——H-3 起本条不以 contains / disjoint 之差判读『上周 ↔ 本周偏移』，该判别力由 K2-03 / K2-04 的端点探针承担（§13.10 · I-01 末条）"
+        },
+        {
+          "wrong_implementation": "上周按『上上周』偏移（[2/23, 3/2)）",
+          "caught_by": "同上"
+        },
+        {
+          "wrong_implementation": "上周做成 [上周日, 本周日) → 3/3 仍在内",
+          "caught_by": "本条抓不住，由 K2-03 的端点探针承担（已登记）"
+        }
       ],
       "adjustment_c1b": {
         "level": "C1-b",
@@ -1037,7 +1392,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-09T00:00:00+08:00",
@@ -1047,7 +1407,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "本周一凌晨零点到一点",
             "precision_basis": "§10.1：整小时半开区间 → hour",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -1057,7 +1422,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1069,12 +1439,21 @@
             "calendar_rule": "gregorian",
             "raw_text": "上周",
             "precision_basis": "§13.1 表行 2：周窗 → date",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（hour）；b := time.memoryWindow（date）。§13.3：不得交换",
           "expectedWindowRelation": "disjoint",
-          "expectedPrecision": { "left": "hour", "right": "date", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "hour",
+            "right": "date",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3（left = hour、right = date —— **非对称 + 左右反向**，可区分左右交换）+ §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -1084,36 +1463,89 @@
       "expected": {
         "decision_state": "irrelevant",
         "decision_state_status": "contested",
-        "alternative_acceptable": ["uncertain"],
+        "alternative_acceptable": [
+          "uncertain"
+        ],
         "reason": "direction_conflict",
-        "alternatives_reason": ["scope_insufficient"],
+        "alternatives_reason": [
+          "scope_insufficient"
+        ],
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["disjoint"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "hour", "right": "date", "aggregate": "mixed" }],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["Asia/Hong_Kong"],
-          "basis": ["normalized_relative"]
+          "window_relation": [
+            "disjoint"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "hour",
+              "right": "date",
+              "aggregate": "mixed"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "normalized": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["overlap", "contains", "contained_by", "equal"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "decision_state": ["valid"],
-          "counted": [true],
-          "calendar_rule": [null]
+          "window_relation": [
+            "overlap",
+            "contains",
+            "contained_by",
+            "equal"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "decision_state": [
+            "valid"
+          ],
+          "counted": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ],
+          "normalized": [
+            true
+          ]
         },
         "coverage_note": "K2(c)：周区间边界的半开性。A = 本周一第一小时，B = 上周窗，二者只在 3/9 00:00 相接。decision 落点沿用 Q-01（contested，不新增歧义）。"
       },
       "fact_basis": "§12.3 的周区间是半开 [本周一 00:00:00.000, 下周一 00:00:00.000)；§一 端点规则明文『[start, end)，相邻不重叠』。A = [3/9 00:00, 01:00)，B = [3/2 00:00, 3/9 00:00) → A.start = B.end，仅共享端点 → disjoint。§9.1：disjoint → windowsComparable = false，不得进入矛盾检查 → must_not.contradiction_check_performed = true。落点两读法（S1 → irrelevant+direction_conflict；B-52『超范围不得反驳』→ scope_insufficient / uncertain）→ contested（Q-01）。",
       "design_ref": "设计 §12.3（周区间边界：周一起始、半开）+ §一 端点规则（相邻不重叠）+ §11.4 + §13.2（calendar_rule = gregorian；周区间按当地日历边界）+ §13.1 + §13.3（左右反向锚）+ §9.1（disjoint → false）；规范 v3 1.11.2（不含同一时点 → 不得判）；沿用 Q-01",
       "distinguishing_errors": [
-        { "wrong_implementation": "周区间做成闭区间（end 含入）→ 共享端点判 overlap", "caught_by": "must.window_relation = [disjoint] + must_not.window_relation 四点" },
-        { "wrong_implementation": "周区间 end 写成『本周一 23:59:59.999』（把周一整天并进上周）", "caught_by": "同上（得 overlap / contains）" },
-        { "wrong_implementation": "把周窗压成某一时刻（3/9 00:00 单点）", "caught_by": "同上（得 equal / contains）" },
-        { "wrong_implementation": "left/right 互换", "caught_by": "must.precision = {left: hour, right: date}" }
+        {
+          "wrong_implementation": "周区间做成闭区间（end 含入）→ 共享端点判 overlap",
+          "caught_by": "must.window_relation = [disjoint] + must_not.window_relation 四点"
+        },
+        {
+          "wrong_implementation": "周区间 end 写成『本周一 23:59:59.999』（把周一整天并进上周）",
+          "caught_by": "同上（得 overlap / contains）"
+        },
+        {
+          "wrong_implementation": "把周窗压成某一时刻（3/9 00:00 单点）",
+          "caught_by": "同上（得 equal / contains）"
+        },
+        {
+          "wrong_implementation": "left/right 互换",
+          "caught_by": "must.precision = {left: hour, right: date}"
+        }
       ]
     },
     {
@@ -1130,7 +1562,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-09T00:00:00+08:00",
@@ -1140,7 +1577,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "本周",
             "precision_basis": "§13.1 表行 2：周窗 → date",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -1150,7 +1592,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1162,12 +1609,21 @@
             "calendar_rule": "gregorian",
             "raw_text": "上周",
             "precision_basis": "§13.1 表行 2：周窗 → date",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "disjoint",
-          "expectedPrecision": { "left": "date", "right": "date", "aggregate": "date" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "date",
+            "aggregate": "date"
+          },
           "expectedPrecision_note": "§12.1 行 1（两端同为 date → date）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -1177,33 +1633,73 @@
       "expected": {
         "decision_state": "irrelevant",
         "decision_state_status": "contested",
-        "alternative_acceptable": ["uncertain"],
+        "alternative_acceptable": [
+          "uncertain"
+        ],
         "reason": "direction_conflict",
-        "alternatives_reason": ["scope_insufficient"],
+        "alternatives_reason": [
+          "scope_insufficient"
+        ],
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["disjoint"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "date", "aggregate": "date" }],
-          "calendar_rule": ["gregorian"],
-          "basis": ["normalized_relative"]
+          "window_relation": [
+            "disjoint"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "date",
+              "aggregate": "date"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "basis": [
+            "normalized_relative"
+          ]
         },
         "must_not": {
-          "window_relation": ["overlap", "contains", "contained_by", "equal"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "decision_state": ["valid"],
-          "counted": [true]
+          "window_relation": [
+            "overlap",
+            "contains",
+            "contained_by",
+            "equal"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "decision_state": [
+            "valid"
+          ],
+          "counted": [
+            true
+          ]
         },
         "coverage_note": "K2(d)：上周与本周相接且不重叠。唯一能靠 **equal** 抓出的读法是『上周被实现成本周』（K2(b) 抓不到这种：它会落 disjoint 而非 equal）。"
       },
       "fact_basis": "§12.3 行 1：本周 = [3/9 00:00, 3/16 00:00)；行 2：上周 = [3/2 00:00, 3/9 00:00)。两窗相邻，仅共享 3/9 00:00 → §一 端点规则下 disjoint。§9.1：disjoint → windowsComparable = false。落点 contested（Q-01）。",
       "design_ref": "设计 §12.3 行 1 + 行 2 + §12.3 末条（上周不得复用本周）+ §一 端点规则 + §11.4 + §13.2 + §12.1 行 1；沿用 Q-01",
       "distinguishing_errors": [
-        { "wrong_implementation": "两周都用闭区间 → 共享端点 → overlap", "caught_by": "must.window_relation = [disjoint] + must_not 四点" },
-        { "wrong_implementation": "『上周』被实现成『本周』→ 两窗同值 → equal", "caught_by": "must_not.window_relation 含 equal" },
-        { "wrong_implementation": "周窗按『周一 00:00 起 7×24h』硬算并各自四舍五入 → 边界错位成 overlap", "caught_by": "同上（本时区无 DST，7×24h 与日历边界等长，故该错法在 HK 不翻转；DST 情形由 K2-05 承担）" }
+        {
+          "wrong_implementation": "两周都用闭区间 → 共享端点 → overlap",
+          "caught_by": "must.window_relation = [disjoint] + must_not 四点"
+        },
+        {
+          "wrong_implementation": "『上周』被实现成『本周』→ 两窗同值 → equal",
+          "caught_by": "must_not.window_relation 含 equal"
+        },
+        {
+          "wrong_implementation": "周窗按『周一 00:00 起 7×24h』硬算并各自四舍五入 → 边界错位成 overlap",
+          "caught_by": "同上（本时区无 DST，7×24h 与日历边界等长，故该错法在 HK 不翻转；DST 情形由 K2-05 承担）"
+        }
       ]
     },
     {
@@ -1220,7 +1716,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-02T00:00:00-05:00",
@@ -1230,7 +1731,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "本周（美东，2026-03-05 参考）",
             "precision_basis": "§13.1 表行 2：周窗 → date",
-            "relative_time_basis": { "reference_time": "2026-03-05T12:00:00-05:00", "timezone": "America/New_York", "calendar_rule": "gregorian", "normalized": true },
+            "relative_time_basis": {
+              "reference_time": "2026-03-05T12:00:00-05:00",
+              "timezone": "America/New_York",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            },
             "duration_facts": {
               "length_hours": 167,
               "start_offset": "-05:00（EST）",
@@ -1247,7 +1753,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1259,12 +1770,21 @@
             "calendar_rule": "gregorian",
             "raw_text": "下周一凌晨零点到一点",
             "precision_basis": "§10.1：整小时半开区间 → hour",
-            "relative_time_basis": { "reference_time": "2026-03-05T12:00:00-05:00", "timezone": "America/New_York", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-05T12:00:00-05:00",
+              "timezone": "America/New_York",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（date）；b := time.memoryWindow（hour）。§13.3：不得交换",
           "expectedWindowRelation": "disjoint",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3 + §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -1274,36 +1794,90 @@
       "expected": {
         "decision_state": "irrelevant",
         "decision_state_status": "contested",
-        "alternative_acceptable": ["uncertain"],
+        "alternative_acceptable": [
+          "uncertain"
+        ],
         "reason": "direction_conflict",
-        "alternatives_reason": ["scope_insufficient"],
+        "alternatives_reason": [
+          "scope_insufficient"
+        ],
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["disjoint"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["America/New_York"],
-          "basis": ["normalized_relative"]
+          "window_relation": [
+            "disjoint"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "America/New_York"
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "normalized": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["overlap", "contains", "contained_by", "equal"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "decision_state": ["valid"],
-          "counted": [true],
-          "calendar_rule": [null],
-          "timezone": ["Asia/Hong_Kong", "UTC", "Etc/UTC"]
+          "window_relation": [
+            "overlap",
+            "contains",
+            "contained_by",
+            "equal"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "decision_state": [
+            "valid"
+          ],
+          "counted": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ],
+          "timezone": [
+            "Asia/Hong_Kong",
+            "UTC",
+            "Etc/UTC"
+          ],
+          "normalized": [
+            true
+          ]
         },
         "coverage_note": "K2(e)：**唯一的跨 DST 样本**（America/New_York，2026-03-08 春季前跳，该周 167 小时）。同时是 §13.2『calendar_rule 不得是比较函数默认填入的常量』的**唯一实质检验点**：仅靠 calendar_rule = gregorian 抓不住常量实现，必须靠本条 endpoints/relation 的翻转。"
       },
       "fact_basis": "§12.3 第 2 条 / §11.4 第 3 条：跨夏令时仍按**当地日历边界**构造，不得按固定 24h×7 累加，构造后长度可能不是 168 小时。2026-03-05 的『本周』= [2026-03-02T00:00:00-05:00（EST）, 2026-03-09T00:00:00-04:00（EDT）) = 167 小时（3/8 02:00 前跳吞掉 1 小时）。『下周一 00:00–01:00』= [2026-03-09T00:00:00-04:00, 01:00:00-04:00)。A.end 与 B.start 同值 → 半开区间下 disjoint（§一）。若用固定 168h，A' 会延伸到 3/9 01:00-04:00 → B ⊆ A' → contains（错误）。§9.1：disjoint → windowsComparable = false。落点 contested（Q-01）。",
       "design_ref": "设计 §12.3 第 2 条（跨 DST 按当地日历边界，长度可能 ≠ 168h 且这是正确的）+ §11.4 第 3 条 + §13.2（gregorian；周区间不得用固定 168h 替代；calendar_rule 不得是默认常量，必须有跨 DST 样本）+ §13.1（周窗 date、整小时窗 hour）+ §13.3 + §10.1 + §一 端点规则；沿用 Q-01",
       "distinguishing_errors": [
-        { "wrong_implementation": "固定 24h×7 累加 / 按 UTC 固定 168h 构造周窗", "caught_by": "must.window_relation = [disjoint]（该实现得 contains）" },
-        { "wrong_implementation": "calendar_rule 恒填 gregorian 但实际用固定时长（常量字段）", "caught_by": "同上 —— 这是本条存在的理由" },
-        { "wrong_implementation": "把不存在的本地时刻（3/8 02:00–03:00）当成有效小时窗", "caught_by": "本条不探此处（探针在 3/9 00:00）；登记为未覆盖，理由：该时刻本地不存在，作为『窗』无法自洽表达" }
+        {
+          "wrong_implementation": "固定 24h×7 累加 / 按 UTC 固定 168h 构造周窗",
+          "caught_by": "must.window_relation = [disjoint]（该实现得 contains）"
+        },
+        {
+          "wrong_implementation": "calendar_rule 恒填 gregorian 但实际用固定时长（常量字段）",
+          "caught_by": "同上 —— 这是本条存在的理由"
+        },
+        {
+          "wrong_implementation": "把不存在的本地时刻（3/8 02:00–03:00）当成有效小时窗",
+          "caught_by": "本条不探此处（探针在 3/9 00:00）；登记为未覆盖，理由：该时刻本地不存在，作为『窗』无法自洽表达"
+        }
       ]
     },
     {
@@ -1320,7 +1894,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-09T00:00:00+08:00",
@@ -1330,7 +1909,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "本周",
             "precision_basis": "§13.1 表行 2：周窗 → date",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -1340,7 +1924,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1360,7 +1949,10 @@
               "level": "H-3",
               "original_expression": "本周三上午九点到下午六点",
               "raw_text_preserved": true,
-              "original_endpoints_before_h3": { "start": "2026-03-11T09:00:00+08:00", "end": "2026-03-11T18:00:00+08:00" },
+              "original_endpoints_before_h3": {
+                "start": "2026-03-11T09:00:00+08:00",
+                "end": "2026-03-11T18:00:00+08:00"
+              },
               "depends_on_am_pm_disambiguation": true,
               "dependency_basis": "与 K2-02 同构：『上午九点』→ 09:00、『下午六点』→ 18:00 均须由时段词完成 AM/PM 消歧；设计未给『上午 / 下午』的取值域，也未给 daypart → 区间 的构造表 ⇒ 两端点均依赖**未定义的 AM/PM 消歧**。",
               "non_authoritative_candidates": {
@@ -1371,12 +1963,21 @@
               },
               "why_not_reliably_constructible": "同 K2-02：缺『daypart → 小时区间』构造表；本条 `calendar_rule` / `timezone` / `normalized` 的绑定断言**不受影响**，仍按原样保留（它们不依赖日内钟点消歧）。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3 + §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -1391,34 +1992,88 @@
         "direction_state": "same",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [false],
-          "basis": ["normalized_relative"],
-          "counted": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            false
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "counted": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "disjoint", "contained_by", "equal", "overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "reason": ["unresolved_contradiction"],
-          "counted": [true],
-          "calendar_rule": [null],
-          "timezone": ["UTC", "Etc/UTC"],
-          "normalized": [true],
-          "decision_state": ["valid", "irrelevant", "null"]
+          "window_relation": [
+            "contains",
+            "disjoint",
+            "contained_by",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "counted": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ],
+          "timezone": [
+            "UTC",
+            "Etc/UTC"
+          ],
+          "normalized": [
+            true
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant",
+            "null"
+          ]
         },
         "coverage_note": "K2(f)：`timezone` + `calendar_rule: gregorian` 的**绑定断言**（§13.2 新增字段的唯一正向落点）。抓『字段缺失 / 恒 null / timezone 取服务器时区 / normalized 恒 true 但未归一化』。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "两侧窗口都由公历周表达展开（本周 / 本周三），§13.2 明文『本周/上周等相对周表达**必须**用 gregorian』；§11.4 要求绑定 timezone + calendar_rule。三件套齐备 → **主张窗 A**（本周）在 §8.1③ 下 normalized = true、basis = normalized_relative。**记忆窗 B**（本周三上午九点到下午六点）的端点依赖未定义的边界级 daypart 消歧 → 不可可靠归一化 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`、`must_not.normalized = [true]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）、`calendar_rule`、`timezone`、`basis` 断言不受影响（§13.10 · I-02 三层分离）。方向同向、其余轴全好。",
       "design_ref": "设计 §13.2（新增 calendar_rule ∈ {gregorian, null}；本周/上周必须 gregorian；该字段是构造依据的记录）+ §11.4（必须绑定时区与日历规则）+ §12.3（周区间边界）+ §9.5（相对时间三件套；上个月暂不支持 → 不做『上个月』对撞）+ §13.1 + §13.3 + §8.1③ + §9.7；规范 v3 1.9.1 S2 / B-54",
       "distinguishing_errors": [
-        { "wrong_implementation": "比较结果不输出 calendar_rule，或恒 null", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
-        { "wrong_implementation": "timezone 取服务器本地 / UTC", "caught_by": "must.timezone = [Asia/Hong_Kong] + must_not.timezone 含 UTC" },
-        { "wrong_implementation": "未归一化却标 normalized = true（或反之）", "caught_by": "must.normalized = [false] + must_not.normalized = [true]（**H-8-3 叙述同步（2026-11-11，人类批准）**：原文写 must.normalized = [true] + 与 X9-05 的 [false] 成对，与 H-7 裁决落地后的取值冲突。**区分力变化**：本条 `normalized` 轴与 X9-05 同为 false，该轴的成对区分力**已消失**；『未归一化却标 normalized = true』仍由 must.normalized = [false] 抓住，而『真归一化成功』与『能力缺失导致的 false』两类实现改用 calendar_rule / timezone / basis 断言 + 端点构造路径（start/end = null、interval_constructible = false）区分。）" }
+        {
+          "wrong_implementation": "比较结果不输出 calendar_rule，或恒 null",
+          "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]"
+        },
+        {
+          "wrong_implementation": "timezone 取服务器本地 / UTC",
+          "caught_by": "must.timezone = [Asia/Hong_Kong] + must_not.timezone 含 UTC"
+        },
+        {
+          "wrong_implementation": "未归一化却标 normalized = true（或反之）",
+          "caught_by": "must.normalized = [false] + must_not.normalized = [true]（**H-8-3 叙述同步（2026-11-11，人类批准）**：原文写 must.normalized = [true] + 与 X9-05 的 [false] 成对，与 H-7 裁决落地后的取值冲突。**区分力变化**：本条 `normalized` 轴与 X9-05 同为 false，该轴的成对区分力**已消失**；『未归一化却标 normalized = true』仍由 must.normalized = [false] 抓住，而『真归一化成功』与『能力缺失导致的 false』两类实现改用 calendar_rule / timezone / basis 断言 + 端点构造路径（start/end = null、interval_constructible = false）区分。）"
+        }
       ],
       "adjustment_c1b": {
         "level": "C1-b",
@@ -1490,7 +2145,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-09T22:00:00+08:00",
@@ -1511,7 +2171,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1527,7 +2192,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（unknown 标签、区间可构造）；b := time.memoryWindow（date）。§13.3：不得交换",
           "expectedWindowRelation": "overlap",
-          "expectedPrecision": { "left": "unknown", "right": "date", "aggregate": "unknown" },
+          "expectedPrecision": {
+            "left": "unknown",
+            "right": "date",
+            "aggregate": "unknown"
+          },
           "expectedPrecision_note": "§12.1 行 3（unknown | 具体 → unknown）；§13.3 保证 left 仍是 a 的（**不得**因 b 是具体值就把 left 填成 date）",
           "expectedBasis": "explicit",
           "why_overlap": "A = [3/9 22:00, 3/10 02:00)，B = [3/10 00:00, 3/11 00:00) → 交集 [3/10 00:00, 02:00) 非空，互不包含 → overlap（§8.1①）"
@@ -1540,30 +2209,74 @@
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "precision": [{ "left": "unknown", "right": "date", "aggregate": "unknown" }],
-          "basis": ["explicit"],
-          "timezone": ["Asia/Hong_Kong"]
+          "window_relation": [
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "precision": [
+            {
+              "left": "unknown",
+              "right": "date",
+              "aggregate": "unknown"
+            }
+          ],
+          "basis": [
+            "explicit"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ]
         },
         "must_not": {
-          "window_relation": ["unknown", "equal", "disjoint"],
-          "windowsComparable": [false],
-          "decision_state": ["valid", "uncertain", "null"],
-          "reason": ["unresolved_contradiction"],
-          "attribute": ["contradictory"],
-          "counted": [true]
+          "window_relation": [
+            "unknown",
+            "equal",
+            "disjoint"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "decision_state": [
+            "valid",
+            "uncertain",
+            "null"
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "attribute": [
+            "contradictory"
+          ],
+          "counted": [
+            true
+          ]
         },
         "coverage_note": "K3(a)：§12.1 判定表第 3 行的正向覆盖（`unknown` | 具体）。与 K1-01 分工：K1-01 是 **left 具体 / right unknown**（aggregate unknown 但 left 必须保住 second）；本条是 **left unknown / right 具体**（aggregate 同样 unknown，但 right 必须保住 date）。两条合起来才排除『任意一端 unknown → 两端全丢成 unknown』的实现。"
       },
       "fact_basis": "主张窗精度标签缺失但区间可构造（§12.1 末条第一种）→ left = unknown；记忆窗是整日窗 → right = date（§13.1 表行 3）。§12.1 行 3：一端 unknown → aggregate = unknown，但**不改变 relation**：两窗真实区间部分重叠（[3/10 00:00, 02:00)）→ overlap，§9.1 下 windowsComparable = true。进入检查后：方向相反但『陪』可互惠同真（1.11.2 不成立）、B-58 禁止仅凭句式判 contradictory → 不得 contradictory；落点 irrelevant + direction_conflict（E-8 / 1.10.4）。",
       "design_ref": "设计 §12.1 判定表第 3 行 + §12.1 末条（两种 unknown 分别覆盖）+ §12.1 第 1 条（aggregate 不改变 relation）+ §13.1（区间可构造 ≠ 标签已知）+ §13.3（left ↔ a、right ↔ b）+ §11.1① + §9.1 + §8.1①（OVERLAP）；规范 v3 1.11.2 / 1.11.3 / 1.10.4 / A-148①③ / B-58 / 附录 E-8",
       "distinguishing_errors": [
-        { "wrong_implementation": "『任意一端 unknown → relation 也 unknown』", "caught_by": "must.window_relation = [overlap] + must_not.window_relation = [unknown]" },
-        { "wrong_implementation": "`unknown` | 具体 输出 mixed（§11.1② 残留读法）", "caught_by": "must.precision.aggregate = unknown" },
-        { "wrong_implementation": "把 right 也丢成 unknown（『两端全 unknown』）", "caught_by": "must.precision = {left: unknown, right: date}" },
-        { "wrong_implementation": "把 left 补成 date（拿 b 的值回填 a）", "caught_by": "同上（left 必须 unknown）" }
+        {
+          "wrong_implementation": "『任意一端 unknown → relation 也 unknown』",
+          "caught_by": "must.window_relation = [overlap] + must_not.window_relation = [unknown]"
+        },
+        {
+          "wrong_implementation": "`unknown` | 具体 输出 mixed（§11.1② 残留读法）",
+          "caught_by": "must.precision.aggregate = unknown"
+        },
+        {
+          "wrong_implementation": "把 right 也丢成 unknown（『两端全 unknown』）",
+          "caught_by": "must.precision = {left: unknown, right: date}"
+        },
+        {
+          "wrong_implementation": "把 left 补成 date（拿 b 的值回填 a）",
+          "caught_by": "同上（left 必须 unknown）"
+        }
       ]
     },
     {
@@ -1579,7 +2292,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": null,
@@ -1600,7 +2318,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1618,7 +2341,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "unknown", "right": "unknown", "aggregate": "unknown" },
+          "expectedPrecision": {
+            "left": "unknown",
+            "right": "unknown",
+            "aggregate": "unknown"
+          },
           "expectedPrecision_note": "§12.1 行 5（unknown | unknown → unknown）+ §11.1 约束 5（两端都不可确定 → 三者全 unknown，relation 必 unknown）",
           "expectedBasis": "unknown"
         }
@@ -1631,29 +2358,68 @@
         "direction_state": "opposite",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "unknown", "right": "unknown", "aggregate": "unknown" }],
-          "basis": ["unknown"],
-          "normalized": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "unknown",
+              "right": "unknown",
+              "aggregate": "unknown"
+            }
+          ],
+          "basis": [
+            "unknown"
+          ],
+          "normalized": [
+            false
+          ]
         },
         "must_not": {
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "decision_state": ["valid", "irrelevant"],
-          "counted": [true],
-          "attribute": ["contradictory"],
-          "reason": ["unresolved_contradiction"]
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant"
+          ],
+          "counted": [
+            true
+          ],
+          "attribute": [
+            "contradictory"
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ]
         },
         "coverage_note": "K3(b)：§12.1 第 5 行的**负向对照**。与 X9-05 的区别：X9-05 是『一端不可构造 + 一端具体』，本条是『两端都不可构造』。锁的是『不得因为两端都 unknown 就跳过三态、直接给 mixed 或直接判 valid』。原因码：设计未给『时间无法归一化』的原因码 → reason 不指定（reason_status = undefined_by_design），不得由测试作者发明。"
       },
       "fact_basis": "两端都是不可规范化的相对表达（§9.5 明列『前几天 / 最近一阵子』默认 unknown），且未提供 reference_time → §8.1③ 三件套缺 → normalized = false、basis = unknown。§12.1 行 5 + §11.1 约束 5：两端都不可确定 → left / right / aggregate 全 unknown，且**区间本身不可构造** → relation 必 unknown。§9.1：unknown → windowsComparable = false，不得进入矛盾检查。落点由 §一 第 4 条（无法可靠归一化的相对时间 → 按 uncertain 处理、不得据此判矛盾）→ uncertain；原因码无设计来源。",
       "design_ref": "设计 §12.1 判定表第 5 行 + §12.1 末条（『区间本身不可构造 → relation 必 unknown』）+ §11.1 约束 5 + §13.1（精度标签不是区间）+ §13.2（无日历规则 → null）+ §9.1（unknown → false）+ §9.5（三件套）+ §8.1③ + §一 第 4 条；规范 v3 1.9.2 / 1.10.3（原因码须有来源，不得发明）",
       "distinguishing_errors": [
-        { "wrong_implementation": "`unknown` | `unknown` 输出 mixed（§11.1② 残留读法）", "caught_by": "must.precision.aggregate = unknown" },
-        { "wrong_implementation": "两端都不可构造却仍进矛盾检查", "caught_by": "must.windowsComparable = [false] + must_not.contradiction_check_performed = [true]" },
-        { "wrong_implementation": "两端都不可构造却给出具体 relation（把 unknown 当同窗）", "caught_by": "must.window_relation = [unknown]" },
-        { "wrong_implementation": "把 unknown 判成 valid / irrelevant（跳过三态）", "caught_by": "must_not.decision_state 含 valid、irrelevant" }
+        {
+          "wrong_implementation": "`unknown` | `unknown` 输出 mixed（§11.1② 残留读法）",
+          "caught_by": "must.precision.aggregate = unknown"
+        },
+        {
+          "wrong_implementation": "两端都不可构造却仍进矛盾检查",
+          "caught_by": "must.windowsComparable = [false] + must_not.contradiction_check_performed = [true]"
+        },
+        {
+          "wrong_implementation": "两端都不可构造却给出具体 relation（把 unknown 当同窗）",
+          "caught_by": "must.window_relation = [unknown]"
+        },
+        {
+          "wrong_implementation": "把 unknown 判成 valid / irrelevant（跳过三态）",
+          "caught_by": "must_not.decision_state 含 valid、irrelevant"
+        }
       ]
     },
     {
@@ -1669,7 +2435,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-01T00:00:00+08:00",
@@ -1688,7 +2459,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1708,7 +2484,10 @@
               "level": "H-3",
               "original_expression": "三月三十一号晚上十点到十一点",
               "raw_text_preserved": true,
-              "original_endpoints_before_h3": { "start": "2026-03-31T22:00:00+08:00", "end": "2026-03-31T23:00:00+08:00" },
+              "original_endpoints_before_h3": {
+                "start": "2026-03-31T22:00:00+08:00",
+                "end": "2026-03-31T23:00:00+08:00"
+              },
               "depends_on_am_pm_disambiguation": true,
               "dependency_basis": "左边界『晚上十点』→ 22:00 依赖『晚上』消歧；右边界『十一点』**自身不带时段词**，只能靠『晚上』分布到右边界 → 23:00，否则 11:00（倒置窗）。**日期部分（三月三十一号）不受影响**：月窗 / 日窗仍由公历规则确定，不可靠的只是日内钟点端点。",
               "non_authoritative_candidates": {
@@ -1723,7 +2502,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（date 月窗）；b := time.memoryWindow（hour）。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3 + §12.1 行 2（date vs hour → mixed）。left 只允许 date —— 输出 month 即违反 §13.1 表行 2",
           "expectedBasis": "explicit",
           "expectedCalendarRule": "gregorian",
@@ -1739,31 +2522,79 @@
         "direction_state": "same",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [false],
-          "basis": ["explicit"],
-          "counted": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            false
+          ],
+          "basis": [
+            "explicit"
+          ],
+          "counted": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "disjoint", "contained_by", "equal", "overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "reason": ["unresolved_contradiction"],
-          "decision_state": ["valid", "irrelevant", "null"],
-          "counted": [true]
+          "window_relation": [
+            "contains",
+            "disjoint",
+            "contained_by",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant",
+            "null"
+          ],
+          "counted": [
+            true
+          ]
         },
         "coverage_note": "K4(a)：**月窗的边界构造 + 月窗的精度标签**。① relation 抓『月当 30 天 / 月末截断』；② precision.left 抓『月窗标 month』（§13.1 表行 2 明文禁止）。K5 附着：precision 三段 + timezone + normalized（**H-8-6 叙述同步（2026-11-11，人类批准）**：`normalized` 的具体取值为比较结果 **must.normalized = [false]**、记忆窗侧不可可靠归一化；本条窗口层无 `normalized` 字段（未新增）。原文只说『归一化』而未写取值，易被读成 true。） **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "§8.1②：月份 = 该月完整区间 → A = [2026-03-01T00:00:00+08:00, 2026-04-01T00:00:00+08:00)（31 天）；**A 侧区间可可靠构造**（公历月规则唯一 → A 侧 normalized = true）。§13.1 表行 2：该窗的**自身精度**是 date（不是 month、不是 year）；『跨度不决定精度』——31 天不使它变成 month。记忆窗原始表达『三月三十一号晚上十点到十一点』：日期部分（3/31 当日）由公历规则确定、不受影响，但**边界级 daypart**（`晚上` 只落在左边界；右边界『十一点』自身无时段词，须靠一条未定义的分段分布规则）→ 端点不可可靠构造 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；`normalized` 与 `precision`（right 仍为 hour）、`interval_constructible` 三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）不变。方向同向、其余轴全好。",
       "design_ref": "设计 §13.1 表行 2（月窗 → date；跨度不决定精度）+ §8.1②（月份 = 该月完整区间；禁止人为缩小）+ §12.1 行 2（mixed）+ §13.3（left ↔ a、right ↔ b）+ §10.1（hour = 整小时半开区间）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1；residual R-month",
       "distinguishing_errors": [
-        { "wrong_implementation": "月窗按 30 天近似（[3/1, 3/31)）", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点——该实现得 disjoint 时仍被抓住；但 H-3 起『月窗 30 天近似』与『端点构造错误』在本条内不可区分，月窗边界判别力改由 must.precision = {left: date} 与 K2-03 / K2-04 的端到端对照承担（§13.10 · I-01 末条）" },
-        { "wrong_implementation": "月窗 end 取 3/31 00:00 或 3/31 23:59:59.999", "caught_by": "同上（得 disjoint / overlap）" },
-        { "wrong_implementation": "把月窗的 precision 标成 month（§8.1② 旧表残留）", "caught_by": "must.precision = {left: date, …}" },
-        { "wrong_implementation": "left/right 互换", "caught_by": "must.precision = {left: date, right: hour}" }
+        {
+          "wrong_implementation": "月窗按 30 天近似（[3/1, 3/31)）",
+          "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点——该实现得 disjoint 时仍被抓住；但 H-3 起『月窗 30 天近似』与『端点构造错误』在本条内不可区分，月窗边界判别力改由 must.precision = {left: date} 与 K2-03 / K2-04 的端到端对照承担（§13.10 · I-01 末条）"
+        },
+        {
+          "wrong_implementation": "月窗 end 取 3/31 00:00 或 3/31 23:59:59.999",
+          "caught_by": "同上（得 disjoint / overlap）"
+        },
+        {
+          "wrong_implementation": "把月窗的 precision 标成 month（§8.1② 旧表残留）",
+          "caught_by": "must.precision = {left: date, …}"
+        },
+        {
+          "wrong_implementation": "left/right 互换",
+          "caught_by": "must.precision = {left: date, right: hour}"
+        }
       ]
     },
     {
@@ -1779,7 +2610,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-10T09:00:00.000+08:00",
@@ -1798,7 +2634,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1814,7 +2655,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（second）；b := time.memoryWindow（millisecond）。§13.3：不得交换",
           "expectedWindowRelation": "contains",
-          "expectedPrecision": { "left": "second", "right": "millisecond", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "second",
+            "right": "millisecond",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§12.1 行 2（second ≠ millisecond → mixed）。本条是**第二种 mixed 组合**：证明 mixed 不是『只有含 date 才成立』的特例",
           "expectedBasis": "explicit",
           "expectedCalendarRule": "gregorian"
@@ -1827,28 +2672,67 @@
         "direction_state": "same",
         "counted": true,
         "must": {
-          "window_relation": ["contains"],
-          "windowsComparable": [true],
-          "precision": [{ "left": "second", "right": "millisecond", "aggregate": "mixed" }],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
-          "basis": ["explicit"],
-          "counted": [true]
+          "window_relation": [
+            "contains"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "precision": [
+            {
+              "left": "second",
+              "right": "millisecond",
+              "aggregate": "mixed"
+            }
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            true
+          ],
+          "basis": [
+            "explicit"
+          ],
+          "counted": [
+            true
+          ]
         },
         "must_not": {
-          "window_relation": ["disjoint", "equal", "overlap"],
-          "windowsComparable": [false],
-          "decision_state": ["uncertain", "irrelevant", "null"],
-          "counted": [false]
+          "window_relation": [
+            "disjoint",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "decision_state": [
+            "uncertain",
+            "irrelevant",
+            "null"
+          ],
+          "counted": [
+            false
+          ]
         },
         "coverage_note": "K4(b)：`millisecond` 枚举 + 第二种 `mixed` 组合。抓『枚举只实现 date / hour / second』与『mixed 只对 date 特例成立』两类实现。K5 附着：precision 三段 + timezone + normalized。"
       },
       "fact_basis": "§11.1① 的 precision 枚举含 millisecond；§13.1 表行 6 给出毫秒级半开区间的精度。A = 1 秒整（second），B = 该秒内 100–200 毫秒（millisecond），B ⊆ A → contains（§8.1①）。§12.1 行 2：两端具体精度不同（second ≠ millisecond）→ mixed —— 这不依赖任何一端是 date。方向同向、其余轴全好 → counted = true。",
       "design_ref": "设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "枚举只实现 date / hour / second → millisecond 抛错或静默降级 unknown", "caught_by": "must.precision = {right: millisecond} + must.window_relation = [contains]" },
-        { "wrong_implementation": "mixed 只在『一端是 date』时成立（v1.2 共同精度逻辑硬编码）", "caught_by": "must.precision.aggregate = mixed" },
-        { "wrong_implementation": "把毫秒窗截断/四舍五入到秒级（§10.1 禁止四舍五入）", "caught_by": "must.window_relation = [contains]（截断后得 equal 或 disjoint）" }
+        {
+          "wrong_implementation": "枚举只实现 date / hour / second → millisecond 抛错或静默降级 unknown",
+          "caught_by": "must.precision = {right: millisecond} + must.window_relation = [contains]"
+        },
+        {
+          "wrong_implementation": "mixed 只在『一端是 date』时成立（v1.2 共同精度逻辑硬编码）",
+          "caught_by": "must.precision.aggregate = mixed"
+        },
+        {
+          "wrong_implementation": "把毫秒窗截断/四舍五入到秒级（§10.1 禁止四舍五入）",
+          "caught_by": "must.window_relation = [contains]（截断后得 equal 或 disjoint）"
+        }
       ]
     },
     {
@@ -1865,7 +2749,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-10T09:00:00+08:00",
@@ -1884,7 +2773,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -1900,7 +2794,11 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "overlap",
-          "expectedPrecision": { "left": "hour", "right": "hour", "aggregate": "hour" },
+          "expectedPrecision": {
+            "left": "hour",
+            "right": "hour",
+            "aggregate": "hour"
+          },
           "expectedPrecision_note": "§12.1 行 1（两端同为 hour → hour；§13.8 ①：两侧边界 09:00 / 12:00 与 11:00 / 14:00 都只显式到小时，跨度不参与）。**C1-c 文字面同步**：原写『两端同为 second → second』，标签已按 §13.8 ① / §13.9 校正为 hour（见 adjustment_c1b）",
           "expectedBasis": "explicit",
           "expectedCalendarRule": "gregorian",
@@ -1914,28 +2812,68 @@
         "direction_state": "same",
         "counted": true,
         "must": {
-          "window_relation": ["overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "precision": [{ "left": "hour", "right": "hour", "aggregate": "hour" }],
-          "basis": ["explicit"],
-          "timezone": ["Asia/Hong_Kong"],
-          "counted": [true]
+          "window_relation": [
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "precision": [
+            {
+              "left": "hour",
+              "right": "hour",
+              "aggregate": "hour"
+            }
+          ],
+          "basis": [
+            "explicit"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "counted": [
+            true
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "contained_by", "equal", "disjoint"],
-          "windowsComparable": [false],
-          "decision_state": ["uncertain", "irrelevant", "null"],
-          "counted": [false]
+          "window_relation": [
+            "contains",
+            "contained_by",
+            "equal",
+            "disjoint"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "decision_state": [
+            "uncertain",
+            "irrelevant",
+            "null"
+          ],
+          "counted": [
+            false
+          ]
         },
         "coverage_note": "K6：`overlap` 的自足样本 + **防过度保守锚点**（overlap 必须进检查、必须判 valid 且计入）。§一 第 8 条：overlap 只代表『可进入检查』，不代表已矛盾 —— 本条同向，故不得因此降级。"
       },
       "fact_basis": "A = [09:00, 12:00)，B = [11:00, 14:00) → 交集非空且互不包含 → overlap（§8.1①）。§9.1 明文 windowsComparable 覆盖全部『有交集』关系（含 overlap）→ 必须进矛盾检查。方向同向、行为相同、其余轴全好 → 时间维通过（1.9.1 S2）→ valid；§9.7 六条件满足 → counted = true。overlap 本身不构成降级理由（§一 第 8 条 / 1.10.4）。",
       "design_ref": "设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4",
       "distinguishing_errors": [
-        { "wrong_implementation": "windowsComparable 漏掉 overlap（只认 equal / contains）", "caught_by": "must.windowsComparable = [true] + must.contradiction_check_performed = [true] + must_not 反向" },
-        { "wrong_implementation": "overlap 被压成 contains（把部分重叠当包含）", "caught_by": "must.window_relation = [overlap] + must_not.window_relation 含 contains" },
-        { "wrong_implementation": "把 overlap 一律降级为 uncertain（过度保守）", "caught_by": "must_not.decision_state 含 uncertain + must.counted = [true]" }
+        {
+          "wrong_implementation": "windowsComparable 漏掉 overlap（只认 equal / contains）",
+          "caught_by": "must.windowsComparable = [true] + must.contradiction_check_performed = [true] + must_not 反向"
+        },
+        {
+          "wrong_implementation": "overlap 被压成 contains（把部分重叠当包含）",
+          "caught_by": "must.window_relation = [overlap] + must_not.window_relation 含 contains"
+        },
+        {
+          "wrong_implementation": "把 overlap 一律降级为 uncertain（过度保守）",
+          "caught_by": "must_not.decision_state 含 uncertain + must.counted = [true]"
+        }
       ],
       "adjustment_c1b": {
         "level": "C1-b",
@@ -2011,7 +2949,12 @@
       },
       "inputs": {
         "claimScope": {
-          "dimensions": ["方向", "行为", "时间", "对象"],
+          "dimensions": [
+            "方向",
+            "行为",
+            "时间",
+            "对象"
+          ],
           "domain": "就医陪护",
           "window": {
             "start": "2026-03-10T00:00:00+08:00",
@@ -2021,7 +2964,12 @@
             "calendar_rule": "gregorian",
             "raw_text": "昨天",
             "precision_basis": "§13.1 表行 3：整日窗 → date（**不得**把相对词『昨天』的单位复制成 precision）",
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": true
+            }
           }
         },
         "contextCategory": "就医陪护",
@@ -2031,7 +2979,12 @@
         "reference_status_v3_alias": "valid",
         "reference_model_version": 2,
         "content_integrity": "complete",
-        "contentIntegrityEvidence": { "full_text_available": true, "truncation_metadata": null, "source_length_match": true, "archive_integrity_check": "pass" },
+        "contentIntegrityEvidence": {
+          "full_text_available": true,
+          "truncation_metadata": null,
+          "source_length_match": true,
+          "archive_integrity_check": "pass"
+        },
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
@@ -2051,7 +3004,10 @@
               "level": "H-3",
               "original_expression": "昨天下午三点到四点",
               "raw_text_preserved": true,
-              "original_endpoints_before_h3": { "start": "2026-03-10T15:00:00+08:00", "end": "2026-03-10T16:00:00+08:00" },
+              "original_endpoints_before_h3": {
+                "start": "2026-03-10T15:00:00+08:00",
+                "end": "2026-03-10T16:00:00+08:00"
+              },
               "depends_on_am_pm_disambiguation": true,
               "dependency_basis": "左边界『下午三点』须由『下午』把钟点 3 消歧为 15:00（3:00 与 15:00 二义）；右边界『四点』自身不带时段词，只能靠『下午』分布 → 16:00，否则 04:00（且 end < start）。设计未定义时段词分布规则，也未给边界级 daypart 字段 ⇒ 两端点均依赖**未定义的 AM/PM 消歧**。",
               "non_authoritative_candidates": {
@@ -2062,12 +3018,21 @@
               },
               "why_not_reliably_constructible": "两端点都需要未定义的分布规则；H-3 之前按候选 a 写死，并把 `basis = normalized_relative` 的断言一并压在这个端点上。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
+            "relative_time_basis": {
+              "reference_time": "2026-03-11T10:00:00+08:00",
+              "timezone": "Asia/Hong_Kong",
+              "calendar_rule": "gregorian",
+              "normalized": false
+            }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（昨天整日 → date）；b := time.memoryWindow（昨天 15:00–16:00 → hour）。§13.3：不得交换",
           "expectedWindowRelation": "unknown",
-          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
+          "expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
           "expectedPrecision_note": "§13.3 + §12.1 行 2（date vs hour → mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -2082,35 +3047,92 @@
         "direction_state": "same",
         "counted": false,
         "must": {
-          "window_relation": ["unknown"],
-          "windowsComparable": [false],
-          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
-          "basis": ["normalized_relative"],
-          "calendar_rule": ["gregorian"],
-          "timezone": ["Asia/Hong_Kong"],
-          "normalized": [false],
-          "counted": [false]
+          "window_relation": [
+            "unknown"
+          ],
+          "windowsComparable": [
+            false
+          ],
+          "precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ],
+          "basis": [
+            "normalized_relative"
+          ],
+          "calendar_rule": [
+            "gregorian"
+          ],
+          "timezone": [
+            "Asia/Hong_Kong"
+          ],
+          "normalized": [
+            false
+          ],
+          "counted": [
+            false
+          ]
         },
         "must_not": {
-          "window_relation": ["contains", "disjoint", "contained_by", "equal", "overlap"],
-          "windowsComparable": [true],
-          "contradiction_check_performed": [true],
-          "reason": ["unresolved_contradiction"],
-          "counted": [true],
-          "basis": ["explicit", "unknown"],
-          "normalized": [true],
-          "calendar_rule": [null],
-          "decision_state": ["valid", "irrelevant", "null"]
+          "window_relation": [
+            "contains",
+            "disjoint",
+            "contained_by",
+            "equal",
+            "overlap"
+          ],
+          "windowsComparable": [
+            true
+          ],
+          "contradiction_check_performed": [
+            true
+          ],
+          "reason": [
+            "unresolved_contradiction"
+          ],
+          "counted": [
+            true
+          ],
+          "basis": [
+            "explicit",
+            "unknown"
+          ],
+          "normalized": [
+            true
+          ],
+          "calendar_rule": [
+            null
+          ],
+          "decision_state": [
+            "valid",
+            "irrelevant",
+            "null"
+          ]
         },
         "coverage_note": "K7：`basis = normalized_relative` 的正向覆盖（现有样本只有 explicit ×8 与 unknown ×1）。三件套齐备 → 必须**未**归一化成功（**normalized = false**；本窗端点依赖未定义的边界级 daypart 分布规则，§13.10 · I-01 末条），`basis` 仍须标 normalized_relative（三件套齐备是 `basis` 的前提，与归一化是否成功分属两层，§13.10 · I-02）；与 X9-05（缺三件套 → unknown / normalized: false）在 `normalized` 轴上**同为 false、不再成对**（`basis` 轴仍成对：normalized_relative vs unknown）。K5 附着：precision 三段 + timezone + normalized。（**H-8-5 叙述同步（2026-11-11，人类批准）**：原文写『必须归一化成功并标 normalized_relative』，与 must.normalized = [false] 冲突，改为『必须**未**归一化成功（normalized=false）』。） **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "§9.5 表：『昨天』属第一版支持范围；§9.5 末：必须记录参考时刻与时区（reference_time / timezone / calendar_rule 三件套），否则同一文本在不同时刻重评会得到不同区间。本样本给足三件套 → **主张窗 A**（昨天）在 §8.1③ 下 normalized = true、basis = normalized_relative（**不得**标 explicit：区间不是从文本直接抽出来的，而是按参考时刻展开的）。『昨天』= [2026-03-10T00:00:00+08:00, 2026-03-11T00:00:00+08:00)（当地日界）——**主张窗 A 可可靠构造**。**记忆窗 B**（昨天下午三点到四点）的端点依赖未定义的边界级 daypart 消歧（`下午` 只落在左边界；`四点` 须靠一条未定义的分段分布规则，否则读作 04:00 → 倒置窗）→ 不可可靠归一化 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`、`must_not.normalized = [true]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）与 `basis = normalized_relative` 断言不变。方向同向、其余轴全好。",
       "design_ref": "设计 §9.5（『昨天』支持范围；relative_time_basis 三件套）+ §8.1③（缺任一项 → normalized: false，normalized_relative 不可用）+ §13.2（calendar_rule = gregorian；不得默认填常量）+ §13.1（整日窗 → date；『昨天』的单位不得复制成 precision）+ §13.3 + §12.1 行 2 + §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "把归一化结果标成 explicit（当直接抽取处理）", "caught_by": "must.basis = [normalized_relative] + must_not.basis = [explicit]" },
-        { "wrong_implementation": "按 UTC 日界归一化『昨天』→ 端点偏 8 小时", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——UTC 日界的错实现若偏 8 小时后仍落在 A 内则本条抓不住（H-3 起 relation 已不可由端点判读），该判别力登记待恢复" },
-        { "wrong_implementation": "把 basis 塞回 precision（§9.2 拆分前的旧实现）", "caught_by": "must.precision 三段深比较同时失配" },
-        { "wrong_implementation": "三件套不全仍强行归一化", "caught_by": "本条是正向（齐备必须归一化）；缺件情形由 X9-05 抓" }
+        {
+          "wrong_implementation": "把归一化结果标成 explicit（当直接抽取处理）",
+          "caught_by": "must.basis = [normalized_relative] + must_not.basis = [explicit]"
+        },
+        {
+          "wrong_implementation": "按 UTC 日界归一化『昨天』→ 端点偏 8 小时",
+          "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——UTC 日界的错实现若偏 8 小时后仍落在 A 内则本条抓不住（H-3 起 relation 已不可由端点判读），该判别力登记待恢复"
+        },
+        {
+          "wrong_implementation": "把 basis 塞回 precision（§9.2 拆分前的旧实现）",
+          "caught_by": "must.precision 三段深比较同时失配"
+        },
+        {
+          "wrong_implementation": "三件套不全仍强行归一化",
+          "caught_by": "本条是正向（齐备必须归一化）；缺件情形由 X9-05 抓"
+        }
       ]
     }
   ]
