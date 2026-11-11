@@ -842,7 +842,7 @@
           "calendar_rule": [null],
           "basis": ["explicit", "unknown"]
         },
-        "coverage_note": "K2(a)：『本周』= [本周一 00:00, 下周一 00:00)。同时是**防过度保守锚点**（周窗必须容纳周内探针 → contains）与 **K2-05 的窗内对照**（同款日历展开、无 DST 情形）。assert 了 calendar_rule = gregorian / timezone / normalized / basis = normalized_relative（K5 之外新增的契约字段断言）。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
+        "coverage_note": "K2(a)：『本周』= [本周一 00:00, 下周一 00:00)。同时是**防过度保守锚点**（周窗必须容纳周内探针 → contains）与 **K2-05 的窗内对照**（同款日历展开、无 DST 情形）。assert 了 calendar_rule = gregorian / timezone / basis = normalized_relative，以及 `normalized` 的**具体取值**：比较结果 **must.normalized = [false]**（本条**无** `must_not.normalized` 该键）、记忆窗 **inputs.time.memoryWindow.relative_time_basis.normalized = false**、主张窗（本周）侧仍为 `true`（K5 之外新增的契约字段断言）。**H-8-1 叙述同步（2026-11-11，人类批准）**：原文只写『assert 了 normalized』而未写取值，此处按 H-7 裁决落地后的实测值补全为上述三处，**未改任何断言取值**。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "『本周』按 §12.3 表行 1 展开为 [2026-03-09T00:00:00+08:00, 2026-03-16T00:00:00+08:00)（2026-03-09 为周一；reference_time 2026-03-11 落在该周内），§11.4 规定以星期一为起始日、必须绑 timezone + calendar_rule: gregorian。三件套齐备（reference_time / timezone / calendar_rule）→ **主张窗 A**（本周）在 §8.1③ 下 normalized = true、basis = normalized_relative。**记忆窗 B**（本周日晚上十点到十一点）的端点依赖未定义的边界级 daypart 消歧 → 不能归一化为可靠、权威、可供时间窗比较使用的标准区间 → **B 侧 normalized = false、interval_constructible = false、start/end = null**（§13.10 · I-01 末条）——此处 `normalized` 是「归一化结果是否可靠」的处理结果状态，与 `precision`（表达元数据，right 仍为 hour）及 `interval_constructible`（能否构造可靠区间）三者**互不推导**（§13.10 · I-02）；比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。端点为空 → 两窗不可比 → relation = unknown（§9.1）、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。方向同向、来源 verified、完整性 complete、evaluable、origin = three_state 均未变。",
       "design_ref": "设计 §12.3 表行 1（本周 = [本周一 00:00:00.000, 下周一 00:00:00.000)）+ §11.4（周一起始 + 必须绑 timezone/calendar_rule）+ §13.2（calendar_rule = gregorian；周区间按当地日历边界，不得固定 168h）+ §13.1（周表达展开后 precision = date，不新增 week precision）+ §10.1 末条 + §一 半开端点规则 + §8.1③（相对时间三件套）+ §9.1（unknown → windowsComparable = false，不得进入矛盾检查）+ §13.10 · I-01 末条（无边界级 daypart 构造规则 → 该窗不可可靠归一化）+ §13.10 · I-02（precision / normalized / interval_constructible 三层分离）+ §9.7（端点不可靠 → counted = false）；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
@@ -1380,7 +1380,7 @@
           "expectedPrecision_note": "§13.3 + §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
-          "binding_note": "本条把 §13.2 的三个契约字段一起断言：calendar_rule = gregorian、timezone = Asia/Hong_Kong、normalized = true（对照 X9-05 的 normalized = false，形成 true/false 双锚 —— 即 K5 的附着点）。"
+          "binding_note": "本条把 §13.2 的三个契约字段一起断言：calendar_rule = gregorian、timezone = Asia/Hong_Kong、normalized = false。（**H-8-2 叙述同步（2026-11-11，人类批准）**：原文写 normalized = true，与 H-7 裁决落地后的实测值 `must.normalized = [false]` 冲突。本条记忆窗端点依赖未定义的边界级 daypart 分布规则、不可可靠归一化（§13.10 · I-01 末条）→ 比较结果 must.normalized = [false]，并另设 must_not.normalized = [true] 以保持 must ∩ must_not 为空。原句『对照 X9-05 的 normalized = false，形成 true/false 双锚 —— 即 K5 的附着点』已失效：本条与 X9-05 同为 false，**双锚不再成立**；K5 的附着点只余 calendar_rule / timezone / basis 三个字段，以及端点构造路径之差。）"
         }
       },
       "expected": {
@@ -1418,7 +1418,7 @@
       "distinguishing_errors": [
         { "wrong_implementation": "比较结果不输出 calendar_rule，或恒 null", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
         { "wrong_implementation": "timezone 取服务器本地 / UTC", "caught_by": "must.timezone = [Asia/Hong_Kong] + must_not.timezone 含 UTC" },
-        { "wrong_implementation": "未归一化却标 normalized = true（或反之）", "caught_by": "must.normalized = [true] + 与 X9-05 的 [false] 成对" }
+        { "wrong_implementation": "未归一化却标 normalized = true（或反之）", "caught_by": "must.normalized = [false] + must_not.normalized = [true]（**H-8-3 叙述同步（2026-11-11，人类批准）**：原文写 must.normalized = [true] + 与 X9-05 的 [false] 成对，与 H-7 裁决落地后的取值冲突。**区分力变化**：本条 `normalized` 轴与 X9-05 同为 false，该轴的成对区分力**已消失**；『未归一化却标 normalized = true』仍由 must.normalized = [false] 抓住，而『真归一化成功』与『能力缺失导致的 false』两类实现改用 calendar_rule / timezone / basis 断言 + 端点构造路径（start/end = null、interval_constructible = false）区分。）" }
       ],
       "adjustment_c1b": {
         "level": "C1-b",
@@ -1728,7 +1728,7 @@
           "expectedBasis": "explicit",
           "expectedCalendarRule": "gregorian",
           "probe_design": "探针放在**三月最后一小时**（3/31 22:00–23:00）：任何把月窗当『30 天』或『到 3/31 00:00 为止』的实现都会把它判到窗外 → disjoint。",
-          "normalized_note": "显式日期表达、区间已给定 → normalized = true（与 X9-05 的 false 成对）"
+          "normalized_note": "显式日期表达，但**区间不再视为已给定**（端点依赖未定义的边界级 daypart 分布规则 → start/end = null、interval_constructible = false）→ normalized = false（**H-8-4 叙述同步（2026-11-11，人类批准）**：原文写『区间已给定 → normalized = true（与 X9-05 的 false 成对）』，与 H-7 裁决落地后的取值冲突；本条 must.normalized = [false]，与 X9-05 不再成对。本条窗口层**无** `normalized` 字段（未新增字段），不得据原文读成 true。）"
         }
       },
       "expected": {
@@ -1755,7 +1755,7 @@
           "decision_state": ["valid", "irrelevant", "null"],
           "counted": [true]
         },
-        "coverage_note": "K4(a)：**月窗的边界构造 + 月窗的精度标签**。① relation 抓『月当 30 天 / 月末截断』；② precision.left 抓『月窗标 month』（§13.1 表行 2 明文禁止）。K5 附着：precision 三段 + timezone + normalized。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
+        "coverage_note": "K4(a)：**月窗的边界构造 + 月窗的精度标签**。① relation 抓『月当 30 天 / 月末截断』；② precision.left 抓『月窗标 month』（§13.1 表行 2 明文禁止）。K5 附着：precision 三段 + timezone + normalized（**H-8-6 叙述同步（2026-11-11，人类批准）**：`normalized` 的具体取值为比较结果 **must.normalized = [false]**、记忆窗侧不可可靠归一化；本条窗口层无 `normalized` 字段（未新增）。原文只说『归一化』而未写取值，易被读成 true。） **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "§8.1②：月份 = 该月完整区间 → A = [2026-03-01T00:00:00+08:00, 2026-04-01T00:00:00+08:00)（31 天）；**A 侧区间可可靠构造**（公历月规则唯一 → A 侧 normalized = true）。§13.1 表行 2：该窗的**自身精度**是 date（不是 month、不是 year）；『跨度不决定精度』——31 天不使它变成 month。记忆窗原始表达『三月三十一号晚上十点到十一点』：日期部分（3/31 当日）由公历规则确定、不受影响，但**边界级 daypart**（`晚上` 只落在左边界；右边界『十一点』自身无时段词，须靠一条未定义的分段分布规则）→ 端点不可可靠构造 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；`normalized` 与 `precision`（right 仍为 hour）、`interval_constructible` 三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）不变。方向同向、其余轴全好。",
       "design_ref": "设计 §13.1 表行 2（月窗 → date；跨度不决定精度）+ §8.1②（月份 = 该月完整区间；禁止人为缩小）+ §12.1 行 2（mixed）+ §13.3（left ↔ a、right ↔ b）+ §10.1（hour = 整小时半开区间）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1；residual R-month",
@@ -2102,7 +2102,7 @@
           "calendar_rule": [null],
           "decision_state": ["valid", "irrelevant", "null"]
         },
-        "coverage_note": "K7：`basis = normalized_relative` 的正向覆盖（现有样本只有 explicit ×8 与 unknown ×1）。三件套齐备 → 必须归一化成功并标 normalized_relative；与 X9-05（缺三件套 → unknown / normalized: false）**成对**。K5 附着：precision 三段 + timezone + normalized。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
+        "coverage_note": "K7：`basis = normalized_relative` 的正向覆盖（现有样本只有 explicit ×8 与 unknown ×1）。三件套齐备 → 必须**未**归一化成功（**normalized = false**；本窗端点依赖未定义的边界级 daypart 分布规则，§13.10 · I-01 末条），`basis` 仍须标 normalized_relative（三件套齐备是 `basis` 的前提，与归一化是否成功分属两层，§13.10 · I-02）；与 X9-05（缺三件套 → unknown / normalized: false）在 `normalized` 轴上**同为 false、不再成对**（`basis` 轴仍成对：normalized_relative vs unknown）。K5 附着：precision 三段 + timezone + normalized。（**H-8-5 叙述同步（2026-11-11，人类批准）**：原文写『必须归一化成功并标 normalized_relative』，与 must.normalized = [false] 冲突，改为『必须**未**归一化成功（normalized=false）』。） **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
       "fact_basis": "§9.5 表：『昨天』属第一版支持范围；§9.5 末：必须记录参考时刻与时区（reference_time / timezone / calendar_rule 三件套），否则同一文本在不同时刻重评会得到不同区间。本样本给足三件套 → **主张窗 A**（昨天）在 §8.1③ 下 normalized = true、basis = normalized_relative（**不得**标 explicit：区间不是从文本直接抽出来的，而是按参考时刻展开的）。『昨天』= [2026-03-10T00:00:00+08:00, 2026-03-11T00:00:00+08:00)（当地日界）——**主张窗 A 可可靠构造**。**记忆窗 B**（昨天下午三点到四点）的端点依赖未定义的边界级 daypart 消歧（`下午` 只落在左边界；`四点` 须靠一条未定义的分段分布规则，否则读作 04:00 → 倒置窗）→ 不可可靠归一化 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`、`must_not.normalized = [true]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）与 `basis = normalized_relative` 断言不变。方向同向、其余轴全好。",
       "design_ref": "设计 §9.5（『昨天』支持范围；relative_time_basis 三件套）+ §8.1③（缺任一项 → normalized: false，normalized_relative 不可用）+ §13.2（calendar_rule = gregorian；不得默认填常量）+ §13.1（整日窗 → date；『昨天』的单位不得复制成 precision）+ §13.3 + §12.1 行 2 + §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1",
