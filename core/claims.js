@@ -363,9 +363,14 @@ export function toAuthoritative(status) {
 }
 
 /** 对外入口：在三元组（decision_state / evaluation_status / status 兼容）之上求值 */
-export function evaluateRef(...args) {
-  const raw = evaluateRefRaw(...args)
-  return { ...raw, ...toAuthoritative(raw.status) }
+import { normalizeContract } from './contract.js'
+
+export function evaluateRef(db, claimText, memoryId, opts = {}) {
+  const raw = evaluateRefRaw(db, claimText, memoryId, opts)
+  const out = { ...raw, ...toAuthoritative(raw.status) }
+  // I1：规范化结果**只做诊断输出**，不进入公共契约（避免改变既有输出/持久化形状）
+  if (opts && opts.__diagnostics === true) out.contract = normalizeContract(opts)
+  return out
 }
 
 /** 把 refValidityOf 的失败原因映射到 v2 状态 */
@@ -491,6 +496,8 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
   claimScope = null,
   contextCategory = null,
   sourceReliability = null,
+  context = null,        // I2：会话级上下文（timezone / calendarRule）
+  evidence = null,       // I2：批次级默认证据信息（**仅当 ref 自身无值时**才用，不广播覆盖）
 } = {}) {
   const nowAt = at ?? new Date().toISOString()
   const byId = new Map()
@@ -539,7 +546,46 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
       contextCategory: (isNewThisRound ? contextCategory : null) ?? raw.context?.context_category ?? null,
       sourceReliability: (isNewThisRound ? sourceReliability : null) ?? raw.context?.source_reliability ?? null,
     }
-    const now = evaluateRef(db, claimText, mid, { ...ctx })
+    // I2：**证据级**完整性 —— 只从"当前这条引用自身"解析，绝不跨 ref 借值
+    const COMPLETENESS = ['complete', 'partial', 'unknown']
+    const cA = raw.completeness
+    const cB = raw.contentCompleteness
+    const hasA = cA !== undefined && cA !== null
+    const hasB = cB !== undefined && cB !== null
+    let complStatus = 'missing'
+    let complValue = null
+    if (hasA && hasB) {
+      if (String(cA) === String(cB)) { complStatus = COMPLETENESS.includes(String(cA)) ? 'ok' : 'invalid'; complValue = complStatus === 'ok' ? String(cA) : null }
+      else { complStatus = 'conflict'; complValue = null }          // 不择一、不落库真值
+    } else if (hasA || hasB) {
+      const v = String(hasA ? cA : cB)
+      complStatus = COMPLETENESS.includes(v) ? 'ok' : 'invalid'
+      complValue = complStatus === 'ok' ? v : null
+    } else if (evidence && typeof evidence === 'object' && evidence.contentCompleteness !== undefined && fromExistingById.get(mid) !== true) {
+      // 仅**本轮新增**引用可用批次默认值；历史引用保持自身持久值（逐条粘性）
+      const v = String(evidence.contentCompleteness)
+      complStatus = COMPLETENESS.includes(v) ? 'ok' : 'invalid'
+      complValue = complStatus === 'ok' ? v : null
+    }
+
+    // I2：冲突/非法 → 本轮**阻断**，不得当作普通缺失继续业务判定
+    let now
+    if (complStatus === 'conflict' || complStatus === 'invalid') {
+      now = {
+        status: REF_STATUS.NOT_EVALUABLE,
+        reason: undefined,            // 原因码待规范核实，不新造
+        ratio: null,
+        blockedBy: 'contentCompleteness',
+        completenessInput: complStatus,
+        decision_model: 'three_state',
+      }
+    } else {
+      now = evaluateRef(db, claimText, mid, {
+        ...ctx,
+        contentCompleteness: complValue,
+        context: context ?? undefined,
+      })
+    }
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
     if (changed) {
       // 人类裁决：历史**不能只记状态名** —— 至少保留变更时间、**前后状态**、原因与**触发来源**
@@ -580,6 +626,10 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
         context_category: ctx.contextCategory,
         source_reliability: ctx.sourceReliability,
       },
+      // I2b：证据级完整性随引用持久化（逐条粘性）；冲突/非法时写 null 并留诊断标记
+      completeness: complStatus === 'ok' ? complValue : null,
+      completeness_status: complStatus,
+      blocked_by: now.blockedBy ?? null,
       // 3S-H5f 缺口修复：fact_identity 必须落库，否则 resolveCrossEvidence 的
       // same_fact_not_contradiction 规则**在生产路径永远不可达**（只有单元层能构造）
       fact_identity: raw.fact_identity ?? null,

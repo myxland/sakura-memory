@@ -16,6 +16,20 @@ function tzValid(tz) {
 }
 
 /**
+ * I3：从调用上下文提取**会话级**输入。只产 `context`，**不产 `evidence`**
+ * —— 证据级完整性由每条引用自身解析（不得批次广播）。
+ */
+export function buildContractOpts(ctx = {}) {
+  const c = isObj(ctx) ? ctx : {}
+  return {
+    context: {
+      timezone: c.timezone ?? undefined,
+      calendarRule: c.calendarRule ?? c.calendar_rule ?? undefined,
+    },
+  }
+}
+
+/**
  * @returns {{
  *   timezone:{status:'ok'|'missing'|'invalid',value:string|null},
  *   calendarRule:{status:'ok'|'missing'|'unsupported',value:'gregorian'|null,source:'explicit'|'default'|null},
