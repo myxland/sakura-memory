@@ -100,7 +100,10 @@ fs.rmSync(tmp, { recursive: true, force: true })
     if (sums.length === 0) p.push('无汇总行')
     if (sums.length > 1) p.push(`汇总行 ${sums.length} 条（须唯一）`)
     const sum = sums[0] ?? ''
+    // PF-09：仅对**已登记**采用「结果：PASS」协议的脚本启用归一化；其余脚本必须给真实数字
+    const RESULT_FORM_ALLOWLIST = ['audit-screen-selftest.mjs']
     const isResultForm = /结果：/.test(sum) && !/合计/.test(sum)
+    if (isResultForm && !RESULT_FORM_ALLOWLIST.includes(path.basename(abs))) p.push('使用「结果：PASS」但未登记该协议')
     const total = isResultForm ? 1 : num(sum, /合计\s*(\d+)/)
     const passN = isResultForm ? (/结果：PASS/.test(sum) ? 1 : 0) : (num(sum, /PASS\s*(\d+)/) ?? num(sum, /符合预期\s*(\d+)/) ?? num(sum, /通过\s*(\d+)/))
     const failN = num(sum, /FAIL\s*(\d+)/) ?? num(sum, /不符\s*(\d+)/) ?? (/结果：PASS/.test(sum) ? 0 : null)
@@ -136,6 +139,7 @@ fs.rmSync(tmp, { recursive: true, force: true })
     if (green === null) p.push('绿项不可解析')
     if (total === null) p.push('总数不可解析')
     if (total !== null && green !== null && red !== null && green + red !== total) p.push(`绿+红≠总数（${green}+${red}≠${total}）`)
+    if (total !== null && total <= 0) p.push(`总数 ${total}（须 >0）`)
   }
   res.push({ id: 'P2', name: 'G5 全绿（绿+红=总数 且 红=0）', ok: p.length === 0, detail: p.length ? p.join('；') : sum.trim() })
 }

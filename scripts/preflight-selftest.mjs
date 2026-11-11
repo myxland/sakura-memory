@@ -28,6 +28,7 @@ const stEmptyList = ',,'   // PF-09：空清单
 const stNoPass = w('s_nopass.mjs', `console.log('合计 0：FAIL 0')`)          // PF-09：总数0、无PASS
 const stBadTotal = w('s_badtotal.mjs', `console.log('合计 5：PASS 2 / FAIL 0')`) // PF-09：2+0≠5
 
+const g5Zero = w('g5_zero.mjs', `console.log('合计 0：绿 0 / 红 0')`)
 const g5Ok = w('g5_ok.mjs', `console.log('合计 5：绿 5 / 红 0')`)
 const g5Red = w('g5_red.mjs', `console.log('合计 5：绿 4 / 红 1')`)
 const g5NoGreen = w('g5_nogreen.mjs', `console.log('合计 5：红 0')`)            // PF-10：缺绿项
@@ -54,6 +55,7 @@ const CASES = [
   ['9 自测清单为空（PF-09）', { PREFLIGHT_SELFTESTS: stEmptyList }, 1, 'P1'],
   ['10 自测总数0/无PASS（PF-09）', { PREFLIGHT_SELFTESTS: stNoPass }, 1, 'P1'],
   ['11 自测 PASS+FAIL≠总数（PF-09）', { PREFLIGHT_SELFTESTS: stBadTotal }, 1, 'P1'],
+  ['15 G5 总数0（PF-10）', { PREFLIGHT_G5: g5Zero }, 1, 'P2'],
   ['12 G5 缺绿项（PF-10）', { PREFLIGHT_G5: g5NoGreen }, 1, 'P2'],
   ['13 G5 绿+红≠总数（PF-10）', { PREFLIGHT_G5: g5BadSum }, 1, 'P2'],
 ]
