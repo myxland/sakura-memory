@@ -52,7 +52,7 @@ const run = (packText, extraArgs = []) => {
     '# 假证据包（AS-02）', '',
     '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '',
     '## 十三、证据口径更正', '', '追加',
-    '', '| K1-K7.json | ' + 'a'.repeat(64) + ' |', '| K1-K7.json | ' + 'b'.repeat(64) + ' |',
+    '', '| test/fixtures/cross-rule/K1-K7.json | ' + 'a'.repeat(64) + ' |', '| test/fixtures/cross-rule/K1-K7.json | ' + 'b'.repeat(64) + ' |',
     '', 'v11: { verdict: PENDING }',
   ].join('\n')
   const { code, report } = run(body)
@@ -82,7 +82,60 @@ const run = (packText, extraArgs = []) => {
   console.log(`${ok ? '✅' : '❌'} AS-03 履历行含空列 → L1 红  exit=${code} 含"存在空列"=${/存在空列/.test(report)}`)
 }
 
+// ── AS-01b：更正章节位于第 1 行 → 其后内容不得被 V1 扫描
+{
+  const body = ['## 十三、证据口径更正', '', '旧口径 42 / 44 出现在更正章节内', '', '## 一、仓库状态', '', '干净'].join('\n')
+  const { report } = run(body)
+  const v1fail = /^\|\s*V1\s*\|[^|]*\|\s*\*\*FAIL\*\*/m.test(report)
+  const ok = !v1fail
+  if (!ok) failures.push('AS-01b')
+  console.log(`${ok ? '✅' : '❌'} AS-01b 更正章节在第 1 行 → 其后陈旧串不被 V1 扫描  V1红=${v1fail}`)
+}
+
+// ── AS-02b：包内只有同名文件（不同目录）→ 定位不确定必须报出
+{
+  const body = [
+    '# 假证据包（AS-02b）', '', '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '',
+    '## 十三、证据口径更正', '', '追加', '', '| other/K1-K7.json | ' + 'c'.repeat(64) + ' |', '', 'v11: { verdict: PENDING }',
+  ].join('\n')
+  const { report } = run(body)
+  const ok = /无以完整路径/.test(report)
+  if (!ok) failures.push('AS-02b')
+  console.log(`${ok ? '✅' : '❌'} AS-02b 仅同名不同目录 → 报"无以完整路径"  命中=${/无以完整路径/.test(report)}`)
+}
+
+// ── AS-03b：同一 E-ID 重复两行 → 必须红
+{
+  const ledger = [
+    '| # | 表现 | 机制 | 检出方式 | 预防卡口 |', '|---|---|---|---|---|',
+    '| **E-01** | 表现X | 机制X | 检出X | 防线X |',
+    '| **E-01** | 表现X2 | 机制X2 | 检出X2 | 防线X2 |',
+  ].join('\n')
+  const lp = path.join(tmp, 'ledger-dup.md')
+  fs.writeFileSync(lp, ledger, 'utf8')
+  const body = ['# t', '', '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '', '## 十三、证据口径更正', '追加', 'v11: { verdict: PENDING }'].join('\n')
+  const { report } = run(body, ['--ledger=' + lp])
+  const ok = /重复出现 2 行/.test(report)
+  if (!ok) failures.push('AS-03b')
+  console.log(`${ok ? '✅' : '❌'} AS-03b 同一 E-ID 重复两行 → 红  命中=${/重复出现 2 行/.test(report)}`)
+}
+
+// ── AS-03c：表头缺"机制"列 → 必须红
+{
+  const ledger = [
+    '| # | 表现 | 走查 | 检出方式 | 预防卡口 |', '|---|---|---|---|---|',
+    '| **E-01** | 表现X | 机制X | 检出X | 防线X |',
+  ].join('\n')
+  const lp = path.join(tmp, 'ledger-hdr.md')
+  fs.writeFileSync(lp, ledger, 'utf8')
+  const body = ['# t', '', '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '', '## 十三、证据口径更正', '追加', 'v11: { verdict: PENDING }'].join('\n')
+  const { report } = run(body, ['--ledger=' + lp])
+  const ok = /表头缺语义列"机制"/.test(report)
+  if (!ok) failures.push('AS-03c')
+  console.log(`${ok ? '✅' : '❌'} AS-03c 表头缺"机制"列 → 红  命中=${/表头缺语义列"机制"/.test(report)}`)
+}
+
 fs.rmSync(tmp, { recursive: true, force: true })
-console.log(`\n合计 4：PASS ${4 - failures.length} / FAIL ${failures.length}${failures.length ? '（' + failures.join(',') + '）' : ''}`)
+console.log(`\n合计 8：PASS ${8 - failures.length} / FAIL ${failures.length}${failures.length ? '（' + failures.join(',') + '）' : ''}`)
 console.log(`临时目录已清理；结果：${failures.length ? 'FAIL' : 'PASS'}\n`)
 process.exit(failures.length ? 1 : 0)

@@ -19,6 +19,8 @@ T('P1 PASS+FAIL≠总数（红）', () => checkSelfTest({ rel: 'a.mjs', code: 0,
 T('P1 字段重复（红）', () => checkSelfTest({ rel: 'a.mjs', code: 0, out: '合计 2：PASS 2 / FAIL 0 / FAIL 0', allowResultForm: false }), false, '重复')
 T('P1 结果式未登记（红）', () => checkSelfTest({ rel: 'x.mjs', code: 0, out: '结果：PASS', allowResultForm: false }), false, '未登记')
 T('P1 exit≠0（红）', () => checkSelfTest({ rel: 'a.mjs', code: 1, out: '合计 2：PASS 2 / FAIL 0', allowResultForm: false }), false, 'exit=1')
+T('P1 混合协议结果行带尾巴（红，PF-09）', () => checkSelfTest({ rel: 'scripts/audit-screen-selftest.mjs', code: 0, out: '合计 2：PASS 2 / FAIL 0\n临时目录已清理；结果：PASS 但还有异常信息', allowResultForm: true }), false, '格式不严格')
+T('P1 PASS 与"符合预期"同现（红，PF-10）', () => checkSelfTest({ rel: 'a.mjs', code: 0, out: '合计 7：PASS 7 / 符合预期 7 / FAIL 0', allowResultForm: false }), false, 'PASS 语义字段重复')
 
 // ── checkG5Summary
 T('P2 正常（绿）', () => checkG5Summary({ code: 0, out: '合计 5：绿 5 / 红 0' }), true, null)

@@ -19,7 +19,10 @@ export function checkSelfTest({ rel, code, out, allowResultForm }) {
   if (totalLines.length === 1 && resultLines.length === 1) {
     const failFromTotal = numOf(totalLines[0], /FAIL\s*(\d+)/) ?? numOf(totalLines[0], /不符\s*(\d+)/)
     const resultPass = /结果：PASS/.test(resultLines[0])
+    // 先判语义矛盾，再判格式严格性（顺序影响失败原因的可读性）
     if (resultPass !== (failFromTotal === 0)) { reasons.push('两种协议同现且互相矛盾'); return { ok: false, reasons, kind: 'conflict' } }
+    // PF-09：混合协议下结果行**也**必须通过严格格式校验（尾部不得有额外文本）
+    if (!/结果：PASS$/.test(resultLines[0].trim())) { reasons.push('结果行格式不严格（「结果：PASS」后有多余内容）'); return { ok: false, reasons, kind: 'conflict' } }
   }
 
   if (totalLines.length === 1) {
@@ -31,6 +34,11 @@ export function checkSelfTest({ rel, code, out, allowResultForm }) {
       const c = countOf(sum, re)
       if (c > 1) reasons.push(`${k} 字段重复 ${c} 次`)
     }
+    // PF-10：同义字段归一化后再查重（PASS/符合预期/通过 属同一语义；FAIL/不符 同理）
+    const passFamily = countOf(sum, /PASS\s*\d+/g) + countOf(sum, /符合预期\s*\d+/g) + countOf(sum, /通过\s*\d+/g)
+    if (passFamily > 1) reasons.push(`PASS 语义字段重复声明 ${passFamily} 次（PASS/符合预期/通过 视为同一字段）`)
+    const failFamily = countOf(sum, /FAIL\s*\d+/g) + countOf(sum, /不符\s*\d+/g)
+    if (failFamily > 1) reasons.push(`FAIL 语义字段重复声明 ${failFamily} 次（FAIL/不符 视为同一字段）`)
     if (failN === null) reasons.push('失败数不可解析')
     else if (failN !== 0) reasons.push(`失败数 ${failN}`)
     if (passN === null) reasons.push('PASS 数不可解析')
