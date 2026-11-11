@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
- * B-1 回归测试（`scripts/audit-screen-selftest.mjs`）
- * 目的：证明 V1 在**连续多行出现同一陈旧内容**时不漏检（旧的 /g + .test() 会漏）。
- * 做法：造一份含 3 行相同陈旧串的临时证据包 → 用 --pack 覆盖运行 audit-screen → 要求命中 3 行。
+ * audit-screen 回归测试（`scripts/audit-screen-selftest.mjs`）
+ * 覆盖：
+ *   B-1  连续同串不漏检（旧 /g + .test() 会漏）
+ *   AS-01 更正章节缺失 → T1 必须报 AS-01 诊断
+ *   AS-02 同一文件出现两个不同哈希 → F1 必须红
+ *   AS-03 履历行含空列 → L1 必须红（通过 --ledger 注入临时履历）
  * 只读项目文件；临时文件落在系统临时目录，退出时删除。
  */
 import fs from 'node:fs'
@@ -12,39 +15,74 @@ import { execFileSync } from 'node:child_process'
 
 const ROOT = process.cwd()
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-selftest-'))
-const pack = path.join(tmp, 'pack.md')
+const failures = []
 
-const STALE = '旧口径 42 / 44 出现了三次'
-fs.writeFileSync(pack, [
-  '# 假证据包（B-1 回归）',
-  '',
-  '## 一、仓库状态',
-  '',
-  STALE,
-  STALE,
-  STALE,
-  '',
-  '## 十三、证据口径更正',
-  '',
-  '（此节之前为声明域）',
-  '',
-].join('\n'), 'utf8')
-
-let out = ''
-let code = 0
-try {
-  out = execFileSync('node', [path.join(ROOT, 'scripts/audit-screen.mjs'), '--pack=' + pack, '--report=' + path.join(tmp, 'r.md')], { cwd: ROOT, encoding: 'utf8' })
-} catch (e) { code = e.status ?? 1; out = String(e.stdout ?? '') + String(e.stderr ?? '') }
-
-const rpt = path.join(tmp, "r.md")
-const rtxt = fs.existsSync(rpt) ? fs.readFileSync(rpt, "utf8") : ""
-const lineHits = (rtxt.match(/"line":\s*\d+/g) ?? []).length
-const pass = lineHits === 3 && code === 1
-console.log(`\nB-1 回归测试\n${pass ? '✅' : '❌'} 连续 3 行相同陈旧串 → 命中 ${lineHits} 行（期望 3）；exit=${code}（期望 1）`)
-if (!pass) {
-  console.log('--- 输出 ---')
-  console.log(out.slice(0, 700))
+const run = (packText, extraArgs = []) => {
+  const pack = path.join(tmp, 'pack.md')
+  fs.writeFileSync(pack, packText, 'utf8')
+  const rpt = path.join(tmp, 'r.md')
+  let code = 0
+  try {
+    execFileSync('node', [path.join(ROOT, 'scripts/audit-screen.mjs'), '--pack=' + pack, '--report=' + rpt, ...extraArgs], { cwd: ROOT, encoding: 'utf8' })
+  } catch (e) { code = typeof e.status === 'number' ? e.status : 1 }
+  return { code, report: fs.existsSync(rpt) ? fs.readFileSync(rpt, 'utf8') : '' }
 }
+
+// ── B-1
+{
+  const STALE = '旧口径 42 / 44 出现了三次'
+  const { code, report } = run(['# 假证据包（B-1）', '', '## 一、仓库状态', '', STALE, STALE, STALE, '', '## 十三、证据口径更正', '', '（此节之前为声明域）', ''].join('\n'))
+  const hits = (report.match(/"line":\s*\d+/g) ?? []).length
+  const ok = hits === 3 && code === 1
+  if (!ok) failures.push('B-1')
+  console.log(`${ok ? '✅' : '❌'} B-1 连续 3 行同串 → 命中 ${hits}（期望 3）exit=${code}（期望 1）`)
+}
+
+// ── AS-01：无更正章节 → T1 报 AS-01
+{
+  const { code, report } = run(['# 假证据包（AS-01）', '', '## 一、仓库状态', '', '干净文本', ''].join('\n'))
+  const ok = code === 1 && report.includes('AS-01')
+  if (!ok) failures.push('AS-01')
+  console.log(`${ok ? '✅' : '❌'} AS-01 缺更正章节 → 报 AS-01 诊断  exit=${code} 含诊断=${report.includes('AS-01')}`)
+}
+
+// ── AS-02：同一文件两个不同哈希 → F1 红
+{
+  const body = [
+    '# 假证据包（AS-02）', '',
+    '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '',
+    '## 十三、证据口径更正', '', '追加',
+    '', '| K1-K7.json | ' + 'a'.repeat(64) + ' |', '| K1-K7.json | ' + 'b'.repeat(64) + ' |',
+    '', 'v11: { verdict: PENDING }',
+  ].join('\n')
+  const { code, report } = run(body)
+  const ok = code === 1 && /F1/.test(report) && /不同哈希/.test(report)
+  if (!ok) failures.push('AS-02')
+  console.log(`${ok ? '✅' : '❌'} AS-02 同文件两个哈希 → F1 红  exit=${code} 含"不同哈希"=${/不同哈希/.test(report)}`)
+}
+
+// ── AS-03：履历行含空列 → L1 红
+{
+  const ledger = [
+    '| # | 表现 | 机制 | 检出方式 | 预防卡口 |',
+    '|---|---|---|---|---|',
+    '| **E-01** | 表现X | 机制X | 检出X | 防线X |',
+    '| **E-02** | 表现Y |  | 检出Y | 防线Y |',
+  ].join('\n')
+  const lp = path.join(tmp, 'ledger.md')
+  fs.writeFileSync(lp, ledger, 'utf8')
+  const body = [
+    '# 假证据包（AS-03）', '',
+    '## 一、仓库状态', 'git_status: clean', 'core_diff_vs_c661abe: empty', 'C4_judges_status: absent', '',
+    '## 十三、证据口径更正', '', '追加', '', 'v11: { verdict: PENDING }',
+  ].join('\n')
+  const { code, report } = run(body, ['--ledger=' + lp])
+  const ok = code === 1 && /存在空列/.test(report)
+  if (!ok) failures.push('AS-03')
+  console.log(`${ok ? '✅' : '❌'} AS-03 履历行含空列 → L1 红  exit=${code} 含"存在空列"=${/存在空列/.test(report)}`)
+}
+
 fs.rmSync(tmp, { recursive: true, force: true })
-console.log(`\n临时目录已清理；结果：${pass ? 'PASS' : 'FAIL'}\n`)
-process.exit(pass ? 0 : 1)
+console.log(`\n合计 4：PASS ${4 - failures.length} / FAIL ${failures.length}${failures.length ? '（' + failures.join(',') + '）' : ''}`)
+console.log(`临时目录已清理；结果：${failures.length ? 'FAIL' : 'PASS'}\n`)
+process.exit(failures.length ? 1 : 0)

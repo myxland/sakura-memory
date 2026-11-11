@@ -16,7 +16,7 @@ const argOf = (k, d) => {
   return hit ? hit.slice(k.length + 3) : d
 }
 const PACK = argOf('pack', 'docs/冻结证据包-v1.5-2026-11-11.md')
-const LEDGER = 'docs/错误履历.md'
+const LEDGER = argOf('ledger', 'docs/错误履历.md')
 const FIXTURE = 'test/fixtures/cross-rule/K1-K7.json'
 const OUT = path.isAbsolute(argOf('report', '')) ? argOf('report', '') : path.join(ROOT, argOf('report', 'docs/审计筛查报告.md'))
 
@@ -115,9 +115,10 @@ const push = (id, name, ok, detail) => res.push({ id, name, ok, detail })
 // ⑥ 错误履历闭环（AS-03：解析表结构，逐列校验，不靠数竖线）
 {
   const issues = []
-  if (!fs.existsSync(path.join(ROOT, LEDGER))) issues.push('缺 docs/错误履历.md')
+  const ledgerPath = path.isAbsolute(LEDGER) ? LEDGER : path.join(ROOT, LEDGER)
+  if (!fs.existsSync(ledgerPath)) issues.push('缺 docs/错误履历.md')
   else {
-    const t = read(LEDGER)
+    const t = fs.readFileSync(ledgerPath, 'utf8')
     const EXPECT_COLS = ['表现', '机制', '检出', '防线']
     for (let i = 1; i <= 23; i += 1) {
       const id = 'E-' + String(i).padStart(2, '0')
