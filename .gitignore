@@ -32,3 +32,7 @@ _tmp*/
 tmp/
 dist/
 coverage/
+
+# 标注集构建过程的临时目录（脚本已归档到 docs/build-archive/）
+.v5-build/
+.v51-build/
