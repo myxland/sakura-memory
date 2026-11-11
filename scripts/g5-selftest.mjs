@@ -208,6 +208,13 @@ const CASES = [
   },
 
   {
+    file: 'bad25-dup-path-ref.md',
+    why: 'G5-5：同一字段路径被引用两次 → 必须红（不允许靠去重集合掩盖）',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源，另处再次引用 ' + q('inputs.claimScope.window.raw_text') + '。\n\n' + SCOPE + '\n',
+    expectRed: ['G5-5'],
+  },
+
+  {
     file: 'good.md',
     why: '对照组：全部正确',
     body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 

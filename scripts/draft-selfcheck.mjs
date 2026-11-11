@@ -17,6 +17,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { validateRecomputeOutput } from './g5-schema.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const deref = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o)
@@ -99,43 +100,10 @@ function main() {
     const actual = new Map()
     try {
       const out = execFileSync('node', ['scripts/a5-recompute.mjs'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 })
-      if (!out.trim()) return { ok: false, detail: '来源命令输出为空' }
-      let parsed
-      try { parsed = JSON.parse(out) } catch { return { ok: false, detail: '来源命令输出不是合法 JSON' } }
-      // G5-2 schema 严格校验：结构、字段类型、未知/重复 case、额外字段，任一不合即红
-      if (!Array.isArray(parsed)) return { ok: false, detail: '来源命令输出须为数组' }
-      const TOP_KEYS = ['case', 'A', 'B', 'comparison', 'existing_assertion']
-      const SIDE_KEYS = ['raw', 'current_normalized', 'text', 'units', 'daypart', 'candidates', 'count', 'ic', 'n1', 'n4', 'normalized', 'notes']
-      const schemaProblems = []
-      const outSeen = new Set()
-      for (const r of parsed) {
-        if (!r || typeof r !== 'object') { schemaProblems.push('输出元素非对象'); continue }
-        const extraTop = Object.keys(r).filter((k) => !TOP_KEYS.includes(k))
-        if (extraTop.length) schemaProblems.push(`${r.case ?? '?'}: 顶层含未允许字段 ${extraTop.join(',')}`)
-        if (typeof r.case !== 'string' || !/^[A-Z0-9]+-[0-9]{2}$/.test(r.case)) schemaProblems.push(`case 名非法: ${JSON.stringify(r.case)}`)
-        else if (outSeen.has(r.case)) schemaProblems.push(`${r.case}: 命令输出重复 case`)
-        else outSeen.add(r.case)
-        for (const side of ['A', 'B']) {
-          const s = r[side]
-          if (!s || typeof s !== 'object') { schemaProblems.push(`${r.case ?? '?'}.${side}: 缺失或非对象`); continue }
-          const extra = Object.keys(s).filter((k) => !SIDE_KEYS.includes(k))
-          if (extra.length) schemaProblems.push(`${r.case}.${side}: 含未允许字段 ${extra.join(',')}`)
-          if (!('count' in s)) schemaProblems.push(`${r.case}.${side}: 缺 count 字段`)
-          else if (!(typeof s.count === 'number' || s.count === null)) schemaProblems.push(`${r.case}.${side}.count 类型非法: ${typeof s.count}`)
-          if (!Array.isArray(s.candidates)) schemaProblems.push(`${r.case}.${side}.candidates 非数组`)
-        }
-      }
-      const unknownOut = [...outSeen].filter((id) => !REQUIRED_IDS.includes(id))
-      if (unknownOut.length) schemaProblems.push(`命令输出含未知 case: ${unknownOut.join(',')}`)
-      if (schemaProblems.length) return { ok: false, detail: '来源命令输出 schema 不合规: ' + schemaProblems.slice(0, 6).join('; ') }
-
-      // 取"真实计算"的一侧：候选为占位符（<whole-window …>）的一侧不计
-      const realSide = (x) => x && typeof x.count === 'number' && Array.isArray(x.candidates)
-        && x.candidates.length > 0 && !String(x.candidates[0]).startsWith('<')
-      for (const r of parsed) {
-        if (realSide(r.A)) actual.set(r.case, r.A.count)
-        else if (realSide(r.B)) actual.set(r.case, r.B.count)
-      }
+      // 输出契约校验已抽为纯函数（scripts/g5-schema.mjs），负例见 g5-schema-selftest.mjs
+      const v = validateRecomputeOutput(out, REQUIRED_IDS)
+      if (!v.ok) return { ok: false, detail: '来源命令输出不合契约: ' + v.reasons.slice(0, 6).join('; ') }
+      for (const [k, val] of v.actual.entries()) actual.set(k, val)
     } catch (e) {
       return { ok: false, detail: `来源命令执行失败：${String(e.message).slice(0, 120)}` }
     }
@@ -236,8 +204,13 @@ function main() {
   // ⑤ 字段路径有效：草案提到的 inputs.* 路径必须真实存在（区分"路径不存在"与"值为空"）
   // ⑤ 字段路径有效（G5-5 加固：必须声明适用 case 范围；按声明逐条校验）
   check('G5-5', '⑤ 字段路径有效（field_path_existence）', () => {
-    const claimed = [...new Set([...draft.matchAll(/`(inputs\.[A-Za-z0-9_.]+)`/g)].map((m) => m[1]))]
+    const rawRefs = [...draft.matchAll(/`(inputs\.[A-Za-z0-9_.]+)`/g)].map((m) => m[1])
+    const refCount = new Map()
+    for (const p of rawRefs) refCount.set(p, (refCount.get(p) ?? 0) + 1)
+    const claimed = [...refCount.keys()]
     if (!claimed.length) return { ok: true, detail: '草案未以反引号声明 inputs.* 路径（跳过）' }
+    const dupRef = [...refCount.entries()].filter(([, n]) => n > 1)
+    if (dupRef.length) return { ok: false, detail: `同一字段路径被重复引用（规则：每路径仅允许引用一次）: ${dupRef.map(([p, n]) => `${p}×${n}`).join(', ')}` }
 
     // 适用范围声明块：
     // ```path_scope
