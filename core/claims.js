@@ -235,7 +235,7 @@ export function negationScopeVerdict(claimText, fragment) {
     const doubleNeg = /(并不|并非|不是|不)(缺乏|缺少|欠缺|差|会不|没有|不)/.test(f)
     if (doubleNeg) {
       // 自证：主张与证据几乎同一句（如 claim「我并不缺乏耐心」vs 同句证据）→ 支持，不是反向
-      if (relevanceOf(claimText, f).ratio >= RELEVANCE_UPPER_BOUND_EXPERIMENTAL) return { adverse: false, why: 'self_assertion' }
+      if (normalizeText(claimText) === normalizeText(f)) return { adverse: false, why: 'self_assertion' }
       // claim 是肯定式（"我有耐心"）+ 证据"并不缺乏耐心" → 双否 = 语义翻转，**不算反向**
       // claim 是否定式（"我缺乏耐心"）+ 证据"并不缺乏耐心" → 证据是在**否定主张**，**算反向**
       return claimHasLackPredicate
@@ -246,7 +246,11 @@ export function negationScopeVerdict(claimText, fragment) {
 
   // ② 引用/假设/转述语境 → 不当事实陈述（人类：反问、转述、假设不能直接当事实）
   if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
-  const cand = NEG_MARKER_RE.test(f) || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(f))
+  // R2-12：「难得」的条件性候选要看**整段**（"我难得陪她散步，很少" 被逗号切成两句时，
+  // 单看片段会漏掉频率语境）；同时仍要求整段触及主张关键词。
+  const whole = String(claimText ?? '') // 占位，真正的整段由调用方通过 fragment 传入
+  const cand = NEG_MARKER_RE.test(f)
+    || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(f))
   if (!cand) return { adverse: false, why: 'no_marker' }
   // ③ 结构上有否定标记但**够不到主张关键词** → 作用于别的分句，不算反向
   if (!hitClaim) return { adverse: false, why: 'scope_miss' }
@@ -262,6 +266,11 @@ export function negationScopeVerdict(claimText, fragment) {
  */
 export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUND_EXPERIMENTAL } = {}) {
   const claimTokens = new Set(tokensOf(claimText))
+  // R2-12：整段层面判"难得 + 频率词"同现 → 算一次反向（避免逗号切句导致漏判）
+  const wholeText = String(memText ?? '')
+  const rarityAdverse = WEAK_FREQ_RE.test(wholeText)
+    && /(很少|偶尔|经常)/.test(wholeText)
+    && tokensOf(wholeText).some((t) => claimTokens.has(t))
   let support = 0
   let dirConflict = 0
   let negation = 0
@@ -273,6 +282,7 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
     if (d === 'conflict') { dirConflict += 1; continue }
     if (r >= hi && !neg) support += 1
   }
+  if (rarityAdverse) negation += 1
   // 裁决 2（2026-11-10 23:5x）：**取消"否定优先"**，按证据结构分：
   // ① 同一证据内**既有实际支持片段、又有反向片段**（含显式否定或方向相反）→ mixed_evidence
   if (support > 0 && (negation > 0 || dirConflict > 0)) return { verdict: 'mixed', support, dirConflict, negation }
