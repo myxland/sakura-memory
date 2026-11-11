@@ -16,7 +16,20 @@ const BT = String.fromCharCode(96)
 const q = (s) => BT + s + BT
 const fence = BT.repeat(3)
 
-const ASSERTS = '| 声明 | 值 |\n|---|---|\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n'
+const ASSERTS = [
+  '| 声明 | 值 | 禁止 |',
+  '|---|---|---|',
+  "| K1-01 | must=[true] | must_not=无 |",
+  "| K2-01 | must=[false] | must_not=无 |",
+  "| K2-02 | must=[false] | must_not=无 |",
+  "| K2-03 | must=[false] | must_not=[true] |",
+  "| K2-05 | must=[false] | must_not=[true] |",
+  "| K2-06 | must=[false] | must_not=[true] |",
+  "| K3-02 | must=[false] | must_not=无 |",
+  "| K4-01 | must=[false] | must_not=无 |",
+  "| K4-02 | must=[true] | must_not=无 |",
+  "| K7-01 | must=[false] | must_not=[true] |",
+].join('\n')
 
 const CC_SRC = `${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}`
 
@@ -91,10 +104,29 @@ const CASES = [
     body: ASSERTS + `\n${fence}candidate_counts\nK7-01: 3\nK2-01: 3\nK4-01: 3\nK2-03: 2\nK2-05: 2\n${fence}\n`,
     expectRed: ['G5-2'],
   },
+
+  {
+    file: 'bad11-missing-mustnot.md',
+    why: 'G5-4：夹具要求 must_not.normalized，草案未声明该列 → 必须红',
+    body: `| K2-06 | must=[false] |\n| K7-01 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n` + CC_OK,
+    expectRed: ['G5-4'],
+  },
+  {
+    file: 'bad12-dup-row.md',
+    why: 'G5-4：同一 case 重复声明 → 必须红',
+    body: ASSERTS + '\n| K2-01 | must=[false] | must_not=无 |\n' + CC_OK,
+    expectRed: ['G5-4'],
+  },
+  {
+    file: 'bad13-self-contradict.md',
+    why: 'G5-4：must 与 must_not 同时为 false（自相矛盾）→ 必须红',
+    body: ASSERTS.replace('| K2-06 | must=[false] | must_not=[true] |', '| K2-06 | must=[false] | must_not=[false] |') + CC_OK,
+    expectRed: ['G5-4'],
+  },
   {
     file: 'good.md',
     why: '对照组：全部正确',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${CC_OK}\n`, 
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 
     expectRed: [],
   },
 ]
@@ -105,9 +137,11 @@ let failed = 0
 console.log('\nG5 闸门自测（人为植入错误，验证能否拦截）\n')
 for (const c of CASES) {
   const p = path.join(TMP, c.file)
-  const _body = (c.file === 'bad10-no-source.md' || c.body.includes('candidate_counts_source'))
-    ? c.body
-    : c.body + '\n\n' + CC_SRC
+  let _body = c.body
+  // 未提供断言行的用例统一补 ASSERTS（bad6 例外：它本身就要"无断言"）
+  if (c.file !== 'bad6-missing-assert.md' && !_body.includes('must=[')) _body += '\n\n' + ASSERTS
+  // 未提供来源块的用例统一补 CC_SRC（bad10 例外：它本身就要"缺来源"）
+  if (c.file !== 'bad10-no-source.md' && !_body.includes('candidate_counts_source')) _body += '\n\n' + CC_SRC
   fs.writeFileSync(p, _body, 'utf8')
   let exit = 0
   let out = ''

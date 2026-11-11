@@ -101,20 +101,52 @@ function main() {
 
   // ④ 断言存在：草案声明的 must=[x] 必须与夹具实值一致
   // D-5 修复：夹具要求了 must.normalized 的，草案**必须**出现且取值一致；缺失即红（原实现 continue 放行）
+  // ④ 断言存在（G5-4 加固：must + must_not 双向；重复行/自相矛盾即红）
   check('G5-4', '④ 断言存在（assertion_existence）', () => {
-    const bad = []
-    let required = 0
+    // 解析草案断言表：| <case> | must=[x] | must_not=[y] |
+    const rows = new Map()
+    const dup = []
+    for (const line of draft.split('\n')) {
+      const m = line.match(/^\|\s*([A-Z0-9]+-[0-9]{2})\s*\|([^|]*)\|([^|]*)\|?/)
+      if (!m) continue
+      const id = m[1]
+      const mustCell = m[2]
+      const notCell = m[3] ?? ''
+      const mustM = mustCell.match(/must=\[(true|false)\]/)
+      const notM = notCell.match(/must_not=\[(true|false)\]/)
+      if (!mustM && !notM) continue
+      const rec = { must: mustM ? mustM[1] === 'true' : undefined, mustNot: notM ? notM[1] === 'true' : undefined }
+      if (rows.has(id)) { dup.push(id); continue }
+      rows.set(id, rec)
+    }
+
+    const problems = []
+    if (dup.length) problems.push('重复声明 case: ' + [...new Set(dup)].join(','))
+    let requiredMust = 0
+    let requiredNot = 0
     for (const c of cases) {
-      const norm = c?.expected?.must?.normalized
-      if (!norm) continue
-      required += 1
-      const mm = draft.match(new RegExp(`${c.case_id}[^\\n]*must=\\[(true|false)\\]`))
-      if (!mm) { bad.push(`${c.case_id}: 夹具要求 must.normalized=${norm[0]}，草案未声明（缺失）`); continue }
-      if (Boolean(norm[0]) !== (mm[1] === 'true')) bad.push(`${c.case_id}: 草案=${mm[1]} 夹具=${norm[0]}`)
+      const must = c?.expected?.must?.normalized
+      const mustNot = c?.expected?.must_not?.normalized
+      const rec = rows.get(c.case_id)
+      if (must) {
+        requiredMust += 1
+        const want = Boolean(must[0])
+        if (!rec || rec.must === undefined) problems.push(`${c.case_id}: 夹具要求 must.normalized=${want}，草案未声明`)
+        else if (rec.must !== want) problems.push(`${c.case_id}: must 草案=${rec.must} 夹具=${want}`)
+      }
+      if (mustNot) {
+        requiredNot += 1
+        const want = Boolean(mustNot[0])
+        if (!rec || rec.mustNot === undefined) problems.push(`${c.case_id}: 夹具要求 must_not.normalized=${want}，草案未声明`)
+        else if (rec.mustNot !== want) problems.push(`${c.case_id}: must_not 草案=${rec.mustNot} 夹具=${want}`)
+      }
+      if (rec && rec.must !== undefined && rec.mustNot !== undefined && rec.must === rec.mustNot) {
+        problems.push(`${c.case_id}: must 与 must_not 取值相同（自相矛盾）`)
+      }
     }
     return {
-      ok: bad.length === 0,
-      detail: bad.length ? bad.join('; ') : `夹具要求 ${required} 条，草案全部声明且取值一致`,
+      ok: problems.length === 0,
+      detail: problems.length ? problems.join('; ') : `must ${requiredMust} 条 + must_not ${requiredNot} 条，草案全部声明且一致，无重复无矛盾`,
     }
   })
 
