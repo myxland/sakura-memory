@@ -801,7 +801,7 @@
               },
               "why_not_reliably_constructible": "要让 end 定值，必须援引一条设计未给出的规则（时段词跨『到』分布到右边界）；两候选互斥、设计未裁定，H-3 之前夹具把候选 a 当唯一解写死。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
@@ -810,7 +810,7 @@
           "expectedPrecision_note": "§13.3（left = a = 本周 → date；right = b = 本周日 22:00–23:00 → hour）+ §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
-          "probe_design": "探针刻意放在**周日夜间**（2026-03-15 22:00–23:00）—— 这是『周起始日』唯一可观察的差异点：以周一为周首 → contains；以周日为周首（[3/8, 3/15)）→ 3/15 22:00 落在窗外 → disjoint。"
+          "probe_design": "探针刻意放在**周日夜间**（2026-03-15 22:00–23:00）—— 这是『周起始日』唯一可观察的差异点：以周一为周首 → 该时刻在本周内；以周日为周首（[3/8, 3/15)）→ 该时刻落在窗外。**H-3 / normalized 同步（2026-11-11，人类批准）**：该时刻本身来自边界级 daypart 的推测端点（`start/end = null`、`interval_constructible = false`、`normalized = false`）→ 本条预期为 `relation = unknown`、`windowsComparable = false`，**不再以 contains / disjoint 之差判读『周起始日』**：错实现若给出任一具体关系，由 `must.window_relation = [unknown]` + `must_not.window_relation` 五点抓住，但『周起始日』与『端点构造错误』两类根因在本条内**不可区分**（该判别力待边界级 daypart 支持后恢复）。探针取值本身未改，仅其可判读性受限。"
         }
       },
       "expected": {
@@ -826,7 +826,7 @@
           "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
+          "normalized": [false],
           "basis": ["normalized_relative"],
           "counted": [false],
           "effective_evidence_ref": [false]
@@ -844,10 +844,10 @@
         },
         "coverage_note": "K2(a)：『本周』= [本周一 00:00, 下周一 00:00)。同时是**防过度保守锚点**（周窗必须容纳周内探针 → contains）与 **K2-05 的窗内对照**（同款日历展开、无 DST 情形）。assert 了 calendar_rule = gregorian / timezone / normalized / basis = normalized_relative（K5 之外新增的契约字段断言）。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
-      "fact_basis": "『本周』按 §12.3 表行 1 展开为 [2026-03-09T00:00:00+08:00, 2026-03-16T00:00:00+08:00)（2026-03-09 为周一；reference_time 2026-03-11 落在该周内），§11.4 规定以星期一为起始日、必须绑 timezone + calendar_rule: gregorian。三件套齐备（reference_time / timezone / calendar_rule）→ §8.1③ 下 normalized = true、basis = normalized_relative。记忆窗是周日夜间的整小时窗，严格落在本周内 → contains（§8.1① A ⊇ B）。方向同向、来源 verified、完整性 complete、evaluable、origin = three_state → §9.7 六条件全满足 → counted = true。",
-      "design_ref": "设计 §12.3 表行 1（本周 = [本周一 00:00:00.000, 下周一 00:00:00.000)）+ §11.4（周一起始 + 必须绑 timezone/calendar_rule）+ §13.2（calendar_rule = gregorian；周区间按当地日历边界，不得固定 168h）+ §13.1（周表达展开后 precision = date，不新增 week precision）+ §10.1 末条 + §一 半开端点规则 + §8.1③（相对时间三件套）+ §9.1（contains 可进入判定）+ §9.7（counted = true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
+      "fact_basis": "『本周』按 §12.3 表行 1 展开为 [2026-03-09T00:00:00+08:00, 2026-03-16T00:00:00+08:00)（2026-03-09 为周一；reference_time 2026-03-11 落在该周内），§11.4 规定以星期一为起始日、必须绑 timezone + calendar_rule: gregorian。三件套齐备（reference_time / timezone / calendar_rule）→ **主张窗 A**（本周）在 §8.1③ 下 normalized = true、basis = normalized_relative。**记忆窗 B**（本周日晚上十点到十一点）的端点依赖未定义的边界级 daypart 消歧 → 不能归一化为可靠、权威、可供时间窗比较使用的标准区间 → **B 侧 normalized = false、interval_constructible = false、start/end = null**（§13.10 · I-01 末条）——此处 `normalized` 是「归一化结果是否可靠」的处理结果状态，与 `precision`（表达元数据，right 仍为 hour）及 `interval_constructible`（能否构造可靠区间）三者**互不推导**（§13.10 · I-02）；比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。端点为空 → 两窗不可比 → relation = unknown（§9.1）、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。方向同向、来源 verified、完整性 complete、evaluable、origin = three_state 均未变。",
+      "design_ref": "设计 §12.3 表行 1（本周 = [本周一 00:00:00.000, 下周一 00:00:00.000)）+ §11.4（周一起始 + 必须绑 timezone/calendar_rule）+ §13.2（calendar_rule = gregorian；周区间按当地日历边界，不得固定 168h）+ §13.1（周表达展开后 precision = date，不新增 week precision）+ §10.1 末条 + §一 半开端点规则 + §8.1③（相对时间三件套）+ §9.1（unknown → windowsComparable = false，不得进入矛盾检查）+ §13.10 · I-01 末条（无边界级 daypart 构造规则 → 该窗不可可靠归一化）+ §13.10 · I-02（precision / normalized / interval_constructible 三层分离）+ §9.7（端点不可靠 → counted = false）；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "以**周日**为周首（A = [3/8, 3/15)）", "caught_by": "must.window_relation = [contains]（该实现得 disjoint）+ must_not.window_relation 四点" },
+        { "wrong_implementation": "以**周日**为周首（A = [3/8, 3/15)）", "caught_by": "must.window_relation = [unknown]（该实现给出任何具体关系即违反）+ must_not.window_relation 五点（contains / disjoint / contained_by / equal / overlap）——该实现得 disjoint 时仍被抓住（同时违反 must 与 must_not），但『以周日为周首』与『端点构造错误』在本条内不可区分（§13.10 · I-01 末条）" },
         { "wrong_implementation": "把『本周』当『最近 7 天』滚动窗（[3/5, 3/12) 之类）", "caught_by": "同上" },
         { "wrong_implementation": "周窗 end 取『下周日 24:00』（多算一天）", "caught_by": "本条抓不住（探针仍在窗内）—— 由 K2-03 / K2-04 的端点探针承担，已登记" },
         { "wrong_implementation": "calendar_rule 恒返回 null / 缺失", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
@@ -919,7 +919,7 @@
               },
               "why_not_reliably_constructible": "两端点的定值都要先有一张『daypart → 小时区间』的构造表（含 12:00 / 18:00 归属），§13.10 · I-01 只给了窗口级字段名，未给该表。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
@@ -943,7 +943,7 @@
           "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
+          "normalized": [false],
           "basis": ["normalized_relative"],
           "counted": [false]
         },
@@ -958,10 +958,10 @@
         },
         "coverage_note": "K2(b)：『上周』= [上周一, 本周一) —— **v1.5 相对 v1.4 的核心修正**（上周不是本周区间）。核心断言是 must_not.window_relation 的反向锁：任何把上周做成别的区间的实现都会落 disjoint。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
-      "fact_basis": "§12.3 表行 2 明文：上周 = [上周一 00:00:00.000, 本周一 00:00:00.000) = [2026-03-02T00:00:00+08:00, 2026-03-09T00:00:00+08:00)（本周一 = 2026-03-09）。§12.3 末条：『上周』不得复用『本周』区间。记忆窗是上周二 09:00–18:00，严格落在其中 → contains。三件套齐备 → normalized = true、basis = normalized_relative。方向同向、其余轴全好 → §9.7 六条件满足 → counted = true。",
+      "fact_basis": "§12.3 表行 2 明文：上周 = [上周一 00:00:00.000, 本周一 00:00:00.000) = [2026-03-02T00:00:00+08:00, 2026-03-09T00:00:00+08:00)（本周一 = 2026-03-09）。§12.3 末条：『上周』不得复用『本周』区间。记忆窗原始表达是『上周二上午九点到下午六点』：钟点 9 / 6 各带 AM/PM 二义，且设计未给 `daypart → 小时区间` 构造表 → 端点不可可靠构造 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；`normalized` = 归一化结果是否可靠，与 `precision`（right 仍为 hour）及 `interval_constructible` 三者**互不推导**，§13.10 · I-02）。**主张窗 A**（上周）三件套齐备 → A 侧 normalized = true、basis = normalized_relative；比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。方向同向、其余轴全好。",
       "design_ref": "设计 §12.3 表行 2（上周 = [上周一 00:00:00.000, 本周一 00:00:00.000)）+ §12.3 末条（不得复用本周区间）+ §11.4（周一起始 + timezone/calendar_rule 绑定）+ §13.2（gregorian；当地日历边界）+ §13.1（周窗 precision = date）+ §8.1③ + §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1",
       "distinguishing_errors": [
-        { "wrong_implementation": "上周复用本周区间（[3/9, 3/16)）", "caught_by": "must.window_relation = [contains]（该实现得 disjoint）" },
+        { "wrong_implementation": "上周复用本周区间（[3/9, 3/16)）", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——H-3 起本条不以 contains / disjoint 之差判读『上周 ↔ 本周偏移』，该判别力由 K2-03 / K2-04 的端点探针承担（§13.10 · I-01 末条）" },
         { "wrong_implementation": "上周按『上上周』偏移（[2/23, 3/2)）", "caught_by": "同上" },
         { "wrong_implementation": "上周做成 [上周日, 本周日) → 3/3 仍在内", "caught_by": "本条抓不住，由 K2-03 的端点探针承担（已登记）" }
       ],
@@ -1371,7 +1371,7 @@
               },
               "why_not_reliably_constructible": "同 K2-02：缺『daypart → 小时区间』构造表；本条 `calendar_rule` / `timezone` / `normalized` 的绑定断言**不受影响**，仍按原样保留（它们不依赖日内钟点消歧）。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
@@ -1396,7 +1396,7 @@
           "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
+          "normalized": [false],
           "basis": ["normalized_relative"],
           "counted": [false]
         },
@@ -1408,12 +1408,12 @@
           "counted": [true],
           "calendar_rule": [null],
           "timezone": ["UTC", "Etc/UTC"],
-          "normalized": [false],
+          "normalized": [true],
           "decision_state": ["valid", "irrelevant", "null"]
         },
         "coverage_note": "K2(f)：`timezone` + `calendar_rule: gregorian` 的**绑定断言**（§13.2 新增字段的唯一正向落点）。抓『字段缺失 / 恒 null / timezone 取服务器时区 / normalized 恒 true 但未归一化』。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
-      "fact_basis": "两侧窗口都由公历周表达展开（本周 / 本周三），§13.2 明文『本周/上周等相对周表达**必须**用 gregorian』；§11.4 要求绑定 timezone + calendar_rule。三件套齐备 → §8.1③ normalized = true、basis = normalized_relative。本周三 09:00–18:00 落在本周内 → contains。方向同向、其余轴全好 → §9.7 六条件满足 → counted = true。",
+      "fact_basis": "两侧窗口都由公历周表达展开（本周 / 本周三），§13.2 明文『本周/上周等相对周表达**必须**用 gregorian』；§11.4 要求绑定 timezone + calendar_rule。三件套齐备 → **主张窗 A**（本周）在 §8.1③ 下 normalized = true、basis = normalized_relative。**记忆窗 B**（本周三上午九点到下午六点）的端点依赖未定义的边界级 daypart 消歧 → 不可可靠归一化 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`、`must_not.normalized = [true]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）、`calendar_rule`、`timezone`、`basis` 断言不受影响（§13.10 · I-02 三层分离）。方向同向、其余轴全好。",
       "design_ref": "设计 §13.2（新增 calendar_rule ∈ {gregorian, null}；本周/上周必须 gregorian；该字段是构造依据的记录）+ §11.4（必须绑定时区与日历规则）+ §12.3（周区间边界）+ §9.5（相对时间三件套；上个月暂不支持 → 不做『上个月』对撞）+ §13.1 + §13.3 + §8.1③ + §9.7；规范 v3 1.9.1 S2 / B-54",
       "distinguishing_errors": [
         { "wrong_implementation": "比较结果不输出 calendar_rule，或恒 null", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
@@ -1743,7 +1743,7 @@
           "windowsComparable": [false],
           "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
+          "normalized": [false],
           "basis": ["explicit"],
           "counted": [false]
         },
@@ -1757,10 +1757,10 @@
         },
         "coverage_note": "K4(a)：**月窗的边界构造 + 月窗的精度标签**。① relation 抓『月当 30 天 / 月末截断』；② precision.left 抓『月窗标 month』（§13.1 表行 2 明文禁止）。K5 附着：precision 三段 + timezone + normalized。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
-      "fact_basis": "§8.1②：月份 = 该月完整区间 → A = [2026-03-01T00:00:00+08:00, 2026-04-01T00:00:00+08:00)（31 天）。§13.1 表行 2：该窗的**自身精度**是 date（不是 month、不是 year）；『跨度不决定精度』——31 天不使它变成 month。记忆窗是 3/31 22:00–23:00 的整小时窗，严格落在 A 内（A.end = 4/1 00:00）→ contains。方向同向、其余轴全好 → §9.7 六条件满足 → counted = true。",
+      "fact_basis": "§8.1②：月份 = 该月完整区间 → A = [2026-03-01T00:00:00+08:00, 2026-04-01T00:00:00+08:00)（31 天）；**A 侧区间可可靠构造**（公历月规则唯一 → A 侧 normalized = true）。§13.1 表行 2：该窗的**自身精度**是 date（不是 month、不是 year）；『跨度不决定精度』——31 天不使它变成 month。记忆窗原始表达『三月三十一号晚上十点到十一点』：日期部分（3/31 当日）由公历规则确定、不受影响，但**边界级 daypart**（`晚上` 只落在左边界；右边界『十一点』自身无时段词，须靠一条未定义的分段分布规则）→ 端点不可可靠构造 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；`normalized` 与 `precision`（right 仍为 hour）、`interval_constructible` 三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）不变。方向同向、其余轴全好。",
       "design_ref": "设计 §13.1 表行 2（月窗 → date；跨度不决定精度）+ §8.1②（月份 = 该月完整区间；禁止人为缩小）+ §12.1 行 2（mixed）+ §13.3（left ↔ a、right ↔ b）+ §10.1（hour = 整小时半开区间）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1；residual R-month",
       "distinguishing_errors": [
-        { "wrong_implementation": "月窗按 30 天近似（[3/1, 3/31)）", "caught_by": "must.window_relation = [contains]（该实现得 disjoint）" },
+        { "wrong_implementation": "月窗按 30 天近似（[3/1, 3/31)）", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点——该实现得 disjoint 时仍被抓住；但 H-3 起『月窗 30 天近似』与『端点构造错误』在本条内不可区分，月窗边界判别力改由 must.precision = {left: date} 与 K2-03 / K2-04 的端到端对照承担（§13.10 · I-01 末条）" },
         { "wrong_implementation": "月窗 end 取 3/31 00:00 或 3/31 23:59:59.999", "caught_by": "同上（得 disjoint / overlap）" },
         { "wrong_implementation": "把月窗的 precision 标成 month（§8.1② 旧表残留）", "caught_by": "must.precision = {left: date, …}" },
         { "wrong_implementation": "left/right 互换", "caught_by": "must.precision = {left: date, right: hour}" }
@@ -2062,7 +2062,7 @@
               },
               "why_not_reliably_constructible": "两端点都需要未定义的分布规则；H-3 之前按候选 a 写死，并把 `basis = normalized_relative` 的断言一并压在这个端点上。"
             },
-            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": true }
+            "relative_time_basis": { "reference_time": "2026-03-11T10:00:00+08:00", "timezone": "Asia/Hong_Kong", "calendar_rule": "gregorian", "normalized": false }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（昨天整日 → date）；b := time.memoryWindow（昨天 15:00–16:00 → hour）。§13.3：不得交换",
@@ -2071,7 +2071,7 @@
           "expectedPrecision_note": "§13.3 + §12.1 行 2（date vs hour → mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
-          "utc_day_boundary_witness": "若实现按 **UTC 日界**归一化『昨天』，A 会变成 [3/9 08:00+08:00, 3/10 08:00+08:00) → 3/10 15:00 落在窗外 → disjoint。故本条的 contains 同时检验『按当地日界归一化』。"
+          "utc_day_boundary_witness": "若实现按 **UTC 日界**归一化『昨天』，A 会变成 [3/9 08:00+08:00, 3/10 08:00+08:00) → 3/10 15:00 落在窗外 → disjoint。**H-3 / normalized 同步（2026-11-11，人类批准）**：本条自 H-3 起预期 `relation = unknown`（记忆窗端点不可可靠构造、`interval_constructible = false`、`normalized = false`），故『按当地日界归一化』**不再由 relation 承担**——UTC 日界的错实现若给出 disjoint，仍违反 `must.window_relation = [unknown]` 与 `must_not.window_relation` 五点而被抓住，但无法与端点构造错误区分；该日界判别力待边界级 daypart 支持后恢复。"
         }
       },
       "expected": {
@@ -2088,7 +2088,7 @@
           "basis": ["normalized_relative"],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
-          "normalized": [true],
+          "normalized": [false],
           "counted": [false]
         },
         "must_not": {
@@ -2098,17 +2098,17 @@
           "reason": ["unresolved_contradiction"],
           "counted": [true],
           "basis": ["explicit", "unknown"],
-          "normalized": [false],
+          "normalized": [true],
           "calendar_rule": [null],
           "decision_state": ["valid", "irrelevant", "null"]
         },
         "coverage_note": "K7：`basis = normalized_relative` 的正向覆盖（现有样本只有 explicit ×8 与 unknown ×1）。三件套齐备 → 必须归一化成功并标 normalized_relative；与 X9-05（缺三件套 → unknown / normalized: false）**成对**。K5 附着：precision 三段 + timezone + normalized。 **H-3 同步（2026-11-11，人类批准）**：本窗端点为边界级 daypart 的推测值、依赖未定义的 AM/PM 消歧 → 按 §13.10 · I-01 末条回退 relation = unknown，start/end 置 null（原端点与两候选见 inputs.time.memoryWindow.h3_boundary_daypart_revert）；原文保留为历史。"
       },
-      "fact_basis": "§9.5 表：『昨天』属第一版支持范围；§9.5 末：必须记录参考时刻与时区（reference_time / timezone / calendar_rule 三件套），否则同一文本在不同时刻重评会得到不同区间。本样本给足三件套 → §8.1③ 下 normalized = true、basis = normalized_relative（**不得**标 explicit：区间不是从文本直接抽出来的，而是按参考时刻展开的）。『昨天』= [2026-03-10T00:00:00+08:00, 2026-03-11T00:00:00+08:00)（当地日界），记忆窗 15:00–18:00 落在其中 → contains。方向同向、其余轴全好 → counted = true。",
+      "fact_basis": "§9.5 表：『昨天』属第一版支持范围；§9.5 末：必须记录参考时刻与时区（reference_time / timezone / calendar_rule 三件套），否则同一文本在不同时刻重评会得到不同区间。本样本给足三件套 → **主张窗 A**（昨天）在 §8.1③ 下 normalized = true、basis = normalized_relative（**不得**标 explicit：区间不是从文本直接抽出来的，而是按参考时刻展开的）。『昨天』= [2026-03-10T00:00:00+08:00, 2026-03-11T00:00:00+08:00)（当地日界）——**主张窗 A 可可靠构造**。**记忆窗 B**（昨天下午三点到四点）的端点依赖未定义的边界级 daypart 消歧（`下午` 只落在左边界；`四点` 须靠一条未定义的分段分布规则，否则读作 04:00 → 倒置窗）→ 不可可靠归一化 → **B 侧 start/end = null、interval_constructible = false、normalized = false**（§13.10 · I-01 末条；三者**互不推导**，§13.10 · I-02），比较结果的归一化状态随 B 侧 → `must.normalized = [false]`、`must_not.normalized = [true]`。无可比区间 → relation = unknown、windowsComparable = false、不得进入矛盾检查；§9.7 不满足 → counted = false、decision_state = uncertain。`precision`（left date / right hour / aggregate mixed）与 `basis = normalized_relative` 断言不变。方向同向、其余轴全好。",
       "design_ref": "设计 §9.5（『昨天』支持范围；relative_time_basis 三件套）+ §8.1③（缺任一项 → normalized: false，normalized_relative 不可用）+ §13.2（calendar_rule = gregorian；不得默认填常量）+ §13.1（整日窗 → date；『昨天』的单位不得复制成 precision）+ §13.3 + §12.1 行 2 + §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1",
       "distinguishing_errors": [
         { "wrong_implementation": "把归一化结果标成 explicit（当直接抽取处理）", "caught_by": "must.basis = [normalized_relative] + must_not.basis = [explicit]" },
-        { "wrong_implementation": "按 UTC 日界归一化『昨天』→ 端点偏 8 小时", "caught_by": "must.window_relation = [contains]（该实现得 disjoint）" },
+        { "wrong_implementation": "按 UTC 日界归一化『昨天』→ 端点偏 8 小时", "caught_by": "must.window_relation = [unknown]（该实现给出具体关系即违反）+ must_not.window_relation 五点（含 disjoint）——UTC 日界的错实现若偏 8 小时后仍落在 A 内则本条抓不住（H-3 起 relation 已不可由端点判读），该判别力登记待恢复" },
         { "wrong_implementation": "把 basis 塞回 precision（§9.2 拆分前的旧实现）", "caught_by": "must.precision 三段深比较同时失配" },
         { "wrong_implementation": "三件套不全仍强行归一化", "caught_by": "本条是正向（齐备必须归一化）；缺件情形由 X9-05 抓" }
       ]
