@@ -60,7 +60,8 @@ if (IS_MAIN) {
 
   const lines = []
   lines.push('# 冻结证据包（§12.7 可复现证据包）', '')
-  lines.push(`生成时间：${new Date().toISOString()}`)
+  lines.push(`初始生成时刻（UTC）：${new Date().toISOString()}`)
+  lines.push('本节及第八～十三节为**生成后追加**，追加时刻见各节标题；追加内容不属于初始快照。')
   lines.push(`生成命令：\`node scripts/freeze-evidence.mjs${doRun ? ' --run' : ''}\``, '')
   lines.push('> 本文件按 §12.7 分三类记录。**运行证据缺失时会明确写"缺失"，不得视为通过。**', '')
 
@@ -113,7 +114,7 @@ if (IS_MAIN) {
   lines.push('R1_15_time_window: not_implemented')
   lines.push('R3_14_content_integrity: not_implemented')
   lines.push('reference_model_v2_migration: not_implemented')
-  lines.push('C4_judges_for_cross_rule_fixtures: not_implemented_not_run')
+  lines.push('C4_judges: implemented_and_run  # 三份判据已交付并实际运行；统计见第九节（旧行 not_implemented_not_run 已删除）')
   lines.push('implementation_evidence: absent')
   lines.push('runtime_evidence: absent')
   lines.push('freeze_implication: design_freeze_does_not_imply_runtime_acceptance')
