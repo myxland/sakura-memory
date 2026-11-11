@@ -819,8 +819,20 @@
       "diff_vs_snapshot": "11 处（A-5 的 6 处 + Q-70 的 4 项 interval_constructible + 1 个 meta.a5_adjustment_log 块）",
       "bytes_before": 177355,
       "bytes_after": 192483,
-      "evidence_rule": "结构 diff 作变更证据；审计证据由 before_sha256 + after_sha256 承担"
-    }
+      "evidence_rule": "结构 diff 作变更证据；审计证据由 before_sha256 + after_sha256 承担",
+      "increment_after_v9": "此后 meta 写入（a5_adjustment_log.after_sha256、本 note、adjudicated_exclusion×5）另增；当前 12 处 / 192,914 字节，当前哈希见 docs/H-8-7-I-cal-2-规则修订草案-v11.md"
+    },
+    "g5_candidate_counts_scope": {
+      "allowed_case_ids": [
+        "K2-01",
+        "K4-01",
+        "K7-01",
+        "K2-03",
+        "K2-05"
+      ],
+      "rule": "草案中的 ```candidate_counts 块只允许出现上述 5 条；其余 case 一律红（G5-2 的 reproducible 为硬编码 5 条）"
+    },
+    "submission_entry": "docs/H-8-7-I-cal-2-规则修订草案-v11.md"
   },
   "cases": [
     {
@@ -1122,6 +1134,24 @@
               "timezone": "Asia/Hong_Kong",
               "calendar_rule": "gregorian",
               "normalized": false
+            },
+            "adjudicated_exclusion": {
+              "authority": "H-3 个案裁决（人类 2026-11-11）",
+              "candidates": {
+                "authoritative": false,
+                "candidate_a": "[2026-03-15T22:00:00+08:00, 2026-03-15T23:00:00+08:00)（把『晚上』分布到右边界）",
+                "candidate_b": "[2026-03-15T22:00:00+08:00, 2026-03-15T11:00:00+08:00)（右边界独立读作 11:00 → end < start，倒置窗，非法）",
+                "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
+              },
+              "candidate_count": 3,
+              "candidate_count_matches_candidate_counts_block": true,
+              "removed_endpoints": {
+                "start": "2026-03-15T22:00:00+08:00",
+                "end": "2026-03-15T23:00:00+08:00"
+              },
+              "why_not_adoptable": "右边界无时段词，须靠「晚上」跨「到」分布（未定义）；否则形成倒置窗",
+              "ic_semantics": "by_computed_value",
+              "note": "甲-2：候选存在（ic 按计算值读 = true），但依个案裁决不采纳端点 ⇒ start/end=null、normalized=false、relation=unknown"
             }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
@@ -1329,6 +1359,24 @@
               "timezone": "Asia/Hong_Kong",
               "calendar_rule": "gregorian",
               "normalized": false
+            },
+            "adjudicated_exclusion": {
+              "authority": "H-3 个案裁决（人类 2026-11-11）",
+              "candidates": {
+                "authoritative": false,
+                "candidate_a": "[2026-03-03T09:00:00+08:00, 2026-03-03T18:00:00+08:00)（上午→AM、下午→PM）",
+                "candidate_b": "[2026-03-03T09:00:00+08:00, 2026-03-03T06:00:00+08:00)（钟点 6 未消歧，读作 06:00 → end < start，倒置窗，非法）",
+                "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
+              },
+              "candidate_count": 1,
+              "candidate_count_matches_candidate_counts_block": true,
+              "removed_endpoints": {
+                "start": "2026-03-03T09:00:00+08:00",
+                "end": "2026-03-03T18:00:00+08:00"
+              },
+              "why_not_adoptable": "缺 daypart→小时区间构造表（12:00 归属、下午是否含 18:00），单候选亦不可采纳",
+              "ic_semantics": "by_computed_value",
+              "note": "甲-2：候选存在（ic 按计算值读 = true），但依个案裁决不采纳端点 ⇒ start/end=null、normalized=false、relation=unknown"
             }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
@@ -2080,6 +2128,24 @@
               "timezone": "Asia/Hong_Kong",
               "calendar_rule": "gregorian",
               "normalized": false
+            },
+            "adjudicated_exclusion": {
+              "authority": "H-3 个案裁决（人类 2026-11-11）",
+              "candidates": {
+                "authoritative": false,
+                "candidate_a": "[2026-03-11T09:00:00+08:00, 2026-03-11T18:00:00+08:00)（上午→AM、下午→PM）",
+                "candidate_b": "[2026-03-11T09:00:00+08:00, 2026-03-11T06:00:00+08:00)（钟点 6 未消歧，读作 06:00 → end < start，倒置窗，非法）",
+                "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
+              },
+              "candidate_count": 1,
+              "candidate_count_matches_candidate_counts_block": true,
+              "removed_endpoints": {
+                "start": "2026-03-11T09:00:00+08:00",
+                "end": "2026-03-11T18:00:00+08:00"
+              },
+              "why_not_adoptable": "同 K2-02",
+              "ic_semantics": "by_computed_value",
+              "note": "甲-2：候选存在（ic 按计算值读 = true），但依个案裁决不采纳端点 ⇒ start/end=null、normalized=false、relation=unknown"
             }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
@@ -2609,6 +2675,24 @@
                 "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
               },
               "why_not_reliably_constructible": "时段词分布规则未定义；且本条原始表达还叠加了『月窗 vs 整小时窗』的语义 —— 可构造的只是日期部分，日内端点不可靠。"
+            },
+            "adjudicated_exclusion": {
+              "authority": "H-3 个案裁决（人类 2026-11-11）",
+              "candidates": {
+                "authoritative": false,
+                "candidate_a": "[2026-03-31T22:00:00+08:00, 2026-03-31T23:00:00+08:00)（把『晚上』分布到右边界）",
+                "candidate_b": "[2026-03-31T22:00:00+08:00, 2026-03-31T11:00:00+08:00)（右边界独立读作 11:00 → end < start，倒置窗，非法）",
+                "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
+              },
+              "candidate_count": 3,
+              "candidate_count_matches_candidate_counts_block": true,
+              "removed_endpoints": {
+                "start": "2026-03-31T22:00:00+08:00",
+                "end": "2026-03-31T23:00:00+08:00"
+              },
+              "why_not_adoptable": "右边界无时段词，同 K2-01",
+              "ic_semantics": "by_computed_value",
+              "note": "甲-2：候选存在（ic 按计算值读 = true），但依个案裁决不采纳端点 ⇒ start/end=null、normalized=false、relation=unknown"
             }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
@@ -3135,6 +3219,24 @@
               "timezone": "Asia/Hong_Kong",
               "calendar_rule": "gregorian",
               "normalized": false
+            },
+            "adjudicated_exclusion": {
+              "authority": "H-3 个案裁决（人类 2026-11-11）",
+              "candidates": {
+                "authoritative": false,
+                "candidate_a": "[2026-03-10T15:00:00+08:00, 2026-03-10T16:00:00+08:00)（把『下午』分布到右边界）",
+                "candidate_b": "[2026-03-10T15:00:00+08:00, 2026-03-10T04:00:00+08:00)（右边界独立读作 04:00 → end < start，倒置窗，非法）",
+                "note": "**推测性端点，非权威候选值 / 不可可靠构造**：两候选依赖一条设计未给出的分布规则；H-3 起本窗不参与 compareWindows 的有效比较（start/end 已置 null），原值只作历史证据保留，不得被任何实现当作输入。"
+              },
+              "candidate_count": 3,
+              "candidate_count_matches_candidate_counts_block": true,
+              "removed_endpoints": {
+                "start": "2026-03-10T15:00:00+08:00",
+                "end": "2026-03-10T16:00:00+08:00"
+              },
+              "why_not_adoptable": "右「四点」须靠 daypart 消歧，未定义",
+              "ic_semantics": "by_computed_value",
+              "note": "甲-2：候选存在（ic 按计算值读 = true），但依个案裁决不采纳端点 ⇒ start/end=null、normalized=false、relation=unknown"
             }
           },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
