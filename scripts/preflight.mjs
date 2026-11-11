@@ -92,9 +92,24 @@ fs.rmSync(tmp, { recursive: true, force: true })
     const t2 = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-p4-'))
     try {
       for (const fn of ['probeGit', 'probeCoreDiff', 'probeC4Judges']) if (typeof mod[fn] !== 'function') p.push(`${fn} 未导出`)
-      if (typeof mod.probeGit === 'function') { const g = mod.probeGit(t2); if (!['clean', 'dirty', 'unknown'].includes(g.git_status)) p.push(`probeGit 非法 ${g.git_status}`) }
-      if (typeof mod.probeCoreDiff === 'function') { const c = mod.probeCoreDiff(t2); if (!['empty', 'non_empty', 'unknown'].includes(c.state)) p.push(`probeCoreDiff 非法 ${c.state}`) }
-      if (typeof mod.probeC4Judges === 'function') { const c4 = mod.probeC4Judges(t2); if (!['absent', 'partial', 'files_present_not_run'].includes(c4.status)) p.push(`probeC4Judges 非法 ${c4.status}`) }
+      // PF-12：不只验"枚举内"，还要验**状态正确性**（空临时目录 = 非 git 库，必须得 unknown/absent）
+      if (typeof mod.probeGit === 'function') {
+        const g = mod.probeGit(t2)
+        if (!['clean', 'dirty', 'unknown'].includes(g.git_status)) p.push(`probeGit 非法 ${g.git_status}`)
+        if (g.git_status !== 'unknown') p.push(`probeGit 在非 git 目录应为 unknown，实为 ${g.git_status}`)
+        if (g.worktree_clean !== null) p.push(`probeGit 在非 git 目录 worktree_clean 应为 null，实为 ${g.worktree_clean}`)
+      }
+      if (typeof mod.probeCoreDiff === 'function') {
+        const c = mod.probeCoreDiff(t2)
+        if (!['empty', 'non_empty', 'unknown'].includes(c.state)) p.push(`probeCoreDiff 非法 ${c.state}`)
+        if (c.state !== 'unknown') p.push(`probeCoreDiff 在非 git 目录应为 unknown，实为 ${c.state}`)
+      }
+      if (typeof mod.probeC4Judges === 'function') {
+        const c4 = mod.probeC4Judges(t2)
+        if (!['absent', 'partial', 'files_present_not_run'].includes(c4.status)) p.push(`probeC4Judges 非法 ${c4.status}`)
+        if (c4.status !== 'absent') p.push(`probeC4Judges 在无判据目录应为 absent，实为 ${c4.status}`)
+        if (c4.total !== 3) p.push(`probeC4Judges.total 应为 3，实为 ${c4.total}`)
+      }
     } finally { fs.rmSync(t2, { recursive: true, force: true }) }
   }
   res.push({ id: 'P4', name: '关键导出函数被实际调用且返回值合法', ok: p.length === 0, detail: p.length ? p.join('；') : '三函数已调用' })
