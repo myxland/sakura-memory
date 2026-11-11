@@ -129,18 +129,45 @@ function main() {
   })
 
   // ③ 算术正确
-  // ③ 算术正确（G5-3 加固：必须存在求和式；支持任意项数；逐式校验）
-  check('G5-3', '③ 算术正确（arithmetic_consistency）', () => {
-    // 匹配 "a + b [+ c ...] = d"，项数 ≥ 2
-    const sums = [...draft.matchAll(/(\d+)\s*[+＋]\s*(\d+(?:\s*[+＋]\s*\d+)*)\s*=\s*(\d+)/g)]
-      .map((m) => ({ expr: m[0].trim(), terms: [Number(m[1]), ...m[2].split(/\s*[+＋]\s*/).map(Number)], rhs: Number(m[3]) }))
-    if (sums.length === 0) {
-      return { ok: false, detail: '草案未出现任何求和式 —— G5-3 要求存在且可校验（不得以删除求和式绕过）' }
+  // ③ 算术正确（G5-3 加固：sum_scope 绑定 —— 分组→分项→合计；块外求和式必须绑定）
+  check('G5-3', '③ 算术正确（arithmetic_consistency · sum_scope 绑定）', () => {
+    const SUM_RE = /(\d+)\s*[+＋]\s*(\d+(?:\s*[+＋]\s*\d+)*)\s*=\s*(\d+)/g
+    const evalSum = (expr) => {
+      const m = new RegExp(SUM_RE.source).exec(expr)
+      if (!m) return null
+      const terms = [Number(m[1]), ...m[2].split(/\s*[+＋]\s*/).map(Number)]
+      return { terms, rhs: Number(m[3]), actual: terms.reduce((p, c) => p + c, 0) }
     }
-    const bad = sums.filter((x) => x.terms.reduce((p, c) => p + c, 0) !== x.rhs)
+
+    const scopeBlock = draft.match(/```sum_scope\n([\s\S]*?)```/)
+    if (!scopeBlock) return { ok: false, detail: '缺少 ```sum_scope 块 —— 求和式未绑定到具体统计分组（无关求和式不得掩护错误统计）' }
+
+    const problems = []
+    const groups = new Map()
+    for (const line of scopeBlock[1].split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const m = line.match(/^([^:：]+)[:：]\s*(.+)$/)
+      if (!m) { problems.push(`sum_scope 行无法解析: ${line.slice(0, 40)}`); continue }
+      const name = m[1].trim()
+      const expr = m[2].trim()
+      if (groups.has(name)) { problems.push(`sum_scope 组名重复: ${name}`); continue }
+      const ev = evalSum(expr)
+      if (!ev) { problems.push(`${name}: 绑定表达式不含求和式（须形如 a + b = c）`); continue }
+      if (ev.actual !== ev.rhs) problems.push(`${name}: ${expr} 算术不成立（实=${ev.actual}）`)
+      groups.set(name, { expr, ev })
+    }
+    if (!groups.size && !problems.length) problems.push('sum_scope 块为空')
+
+    // 块外出现的求和式必须能在 sum_scope 中找到同表达式（防"无关正确求和式"掩护）
+    const blockText = scopeBlock[0]
+    const bodyText = draft.split(blockText).join('')
+    const boundExprs = new Set([...groups.values()].map((g) => g.expr.replace(/\s+/g, '')))
+    const unbound = [...bodyText.matchAll(SUM_RE)].map((m) => m[0].trim())
+      .filter((e) => !boundExprs.has(e.replace(/\s+/g, '')))
+    if (unbound.length) problems.push(`正文含未绑定的求和式（须移入 sum_scope 或删除）: ${unbound.slice(0, 3).join(' | ')}`)
+
     return {
-      ok: bad.length === 0,
-      detail: bad.length ? bad.map((x) => `${x.expr}（实=${x.terms.reduce((p, c) => p + c, 0)}）`).join('; ') : `核 ${sums.length} 处求和（项数 ${[...new Set(sums.map((x) => x.terms.length))].join('/')}），全部成立`,
+      ok: problems.length === 0,
+      detail: problems.length ? problems.join('; ') : `${groups.size} 个分组全部绑定且算术成立，正文无未绑定求和式`,
     }
   })
 

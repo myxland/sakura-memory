@@ -35,7 +35,7 @@ const SCOPE_MISSING = "```path_scope\ninputs.time.memoryWindow.interval_construc
 const SCOPE_UNKNOWN = "```path_scope\ninputs.claimScope.window.raw_text: K1-01,K9-99\n```"
 const SCOPE = "```path_scope\ninputs.claimScope.window.raw_text: 全部\n```"
 
-const SUM = '分区：11 + 4 + 15 = 30'
+const SUM = '```sum_scope\n分区: 11 + 4 + 15 = 30\n```'
 
 const CC_SRC = `${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}`
 
@@ -215,9 +215,30 @@ const CASES = [
   },
 
   {
+    file: 'bad26-unbound-body-sum.md',
+    why: 'G5-3：正文另有未绑定的正确求和式（1 + 1 = 2）→ 必须红（无关正确式不得掩护）',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n另：1 + 1 = 2。\n',
+    expectRed: ['G5-3'],
+  },
+  {
+    file: 'bad27-scope-bad-arith.md',
+    why: 'G5-3：sum_scope 内算术不成立 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + '```sum_scope\n分区: 11 + 4 + 15 = 31\n```' + '\n',
+    expectRed: ['G5-3'],
+    noSum: true,
+  },
+  {
+    file: 'bad28-empty-scope.md',
+    why: 'G5-3：sum_scope 块为空 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + '```sum_scope\n```' + '\n',
+    expectRed: ['G5-3'],
+    noSum: true,
+  },
+
+  {
     file: 'good.md',
     why: '对照组：全部正确',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n` + '```sum_scope\n分区: 11 + 3 + 16 = 30\n```' + `\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 
     expectRed: [],
   },
 ]
