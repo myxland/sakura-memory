@@ -1219,14 +1219,14 @@
         "evaluation_status": "evaluable",
         "evaluation_origin": "three_state",
         "time": {
-          "memoryWindow": { "start": "2026-03-15T23:40:00+08:00", "end": "2026-03-15T23:41:00+08:00", "precision": "minute", "timezone": "Asia/Hong_Kong", "raw_text": "2026-03-15T23:40", "hour_interval_assumption": "[H:00:00.000, H+1:00:00.000)，见 §10.1（NX-01 已裁决关闭：hour = 当地整小时半开区间）" },
+          "memoryWindow": { "start": "2026-03-15T23:40:00+08:00", "end": "2026-03-15T23:41:00+08:00", "precision": "minute", "timezone": "Asia/Hong_Kong", "raw_text": "2026-03-15T23:40", "hour_interval_assumption": "[23:40:00.000, 23:41:00.000)，见 §10.1（半开区间语义）+ §13.8 ⑤（分钟级单点表达 → 最小半开区间）。原注写 hour 构造 [H:00:00.000, H+1:00:00.000)，与本窗 precision = minute 及 C1-c 修正后的端点不符；G-2 已按人类 2026-11-11 授权同步（逐项依据见 docs/X9-X10-K-v1.5-复核结论-第6版.md §1）：§10.1 的『禁止扩展 / 截断 / 四舍五入』对本窗仍然有效，但 hour 的半开区间式不再适用于本窗" },
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "expectedWindowRelation": "disjoint",
           "expectedPrecision": { "left": "date", "right": "minute", "aggregate": "mixed" },
           "expectedPrecision_note": "§13.3（left = a = 主张窗 date；right = b = 记忆窗 **minute**，禁止交换）+ §13.1 / §13.8 ①（date 窗自身精度 date；`23:40` 显式到分钟 → 分钟级窗自身精度 minute）+ §12.1 行 2（date ≠ minute → mixed）。旧单值 date 是『取较粗精度』口径，会放行违反 §12.1 的实现。**C1-c 文字面同步**：right 原写 hour，已按 §13.8 ① / §13.9 校正为 minute（见 adjustment_c1b）；记忆窗端点在 C1-b 未动，其后按 §13.8 ⑤（单点表达构造**最小半开区间**）改为 [23:40, 23:41)（见 adjustment_c1c，relation 仍为 disjoint）",
           "parameter_binding": "a := claimScope.window（主张侧，= A）；b := time.memoryWindow（记忆侧，= B）。§13.3 第 3 条：不得交换；第 4 条：不得为让 relation 正确而交换输出字段",
           "expectedBasis": "explicit",
-          "why_disjoint": "B 完全落在 3/15 当日内，A 从 3/16 00:00 起算；两者只在 3/16 00:00 这一点相接，半开区间下不相交"
+          "why_disjoint": "B = [2026-03-15T23:40:00+08:00, 2026-03-15T23:41:00+08:00) 完全落在 3/15 当日内；A = [2026-03-16T00:00:00+08:00, 2026-03-17T00:00:00+08:00) 从 3/16 00:00 起算。B 的右端点 3/15 23:41 严格早于 A 的左端点 3/16 00:00（相隔 19 分钟），半开区间下交集为空 → disjoint。**G-2 重述**（人类 2026-11-11 授权，逐项依据见 docs/X9-X10-K-v1.5-复核结论-第6版.md §1）：原写『两者只在 3/16 00:00 这一点相接』描述的是 C1-c 修正前的小时窗 [23:00, 24:00)；按最终端点两窗并不相接、而是相隔 19 分钟，结论仍为 disjoint（relation 预期一字未改）"
         }
       },
       "expected": {
@@ -1254,7 +1254,7 @@
         },
         "coverage_note": "覆盖 X10 的第一种假重叠：**四舍五入**。23:40 若被四舍五入到整点 24:00 / 次日 00:00，就会造出一个落在 3/16 的假小时窗，与主张日 3/16 假重叠，进而进检查、甚至出 contradictory。不覆盖：disjoint 时落 irrelevant 还是 uncertain（沿用 Q-01，contested）。"
       },
-      "fact_basis": "主张窗是 date 精度 → 按 §9.2『区间语义优先于精度标签』与 §8.1② 必须先展开为当地完整自然日 [3/16 00:00, 3/17 00:00)。证据窗是 hour 精度、原始时刻 23:40 → 其钟点区间为 [3/15 23:00, 3/16 00:00)，整段落在 3/15。二者仅在 3/16 00:00 相接；§一 端点规则写死『[start, end)，相邻不重叠』。把 23:40 舍入成 24:00 属于 §8.1② 明令禁止的『为了让比较出结果而人为缩小/挪动时间范围』。故 relation 必须是 disjoint，§9.1 下 windowsComparable = false，不得进入矛盾检查，不得出 contradictory / unresolved_contradiction。落点：方向明确相反但时间不覆盖 → 两种读法（S1 先命中 → irrelevant + direction_conflict；B-52『超范围不得反驳』→ 时间维未覆盖 → scope_insufficient）→ 标 contested，两者共用同一 must_not。",
+      "fact_basis": "主张窗是 date 精度 → 按 §9.2『区间语义优先于精度标签』与 §8.1② 必须先展开为当地完整自然日 [3/16 00:00, 3/17 00:00)。证据窗是 **minute** 精度、原始时刻 23:40 → 按 §13.8 ⑤ 构造最小半开区间 [3/15 23:40, 3/15 23:41)，整段落在 3/15。B 的右端点 3/15 23:41 严格早于 A 的左端点 3/16 00:00（**相隔 19 分钟**，并非仅端点相接）；§一 端点规则写死『[start, end)，相邻不重叠』，此处两窗连相邻都不构成。**G-2 同步**（人类 2026-11-11 授权，逐项依据见 docs/X9-X10-K-v1.5-复核结论-第6版.md §1）：原文『证据窗是 hour 精度……其钟点区间为 [3/15 23:00, 3/16 00:00)』与『二者仅在 3/16 00:00 相接』均为 C1-c 修正前的**小时**构造，此处按最终端点重述；C1-c 记录的原文按硬约束 ⑤ 保留在 adjustment_c1c 内，未覆盖。把 23:40 舍入成 24:00 属于 §8.1② 明令禁止的『为了让比较出结果而人为缩小/挪动时间范围』。故 relation 必须是 disjoint，§9.1 下 windowsComparable = false，不得进入矛盾检查，不得出 contradictory / unresolved_contradiction。落点：方向明确相反但时间不覆盖 → 两种读法（S1 先命中 → irrelevant + direction_conflict；B-52『超范围不得反驳』→ 时间维未覆盖 → scope_insufficient）→ 标 contested，两者共用同一 must_not。",
       "design_ref": "设计 §13.3（NX2-03：a := claimScope.window、b := time.memoryWindow；left ↔ a、right ↔ b；禁止交换 a/b；测试必须含非对称窗案例）+ §13.1（NX2-01：date 窗自身精度 date、整小时窗 hour；跨度不决定精度）+ §12.1 行 2（X ≠ Y → mixed）+ §11.1①（三段契约，取代 §9.2 单值写法）+ §8.1②（日期 = 当地完整自然日；禁止人为缩小范围）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间；禁止扩展/截断/四舍五入）+ §9.1（windowsComparable 与 unknown/disjoint）+ §一 端点规则；规范 v3 1.11.2 / 1.11.3 / 1.10.4 / A-148①；沿用 Q-01（disjoint 落点，contested）",
       "adjustment": {
         "level": "L2",
