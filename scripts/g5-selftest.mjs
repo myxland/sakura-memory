@@ -59,7 +59,7 @@ const CASES = [
   {
     file: 'good.md',
     why: '对照组：全部正确',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K2-01 | must=[false] | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${CC_OK}\n`,
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${CC_OK}\n`,
     expectRed: [],
   },
 ]

@@ -85,16 +85,22 @@ function main() {
   })
 
   // ④ 断言存在：草案声明的 must=[x] 必须与夹具实值一致
+  // D-5 修复：夹具要求了 must.normalized 的，草案**必须**出现且取值一致；缺失即红（原实现 continue 放行）
   check('G5-4', '④ 断言存在（assertion_existence）', () => {
     const bad = []
+    let required = 0
     for (const c of cases) {
       const norm = c?.expected?.must?.normalized
       if (!norm) continue
+      required += 1
       const mm = draft.match(new RegExp(`${c.case_id}[^\\n]*must=\\[(true|false)\\]`))
-      if (!mm) continue
+      if (!mm) { bad.push(`${c.case_id}: 夹具要求 must.normalized=${norm[0]}，草案未声明（缺失）`); continue }
       if (Boolean(norm[0]) !== (mm[1] === 'true')) bad.push(`${c.case_id}: 草案=${mm[1]} 夹具=${norm[0]}`)
     }
-    return { ok: !bad.length, detail: bad.length ? bad.join('; ') : `核 ${cases.length} 条，无不一致` }
+    return {
+      ok: bad.length === 0,
+      detail: bad.length ? bad.join('; ') : `夹具要求 ${required} 条，草案全部声明且取值一致`,
+    }
   })
 
   // ⑤ 字段路径有效：草案提到的 inputs.* 路径必须真实存在（区分"路径不存在"与"值为空"）

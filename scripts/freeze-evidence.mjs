@@ -42,6 +42,24 @@ export function probeCoreDiff(root, base = 'c661abe', gitBin = 'git') {
   return { state: r.out === '' ? 'empty' : 'non_empty', exit_code: 0, error: '' }
 }
 
+
+/** A-2：C4 判据状态探针 —— absent / partial / files_present_not_run（不得硬编码） */
+export function probeC4Judges(root) {
+  const files = [
+    'test/independent/cross-rule-X1X8.test.mjs',
+    'test/independent/cross-rule-X9X12.test.mjs',
+    'test/independent/cross-rule-K1K7.test.mjs',
+  ]
+  const found = []
+  const missing = []
+  for (const f of files) {
+    if (fs.existsSync(path.join(root, f))) found.push(f)
+    else missing.push(f)
+  }
+  const status = found.length === 0 ? 'absent' : (found.length === files.length ? 'files_present_not_run' : 'partial')
+  return { status, found: found.length, total: files.length, missing }
+}
+
 const IS_MAIN = (() => {
   try { return process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url)) } catch { return false }
 })()
@@ -143,7 +161,9 @@ if (IS_MAIN) {
   lines.push('R1_15_time_window: not_implemented')
   lines.push('R3_14_content_integrity: not_implemented')
   lines.push('reference_model_v2_migration: not_implemented')
-  lines.push('C4_judges: implemented_and_run  # 三份判据已交付并实际运行；统计见第九节（旧行 not_implemented_not_run 已删除）')
+  const c4 = probeC4Judges(ROOT)
+  lines.push(`C4_judges_status: ${c4.status}   # 由 probeC4Judges 探测（${c4.found}/${c4.total} 份判据存在）；运行统计见第九节，截至本生成时刻的状态不代表已执行`)
+  if (c4.missing.length) lines.push(`C4_judges_missing: [${c4.missing.join(', ')}]`)
   lines.push('implementation_evidence: absent')
   lines.push('runtime_evidence: absent')
   lines.push('freeze_implication: design_freeze_does_not_imply_runtime_acceptance')

@@ -95,3 +95,20 @@ K2-05: 2
 ```
 
 > 与 `meta.g5_candidate_counts_scope.allowed_case_ids` 一致；`K2-02`/`K2-06` 的 `|C|=1` 不入块（见 §二）。
+
+## 九、断言声明表（G5-4 校验入口；与夹具 `expected.must.normalized` 逐条对齐）
+
+| case | 比较级断言 | 禁止项 |
+|---|---|---|
+| K1-01 | must=[true] | must_not=无 |
+| K2-01 | must=[false] | must_not=无 |
+| K2-02 | must=[false] | must_not=无 |
+| K2-03 | must=[false] | must_not=[true] |
+| K2-05 | must=[false] | must_not=[true] |
+| K2-06 | must=[false] | must_not=[true] |
+| K3-02 | must=[false] | must_not=无 |
+| K4-01 | must=[false] | must_not=无 |
+| K4-02 | must=[true] | must_not=无 |
+| K7-01 | must=[false] | must_not=[true] |
+
+> 共 10 条必须声明；缺任一条即 G5-4 红（D-5 修复后不再跳过缺失项）。
