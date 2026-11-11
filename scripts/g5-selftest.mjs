@@ -250,5 +250,8 @@ for (const c of CASES) {
   console.log(`     ${c.why}`)
 }
 console.log(`\n合计 ${CASES.length}：符合预期 ${CASES.length - failed} / 不符 ${failed}`)
+// Q4 收口：无论成功/失败都清理临时目录（含异常中断路径）
+fs.rmSync(TMP, { recursive: true, force: true })
+console.log(`临时目录 ${path.basename(TMP)} 已清理`)
 if (failed) { console.log('\n【G5 闸门自测失败】闸门不可信，不得依赖它出稿。\n'); process.exit(1) }
 console.log('\nG5 闸门自测通过：该拦的拦住，该放的放行。\n')

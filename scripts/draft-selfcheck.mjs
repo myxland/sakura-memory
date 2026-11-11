@@ -99,11 +99,40 @@ function main() {
     const actual = new Map()
     try {
       const out = execFileSync('node', ['scripts/a5-recompute.mjs'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 })
+      if (!out.trim()) return { ok: false, detail: '来源命令输出为空' }
+      let parsed
+      try { parsed = JSON.parse(out) } catch { return { ok: false, detail: '来源命令输出不是合法 JSON' } }
+      // G5-2 schema 严格校验：结构、字段类型、未知/重复 case、额外字段，任一不合即红
+      if (!Array.isArray(parsed)) return { ok: false, detail: '来源命令输出须为数组' }
+      const TOP_KEYS = ['case', 'A', 'B', 'comparison', 'existing_assertion']
+      const SIDE_KEYS = ['raw', 'current_normalized', 'text', 'units', 'daypart', 'candidates', 'count', 'ic', 'n1', 'n4', 'normalized', 'notes']
+      const schemaProblems = []
+      const outSeen = new Set()
+      for (const r of parsed) {
+        if (!r || typeof r !== 'object') { schemaProblems.push('输出元素非对象'); continue }
+        const extraTop = Object.keys(r).filter((k) => !TOP_KEYS.includes(k))
+        if (extraTop.length) schemaProblems.push(`${r.case ?? '?'}: 顶层含未允许字段 ${extraTop.join(',')}`)
+        if (typeof r.case !== 'string' || !/^[A-Z0-9]+-[0-9]{2}$/.test(r.case)) schemaProblems.push(`case 名非法: ${JSON.stringify(r.case)}`)
+        else if (outSeen.has(r.case)) schemaProblems.push(`${r.case}: 命令输出重复 case`)
+        else outSeen.add(r.case)
+        for (const side of ['A', 'B']) {
+          const s = r[side]
+          if (!s || typeof s !== 'object') { schemaProblems.push(`${r.case ?? '?'}.${side}: 缺失或非对象`); continue }
+          const extra = Object.keys(s).filter((k) => !SIDE_KEYS.includes(k))
+          if (extra.length) schemaProblems.push(`${r.case}.${side}: 含未允许字段 ${extra.join(',')}`)
+          if (!('count' in s)) schemaProblems.push(`${r.case}.${side}: 缺 count 字段`)
+          else if (!(typeof s.count === 'number' || s.count === null)) schemaProblems.push(`${r.case}.${side}.count 类型非法: ${typeof s.count}`)
+          if (!Array.isArray(s.candidates)) schemaProblems.push(`${r.case}.${side}.candidates 非数组`)
+        }
+      }
+      const unknownOut = [...outSeen].filter((id) => !REQUIRED_IDS.includes(id))
+      if (unknownOut.length) schemaProblems.push(`命令输出含未知 case: ${unknownOut.join(',')}`)
+      if (schemaProblems.length) return { ok: false, detail: '来源命令输出 schema 不合规: ' + schemaProblems.slice(0, 6).join('; ') }
+
       // 取"真实计算"的一侧：候选为占位符（<whole-window …>）的一侧不计
       const realSide = (x) => x && typeof x.count === 'number' && Array.isArray(x.candidates)
         && x.candidates.length > 0 && !String(x.candidates[0]).startsWith('<')
-      for (const r of JSON.parse(out)) {
-        if (!r?.case) continue
+      for (const r of parsed) {
         if (realSide(r.A)) actual.set(r.case, r.A.count)
         else if (realSide(r.B)) actual.set(r.case, r.B.count)
       }
