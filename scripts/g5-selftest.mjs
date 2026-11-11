@@ -31,6 +31,10 @@ const ASSERTS = [
   "| K7-01 | must=[false] | must_not=[true] |",
 ].join('\n')
 
+const SCOPE_MISSING = "```path_scope\ninputs.time.memoryWindow.interval_constructible: 全部\n```"
+const SCOPE_UNKNOWN = "```path_scope\ninputs.claimScope.window.raw_text: K1-01,K9-99\n```"
+const SCOPE = "```path_scope\ninputs.claimScope.window.raw_text: 全部\n```"
+
 const SUM = '分区：11 + 4 + 15 = 30'
 
 const CC_SRC = `${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}`
@@ -156,6 +160,17 @@ const CASES = [
     source: 'upstream-g51.txt',
   },
   {
+    file: 'bad17-scope-all-missing.md',
+    why: 'G5-5：声明"全部"但该路径并非全部 case 都有 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.time.memoryWindow.interval_constructible') + ' 作为输入。\n\n' + SCOPE_MISSING + '\n',
+    expectRed: ['G5-5'],
+  },
+  {
+    file: 'bad18-scope-unknown-case.md',
+    why: 'G5-5：path_scope 范围内含不存在的 case → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源。\n\n' + SCOPE_UNKNOWN + '\n',
+    expectRed: ['G5-5'],
+  },  {
     file: 'good.md',
     why: '对照组：全部正确',
     body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 
@@ -177,6 +192,8 @@ for (const c of CASES) {
   if (c.file !== 'bad10-no-source.md' && !_body.includes('candidate_counts_source')) _body += '\n\n' + CC_SRC
   // 未出现求和式的用例统一补一条成立的求和式（bad1 例外：它本身要错）
   if (!c.noSum && c.file !== 'bad1-arith.md' && !/\d+\s*\+\s*\d+\s*=\s*\d+/.test(_body)) _body += '\n\n' + SUM
+  // 未声明 path_scope 且提到该路径的用例统一补 SCOPE（bad3/bad17/bad18 例外）
+  if (!['bad3-path.md', 'bad17-scope-all-missing.md', 'bad18-scope-unknown-case.md'].includes(c.file) && _body.includes('inputs.claimScope.window.raw_text') && !_body.includes('path_scope')) _body += '\n\n' + SCOPE
   fs.writeFileSync(p, _body, 'utf8')
   let exit = 0
   let out = ''

@@ -168,18 +168,45 @@ function main() {
   })
 
   // ⑤ 字段路径有效：草案提到的 inputs.* 路径必须真实存在（区分"路径不存在"与"值为空"）
+  // ⑤ 字段路径有效（G5-5 加固：必须声明适用 case 范围；按声明逐条校验）
   check('G5-5', '⑤ 字段路径有效（field_path_existence）', () => {
     const claimed = [...new Set([...draft.matchAll(/`(inputs\.[A-Za-z0-9_.]+)`/g)].map((m) => m[1]))]
     if (!claimed.length) return { ok: true, detail: '草案未以反引号声明 inputs.* 路径（跳过）' }
-    const rep = []
-    const bad = []
-    for (const p of claimed) {
-      const present = cases.filter((c) => deref(c, p) !== undefined).length
-      const empty = cases.filter((c) => deref(c, p) === '').length
-      rep.push(`${p}: 存在${present}/${cases.length} 空串${empty}`)
-      if (present === 0) bad.push(`${p}（路径不存在）`)
+
+    // 适用范围声明块：
+    // ```path_scope
+    //   inputs.x: 全部
+    //   inputs.y: K1-01,K2-01
+    // ```
+    const scopeBlock = draft.match(/```path_scope\n([\s\S]*?)```/)
+    if (!scopeBlock) return { ok: false, detail: `声明了 ${claimed.length} 个字段路径，但缺 path_scope 块（须声明适用 case 范围）` }
+    const scope = new Map()
+    for (const line of scopeBlock[1].split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const m = line.match(/^([A-Za-z0-9_.]+):\s*(.+)$/)
+      if (m) scope.set(m[1], m[2])
     }
-    return { ok: !bad.length, detail: (bad.length ? '无效: ' + bad.join(', ') + ' ｜ ' : '') + rep.join(' ｜ ') }
+
+    const existsOn = (cid, p) => {
+      const c = cases.find((x) => x.case_id === cid)
+      return c ? deref(c, p) !== undefined : false
+    }
+    const problems = []
+    for (const p of claimed) {
+      const rule = scope.get(p)
+      if (!rule) { problems.push(`${p}: 未在 path_scope 声明适用范围`); continue }
+      if (rule === '全部' || rule === 'all') {
+        const missing = cases.filter((c) => !existsOn(c.case_id, p)).map((c) => c.case_id)
+        if (missing.length) problems.push(`${p}: 声明"全部"但 ${missing.length} 条缺失（${missing.slice(0, 3).join(',')}…）`)
+      } else {
+        const ids = rule.split(',').map((x) => x.trim()).filter(Boolean)
+        if (!ids.length) { problems.push(`${p}: 适用范围为空`); continue }
+        const unknown = ids.filter((id) => !cases.some((c) => c.case_id === id))
+        if (unknown.length) problems.push(`${p}: 范围含不存在的 case（${unknown.join(',')}）`)
+        const bad = ids.filter((id) => cases.some((c) => c.case_id === id) && !existsOn(id, p))
+        if (bad.length) problems.push(`${p}: 声明适用但该 case 无此路径（${bad.join(',')}）`)
+      }
+    }
+    return { ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${claimed.length} 个路径均按声明的适用范围逐一命中` }
   })
 
   const red = results.filter((r) => !r.ok)
