@@ -16,6 +16,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const deref = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o)
@@ -89,6 +90,23 @@ function main() {
     if (cmdLines.length === 0) return { ok: false, detail: 'candidate_counts_source 内缺 "# command:" 行' }
     if (cmdLines.length > 1) return { ok: false, detail: `candidate_counts_source 内 "# command:" 行 ${cmdLines.length} 条（须唯一）` }
 
+    // G5-2 强化：**真实执行**来源命令（仅白名单），并与 candidate_counts 逐 ID 比对
+    const ALLOWED_CMDS = ['node scripts/a5-recompute.mjs']
+    const cmd = cmdLines[0].replace(/^#\s*command:\s*/, '').trim()
+    if (!ALLOWED_CMDS.includes(cmd)) {
+      return { ok: false, detail: `来源命令不在白名单（允许：${ALLOWED_CMDS.join(' | ')}）: ${cmd}` }
+    }
+    const actual = new Map()
+    try {
+      const out = execFileSync('node', ['scripts/a5-recompute.mjs'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 })
+      for (const r of JSON.parse(out)) {
+        const cnt = r?.A?.count ?? r?.B?.count
+        if (r?.case && typeof cnt === 'number') actual.set(r.case, cnt)
+      }
+    } catch (e) {
+      return { ok: false, detail: `来源命令执行失败：${String(e.message).slice(0, 120)}` }
+    }
+
     const claims = m[1].split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const mm = l.match(/^([A-Z0-9-]+):\s*(\d+)$/)
       return mm ? { id: mm[1], claimed: +mm[2] } : { id: l, claimed: NaN }
@@ -102,9 +120,11 @@ function main() {
       seen.set(c.id, 1)
       const real = reproducible[c.id].length
       if (real !== c.claimed) problems.push(`${c.id}: 草案=${c.claimed} 复现=${real}`)
+      if (!actual.has(c.id)) problems.push(`${c.id}: 来源命令输出未覆盖（无法证明数字由命令产出）`)
+      else if (actual.get(c.id) !== c.claimed) problems.push(`${c.id}: 草案=${c.claimed} 命令实测=${actual.get(c.id)}`)
     }
     for (const id of REQUIRED_IDS) if (!seen.has(id)) problems.push(`${id}: 必需 ID 缺失`)
-    return { ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${REQUIRED_IDS.length} 个必需 ID 齐全、唯一、全部可复现，且附来源命令` }
+    return { ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${REQUIRED_IDS.length} 个 ID 齐全且与命令实测一致（命令：${cmd}）` }
   })
 
   // ③ 算术正确
