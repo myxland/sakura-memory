@@ -41,10 +41,17 @@ function main() {
   // ① 条文来源：声称"逐字采用 `<片段>`"的片段必须原样出现在草案
   // ① 条文来源（G5-1 加固：必须带行号定位 @L<n>；删除恒真的 notInDraft 检查）
   check('G5-1', '① 条文来源（source_text_integrity）', () => {
-    // 只认形如：逐字采用 … `片段` @L<行号>
-    const claims = [...draft.matchAll(/逐字采用[^\n]*?`([^`]{20,300})`\s*@L(\d+)/g)]
+    // 先**无条件识别**所有"逐字采用 … `片段`"声明，再分别校验长度与定位（长度限制不再参与识别）
+    const MIN_FRAG = 20
+    const MAX_FRAG = 300
+    const all = [...draft.matchAll(/逐字采用[^\n]*?`([^`]+)`/g)].map((m) => m[1])
+    const tooShort = all.filter((f) => f.length < MIN_FRAG)
+    const tooLong = all.filter((f) => f.length > MAX_FRAG)
+    const claims = [...draft.matchAll(/逐字采用[^\n]*?`([^`]+)`\s*@L(\d+)/g)]
       .map((m) => ({ frag: m[1], line: Number(m[2]) }))
-    const noLocator = [...draft.matchAll(/逐字采用[^\n]*?`([^`]{20,300})`(?!\s*@L\d+)/g)].map((m) => m[1])
+    const noLocator = [...draft.matchAll(/逐字采用[^\n]*?`([^`]+)`(?!\s*@L\d+)/g)].map((m) => m[1])
+    if (tooShort.length) return { ok: false, detail: `${tooShort.length} 处片段过短（<${MIN_FRAG} 字符，无法定位）: ${tooShort.map((x) => x.slice(0, 15)).join(' | ')}` }
+    if (tooLong.length) return { ok: false, detail: `${tooLong.length} 处片段过长（>${MAX_FRAG} 字符，超出可校验范围）: ${tooLong.map((x) => x.slice(0, 15) + '…').join(' | ')}` }
     if (noLocator.length) {
       return { ok: false, detail: `${noLocator.length} 处"逐字采用"缺行号定位（须写 @L<行号>）: ${noLocator.map((x) => x.slice(0, 20) + '…').join(' | ')}` }
     }
@@ -138,6 +145,12 @@ function main() {
     }
 
     const problems = []
+    // Q1 收口：数据模型约定 normalized 为**单元素数组**；出现多元素即数据异常，必须红
+    for (const c of cases) {
+      for (const [field, arr] of [['must', c?.expected?.must?.normalized], ['must_not', c?.expected?.must_not?.normalized]]) {
+        if (Array.isArray(arr) && arr.length > 1) problems.push(`${c.case_id}: ${field}.normalized 含 ${arr.length} 个元素（约定为单元素，需逐项比较逻辑）`)
+      }
+    }
     if (dup.length) problems.push('重复声明 case: ' + [...new Set(dup)].join(','))
     let requiredMust = 0
     let requiredNot = 0
@@ -181,16 +194,26 @@ function main() {
     const scopeBlock = draft.match(/```path_scope\n([\s\S]*?)```/)
     if (!scopeBlock) return { ok: false, detail: `声明了 ${claimed.length} 个字段路径，但缺 path_scope 块（须声明适用 case 范围）` }
     const scope = new Map()
+    const scopeDup = []
+    const scopeMalformed = []
     for (const line of scopeBlock[1].split('\n').map((l) => l.trim()).filter(Boolean)) {
       const m = line.match(/^([A-Za-z0-9_.]+):\s*(.+)$/)
-      if (m) scope.set(m[1], m[2])
+      if (!m) { scopeMalformed.push(line.slice(0, 40)); continue }
+      if (scope.has(m[1])) { scopeDup.push(m[1]); continue }   // 不接受静默覆盖
+      scope.set(m[1], m[2])
     }
 
     const existsOn = (cid, p) => {
       const c = cases.find((x) => x.case_id === cid)
-      return c ? deref(c, p) !== undefined : false
+      if (!c) return false
+      // 逐层检查自有属性，区分"值为 undefined"与"字段不存在"
+      return p.split('.').reduce((o, k) => (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), c) !== undefined
     }
     const problems = []
+    if (scopeMalformed.length) problems.push(`path_scope 存在无法解析的行: ${scopeMalformed.join(' | ')}`)
+    if (scopeDup.length) problems.push(`path_scope 重复声明路径: ${[...new Set(scopeDup)].join(',')}`)
+    const extra = [...scope.keys()].filter((k) => !claimed.includes(k))
+    if (extra.length) problems.push(`path_scope 声明了草案未引用的路径: ${extra.join(',')}`)
     for (const p of claimed) {
       const rule = scope.get(p)
       if (!rule) { problems.push(`${p}: 未在 path_scope 声明适用范围`); continue }
@@ -200,6 +223,8 @@ function main() {
       } else {
         const ids = rule.split(',').map((x) => x.trim()).filter(Boolean)
         if (!ids.length) { problems.push(`${p}: 适用范围为空`); continue }
+        const dupIds = ids.filter((id, i) => ids.indexOf(id) !== i)
+        if (dupIds.length) problems.push(`${p}: 范围含重复 case（${[...new Set(dupIds)].join(',')}）`)
         const unknown = ids.filter((id) => !cases.some((c) => c.case_id === id))
         if (unknown.length) problems.push(`${p}: 范围含不存在的 case（${unknown.join(',')}）`)
         const bad = ids.filter((id) => cases.some((c) => c.case_id === id) && !existsOn(id, p))

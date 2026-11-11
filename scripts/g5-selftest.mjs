@@ -171,6 +171,43 @@ const CASES = [
     body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源。\n\n' + SCOPE_UNKNOWN + '\n',
     expectRed: ['G5-5'],
   },  {
+    file: 'bad19-single-wrong-must.md',
+    why: 'G5-4：唯一一条 must 值错误（无重复行干扰）→ 必须红',
+    body: ASSERTS.split('\n').map((l) => (l.startsWith('| K1-01 |') ? '| K1-01 | must=[false] | must_not=无 |' : l)).join('\n') + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM,
+    expectRed: ['G5-4'],
+  },
+  {
+    file: 'bad20-short-frag.md',
+    why: 'G5-1：片段过短（<20）也必须被识别并判红，不得因长度限制绕过',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n本版逐字采用条文 ' + q('短片段') + ' @L1。\n',
+    expectRed: ['G5-1'],
+  },
+  {
+    file: 'bad21-long-frag.md',
+    why: 'G5-1：片段过长（>300）也必须被识别并判红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n本版逐字采用条文 ' + q('x'.repeat(320)) + ' @L1。\n',
+    expectRed: ['G5-1'],
+  },
+  {
+    file: 'bad22-dup-scope-path.md',
+    why: 'G5-5：path_scope 同一路径重复声明 → 必须红（不接受静默覆盖）',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源。\n\n```path_scope\ninputs.claimScope.window.raw_text: 全部\ninputs.claimScope.window.raw_text: K1-01\n```\n',
+    expectRed: ['G5-5'],
+  },
+  {
+    file: 'bad23-dup-case-in-scope.md',
+    why: 'G5-5：范围列表内 case 重复 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源。\n\n```path_scope\ninputs.claimScope.window.raw_text: K1-01,K1-01\n```\n',
+    expectRed: ['G5-5'],
+  },
+  {
+    file: 'bad24-extra-scope.md',
+    why: 'G5-5：path_scope 声明了草案未引用的多余路径 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + '\n\n读取 ' + q('inputs.claimScope.window.raw_text') + ' 作为来源。\n\n```path_scope\ninputs.claimScope.window.raw_text: 全部\ninputs.time.memoryWindow: 全部\n```\n',
+    expectRed: ['G5-5'],
+  },
+
+  {
     file: 'good.md',
     why: '对照组：全部正确',
     body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${ASSERTS}\n\n${CC_OK}\n\n${CC_SRC}\n`, 
