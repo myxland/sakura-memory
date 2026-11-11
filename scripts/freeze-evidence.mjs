@@ -65,7 +65,8 @@ const IS_MAIN = (() => {
 })()
 
 if (IS_MAIN) {
-  const ROOT = path.resolve(import.meta.dirname, '..')
+  const __argOf = (k, d) => { const h = process.argv.slice(2).find((a) => a.startsWith('--' + k + '=')); return h ? h.slice(k.length + 3) : d }
+const ROOT = path.resolve(path.resolve(import.meta.dirname, '..'), __argOf('root', '.'))
 
   const args = process.argv.slice(2)
   const doRun = args.includes('--run')
@@ -90,8 +91,10 @@ if (IS_MAIN) {
       .sort()
   }
 
-  const commit = sh('git', ['rev-parse', 'HEAD'])
-  const branch = sh('git', ['rev-parse', '--abbrev-ref', 'HEAD'])
+  const commitR = run('git', ['rev-parse', 'HEAD'], ROOT)
+  const commit = commitR.ok && commitR.out ? commitR.out : 'unknown'
+  const branchR = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], ROOT)
+  const branch = branchR.ok && branchR.out ? branchR.out : 'unknown'
   const gitProbe = probeGit(ROOT)
   const status = gitProbe.git_status === 'clean' ? '' : (gitProbe.git_status === 'dirty' ? (sh('git', ['status', '--porcelain']).out || '(dirty)') : 'UNKNOWN')
   const clean = gitProbe.worktree_clean
@@ -112,7 +115,9 @@ if (IS_MAIN) {
 
   lines.push('## 一、仓库状态', '', '```yaml')
   lines.push(`commit: ${commit}`)
+  if (commit === 'unknown') lines.push(`commit_error: "${String(commitR.err).replace(/"/g, "'").slice(0, 160)}" (exit ${commitR.code})`)
   lines.push(`branch: ${branch}`)
+  if (branch === 'unknown') lines.push(`branch_error: "${String(branchR.err).replace(/"/g, "'").slice(0, 160)}" (exit ${branchR.code})`)
   lines.push(`git_status: ${gitProbe.git_status}`)
   lines.push(`worktree_clean: ${clean === null ? 'null（unknown，命令失败）' : clean}`)
   if (gitProbe.git_status === 'unknown') lines.push(`git_error: "${gitProbe.error.replace(/"/g, "'")}" (exit ${gitProbe.exit_code})`)
@@ -176,7 +181,7 @@ if (IS_MAIN) {
 
   fs.writeFileSync(outPath, lines.join('\n'), 'utf8')
   console.log('已生成：' + path.relative(ROOT, outPath))
-  console.log('worktree_clean =', clean, '｜core diff =', coreDiff === '' ? 'empty' : 'NON-EMPTY')
+  console.log('git_status = ' + gitProbe.git_status + ' ｜ core diff = ' + coreProbe.state)
 } else {
   // 被 import 时不做事（方法论 82）
 }

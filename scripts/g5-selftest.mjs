@@ -16,6 +16,8 @@ const BT = String.fromCharCode(96)
 const q = (s) => BT + s + BT
 const fence = BT.repeat(3)
 
+const ASSERTS = '| 声明 | 值 |\n|---|---|\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n'
+
 const CC_OK = `${fence}candidate_counts
 K7-01: 3
 K2-01: 3
@@ -28,38 +30,44 @@ const CASES = [
   {
     file: 'bad1-arith.md',
     why: '算术：11+3+15 写成 =30',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 15 |\n\n合计 11 + 3 + 15 = 30\n\n${CC_OK}\n`,
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 15 |\n\n合计 11 + 3 + 15 = 30\n\n${CC_OK}\n` + ASSERTS,
     expectRed: ['G5-3'],
   },
   {
     file: 'bad2-assert.md',
     why: '断言：K2-01 夹具为 must=[false]，草案写 [true]',
-    body: `| K2-01 | must=[true] | false |\n\n${CC_OK}\n`,
+    body: `| K2-01 | must=[true] | false |\n\n${CC_OK}\n` + ASSERTS,
     expectRed: ['G5-4'],
   },
   {
     file: 'bad3-path.md',
     why: '字段路径：inputs.time.claimWindow.raw_text 不存在',
-    body: `草案读取 ${q('inputs.time.claimWindow.raw_text')} 作为 A 侧表达式来源。\n\n${CC_OK}\n`,
+    body: `草案读取 ${q('inputs.time.claimWindow.raw_text')} 作为 A 侧表达式来源。\n\n${CC_OK}\n` + ASSERTS,
     expectRed: ['G5-5'],
   },
   {
     file: 'bad4-numeric.md',
     why: '数字：K7-01 实际 3 个候选，草案 candidate_counts 写 2',
-    body: `| ${q('K7-01')} | 2 | false |\n\n${fence}candidate_counts\nK7-01: 2\n${fence}\n`,
+    body: `| ${q('K7-01')} | 2 | false |\n\n${fence}candidate_counts\nK7-01: 2\n${fence}\n` + ASSERTS,
     expectRed: ['G5-2'],
   },
   {
     file: 'bad5-source.md',
     why: '条文来源：声称逐字采用但片段是伪造的',
-    body: `本版逐字采用审查者的条文 ${q('候选存在性不等于归一化成功，此处为伪造片段')} 并已生效。\n\n${CC_OK}\n`,
+    body: `本版逐字采用审查者的条文 ${q('候选存在性不等于归一化成功，此处为伪造片段')} 并已生效。\n\n${CC_OK}\n` + ASSERTS,
     expectRed: ['G5-1'],
     source: 'upstream-real.txt',
   },
   {
+    file: 'bad6-missing-assert.md',
+    why: 'D-5-2：夹具要求 must.normalized，草案完全不写断言 → G5-4 必须红',
+    body: `# 空草案（无任何断言行）\n\n${fence}candidate_counts\nK7-01: 3\n${fence}\n`,
+    expectRed: ['G5-4'],
+  },
+  {
     file: 'good.md',
     why: '对照组：全部正确',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${CC_OK}\n`,
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n\n读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源。\n\n${CC_OK}\n`, 
     expectRed: [],
   },
 ]
@@ -82,7 +90,7 @@ for (const c of CASES) {
   }
   const red = [...new Set([...out.matchAll(/❌\s+(G5-\d)/g)].map((m) => m[1]))]
   const okExit = c.expectRed.length ? exit === 1 : exit === 0
-  const okIds = c.expectRed.every((id) => red.includes(id))
+  const okIds = red.length === c.expectRed.length && c.expectRed.every((id) => red.includes(id))  // D-5-1：精确集合匹配，不允许多余红项
   const ok = okExit && okIds
   if (!ok) failed += 1
   console.log(`${ok ? '✅' : '❌'} ${c.file}  exit=${exit}  红项=[${red.join(',')}]  期望=[${c.expectRed.join(',')}]`)

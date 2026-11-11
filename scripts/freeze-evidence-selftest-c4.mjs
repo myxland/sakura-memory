@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { probeC4Judges } from './freeze-evidence.mjs'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'a2-selftest-'))
@@ -47,7 +48,28 @@ for (const c of cases) {
   if (!ok) failed += 1
   console.log(`${ok ? '✅' : '❌'} ${c.name}\n     → status=${r.status} found=${r.found}/${r.total} missing=${JSON.stringify(r.missing)}`)
 }
-console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
+// ── A-2-1 生成器级反例：真实调用 freeze-evidence.mjs（--root 指向无 git 的临时目录），
+// 断言证据包内 commit/branch 不是 [object Object]，且 C4_judges_status 使用探针结果（1/3 → partial）
+{
+  const root = path.join(tmp, 'gen')
+  fs.mkdirSync(path.join(root, 'test/independent'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'test/independent/cross-rule-X1X8.test.mjs'), '// stub\n')
+  const out = path.join(root, 'pack.md')
+  try {
+    execFileSync('node', [path.join(process.cwd(), 'scripts/freeze-evidence.mjs'), '--root=' + root, '--out=' + out], { encoding: 'utf8' })
+  } catch { /* 生成器可能非零退出，不影响读取产物 */ }
+  const t = fs.readFileSync(out, 'utf8')
+  const noObj = !t.includes('[object Object]')
+  const commitUnknown = /^commit: unknown$/m.test(t)
+  const branchUnknown = /^branch: unknown$/m.test(t)
+  const c4Partial = /^C4_judges_status: partial/m.test(t)
+  const ok = noObj && commitUnknown && branchUnknown && c4Partial
+  if (!ok) failed += 1
+  console.log(`${ok ? '✅' : '❌'} A-2-1 生成器级（1/3 判据 + 无 git）→ commit/branch=unknown、C4=partial、无 [object Object]`)
+  console.log(`     noObj=${noObj} commitUnknown=${commitUnknown} branchUnknown=${branchUnknown} c4Partial=${c4Partial}`)
+}
+
+console.log(`\n合计 ${cases.length + 1}：PASS ${cases.length + 1 - failed} / FAIL ${failed}`)
 fs.rmSync(tmp, { recursive: true, force: true })
 console.log(`临时目录已清理；结果：${failed ? 'FAIL' : 'PASS'}\n`)
 process.exit(failed ? 1 : 0)
