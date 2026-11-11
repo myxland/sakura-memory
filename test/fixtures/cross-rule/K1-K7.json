@@ -59,7 +59,7 @@
     "interpretation_rules": [
       {
         "id": "T-precision-label",
-        "rule": "一个窗口的 `precision` = 该窗口**自身**精度。判定顺序：§13.1 表中有对应行则按表行（年 / 月 / 日窗 → date；当小时半开窗 → hour；秒级 → second；毫秒级 → millisecond）；表中无对应行则取该窗口的声明值。**跨度不决定精度**；相对表达的单位**不得**直接复制成 precision；precision 不得改变已构造的真实区间。",
+        "rule": "一个窗口的 `precision` = 该窗口**自身**精度。判定顺序：§13.1 表中有对应行则按表行（年 / 月 / 日窗 → date；当小时半开窗 → hour；秒级 → second；毫秒级 → millisecond）；『表中无对应行则取该窗口的声明值』这一兜底**已由 §13.8 ① 取代、不再成立**（**C1-b 同步**）：改按**边界表达**在原始表达中显式给出的最小时间单位判定，单窗口两侧边界精度不一致时**取最粗侧**，**跨度不参与**。**跨度不决定精度**；相对表达的单位**不得**直接复制成 precision；precision 不得改变已构造的真实区间。",
         "basis": "§13.1（含表与四条补充）"
       },
       {
@@ -74,7 +74,7 @@
       }
     ],
     "residuals": [
-      "R-month：§13.1 表行 2 使『月窗 → date』，因此 `month` 精度**在日历展开路径下不可构造**。§11.1① / §12.1 仍保留 month 枚举值 → 该枚举目前是死值域。测试作者不发明月精度的构造场景（K4-01 只覆盖『月窗以 date 参与比较』）。需设计澄清：month 由什么构造产生。",
+      "R-month：§13.1 表行 2 使『月窗 → date』，因此 `month` 精度**在日历展开路径下不可构造**。§11.1① / §12.1 仍保留 month 枚举值 → 该枚举目前是死值域。测试作者不发明月精度的构造场景（K4-01 只覆盖『月窗以 date 参与比较』）。需设计澄清：month 由什么构造产生。→ **C1-b 状态更新（§13.6 = 已批准契约）：该澄清请求已关闭** —— §13.6 把 `month` 从 precision 枚举移除并判定为不可构造，§13.8 ③ / §13.9 复述『`month` 按 §13.6 移除，**不重新加入**』。原文保留为历史，不再作为待澄清项。",
       "R-cal-1：`calendar_rule` 在**非日历展开**的比较中取 gregorian 还是 null，设计未钉死（§13.2 只说 null = 无可用日历规则声明）。本文件只在双侧都是公历展开时断言 gregorian，不断言 null。",
       "R-basis-1：两侧来源不同（一 explicit、一 normalized_relative）时 `basis` 取值未钉死；本文件以『两侧同源』规避，未覆盖混合来源。",
       "R-prec-multihour：09:00–18:00 这类『多小数小时、边界落在整点但非单小时』的窗口，§13.1 表无对应行。本文件一律按声明值 second 处理（K1-01 的主张窗、K2-02 的记忆窗），与 X9-X12.json 的既有取值一致。",
@@ -101,7 +101,157 @@
       "Q-01（X1-X8 §五，未闭合）：disjoint 且方向相反 → irrelevant+direction_conflict ／ uncertain+scope_insufficient。影响 K2-03 / K2-04 / K2-05（三条均标 contested，主值与备选共用同一 must_not）。",
       "NX2-01 / NX2-02 / NX2-03：**已由设计 §13.1 / §13.2 / §13.3 裁决关闭**；本文件全部样本按其落地，不再作为未决项。",
       "NX-01：**已由 §10.1 关闭**（hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）。本文件的 hour 窗一律按此构造。"
-    ]
+    ],
+    "c1b_adjustment_log": {
+      "level": "C1-b",
+      "adjusted_at": "2026-11-11T10:12:04+08:00（= 2026-11-11T02:12:04Z，Asia/Hong_Kong）",
+      "human_ruling": "人类 2026-11-11 批准 C1-b：7 条**输入精度标签**修正（X9-01 / X9-03 / K6-01 / K1-01(A) / K2-02 / K2-06：second → hour；X10-01(B)：hour → minute），并批准 I-01 / I-02 复核与 8 条陈旧元数据清理（设计 §13.10，commit 88c151e）。授权性质 = 输入精度标签口径迁移，**不是**时间窗或比较逻辑变更。硬约束（人类 7 条）：① 时间区间端点不变；② relation 预期不变；③ 不修改其他字段来配合标签；④ 每项保留原始表达 / 旧值 / 新值 / 依据条款；⑤ 保留 C1 原始修订记录与第 2 版 R4(b) 历史结论（不覆盖）；⑥ X1–X8 仍须 fcf52fcd…；⑦ K1–K7 原始夹具先存逐字节副本再改。",
+      "authorization_nature": "输入精度标签口径迁移（§13.8 ① / §13.9），**不是**时间窗或比较逻辑变更。K 组与 X9/X10 修订**分开登记**（§13.4，本键独立于 X9-X12.json 的 c1b_adjustment_log）。",
+      "against": {
+        "design_document": "docs/规则层四项能力-接口与数据模型设计-v1.md（§13.10 版，977 行，commit 88c151e；sha256 61d71765fcaee253e7326f9dcafbf51c6aeafe98e01a03b0117f7d9e824039ec）",
+        "design_sections": "§13.10（I-01 / I-02 正式裁决；8 条陈旧元数据清理规则）+ §13.8（边界表达精度；跨度无关；minute）+ §13.9（取最粗侧；三层分离；精度不得改变区间）+ §13.6（month 移除）+ §13.1 表行 2 / 3 / 4 + §12.1 行 1 / 2 / 4 + §11.1①",
+        "prior_corrected_snapshot": {
+          "path": "docs/K1-K7-C1b修订前快照-a01b2da9.json",
+          "sha256": "a01b2da980c666ae7fc7c01a30a48a8a4040f7443e78f4eab154599516a639b7",
+          "note": "本轮改动前 K1-K7.json 的**逐字节副本**（人类硬约束 ⑦：K1–K7 原始夹具版本也须保留）；亦存在于 git commit 88c151e。"
+        },
+        "prior_files_untouched": "X1–X8.json（sha256 fcf52fcd723f2f5848933f7ae8e2b915dbccfe2f4e251e60fd232a5eea8071f8）与 X9-X12.json 的 C1 快照（3dd9065d…）均未覆盖。"
+      },
+      "entries": [
+        {
+          "case_id": "K1-01",
+          "side": "A（claimScope.window）",
+          "original_expression": "2026-03-10T09:00–18:00",
+          "original_label": "second",
+          "new_label": "hour",
+          "basis": "§13.8 ① + §13.9 + §13.1 表行 4；B 侧 unknown 不动（§13.10 I-02）",
+          "intervals_unchanged": true,
+          "relation_unchanged": "contained_by",
+          "status": "done"
+        },
+        {
+          "case_id": "K2-02",
+          "side": "B（time.memoryWindow）",
+          "original_expression": "上周二上午九点到下午六点",
+          "original_label": "second",
+          "new_label": "hour",
+          "basis": "§13.8 ①（九点 / 六点显式到小时）+ §13.9 + §12.1 行 2",
+          "intervals_unchanged": true,
+          "relation_unchanged": "contains",
+          "status": "done"
+        },
+        {
+          "case_id": "K2-06",
+          "side": "B（time.memoryWindow）",
+          "original_expression": "本周三上午九点到下午六点",
+          "original_label": "second",
+          "new_label": "hour",
+          "basis": "§13.8 ① + §13.9 + §12.1 行 2",
+          "intervals_unchanged": true,
+          "relation_unchanged": "contains",
+          "status": "done"
+        },
+        {
+          "case_id": "K6-01",
+          "side": "A + B",
+          "original_expression": "2026-03-10T09:00–12:00 / 2026-03-10T11:00–14:00",
+          "original_label": "second / second",
+          "new_label": "hour / hour",
+          "basis": "§13.8 ① + §13.9 + §13.1 表行 4 + §12.1 行 1",
+          "intervals_unchanged": true,
+          "relation_unchanged": "overlap",
+          "status": "done"
+        }
+      ],
+      "i01_daypart": {
+        "ruling": "§13.10 I-01：`2026-03-10 上午` → precision = date；`上午` 必须是**独立** `qualifiers.daypart` 字段（不得塞进 precision）。",
+        "applied_in_this_file": "none —— 本文件没有『整个窗口落在同一半天』的表达；`2026-03-10 上午` 只在 X9-X12.json 的 X9-02 / X9-04 出现（已在 X9-X12.json 补 `qualifiers.daypart = morning`）。",
+        "boundary_level_daypart_unresolved": [
+          {
+            "case_id": "K2-01",
+            "expression": "本周日晚上十点到十一点",
+            "daypart_position": "起点边界（晚上十点）"
+          },
+          {
+            "case_id": "K2-02",
+            "expression": "上周二上午九点到下午六点",
+            "daypart_position": "起点 上午 + 终点 下午"
+          },
+          {
+            "case_id": "K2-03",
+            "expression": "本周一凌晨零点到一点",
+            "daypart_position": "起点边界（凌晨零点）"
+          },
+          {
+            "case_id": "K2-05",
+            "expression": "下周一凌晨零点到一点",
+            "daypart_position": "起点边界（凌晨零点）"
+          },
+          {
+            "case_id": "K2-06",
+            "expression": "本周三上午九点到下午六点",
+            "daypart_position": "起点 上午 + 终点 下午"
+          },
+          {
+            "case_id": "K4-01",
+            "expression": "三月三十一号晚上十点到十一点",
+            "daypart_position": "起点边界（晚上十点）"
+          },
+          {
+            "case_id": "K7-01",
+            "expression": "昨天下午三点到四点",
+            "daypart_position": "起点边界（下午三点）"
+          }
+        ],
+        "note": "以上 7 条的日内时段词限定的是**某一侧边界时刻**，§13.10 只给窗口级 `qualifiers.daypart`；设计未给『按边界分记』的字段结构 → 不自行发明，登记待裁决（复核结论第 4 版 §C.2）。"
+      },
+      "i02_three_layer_separation": {
+        "ruling": "§13.10 I-02：`precision = unknown` **不自动**推出 `relation = unknown`。",
+        "scan_result": "PASS —— 本文件 precision 含 unknown 的两条（K1-01 / K3-01）区间**均可构造**，其 relation 断言都是**具体枚举**（contained_by / overlap），并把 `unknown` 写进 must_not.window_relation；K3-02 的 relation = unknown 有『start/end = null』的独立依据。",
+        "details": [
+          "K1-01：must.window_relation = [contained_by]，must_not.window_relation = [unknown] —— 正向锁死『精度未知 ⇒ relation 未知』的错法。",
+          "K3-01：must.window_relation = [overlap]，must_not.window_relation = [unknown, equal, disjoint]。",
+          "K3-02：relation = unknown，依据是两侧 start/end = null（区间不可构造），不是 precision 未知；但其 note 含『§11.1 约束 5 … relation 必 unknown』的措辞，存在被误读为 precision→relation 后件的风险 → 已登记，**未改**。"
+        ]
+      },
+      "metadata_text_sync": {
+        "total": 2,
+        "items": [
+          {
+            "id": "I-13",
+            "path": "meta.interpretation_rules[0]（T-precision-label）",
+            "change": "『表中无对应行则取该窗口的声明值』兜底同步为 §13.8 ① 边界表达精度（取最粗侧、跨度无关）",
+            "old_text": "一个窗口的 `precision` = 该窗口**自身**精度。判定顺序：§13.1 表中有对应行则按表行（年 / 月 / 日窗 → date；当小时半开窗 → hour；秒级 → second；毫秒级 → millisecond）；表中无对应行则取该窗口的声明值。**跨度不决定精度**；相对表达的单位**不得**直接复制成 precision；precision 不得改变已构造的真实区间。",
+            "new_text": "一个窗口的 `precision` = 该窗口**自身**精度。判定顺序：§13.1 表中有对应行则按表行（年 / 月 / 日窗 → date；当小时半开窗 → hour；秒级 → second；毫秒级 → millisecond）；『表中无对应行则取该窗口的声明值』这一兜底**已由 §13.8 ① 取代、不再成立**（**C1-b 同步**）：改按**边界表达**在原始表达中显式给出的最小时间单位判定，单窗口两侧边界精度不一致时**取最粗侧**，**跨度不参与**。**跨度不决定精度**；相对表达的单位**不得**直接复制成 precision；precision 不得改变已构造的真实区间。",
+            "status": "done"
+          },
+          {
+            "id": "I-14",
+            "path": "meta.residuals[0]（R-month）",
+            "change": "按 §13.6 把『需设计澄清 month 由什么构造产生』标记为已关闭（原文保留于同一字符串内）",
+            "old_text": "R-month：§13.1 表行 2 使『月窗 → date』，因此 `month` 精度**在日历展开路径下不可构造**。§11.1① / §12.1 仍保留 month 枚举值 → 该枚举目前是死值域。测试作者不发明月精度的构造场景（K4-01 只覆盖『月窗以 date 参与比较』）。需设计澄清：month 由什么构造产生。",
+            "new_text": "R-month：§13.1 表行 2 使『月窗 → date』，因此 `month` 精度**在日历展开路径下不可构造**。§11.1① / §12.1 仍保留 month 枚举值 → 该枚举目前是死值域。测试作者不发明月精度的构造场景（K4-01 只覆盖『月窗以 date 参与比较』）。需设计澄清：month 由什么构造产生。→ **C1-b 状态更新（§13.6 = 已批准契约）：该澄清请求已关闭** —— §13.6 把 `month` 从 precision 枚举移除并判定为不可构造，§13.8 ③ / §13.9 复述『`month` 按 §13.6 移除，**不重新加入**』。原文保留为历史，不再作为待澄清项。",
+            "status": "done"
+          }
+        ],
+        "note": "另两处在 X9-X12.json 内落地（I-11 field_semantics 枚举 / I-12 rule_T_precision_label）——见该文件 meta.c1b_adjustment_log.metadata_text_sync。"
+      },
+      "narrative_text_stale_registered": [
+        "K1-01：inputs.time.expectedPrecision_note（写「主张窗 second」）、inputs.claimScope.window.precision_basis（写「保留声明值 second」）、expected.distinguishing_errors[3].caught_by（写「must.precision = {left: second, right: unknown}」）。",
+        "K2-02 / K2-06：inputs.time.memoryWindow.precision_basis（写「保留声明值 second」）；K2-02 另含 inputs.time.expectedPrecision_note（写「right = …09:00–18:00 → second」）。",
+        "K6-01：inputs.time.expectedPrecision_note（写「两端同为 second → second」）+ 两处 window.precision_basis（写「保留声明值 second」）。",
+        "meta.residuals[R-prec-multihour]（写「本文件一律按声明值 second 处理（K1-01 的主张窗、K2-02 的记忆窗）」）—— 该 4 条已在 C1-b 落 hour，文字面未改。",
+        "以上均按人类硬约束 ③『不修改其他字段来配合标签』**未改**，逐条登记待裁决（复核结论第 4 版 §D）。"
+      ],
+      "hard_constraints_check": {
+        "端点不变": "PASS —— 4 条 case 的 start / end 零变化（结构 diff 核对）",
+        "relation 不变": "PASS —— expectedWindowRelation / must.window_relation / must_not.window_relation 零变化",
+        "不修改其他字段来配合标签": "PASS（最严读法）—— 只改 precision 值字段与新增记录键；叙述性文字未改，登记见上",
+        "原始版本保留": "PASS —— docs/K1-K7-C1b修订前快照-a01b2da9.json（逐字节，sha256 a01b2da9…）",
+        "不运行判据": "PASS —— 本轮未执行 test/** 下任何 .mjs"
+      },
+      "self_check": "改动后 JSON.parse 全文件解析通过；结构 diff 逐路径核对于 docs/K1-K7-C1b修订前快照-a01b2da9.json；本轮未运行任何判据。"
+    }
   },
   "cases": [
     {
@@ -122,7 +272,7 @@
           "window": {
             "start": "2026-03-10T09:00:00+08:00",
             "end": "2026-03-10T18:00:00+08:00",
-            "precision": "second",
+            "precision": "hour",
             "timezone": "Asia/Hong_Kong",
             "raw_text": "2026-03-10T09:00–18:00",
             "precision_basis": "§13.1 表无『多小数小时窗』行 → 保留声明值 second（登记 R-prec-multihour）"
@@ -155,7 +305,7 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window（主张侧，= A）；b := time.memoryWindow（记忆侧，= B）。§13.3：不得交换；precision.left ↔ a、precision.right ↔ b",
           "expectedWindowRelation": "contained_by",
-          "expectedPrecision": { "left": "second", "right": "unknown", "aggregate": "unknown" },
+          "expectedPrecision": { "left": "hour", "right": "unknown", "aggregate": "unknown" },
           "expectedPrecision_note": "§13.3（left = a = 主张窗 second；right = b = 记忆窗 unknown）+ §12.1 行 4（任意 | unknown → unknown）。**关键**：aggregate = unknown 而 relation 仍可算（§12.1 第 1 条：aggregate 不改变 relation）",
           "expectedBasis": "explicit",
           "why_contained_by": "A（3/10 09:00–18:00）严格落在 B（3/10 整日 00:00–24:00）内 → §8.1① CONTAINED_BY = B 包含 A"
@@ -171,7 +321,7 @@
           "window_relation": ["contained_by"],
           "windowsComparable": [true],
           "contradiction_check_performed": [true],
-          "precision": [{ "left": "second", "right": "unknown", "aggregate": "unknown" }],
+          "precision": [{ "left": "hour", "right": "unknown", "aggregate": "unknown" }],
           "basis": ["explicit"],
           "timezone": ["Asia/Hong_Kong"],
           "normalized": [true]
@@ -194,7 +344,65 @@
         { "wrong_implementation": "用 aggregate 反写区间（§11.1 约束 4 明令禁止）→ 把区间压成 unknown 或缩成单点", "caught_by": "同上（relation 与 windowsComparable 同时失配）" },
         { "wrong_implementation": "一端 unknown 就硬判 mixed（§11.1② 残留读法）", "caught_by": "must.precision.aggregate = unknown" },
         { "wrong_implementation": "left/right 互换（以 memory 作 a）", "caught_by": "must.precision = {left: second, right: unknown}（交换后 left = unknown）" }
-      ]
+      ],
+      "adjustment_c1b": {
+        "level": "C1-b",
+        "adjusted_at": "2026-11-11T10:12:04+08:00（= 2026-11-11T02:12:04Z，Asia/Hong_Kong）",
+        "authority": "人类 2026-11-11 批准 C1-b：7 条**输入精度标签**修正（X9-01 / X9-03 / K6-01 / K1-01(A) / K2-02 / K2-06：second → hour；X10-01(B)：hour → minute），并批准 I-01 / I-02 复核与 8 条陈旧元数据清理（设计 §13.10，commit 88c151e）。授权性质 = 输入精度标签口径迁移，**不是**时间窗或比较逻辑变更。硬约束（人类 7 条）：① 时间区间端点不变；② relation 预期不变；③ 不修改其他字段来配合标签；④ 每项保留原始表达 / 旧值 / 新值 / 依据条款；⑤ 保留 C1 原始修订记录与第 2 版 R4(b) 历史结论（不覆盖）；⑥ X1–X8 仍须 fcf52fcd…；⑦ K1–K7 原始夹具先存逐字节副本再改。",
+        "design_version": "docs/规则层四项能力-接口与数据模型设计-v1.md（§13.10 版，977 行，commit 88c151e；sha256 61d71765fcaee253e7326f9dcafbf51c6aeafe98e01a03b0117f7d9e824039ec）",
+        "original_expression": "2026-03-10T09:00–18:00（claimScope.window.raw_text；A 侧）",
+        "original_label": {
+          "inputs.claimScope.window.precision": "second",
+          "inputs.time.expectedPrecision": {
+            "left": "second",
+            "right": "unknown",
+            "aggregate": "unknown"
+          },
+          "expected.must.precision": [
+            {
+              "left": "second",
+              "right": "unknown",
+              "aggregate": "unknown"
+            }
+          ]
+        },
+        "new_label": {
+          "inputs.claimScope.window.precision": "hour",
+          "inputs.time.expectedPrecision": {
+            "left": "hour",
+            "right": "unknown",
+            "aggregate": "unknown"
+          },
+          "expected.must.precision": [
+            {
+              "left": "hour",
+              "right": "unknown",
+              "aggregate": "unknown"
+            }
+          ]
+        },
+        "basis": "§13.8 ①（含表行 09:00–18:00 → hour；跨度 9 小时不改变精度）+ §13.9（两侧边界只到小时 → hour）+ §13.1 表行 4 + §12.1 行 4（任一侧 unknown → aggregate = unknown，**不变**）",
+        "basis_exact": "§13.8 ①：precision = 边界时间在原始表达中显式给出的最小时间单位；A 窗两侧边界 09:00 / 18:00 都只显式到小时 → hour。**B 侧（记忆窗）precision = unknown 一字未动**：§13.10 · I-02 明文『标签缺失 ≠ 区间不可构造』，本条正是该判据的正向对照（区间可构造 → relation 照算 contained_by），故不借 C1-b 去动 unknown。",
+        "fields_changed": [
+          "inputs.claimScope.window.precision",
+          "inputs.time.expectedPrecision.left",
+          "expected.must.precision[0].left"
+        ],
+        "original_value": "second（A 窗）；{second, unknown, unknown}",
+        "new_value": "hour（A 窗）；{hour, unknown, unknown}",
+        "rationale": "A 窗边界只显式到小时 → hour；原 second 的唯一来源是『多小数小时窗按声明值 second』（第 2 轮 rule_T_precision 兜底），该兜底已被 §13.8 ① 取代。**端点、relation(contained_by)、decision_state(irrelevant)、counted(false)、must_not 全部未动；B 侧 unknown 与 aggregate=unknown 未动。**",
+        "values_changed": true,
+        "intervals_unchanged": true,
+        "relation_unchanged": "contained_by",
+        "expected_unchanged_other": "decision_state / reason / direction_state / counted / must / must_not / windowsComparable / fact_basis / design_ref 一字未动",
+        "narrative_text_stale_paths": [
+          "inputs.time.expectedPrecision_note（现文写「left = a = 主张窗 second」，按硬约束 ③ 未动，登记）",
+          "inputs.claimScope.window.precision_basis（现文写「§13.1 表无『多小数小时窗』行 → 保留声明值 second（登记 R-prec-multihour）」，同上，登记）",
+          "expected.distinguishing_errors[3].caught_by（现文写「must.precision = {left: second, right: unknown}」，同上，登记）"
+        ],
+        "residual": null,
+        "pinned": true
+      }
     },
     {
       "case_id": "K2-01",
@@ -332,7 +540,7 @@
           "memoryWindow": {
             "start": "2026-03-03T09:00:00+08:00",
             "end": "2026-03-03T18:00:00+08:00",
-            "precision": "second",
+            "precision": "hour",
             "timezone": "Asia/Hong_Kong",
             "calendar_rule": "gregorian",
             "raw_text": "上周二上午九点到下午六点",
@@ -342,7 +550,7 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "contains",
-          "expectedPrecision": { "left": "date", "right": "second", "aggregate": "mixed" },
+          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
           "expectedPrecision_note": "§13.3（left = a = 上周 → date；right = b = 上周二 09:00–18:00 → second）+ §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian"
@@ -357,7 +565,7 @@
         "must": {
           "window_relation": ["contains"],
           "windowsComparable": [true],
-          "precision": [{ "left": "date", "right": "second", "aggregate": "mixed" }],
+          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
           "normalized": [true],
@@ -379,7 +587,64 @@
         { "wrong_implementation": "上周复用本周区间（[3/9, 3/16)）", "caught_by": "must.window_relation = [contains]（该实现得 disjoint）" },
         { "wrong_implementation": "上周按『上上周』偏移（[2/23, 3/2)）", "caught_by": "同上" },
         { "wrong_implementation": "上周做成 [上周日, 本周日) → 3/3 仍在内", "caught_by": "本条抓不住，由 K2-03 的端点探针承担（已登记）" }
-      ]
+      ],
+      "adjustment_c1b": {
+        "level": "C1-b",
+        "adjusted_at": "2026-11-11T10:12:04+08:00（= 2026-11-11T02:12:04Z，Asia/Hong_Kong）",
+        "authority": "人类 2026-11-11 批准 C1-b：7 条**输入精度标签**修正（X9-01 / X9-03 / K6-01 / K1-01(A) / K2-02 / K2-06：second → hour；X10-01(B)：hour → minute），并批准 I-01 / I-02 复核与 8 条陈旧元数据清理（设计 §13.10，commit 88c151e）。授权性质 = 输入精度标签口径迁移，**不是**时间窗或比较逻辑变更。硬约束（人类 7 条）：① 时间区间端点不变；② relation 预期不变；③ 不修改其他字段来配合标签；④ 每项保留原始表达 / 旧值 / 新值 / 依据条款；⑤ 保留 C1 原始修订记录与第 2 版 R4(b) 历史结论（不覆盖）；⑥ X1–X8 仍须 fcf52fcd…；⑦ K1–K7 原始夹具先存逐字节副本再改。",
+        "design_version": "docs/规则层四项能力-接口与数据模型设计-v1.md（§13.10 版，977 行，commit 88c151e；sha256 61d71765fcaee253e7326f9dcafbf51c6aeafe98e01a03b0117f7d9e824039ec）",
+        "original_expression": "上周二上午九点到下午六点（time.memoryWindow.raw_text；B 侧）",
+        "original_label": {
+          "inputs.time.memoryWindow.precision": "second",
+          "inputs.time.expectedPrecision": {
+            "left": "date",
+            "right": "second",
+            "aggregate": "mixed"
+          },
+          "expected.must.precision": [
+            {
+              "left": "date",
+              "right": "second",
+              "aggregate": "mixed"
+            }
+          ]
+        },
+        "new_label": {
+          "inputs.time.memoryWindow.precision": "hour",
+          "inputs.time.expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
+          "expected.must.precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ]
+        },
+        "basis": "§13.8 ①（『九点 / 六点』显式到小时 → hour）+ §13.9（两侧边界同为 hour → hour）+ §13.1 表行 4 + §12.1 行 2（date ≠ hour → mixed，**不变**）",
+        "basis_exact": "§13.8 ①：边界表达『上午九点』『下午六点』只显式给出小时，不含分钟/秒 → hour；跨度 9 小时按 §13.8 ④ 不得用于推导精度。§13.10 · I-01 同类：『上午 / 下午』是日内时段限定，不改变精度单位。§12.1 行 2：left = date、right = hour 不同 → aggregate 仍 mixed。",
+        "fields_changed": [
+          "inputs.time.memoryWindow.precision",
+          "inputs.time.expectedPrecision.right",
+          "expected.must.precision[0].right"
+        ],
+        "original_value": "second（B 窗）；{date, second, mixed}",
+        "new_value": "hour（B 窗）；{date, hour, mixed}",
+        "rationale": "边界表达显式到小时 → hour；原 second 来自『多小数小时窗按声明值』兜底（已被 §13.8 ① 取代）。**端点、relation(contains)、decision_state、calendar_rule、relative_time_basis 全部未动。**",
+        "values_changed": true,
+        "intervals_unchanged": true,
+        "relation_unchanged": "contains",
+        "expected_unchanged_other": "decision_state / reason / direction_state / counted / must / must_not / windowsComparable / fact_basis / design_ref 一字未动",
+        "narrative_text_stale_paths": [
+          "inputs.time.expectedPrecision_note（现文写「right = b = 上周二 09:00–18:00 → second」；按硬约束 ③ 未动，登记）",
+          "inputs.time.memoryWindow.precision_basis（现文写「§13.1 表无『多小数小时窗』行 → 保留声明值 second（R-prec-multihour）」；同上，登记）"
+        ],
+        "residual": "『上午 / 下午』在本条限定的是**边界时刻**（起点上午九点、终点下午六点），不是整个窗口；§13.10 I-01 只定义了**窗口级** `qualifiers.daypart`，未定义按边界分记的结构 → 不自行发明，登记 §C.2 待裁决。",
+        "pinned": true
+      }
     },
     {
       "case_id": "K2-03",
@@ -705,7 +970,7 @@
           "memoryWindow": {
             "start": "2026-03-11T09:00:00+08:00",
             "end": "2026-03-11T18:00:00+08:00",
-            "precision": "second",
+            "precision": "hour",
             "timezone": "Asia/Hong_Kong",
             "calendar_rule": "gregorian",
             "raw_text": "本周三上午九点到下午六点",
@@ -715,7 +980,7 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "contains",
-          "expectedPrecision": { "left": "date", "right": "second", "aggregate": "mixed" },
+          "expectedPrecision": { "left": "date", "right": "hour", "aggregate": "mixed" },
           "expectedPrecision_note": "§13.3 + §12.1 行 2（mixed）",
           "expectedBasis": "normalized_relative",
           "expectedCalendarRule": "gregorian",
@@ -731,7 +996,7 @@
         "must": {
           "window_relation": ["contains"],
           "windowsComparable": [true],
-          "precision": [{ "left": "date", "right": "second", "aggregate": "mixed" }],
+          "precision": [{ "left": "date", "right": "hour", "aggregate": "mixed" }],
           "calendar_rule": ["gregorian"],
           "timezone": ["Asia/Hong_Kong"],
           "normalized": [true],
@@ -754,7 +1019,63 @@
         { "wrong_implementation": "比较结果不输出 calendar_rule，或恒 null", "caught_by": "must.calendar_rule = [gregorian] + must_not.calendar_rule = [null]" },
         { "wrong_implementation": "timezone 取服务器本地 / UTC", "caught_by": "must.timezone = [Asia/Hong_Kong] + must_not.timezone 含 UTC" },
         { "wrong_implementation": "未归一化却标 normalized = true（或反之）", "caught_by": "must.normalized = [true] + 与 X9-05 的 [false] 成对" }
-      ]
+      ],
+      "adjustment_c1b": {
+        "level": "C1-b",
+        "adjusted_at": "2026-11-11T10:12:04+08:00（= 2026-11-11T02:12:04Z，Asia/Hong_Kong）",
+        "authority": "人类 2026-11-11 批准 C1-b：7 条**输入精度标签**修正（X9-01 / X9-03 / K6-01 / K1-01(A) / K2-02 / K2-06：second → hour；X10-01(B)：hour → minute），并批准 I-01 / I-02 复核与 8 条陈旧元数据清理（设计 §13.10，commit 88c151e）。授权性质 = 输入精度标签口径迁移，**不是**时间窗或比较逻辑变更。硬约束（人类 7 条）：① 时间区间端点不变；② relation 预期不变；③ 不修改其他字段来配合标签；④ 每项保留原始表达 / 旧值 / 新值 / 依据条款；⑤ 保留 C1 原始修订记录与第 2 版 R4(b) 历史结论（不覆盖）；⑥ X1–X8 仍须 fcf52fcd…；⑦ K1–K7 原始夹具先存逐字节副本再改。",
+        "design_version": "docs/规则层四项能力-接口与数据模型设计-v1.md（§13.10 版，977 行，commit 88c151e；sha256 61d71765fcaee253e7326f9dcafbf51c6aeafe98e01a03b0117f7d9e824039ec）",
+        "original_expression": "本周三上午九点到下午六点（time.memoryWindow.raw_text；B 侧）",
+        "original_label": {
+          "inputs.time.memoryWindow.precision": "second",
+          "inputs.time.expectedPrecision": {
+            "left": "date",
+            "right": "second",
+            "aggregate": "mixed"
+          },
+          "expected.must.precision": [
+            {
+              "left": "date",
+              "right": "second",
+              "aggregate": "mixed"
+            }
+          ]
+        },
+        "new_label": {
+          "inputs.time.memoryWindow.precision": "hour",
+          "inputs.time.expectedPrecision": {
+            "left": "date",
+            "right": "hour",
+            "aggregate": "mixed"
+          },
+          "expected.must.precision": [
+            {
+              "left": "date",
+              "right": "hour",
+              "aggregate": "mixed"
+            }
+          ]
+        },
+        "basis": "§13.8 ① + §13.9 + §13.1 表行 4 + §12.1 行 2（mixed 不变）",
+        "basis_exact": "同 K2-02：边界『上午九点 / 下午六点』显式到小时 → hour；跨度不参与精度推断（§13.8 ④）。",
+        "fields_changed": [
+          "inputs.time.memoryWindow.precision",
+          "inputs.time.expectedPrecision.right",
+          "expected.must.precision[0].right"
+        ],
+        "original_value": "second（B 窗）；{date, second, mixed}",
+        "new_value": "hour（B 窗）；{date, hour, mixed}",
+        "rationale": "与 K2-02 同构（本周 vs 上周）。**端点、relation(contains)、calendar_rule、relative_time_basis 全部未动。**",
+        "values_changed": true,
+        "intervals_unchanged": true,
+        "relation_unchanged": "contains",
+        "expected_unchanged_other": "decision_state / reason / direction_state / counted / must / must_not / windowsComparable / fact_basis / design_ref 一字未动",
+        "narrative_text_stale_paths": [
+          "inputs.time.memoryWindow.precision_basis（现文写「§13.1 表无『多小数小时窗』行 → 保留声明值 second（R-prec-multihour）」；按硬约束 ③ 未动，登记）"
+        ],
+        "residual": "同 K2-02：边界级 daypart 无字段结构，登记 §C.2 待裁决。",
+        "pinned": true
+      }
     },
     {
       "case_id": "K3-01",
@@ -1127,7 +1448,7 @@
           "window": {
             "start": "2026-03-10T09:00:00+08:00",
             "end": "2026-03-10T12:00:00+08:00",
-            "precision": "second",
+            "precision": "hour",
             "timezone": "Asia/Hong_Kong",
             "calendar_rule": "gregorian",
             "raw_text": "2026-03-10T09:00–12:00",
@@ -1148,7 +1469,7 @@
           "memoryWindow": {
             "start": "2026-03-10T11:00:00+08:00",
             "end": "2026-03-10T14:00:00+08:00",
-            "precision": "second",
+            "precision": "hour",
             "timezone": "Asia/Hong_Kong",
             "calendar_rule": "gregorian",
             "raw_text": "2026-03-10T11:00–14:00",
@@ -1157,7 +1478,7 @@
           "relation_subject_order": "A = claimScope.window，B = time.memoryWindow；relation 按 A 对 B 定义",
           "parameter_binding": "a := claimScope.window；b := time.memoryWindow。§13.3：不得交换",
           "expectedWindowRelation": "overlap",
-          "expectedPrecision": { "left": "second", "right": "second", "aggregate": "second" },
+          "expectedPrecision": { "left": "hour", "right": "hour", "aggregate": "hour" },
           "expectedPrecision_note": "§12.1 行 1（两端同为 second → second）",
           "expectedBasis": "explicit",
           "expectedCalendarRule": "gregorian",
@@ -1174,7 +1495,7 @@
           "window_relation": ["overlap"],
           "windowsComparable": [true],
           "contradiction_check_performed": [true],
-          "precision": [{ "left": "second", "right": "second", "aggregate": "second" }],
+          "precision": [{ "left": "hour", "right": "hour", "aggregate": "hour" }],
           "basis": ["explicit"],
           "timezone": ["Asia/Hong_Kong"],
           "counted": [true]
@@ -1193,7 +1514,67 @@
         { "wrong_implementation": "windowsComparable 漏掉 overlap（只认 equal / contains）", "caught_by": "must.windowsComparable = [true] + must.contradiction_check_performed = [true] + must_not 反向" },
         { "wrong_implementation": "overlap 被压成 contains（把部分重叠当包含）", "caught_by": "must.window_relation = [overlap] + must_not.window_relation 含 contains" },
         { "wrong_implementation": "把 overlap 一律降级为 uncertain（过度保守）", "caught_by": "must_not.decision_state 含 uncertain + must.counted = [true]" }
-      ]
+      ],
+      "adjustment_c1b": {
+        "level": "C1-b",
+        "adjusted_at": "2026-11-11T10:12:04+08:00（= 2026-11-11T02:12:04Z，Asia/Hong_Kong）",
+        "authority": "人类 2026-11-11 批准 C1-b：7 条**输入精度标签**修正（X9-01 / X9-03 / K6-01 / K1-01(A) / K2-02 / K2-06：second → hour；X10-01(B)：hour → minute），并批准 I-01 / I-02 复核与 8 条陈旧元数据清理（设计 §13.10，commit 88c151e）。授权性质 = 输入精度标签口径迁移，**不是**时间窗或比较逻辑变更。硬约束（人类 7 条）：① 时间区间端点不变；② relation 预期不变；③ 不修改其他字段来配合标签；④ 每项保留原始表达 / 旧值 / 新值 / 依据条款；⑤ 保留 C1 原始修订记录与第 2 版 R4(b) 历史结论（不覆盖）；⑥ X1–X8 仍须 fcf52fcd…；⑦ K1–K7 原始夹具先存逐字节副本再改。",
+        "design_version": "docs/规则层四项能力-接口与数据模型设计-v1.md（§13.10 版，977 行，commit 88c151e；sha256 61d71765fcaee253e7326f9dcafbf51c6aeafe98e01a03b0117f7d9e824039ec）",
+        "original_expression": "2026-03-10T09:00–12:00（A 侧）/ 2026-03-10T11:00–14:00（B 侧）",
+        "original_label": {
+          "inputs.claimScope.window.precision": "second",
+          "inputs.time.memoryWindow.precision": "second",
+          "inputs.time.expectedPrecision": {
+            "left": "second",
+            "right": "second",
+            "aggregate": "second"
+          },
+          "expected.must.precision": [
+            {
+              "left": "second",
+              "right": "second",
+              "aggregate": "second"
+            }
+          ]
+        },
+        "new_label": {
+          "inputs.claimScope.window.precision": "hour",
+          "inputs.time.memoryWindow.precision": "hour",
+          "inputs.time.expectedPrecision": {
+            "left": "hour",
+            "right": "hour",
+            "aggregate": "hour"
+          },
+          "expected.must.precision": [
+            {
+              "left": "hour",
+              "right": "hour",
+              "aggregate": "hour"
+            }
+          ]
+        },
+        "basis": "§13.8 ①（两侧边界都只显式到小时；跨度 3 小时不改变精度）+ §13.9（同为 hour → hour）+ §13.1 表行 4 + §12.1 行 1（两端同精度 → 该精度）",
+        "basis_exact": "§13.8 ①：`09:00–12:00` 与 `11:00–14:00` 的边界都只到小时 → hour；§13.8 ④ 禁止用跨度（3 小时 / 2 小时重叠）推导精度。§13.9：两侧边界精度相同 → 窗口 precision = hour；取最粗侧只影响元数据，**不得改变已构造区间**（09:00–12:00 与 11:00–14:00 原样）。",
+        "fields_changed": [
+          "inputs.claimScope.window.precision",
+          "inputs.time.memoryWindow.precision",
+          "inputs.time.expectedPrecision",
+          "expected.must.precision"
+        ],
+        "original_value": "second / second / {second, second, second}",
+        "new_value": "hour / hour / {hour, hour, hour}",
+        "rationale": "两侧都只显式到小时 → hour；原 second 来自『多小数小时窗按声明值』兜底（已被 §13.8 ① 取代）。**端点、relation(overlap)、decision_state、must_not 全部未动。**",
+        "values_changed": true,
+        "intervals_unchanged": true,
+        "relation_unchanged": "overlap",
+        "expected_unchanged_other": "decision_state / reason / direction_state / counted / must / must_not / windowsComparable / fact_basis / design_ref 一字未动",
+        "narrative_text_stale_paths": [
+          "inputs.time.expectedPrecision_note（现文写「§12.1 行 1（两端同为 second → second）」，按硬约束 ③ 未动，登记）",
+          "inputs.claimScope.window.precision_basis + inputs.time.memoryWindow.precision_basis（现文各写「§13.1 表无…行 → 保留声明值 second（R-prec-multihour）」，同上，登记）"
+        ],
+        "residual": null,
+        "pinned": true
+      }
     },
     {
       "case_id": "K7-01",
