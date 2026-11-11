@@ -14,7 +14,64 @@ export const WINDOW_STATUS = Object.freeze({
   FAMILY_NOT_IMPLEMENTED: 'family_not_implemented',
   UNPARSABLE: 'unparsable',
   NO_CANDIDATES: 'no_candidates',
+  TIMEZONE_MISSING: 'timezone_missing',
+  TIMEZONE_INVALID: 'timezone_invalid',
 })
+
+// ── 时区工具（不引入依赖；用 Intl 取当地日历分量，边界各自换算，避免固定 168h）
+
+/** 校验 IANA 时区是否可用 */
+function tzValid(tz) {
+  if (typeof tz !== 'string' || !tz.trim()) return false
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date(0)); return true } catch { return false }
+}
+
+/** 某瞬间在指定时区的当地日历分量 */
+function zonedParts(ms, tz) {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
+  const p = Object.fromEntries(dtf.formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  const hour = Number(p.hour) % 24
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), H: hour, M: Number(p.minute), S: Number(p.second) }
+}
+
+/** 当地 (y,m,d,H,M) → UTC 毫秒（两次逼近，兼容 DST） */
+function localToUtc(y, m, d, H, M, tz) {
+  const guess = Date.UTC(y, m - 1, d, H, M, 0)
+  let ms = guess
+  for (let i = 0; i < 3; i += 1) {
+    const p = zonedParts(ms, tz)
+    const asUtc = Date.UTC(p.y, p.m - 1, p.d, p.H, p.M, p.S)
+    const want = Date.UTC(y, m - 1, d, H, M, 0)
+    const diff = want - asUtc
+    if (diff === 0) break
+    ms += diff
+  }
+  return ms
+}
+
+/** 当地日期所在周的星期一（Gregorian，周一为周首） */
+function mondayOf(y, m, d) {
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()   // 0=Sun
+  const back = (dow + 6) % 7                                // Mon=0 … Sun=6
+  const base = new Date(Date.UTC(y, m - 1, d) - back * 86400000)
+  return { y: base.getUTCFullYear(), m: base.getUTCMonth() + 1, d: base.getUTCDate() }
+}
+
+/** 周窗：weeksAgo=0 本周, 1 上周, -1 下周；返回左闭右开 [startMs, endMs) */
+export function weekWindow(weeksAgo, { now = new Date(), timezone } = {}) {
+  const p = zonedParts(now.getTime(), timezone)
+  const mon = mondayOf(p.y, p.m, p.d)
+  const shiftDays = -7 * weeksAgo
+  const monShifted = new Date(Date.UTC(mon.y, mon.m - 1, mon.d) + shiftDays * 86400000)
+  const my = monShifted.getUTCFullYear(), mm = monShifted.getUTCMonth() + 1, md = monShifted.getUTCDate()
+  const next = new Date(Date.UTC(my, mm - 1, md) + 7 * 86400000)
+  const startMs = localToUtc(my, mm, md, 0, 0, timezone)
+  const endMs = localToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timezone)
+  return { startMs, endMs, localStart: { y: my, m: mm, d: md }, hours: (endMs - startMs) / 3600000 }
+}
 
 // 钟点单元（W7）：数字字面 → 24h 读法集合
 const HOUR_UNITS = {
@@ -28,7 +85,6 @@ const DAY_OFFSETS = { 前天: -2, 昨天: -1, 昨日: -1, 今天: 0, 今日: 0, 
 const UNIMPLEMENTED_FAMILY_RES = [
   { family: 'W1', re: /(今年|去年)/ },
   { family: 'W2', re: /(本月|上月|下月|\d{1,2}\s*月)/ },
-  { family: 'W5', re: /(本周|这周|上周|下周|上个星期|下个星期)/ },
   { family: 'W6', re: /(\d{4}\s*年)/ },
 ]
 
@@ -68,7 +124,7 @@ const DAY_MS = 24 * HOUR_MS
  *   notes:string[]
  * }}
  */
-export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian' } = {}) {
+export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian', timezone = null } = {}) {
   const raw = String(text ?? '')
   const notes = []
   const empty = (status, extra = {}) => ({
@@ -78,6 +134,40 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
   })
 
   if (!raw.trim()) return empty(WINDOW_STATUS.UNPARSABLE)
+
+  // 先取钟点单元：含双钟点的复合表达（如「本周一凌晨零点到一点」）优先按 W7 处理，
+  // 不得被其中的周词抢先判成 W5（否则会丢钟点信息）。
+  const unitsEarly = extractHours(raw)
+
+  // ── W5 周窗（切片 B）：本周 / 上周 / 下周（仅当不含双钟点时）
+  const weekHit = unitsEarly.length === 2 ? null : raw.match(/(本周|这周|上周|下周)/)
+  if (weekHit) {
+    if (timezone === undefined || timezone === null || String(timezone).trim() === '') {
+      notes.push('周窗必须绑定 timezone；未提供时不得伪造归一化结果（§8.1③ / §11.4）')
+      return empty(WINDOW_STATUS.TIMEZONE_MISSING, { family: 'W5' })
+    }
+    if (!tzValid(timezone)) {
+      notes.push(`timezone 非法：${timezone}`)
+      return empty(WINDOW_STATUS.TIMEZONE_INVALID, { family: 'W5' })
+    }
+    const weeksAgo = weekHit[1] === '上周' ? 1 : (weekHit[1] === '下周' ? -1 : 0)
+    const w = weekWindow(weeksAgo, { now, timezone })
+    notes.push(
+      `周窗「${weekHit[1]}」→ 周一 00:00 至下周一 00:00（左闭右开）`,
+      `timezone=${timezone}；calendar_rule=${calendarRule}`,
+      `实际长度 ${w.hours} 小时（不假定 168h；DST 周可能为 167/169）`,
+    )
+    return {
+      raw, family: 'W5', status: WINDOW_STATUS.OK,
+      candidates: [{ startMs: w.startMs, endMs: w.endMs }],
+      interval_constructible: true,
+      boundary: { left: new Date(w.startMs).toISOString(), right: new Date(w.endMs).toISOString() },
+      precision: { left: 'date', right: 'date', aggregate: 'date' },   // §13.1：周展开后 precision=date
+      normalized: true, n1: true, n4: true,
+      timezone, calendarRule, hours: w.hours,
+      notes,
+    }
+  }
 
   // ── W8 相对日（优先：短词、无歧义）
   for (const [token, off] of Object.entries(DAY_OFFSETS)) {

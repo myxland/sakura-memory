@@ -62,9 +62,9 @@ T('W7 三钟点 → 未实现（不静默截断）', () => {
 }, true)
 
 // ── 未实现族必须显式
-T('W5 本周 → family_not_implemented（切片 B 才做）', () => {
+T('W5 本周（切片 B 已实现，但未传 timezone）→ timezone_missing', () => {
   const r = parseWindow('本周', { now: NOW })
-  return { st: r.status, fam: r.unsupportedFamily, ok: r.status === WINDOW_STATUS.FAMILY_NOT_IMPLEMENTED && r.unsupportedFamily === 'W5' }
+  return { st: r.status, ok: r.status === WINDOW_STATUS.TIMEZONE_MISSING && r.unsupportedFamily === undefined }
 }, true)
 
 T('W6 2026 年 → family_not_implemented', () => {
