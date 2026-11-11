@@ -31,6 +31,8 @@ const ASSERTS = [
   "| K7-01 | must=[false] | must_not=[true] |",
 ].join('\n')
 
+const SUM = '分区：11 + 4 + 15 = 30'
+
 const CC_SRC = `${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}`
 
 const CC_OK = `${fence}candidate_counts
@@ -123,6 +125,14 @@ const CASES = [
     body: ASSERTS.replace('| K2-06 | must=[false] | must_not=[true] |', '| K2-06 | must=[false] | must_not=[false] |') + CC_OK,
     expectRed: ['G5-4'],
   },
+
+  {
+    file: 'bad14-no-sum.md',
+    why: 'G5-3：草案无任何求和式 → 必须红（不得以删除求和式绕过）',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC,
+    expectRed: ['G5-3'],
+    noSum: true,
+  },
   {
     file: 'good.md',
     why: '对照组：全部正确',
@@ -142,6 +152,8 @@ for (const c of CASES) {
   if (c.file !== 'bad6-missing-assert.md' && !_body.includes('must=[')) _body += '\n\n' + ASSERTS
   // 未提供来源块的用例统一补 CC_SRC（bad10 例外：它本身就要"缺来源"）
   if (c.file !== 'bad10-no-source.md' && !_body.includes('candidate_counts_source')) _body += '\n\n' + CC_SRC
+  // 未出现求和式的用例统一补一条成立的求和式（bad1 例外：它本身要错）
+  if (!c.noSum && c.file !== 'bad1-arith.md' && !/\d+\s*\+\s*\d+\s*=\s*\d+/.test(_body)) _body += '\n\n' + SUM
   fs.writeFileSync(p, _body, 'utf8')
   let exit = 0
   let out = ''

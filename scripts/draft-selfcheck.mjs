@@ -92,11 +92,19 @@ function main() {
   })
 
   // ③ 算术正确
+  // ③ 算术正确（G5-3 加固：必须存在求和式；支持任意项数；逐式校验）
   check('G5-3', '③ 算术正确（arithmetic_consistency）', () => {
-    const m = [...draft.matchAll(/(\d+)\s*[+＋]\s*(\d+)\s*[+＋]\s*(\d+)\s*=\s*(\d+)/g)]
-    if (!m.length) return { ok: true, detail: '草案无三项求和式（跳过）' }
-    const bad = m.map((x) => ({ e: x[0], l: +x[1] + +x[2] + +x[3], r: +x[4] })).filter((x) => x.l !== x.r)
-    return { ok: !bad.length, detail: bad.length ? bad.map((b) => `${b.e} → 实=${b.l}`).join('; ') : `核 ${m.length} 处，全部成立` }
+    // 匹配 "a + b [+ c ...] = d"，项数 ≥ 2
+    const sums = [...draft.matchAll(/(\d+)\s*[+＋]\s*(\d+(?:\s*[+＋]\s*\d+)*)\s*=\s*(\d+)/g)]
+      .map((m) => ({ expr: m[0].trim(), terms: [Number(m[1]), ...m[2].split(/\s*[+＋]\s*/).map(Number)], rhs: Number(m[3]) }))
+    if (sums.length === 0) {
+      return { ok: false, detail: '草案未出现任何求和式 —— G5-3 要求存在且可校验（不得以删除求和式绕过）' }
+    }
+    const bad = sums.filter((x) => x.terms.reduce((p, c) => p + c, 0) !== x.rhs)
+    return {
+      ok: bad.length === 0,
+      detail: bad.length ? bad.map((x) => `${x.expr}（实=${x.terms.reduce((p, c) => p + c, 0)}）`).join('; ') : `核 ${sums.length} 处求和（项数 ${[...new Set(sums.map((x) => x.terms.length))].join('/')}），全部成立`,
+    }
   })
 
   // ④ 断言存在：草案声明的 must=[x] 必须与夹具实值一致
