@@ -98,6 +98,27 @@ function analyze(text) {
 }
 
 const targets = ['K7-01', 'K2-01', 'K4-01', 'K2-03', 'K2-05']
+
+// P2：把"规则覆盖"从注释变成**可执行声明**（`node scripts/a5-recompute.mjs --coverage` 输出 JSON）
+if (process.argv.includes('--coverage')) {
+  console.log(JSON.stringify({
+    script: 'a5-recompute.mjs',
+    rules_implemented: SCRIPT_RULE_COVERAGE,
+    counted_side_per_case: Object.fromEntries(targets.map((id) => {
+      const c = cases.find((x) => x.case_id === id) ?? {}
+      const pick = (t) => {
+        const r = analyze(t)
+        return r.units.length > 0 ? { side: r.units.length === 2 ? 'W7-hour-pair' : 'other', units: r.units } : null
+      }
+      const a = pick(c.inputs?.claimScope?.window?.raw_text)
+      const b = pick(c.inputs?.time?.memoryWindow?.raw_text)
+      return [id, a ?? b ?? null]
+    })),
+    unimplemented_families: ['W1', 'W2', 'W5', 'W6', 'W8'],
+  }, null, 2))
+  process.exit(0)
+}
+
 const out = []
 for (const id of targets) {
   const c = cases.find((x) => x.case_id === id)

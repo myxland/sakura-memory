@@ -59,7 +59,12 @@ function main() {
     }
     if (!claims.length) return { ok: true, detail: '未出现带定位的"逐字采用"声明（跳过）' }
     if (!sourceRel) return { ok: false, detail: `出现 ${claims.length} 处带定位声明，但未提供 --source=<上游文件>` }
-    const src = fs.readFileSync(path.resolve(ROOT, sourceRel), 'utf8').split('\n')
+    // P2：上游路径必须落在仓库根内（防止 --source 指到任意外部文件）
+    const srcAbs = path.resolve(ROOT, sourceRel)
+    if (srcAbs !== ROOT && !srcAbs.startsWith(ROOT + path.sep)) {
+      return { ok: false, detail: `--source 路径越出仓库根：${sourceRel}（信任前提：只允许读取仓库内文件）` }
+    }
+    const src = fs.readFileSync(srcAbs, 'utf8').split('\n')
     const bad = []
     for (const c of claims) {
       const at = src[c.line - 1]
