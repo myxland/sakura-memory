@@ -51,27 +51,29 @@ function main() {
     return { ok: !bad.length, detail: bad.length ? bad.join(' | ') : `核 ${claims.length} 处，源=${sourceRel} 逐字一致` }
   })
 
-  // ② 数字可复现：草案中出现的"候选数/计数"声明必须能在本次运行中被独立复现
+  // ② 数字可复现（Q-73：改为解析专用机器可读块，不再靠表格正则）
   check('G5-2', '② 数字可复现（numeric_reproducibility）', () => {
     const combo = (ss, es) => ss.flatMap((s) => es.filter((e) => s < e).map((e) => `${s}-${e}`))
     const reproducible = {
       'K7-01': combo([15, 3], [16, 4]),
       'K2-01': combo([10, 22], [11, 23]),
       'K4-01': combo([10, 22], [11, 23]),
-      'K2-03': combo([0], [1, 13]),   // 零点单值 × 一点{01,13} ⟹ |C|=2（v7复审 P-3）
-      'K2-05': combo([0], [1, 13]),   // 同上（B 侧）
+      'K2-03': combo([0], [1, 13]),
+      'K2-05': combo([0], [1, 13]),
     }
-    const claims = [...draft.matchAll(/\|?\s*`?(K[0-9]-[0-9]{2})`?[^\n|]*\|\s*\*{0,2}(\d+)\*{0,2}\s*\|/g)]
-      .map((m) => ({ id: m[1], claimed: +m[2] }))
-      .filter((c) => reproducible[c.id])
-    if (!claims.length) return { ok: true, detail: '草案未出现可与组合规则对账的候选数（跳过）' }
-    const bad = claims.filter((c) => reproducible[c.id].length !== c.claimed)
-    return {
-      ok: !bad.length,
-      detail: bad.length
-        ? bad.map((b) => `${b.id}: 草案=${b.claimed} 复现=${reproducible[b.id].length}(${reproducible[b.id].join(',')})`).join('; ')
-        : claims.map((c) => `${c.id}=${c.claimed}✓(${reproducible[c.id].length})`).join(' '),
+    const m = draft.match(/```candidate_counts\n([\s\S]*?)```/)
+    if (!m) return { ok: false, detail: '草案缺少 ```candidate_counts 机器可读块 —— 候选数无法复现（不得以表格代替）' }
+    const claims = m[1].split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const mm = l.match(/^([A-Z0-9-]+):\s*(\d+)$/)
+      return mm ? { id: mm[1], claimed: +mm[2] } : { id: l, claimed: NaN }
+    })
+    const bad = []
+    for (const c of claims) {
+      if (!reproducible[c.id]) { bad.push(`${c.id}: 无可复现规则（不得自行声明）`); continue }
+      if (Number.isNaN(c.claimed)) { bad.push(`${c.id}: 格式错`); continue }
+      if (reproducible[c.id].length !== c.claimed) bad.push(`${c.id}: 草案=${c.claimed} 复现=${reproducible[c.id].length}`)
     }
+    return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : `核 ${claims.length} 条，全部可复现` }
   })
 
   // ③ 算术正确

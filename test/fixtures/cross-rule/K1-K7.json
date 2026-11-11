@@ -799,7 +799,6 @@
           "evidence": "§13.1：本侧 |C|=2 >= 1 ⟹ ic=true"
         }
       ],
-      "structural_diff_note": "Q-67：本次落盘因重新序列化导致整文件行数变化（+11648 字节）；变更证据以【结构 diff 恰 6 处】为准（v8 复审已独立核验：cases[3]、cases[5] 各 3 项，侧别与新值均正确）。",
       "not_changed": [
         "start",
         "end",
@@ -810,7 +809,17 @@
         "X9-X12",
         "core"
       ],
-      "q70_note": "Q-70：补 interval_constructible，消除「|C|>=1 但字段 undefined」的消费方歧义；取值由 §13.1 唯一确定。"
+      "q70_note": "Q-70：补 interval_constructible，消除「|C|>=1 但字段 undefined」的消费方歧义；取值由 §13.1 唯一确定。",
+      "after_sha256": "e95481433c89a39e956b9229fd7a384644aaba52a387f299085d8acec845cd6d",
+      "after_sha256_note": "after_sha256 为写入本字段前一刻的文件哈希；重算见 docs/H-8-7-I-cal-2-规则修订草案-v10.md §二",
+      "structural_diff_note_moved": "已移至 meta.structural_diff_note（Q-75）"
+    },
+    "structural_diff_note": {
+      "measured_at": "v9 复审",
+      "diff_vs_snapshot": "11 处（A-5 的 6 处 + Q-70 的 4 项 interval_constructible + 1 个 meta.a5_adjustment_log 块）",
+      "bytes_before": 177355,
+      "bytes_after": 192483,
+      "evidence_rule": "结构 diff 作变更证据；审计证据由 before_sha256 + after_sha256 承担"
     }
   },
   "cases": [
