@@ -16,20 +16,45 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
+
+/** A-5：命令执行三态 —— 成功有输出 / 成功无输出 / 失败，绝不把失败折叠成空串 */
+export function run(cmd, argv, cwd) {
+  try {
+    const out = execFileSync(cmd, argv, { cwd, encoding: 'utf8' })
+    return { ok: true, code: 0, out: out.trim(), err: '' }
+  } catch (e) {
+    const code = typeof e.status === 'number' ? e.status : (e.code === 'ENOENT' ? 127 : 1)
+    return { ok: false, code, out: String(e.stdout ?? '').trim(), err: String(e.stderr ?? e.message ?? '').trim() }
+  }
+}
+
+/** A-5：Git 状态三态（clean / dirty / unknown），禁止把 unknown 折叠成 clean */
+export function probeGit(root, gitBin = 'git') {
+  const r = run(gitBin, ['status', '--porcelain'], root)
+  if (!r.ok) return { git_status: 'unknown', worktree_clean: null, exit_code: r.code, error: r.err.slice(0, 200) }
+  return { git_status: r.out === '' ? 'clean' : 'dirty', worktree_clean: r.out === '', exit_code: 0, error: '' }
+}
+
+/** A-5：core diff 三态（empty / non_empty / unknown） */
+export function probeCoreDiff(root, base = 'c661abe', gitBin = 'git') {
+  const r = run(gitBin, ['diff', '--stat', base, 'HEAD', '--', 'core'], root)
+  if (!r.ok) return { state: 'unknown', exit_code: r.code, error: r.err.slice(0, 200) }
+  return { state: r.out === '' ? 'empty' : 'non_empty', exit_code: 0, error: '' }
+}
+
 const IS_MAIN = (() => {
   try { return process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url)) } catch { return false }
 })()
 
 if (IS_MAIN) {
   const ROOT = path.resolve(import.meta.dirname, '..')
+
   const args = process.argv.slice(2)
   const doRun = args.includes('--run')
   const outArg = (args.find((a) => a.startsWith('--out=')) ?? '').slice('--out='.length)
   const outPath = path.resolve(ROOT, outArg || `docs/冻结证据包-${new Date().toISOString().slice(0, 10)}.md`)
 
-  const sh = (cmd, argv) => {
-    try { return execFileSync(cmd, argv, { cwd: ROOT, encoding: 'utf8' }).trim() } catch { return '' }
-  }
+  const sh = (cmd, argv) => run(cmd, argv, ROOT)
   const sha = (rel) => {
     const abs = path.resolve(ROOT, rel)
     if (!fs.existsSync(abs)) return '(missing)'
@@ -49,9 +74,11 @@ if (IS_MAIN) {
 
   const commit = sh('git', ['rev-parse', 'HEAD'])
   const branch = sh('git', ['rev-parse', '--abbrev-ref', 'HEAD'])
-  const status = sh('git', ['status', '--porcelain'])
-  const clean = status === ''
-  const coreDiff = sh('git', ['diff', '--stat', 'c661abe', 'HEAD', '--', 'core'])
+  const gitProbe = probeGit(ROOT)
+  const status = gitProbe.git_status === 'clean' ? '' : (gitProbe.git_status === 'dirty' ? (sh('git', ['status', '--porcelain']).out || '(dirty)') : 'UNKNOWN')
+  const clean = gitProbe.worktree_clean
+  const coreProbe = probeCoreDiff(ROOT)
+  const coreDiff = coreProbe.state === 'empty' ? '' : (coreProbe.state === 'non_empty' ? 'NON-EMPTY' : 'UNKNOWN')
 
   const designDocs = ['docs/规则层四项能力-接口与数据模型设计-v1.md', 'docs/关联性标注规范-修订v3.md', 'docs/三态判定-接口与迁移方案-v1.md']
   const fixtures = [...list('test/fixtures/cross-rule', (n) => n.endsWith('.json')), ...list('test/fixtures', (n) => n.endsWith('.json'))]
@@ -68,9 +95,11 @@ if (IS_MAIN) {
   lines.push('## 一、仓库状态', '', '```yaml')
   lines.push(`commit: ${commit}`)
   lines.push(`branch: ${branch}`)
-  lines.push(`worktree_clean: ${clean}`)
+  lines.push(`git_status: ${gitProbe.git_status}`)
+  lines.push(`worktree_clean: ${clean === null ? 'null（unknown，命令失败）' : clean}`)
+  if (gitProbe.git_status === 'unknown') lines.push(`git_error: "${gitProbe.error.replace(/"/g, "'")}" (exit ${gitProbe.exit_code})`)
   if (!clean) { lines.push('dirty_paths:'); status.split('\n').slice(0, 20).forEach((l) => lines.push(`  - "${l.replace(/"/g, '')}"`)) }
-  lines.push(`core_diff_vs_c661abe: ${coreDiff === '' ? 'empty（零改动）' : 'NON-EMPTY'}`)
+  lines.push(`core_diff_vs_c661abe: ${coreProbe.state}${coreProbe.state === 'unknown' ? ` (exit ${coreProbe.exit_code}: ${coreProbe.error.replace(/"/g, "'")})` : ''}`)
   lines.push('```', '')
 
   const table = (title, rows) => {
