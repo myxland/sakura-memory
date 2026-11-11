@@ -101,9 +101,11 @@
         "basis": "§13.1（含表与四条补充）"
       },
       {
-        "id": "I-cal-2",
-        "rule": "当**参与比较的两侧窗口都按公历日历规则展开**（如两侧均来自『本周 / 上周 / 本周日 / 昨天』）时，比较结果的 `calendar_rule` = `gregorian`，`timezone` = 两侧共同时区，`normalized` = true，`basis` = `normalized_relative`。本文件 7 条 calendar_rule 断言全部满足此前提，故无争议。",
-        "basis": "§13.2（gregorian = 时间窗按公历日历规则构造）+ §8.1③（相对时间三件套齐备 → normalized: true）+ §9.2（basis = 来源）"
+        "id": "I-cal-2'",
+        "rule": "【I-cal-2'】`calendar_rule` 与 `normalized` 的职责分离：\n\n1. `calendar_rule` 只声明该时间表达按哪套日历规则展开，并规定周 / 日边界的日历算法。取值按 §13.7①：日历展开（日 / 周 / 月等相对表达）→ `gregorian`；显式绝对时间点（无展开）→ `null`。`calendar_rule` 是 `normalized` 的必要条件之一（§8.1③ 三件套），不是充分条件。\n\n2. 层级：`normalized` 先在窗口层判定（`normalized_A` / `normalized_B`），比较结果由两者聚合：`normalized = normalized_A ∧ normalized_B`（任一侧非 true → 比较结果非 true）。窗口层写入 `inputs.*.window.normalized` 或 `inputs.*.window.relative_time_basis.normalized`；比较层写入 `expected.must.normalized`。两层不得混写；窗口层字段缺失 = 该层未记录判定，不等于 true。\n\n3. 窗口层 `normalized_X = true` 的判据（全部满足才成立，逐项可核）：\n   a. 唯一性：在该窗口适用的已定义构造规则下，`start` / `end` 的候选取值集合恰有 1 个元素，且满足 `start < end`（倒置窗、0 个合法候选、≥2 个互斥候选均不满足）；\n   b. 构造只使用下列封闭清单内的规则：\n      W1 年 / 月 / 日表达 → 当地整日 / 整月半开区间（§13.1 表行 1–3、§8.1②）；\n      W2 周表达（本周 / 上周 / 下周 / 本周日…）→ 当地周区间 [周一 00:00, 下周一 00:00)，跨 DST 按当地日历边界（§12.3、§13.2）；\n      W3 整小时表达作为窗口 → [H:00, H+1:00)（§10.1、§13.1 表行 4）；\n      W4 单独构成整个窗口的时间点 → 该单位的最小半开区间（§13.8⑤、§13.9）；W4 只用于窗口级单点，不得用于区间端点；\n      W5 秒级 / 毫秒级 → 对应半开区间（§13.1 表行 5/6）；\n      W6 显式带偏移的绝对时刻 → 直接取值（§13.7①）；\n      W7 区间端点的取值 = 该端点表达的时刻值，且该表达须含足以定值的 AM/PM 信息（24 小时制，或已定义的 daypart 规则）。\n      清单之外一律视为\"无已定义构造规则\"，不得用于定值，包括：日内时段词 → 小时的映射（`上午 / 下午 / 晚上 / 凌晨` 的取值域、12:00 与 18:00 归属）、时段词跨「到」的分布、边界级 `daypart` 字段；\n   c. 可解析：`start` / `end` 在绝对时间轴上唯一可解析（本地时刻 + 时区 → 唯一 UTC 时刻）；DST 不存在的本地时刻与重复的本地时刻均不满足；\n   d. 三件套：相对表达须按 §8.1③ 齐备 reference_time / timezone / calendar_rule；显式绝对时刻按 §13.7① 取 `calendar_rule = null` 并视为齐备；\n   e. 无未定义的边界语义参与定值。不改变端点取值的冗余时段词（如 `凌晨零点` 中的 `凌晨`）不计入 3.b 的\"构造所依赖的语义单元\"，该判定须写入 `precision_basis`。\n\n4. 窗口层 `normalized_X = false` 的判据（只允许下列情形，不得扩张）：\n   a. 3.a–3.e 任一项不满足（须在 `fact_basis` 写明是哪一项）；\n   b. §8.1③ 三件套缺项；\n   c. 已有权威依据（人类裁决或设计条文）认定为未成功归一化。\n   说明：K2-01 / K2-02 / K2-06 / K4-01 / K7-01 的 `false` 属 4.a / 4.b 的可核实例，不再表述为\"个案裁决\"；H-7 的裁决内容保留为历史记录（`normalized_semantics: closed_by_H7`），不作为推导来源。\n\n5. `unknown`：`normalized` 的值域现为 `boolean`（§13.2 / §9.2）。在人类批准扩展为 `true｜false｜unknown` 之前，本条不得输出 `unknown`，也不得以 `unknown` 构造样本。若获批，其判据为\"合法候选构造集合 ≥ 2 且设计未裁定\"，与 4 的 `false`（合法候选集合 = 0，或三件套缺项）互斥。\n\n6. 三层分离（可执行形式）：\n   - `precision` 只由边界表达精度决定（§13.8 / §13.9），不参与 3.a–3.e，不得由 `normalized` 或 `interval_constructible` 反推；\n   - `interval_constructible = false` 不自动给出 `normalized = false`：只有 3.a–3.e 的具体某项不满足时才成立；\n   - 判定顺序固定：`precision`（元数据）→ `interval_constructible`（能否构造）→ `normalized`（3 / 4 / 5）→ `relation`（区间比较）；禁止跳层反推，尤其禁止 `relation = unknown → normalized = false` 与 `precision = unknown → normalized = false`。\n\n7. 保留条款：本规则不覆盖 `calendar_rule` / `timezone` / `basis` 的取值；三者按 §13.2、§13.7①、§11.4、§9.2 判定。`basis = normalized_relative` 与 `normalized = false` 可以并存（K7-01 为既有样本）。",
+        "basis": "docs/H-8-7-独立审查意见.md §4.1（逐字采用）+ 人类 A-1 条件预授权",
+        "supersedes": "I-cal-2",
+        "replaced_at": "2026-11-11"
       },
       {
         "id": "I-basis-same-source",
@@ -797,6 +799,41 @@
           "old": null,
           "new": true,
           "evidence": "§13.1：本侧 |C|=2 >= 1 ⟹ ic=true"
+        },
+        {
+          "case_id": "K2-01",
+          "path": "inputs.time.memoryWindow.interval_constructible",
+          "old": false,
+          "new": true,
+          "evidence": "§13.1 ic=|C|>=1；候选数见 adjudicated_exclusion.candidate_count（3/1/1/3/3）"
+        },
+        {
+          "case_id": "K2-02",
+          "path": "inputs.time.memoryWindow.interval_constructible",
+          "old": false,
+          "new": true,
+          "evidence": "§13.1 ic=|C|>=1；候选数见 adjudicated_exclusion.candidate_count（3/1/1/3/3）"
+        },
+        {
+          "case_id": "K2-06",
+          "path": "inputs.time.memoryWindow.interval_constructible",
+          "old": false,
+          "new": true,
+          "evidence": "§13.1 ic=|C|>=1；候选数见 adjudicated_exclusion.candidate_count（3/1/1/3/3）"
+        },
+        {
+          "case_id": "K4-01",
+          "path": "inputs.time.memoryWindow.interval_constructible",
+          "old": false,
+          "new": true,
+          "evidence": "§13.1 ic=|C|>=1；候选数见 adjudicated_exclusion.candidate_count（3/1/1/3/3）"
+        },
+        {
+          "case_id": "K7-01",
+          "path": "inputs.time.memoryWindow.interval_constructible",
+          "old": false,
+          "new": true,
+          "evidence": "§13.1 ic=|C|>=1；候选数见 adjudicated_exclusion.candidate_count（3/1/1/3/3）"
         }
       ],
       "not_changed": [
@@ -812,7 +849,27 @@
       "q70_note": "Q-70：补 interval_constructible，消除「|C|>=1 但字段 undefined」的消费方歧义；取值由 §13.1 唯一确定。",
       "after_sha256": "e95481433c89a39e956b9229fd7a384644aaba52a387f299085d8acec845cd6d",
       "after_sha256_note": "after_sha256 为写入本字段前一刻的文件哈希；重算见 docs/H-8-7-I-cal-2-规则修订草案-v10.md §二",
-      "structural_diff_note_moved": "已移至 meta.structural_diff_note（Q-75）"
+      "structural_diff_note_moved": "已移至 meta.structural_diff_note（Q-75）",
+      "landing": {
+        "A_1": {
+          "action": "replaced I-cal-2 -> I-cal-2'",
+          "verbatim_from": "docs/H-8-7-独立审查意见.md §4.1",
+          "chars": 2610
+        },
+        "A_2": {
+          "action": "five cases ic -> true",
+          "note": "逐条证据见 adjudicated_exclusion；非整批无差别替换"
+        },
+        "A_3": {
+          "action": "K7-01 updated",
+          "values": {
+            "candidate_count": 3,
+            "ic": true,
+            "normalized": false
+          }
+        },
+        "performed_at": "2026-11-11"
+      }
     },
     "structural_diff_note": {
       "measured_at": "v9 复审",
@@ -1102,7 +1159,7 @@
           "memoryWindow": {
             "start": null,
             "end": null,
-            "interval_constructible": false,
+            "interval_constructible": true,
             "start_authoritative": false,
             "end_authoritative": false,
             "precision": "hour",
@@ -1327,7 +1384,7 @@
           "memoryWindow": {
             "start": null,
             "end": null,
-            "interval_constructible": false,
+            "interval_constructible": true,
             "start_authoritative": false,
             "end_authoritative": false,
             "precision": "hour",
@@ -2096,7 +2153,7 @@
           "memoryWindow": {
             "start": null,
             "end": null,
-            "interval_constructible": false,
+            "interval_constructible": true,
             "start_authoritative": false,
             "end_authoritative": false,
             "precision": "hour",
@@ -2649,7 +2706,7 @@
           "memoryWindow": {
             "start": null,
             "end": null,
-            "interval_constructible": false,
+            "interval_constructible": true,
             "start_authoritative": false,
             "end_authoritative": false,
             "precision": "hour",
@@ -3187,7 +3244,7 @@
           "memoryWindow": {
             "start": null,
             "end": null,
-            "interval_constructible": false,
+            "interval_constructible": true,
             "start_authoritative": false,
             "end_authoritative": false,
             "precision": "hour",
