@@ -712,6 +712,76 @@
         "不运行判据": "PASS —— 本轮未执行 test/** 下任何 .mjs"
       },
       "self_check": "改动后 JSON.parse 全文件解析通过；与 docs/K1-K7-H3修订前快照-39558e91.json 做逐路径结构 diff：变更路径全部落在 5 条 case 与 meta.h3_adjustment_log / meta.i01_daypart.note；本轮未运行任何判据。"
+    },
+    "a5_adjustment_log": {
+      "revision": "A-5",
+      "authorized_by": "human",
+      "authorized_at": "2026-11-11",
+      "before_snapshot": "docs/K1-K7-A5修订前快照-c8b439a1.json",
+      "before_sha256": "c8b439a1d9a52d3e5be7cd65579915325fed1c9b4331269157abd61f8a8c4467",
+      "entries": [
+        {
+          "case_id": "K2-03",
+          "path": "inputs.claimScope.window.relative_time_basis.normalized",
+          "old": true,
+          "new": false,
+          "evidence": "v7复审 P-3：A 侧 |C|=2（00:00-01:00 / 00:00-13:00），N1 不满足 ⟹ normalized=false（依据只留 N1）"
+        },
+        {
+          "case_id": "K2-05",
+          "path": "inputs.time.memoryWindow.relative_time_basis.normalized",
+          "old": true,
+          "new": false,
+          "evidence": "v7复审 P-3：B 侧 |C|=2，N1 不满足 ⟹ normalized=false（依据只留 N1）"
+        },
+        {
+          "case_id": "K2-03",
+          "path": "expected.must.normalized",
+          "old": null,
+          "new": [
+            false
+          ],
+          "evidence": "A∧B、A=false ⟹ 比较级 false（抓 := B 实现）"
+        },
+        {
+          "case_id": "K2-03",
+          "path": "expected.must_not.normalized",
+          "old": null,
+          "new": [
+            true
+          ],
+          "evidence": "禁止实现返回 true"
+        },
+        {
+          "case_id": "K2-05",
+          "path": "expected.must.normalized",
+          "old": null,
+          "new": [
+            false
+          ],
+          "evidence": "同上"
+        },
+        {
+          "case_id": "K2-05",
+          "path": "expected.must_not.normalized",
+          "old": null,
+          "new": [
+            true
+          ],
+          "evidence": "同上"
+        }
+      ],
+      "structural_diff_note": "Q-67：本次落盘因重新序列化导致整文件行数变化（+11648 字节）；变更证据以【结构 diff 恰 6 处】为准（v8 复审已独立核验：cases[3]、cases[5] 各 3 项，侧别与新值均正确）。",
+      "not_changed": [
+        "start",
+        "end",
+        "candidates",
+        "单侧 |C|",
+        "其他 case",
+        "X1-X8",
+        "X9-X12",
+        "core"
+      ]
     }
   },
   "cases": [
