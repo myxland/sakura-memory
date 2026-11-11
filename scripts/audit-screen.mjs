@@ -11,15 +11,20 @@ import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
 const ROOT = process.cwd()
-const PACK = 'docs/冻结证据包-v1.5-2026-11-11.md'
+const argOf = (k, d) => {
+  const hit = process.argv.slice(2).find((a) => a.startsWith('--' + k + '='))
+  return hit ? hit.slice(k.length + 3) : d
+}
+const PACK = argOf('pack', 'docs/冻结证据包-v1.5-2026-11-11.md')
 const LEDGER = 'docs/错误履历.md'
 const FIXTURE = 'test/fixtures/cross-rule/K1-K7.json'
-const OUT = path.join(ROOT, 'docs/审计筛查报告.md')
+const OUT = path.isAbsolute(argOf('report', '')) ? argOf('report', '') : path.join(ROOT, argOf('report', 'docs/审计筛查报告.md'))
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, p))).digest('hex')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
-const rawLines = read(PACK).split('\n')
+const PACKABS = PACK.includes(':')||PACK.startsWith('/')?PACK:path.join(ROOT,PACK)
+const rawLines = fs.readFileSync(PACKABS,'utf8').split('\n')
 const CORRECTION_MARKERS = ['十三、证据口径更正']
 const QUOTE_MARKERS = ['原文写', '误写成', '冲突根源', '历史残留', '已删除', '旧行', '更正：']
 const correctionStart = rawLines.findIndex((l) => CORRECTION_MARKERS.some((m) => l.includes(m)))
@@ -35,18 +40,18 @@ const push = (id, name, ok, detail) => res.push({ id, name, ok, detail })
 // ① 数值一致性
 {
   const STALE = [
-    { re: /42\s*\/\s*44/g, why: '旧口径 42/44（真实 40/44）' },
-    { re: /静态上界\s*41\s*\/\s*44/g, why: '被证伪的静态上界' },
-    { re: /11\s*\+\s*3\s*\+\s*15/g, why: '错误算术' },
-    { re: /13\s*\+\s*2\s*\+\s*15/g, why: '幻影样本分区' },
-    { re: /仅\s*6\s*处|\+\s*11648/g, why: '过期 diff 统计' },
-    { re: /C4_judges_for_cross_rule_fixtures:\s*not_implemented_not_run/g, why: 'C4 陈旧状态' },
+    { re: /42\s*\/\s*44/, why: '旧口径 42/44（真实 40/44）' },
+    { re: /静态上界\s*41\s*\/\s*44/, why: '被证伪的静态上界' },
+    { re: /11\s*\+\s*3\s*\+\s*15/, why: '错误算术' },
+    { re: /13\s*\+\s*2\s*\+\s*15/, why: '幻影样本分区' },
+    { re: /仅\s*6\s*处|\+\s*11648/, why: '过期 diff 统计' },
+    { re: /C4_judges_for_cross_rule_fixtures:\s*not_implemented_not_run/, why: 'C4 陈旧状态' },
   ]
   const hits = []
   rawLines.forEach((ln, i) => {
     if (i >= (correctionStart > 0 ? correctionStart : rawLines.length)) return
     if (isQuote(ln)) return
-    for (const s of STALE) if (s.re.test(ln)) hits.push({ line: i + 1, why: s.why, text: ln.trim().slice(0, 80) })
+    for (const st of STALE) { st.re.lastIndex = 0; if (st.re.test(ln)) hits.push({ line: i + 1, why: st.why, text: ln.trim().slice(0, 80) }) }
   })
   push('V1', '① 数值一致性', hits.length === 0, hits.length ? JSON.stringify(hits) : '0 命中（已排除更正/引述行）')
 }
@@ -128,3 +133,5 @@ L.push('## 5. 边界声明', '', '- 只读；未执行 G5、未跑测试、未�
 fs.writeFileSync(OUT, L.join('\n'), 'utf8')
 console.log('筛查报告：', path.relative(ROOT, OUT), `｜检查 ${res.length}：PASS ${res.length - fail.length} / FAIL ${fail.length}`)
 for (const r of fail) console.log('❌', r.id, '→', String(r.detail).slice(0, 150))
+// B-1 自测暴露的补充缺陷：脚本此前无退出码，失败也不报错
+process.exit(fail.length ? 1 : 0)
