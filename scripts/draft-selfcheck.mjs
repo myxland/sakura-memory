@@ -99,9 +99,13 @@ function main() {
     const actual = new Map()
     try {
       const out = execFileSync('node', ['scripts/a5-recompute.mjs'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 })
+      // 取"真实计算"的一侧：候选为占位符（<whole-window …>）的一侧不计
+      const realSide = (x) => x && typeof x.count === 'number' && Array.isArray(x.candidates)
+        && x.candidates.length > 0 && !String(x.candidates[0]).startsWith('<')
       for (const r of JSON.parse(out)) {
-        const cnt = r?.A?.count ?? r?.B?.count
-        if (r?.case && typeof cnt === 'number') actual.set(r.case, cnt)
+        if (!r?.case) continue
+        if (realSide(r.A)) actual.set(r.case, r.A.count)
+        else if (realSide(r.B)) actual.set(r.case, r.B.count)
       }
     } catch (e) {
       return { ok: false, detail: `来源命令执行失败：${String(e.message).slice(0, 120)}` }

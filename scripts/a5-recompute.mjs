@@ -92,7 +92,7 @@ function analyze(text) {
   }
 }
 
-const targets = ['K2-03', 'K2-05']
+const targets = ['K7-01', 'K2-01', 'K4-01', 'K2-03', 'K2-05']
 const out = []
 for (const id of targets) {
   const c = cases.find((x) => x.case_id === id)
