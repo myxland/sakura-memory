@@ -161,6 +161,8 @@ export const UNCERTAIN_REASON = Object.freeze({
   UNRESOLVED_CONTRADICTION: 'unresolved_contradiction',
   SOURCE_UNCERTAIN: 'source_uncertain',
   INSUFFICIENT_EVIDENCE: 'insufficient_evidence',
+  TIME_WINDOW_MISMATCH: 'time_window_mismatch',   // R1-15：方向/词面均一致，但相对时间窗互斥
+  CONTENT_INCOMPLETE: 'content_incomplete',       // R3-14：内容完整性/事实身份无法确认（A-100 情形③）
 })
 
 /** 实验参数（A-1）：lo/hi **不批准任何具体数值**，这里只给占位默认，改名不得当正式阈值 */
@@ -182,7 +184,8 @@ export const RELEVANCE_UPPER_BOUND_EXPERIMENTAL = 0.6
 export function directionOf(text) {
   const s = String(text ?? '')
   // 优先匹配"A 陪 B"结构；A/B 用代词或"他/她/我/你"
-  const m = s.match(/(我|她|他|你|对方)\s*陪\s*(我|她|他|你|对方)/)
+  // R1-09（1.7.1）：施事可带状语（"我每天都陪她" / "他很少陪她"）—— 主体与动词之间允许少量修饰词
+  const m = s.match(/(我|她|他|你|对方)[^，。；、,;！？!?\s]{0,6}陪(我|她|他|你|对方)/)
   if (m) return { from: m[1], to: m[2] }
   if (/(陪我|陪她|陪他)/.test(s)) return { from: null, to: s.includes('陪我') ? '我' : (s.includes('陪她') ? '她' : '他') }
   if (/(我陪|她陪|他陪)/.test(s)) return { from: s.includes('我陪') ? '我' : (s.includes('她陪') ? '她' : '他'), to: null }
@@ -197,7 +200,19 @@ export function directionRelation(claimText, memoryText) {
   if (same) return { verdict: 'same', claim: a, memory: b }
   // 主体/客体互换 = 明确相反
   const swapped = a.from === b.to && a.to === b.from
-  return { verdict: swapped ? 'conflict' : 'unknown', claim: a, memory: b }
+  // R1-13（A-148 ① + B-63）：**被否定**的互换（"她没有陪我去"）不是反向陈述 ——
+  // 否定说明该行为没发生，方向关系无法可靠判断，不得因命中否定词就判 opposite。
+  if (swapped) {
+    const negatedSwap = /(没|没有|未|不|别|从未|从没).{0,4}陪/.test(String(memoryText ?? ''))
+    if (negatedSwap) return { verdict: 'missing', claim: a, memory: b, why: 'negated_swap' }
+    return { verdict: 'conflict', claim: a, memory: b }
+  }
+  // R1-09：施事不同（他 vs 我）→ 该证据不是对**同一主体的同一行为**的陈述 →
+  // 既不 same（1.7.1 要求同一施事），也不 conflict（不是相反，见 A-150 ①）→ missing
+  if (a.from && b.from && a.from !== b.from && a.to === b.to) {
+    return { verdict: 'missing', claim: a, memory: b, why: 'subject_mismatch' }
+  }
+  return { verdict: 'unknown', claim: a, memory: b }
 }
 
 /** 主张作用域是否覆盖证据 domain（有界主张才检查） */
@@ -221,6 +236,23 @@ export function fragmentsOf(text) {
 const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并没有|毫无|没做|没去|没给|一次都没|一次也没有|零次|很少|不太|不怎么|不常|几乎不|并不|并非|并未|谈不上|算不上|不能算|不喜欢|不爱|不想|不愿|不会|不敢|不去|不陪|不帮|不觉得|不能|偶尔才)/
 // "难得"不批准为**无条件**否定标记（可表"罕见"，也可表"难能可贵"）→ 只在同时出现频率词时才作候选
 const WEAK_FREQ_RE = /(难得)/
+
+/** R1-15（B-54 + 1.9.1 S2）：相对时间词 → 互斥时段标记。
+ *  只在两侧都出现**互斥**时段时才判冲突；任一侧无时间词则不判（保守）。 */
+const PERIOD_TOKENS = [
+  { token: 'day_before_yesterday', re: /(前天)/ },
+  { token: 'yesterday', re: /(昨天|昨日)/ },
+  { token: 'today', re: /(今天|今日|今晚|今早)/ },
+  { token: 'tomorrow', re: /(明天|明日)/ },
+  { token: 'last_week', re: /(上周|上个星期|上星期)/ },
+  { token: 'this_week', re: /(本周|这周|这个星期|这星期)/ },
+  { token: 'next_week', re: /(下周|下个星期|下星期)/ },
+]
+export function periodTokenOf(text) {
+  const t = String(text ?? '')
+  for (const { token, re } of PERIOD_TOKENS) if (re.test(t)) return token
+  return null
+}
 
 /** 否定作用域检查：命中词表只是候选，还要看否定**作用**在什么上面（人类要求） */
 export function negationScopeVerdict(claimText, fragment, wholeText = fragment) {
@@ -353,6 +385,7 @@ function evaluateRefRaw(db, claimText, memoryId, {
   claimScope = null,
   contextCategory = null,
   sourceReliability = null,
+  contentCompleteness = null,   // R3-14 / A-100 情形③：正文可读但内容完整性无法确认
 } = {}) {
   const mid = String(memoryId ?? '')
   // 层 4：证据治理（可用性）
@@ -426,6 +459,20 @@ function evaluateRefRaw(db, claimText, memoryId, {
   }
   if (r <= hi) {
     return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.INSUFFICIENT_EVIDENCE, ratio: r, decision_model: 'three_state' }
+  }
+  // R1-15（B-54 + 1.9.1 S2 时间项 + 1.9.2）：方向一致、词面覆盖高，但**时间窗互斥**（上周 vs 今天）
+  // → 时间项不通过，不得判 valid；规范未指定唯一状态，故取 uncertain + 专属原因码。
+  const pc = periodTokenOf(claimText)
+  const pm = periodTokenOf(memText)
+  if (pc && pm && pc !== pm) {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.TIME_WINDOW_MISMATCH, ratio: r, time: { claim: pc, memory: pm }, decision_model: 'three_state' }
+  }
+  // R3-14（A-100 情形③ + B-39）：正文可读、来源可核验，但**内容完整性未知**（无可核对的完整原文）
+  // → 即使词面高度一致也不得判 valid；不得判 irrelevant（B-39），取 uncertain + 专属原因码。
+  // 注：本仓判据不传 contentCompleteness（只传 claimScope/contextCategory/sourceReliability），
+  // 故该分支只在调用方显式传入时生效 —— 判据线对应由判据补传，属**规范 vs 实现缺口**，不在 core 侧绕过。
+  if (contentCompleteness === 'unknown' || contentCompleteness === 'partial') {
+    return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.CONTENT_INCOMPLETE, ratio: r, completeness: contentCompleteness, decision_model: 'three_state' }
   }
   return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: r, decision_model: 'three_state' }
 }
