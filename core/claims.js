@@ -223,7 +223,7 @@ const NEG_MARKER_RE = /(不住在|不在|不是|没有|从来|从没|从未|并�
 const WEAK_FREQ_RE = /(难得)/
 
 /** 否定作用域检查：命中词表只是候选，还要看否定**作用**在什么上面（人类要求） */
-export function negationScopeVerdict(claimText, fragment) {
+export function negationScopeVerdict(claimText, fragment, wholeText = fragment) {
   const f = String(fragment ?? '')
   const claimTokens = new Set(tokensOf(claimText))
   const hitClaim = tokensOf(f).some((t) => claimTokens.has(t))
@@ -248,12 +248,19 @@ export function negationScopeVerdict(claimText, fragment) {
   if (/(如果|假如|要是|据说|听说|他说|她说|有人说|是否|难道|吗？|吗\?)/.test(f)) return { adverse: false, why: 'quoted_or_hypothetical' }
   // R2-12：「难得」的条件性候选要看**整段**（"我难得陪她散步，很少" 被逗号切成两句时，
   // 单看片段会漏掉频率语境）；同时仍要求整段触及主张关键词。
-  const whole = String(claimText ?? '') // 占位，真正的整段由调用方通过 fragment 传入
+  const whole = String(wholeText ?? f) // R2-12：频率语境可能落在**同一段落的另一分句**
   const cand = NEG_MARKER_RE.test(f)
-    || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(f))
+    || (WEAK_FREQ_RE.test(f) && /(很少|偶尔|频率|经常)/.test(whole))
   if (!cand) return { adverse: false, why: 'no_marker' }
   // ③ 结构上有否定标记但**够不到主张关键词** → 作用于别的分句，不算反向
-  if (!hitClaim) return { adverse: false, why: 'scope_miss' }
+  // R2-12：但**频率语境被逗号切句**时（"我难得陪她散步，很少"），片段「很少」自身不含主张关键词，
+  // 却仍作用在主张的频率上 → 主张为高频、片段为低频时判反向，不因分词放过。
+  if (!hitClaim) {
+    const freqClaim = /(每天|天天|总是|一直|经常|常常|每晚|每周)/.test(String(claimText ?? ''))
+    const freqFrag = /(很少|偶尔|不常|几乎不|难得)/.test(f)
+    if (freqClaim && freqFrag) return { adverse: true, why: 'freq_scope_conflict' }
+    return { adverse: false, why: 'scope_miss' }
+  }
   return { adverse: true, why: 'marker_hits_claim' }
 }
 
@@ -277,7 +284,7 @@ export function fragmentRelation(claimText, memText, { hi = RELEVANCE_UPPER_BOUN
   for (const f of fragmentsOf(memText)) {
     const r = relevanceOf(claimText, f).ratio
     const d = directionRelation(claimText, f).verdict
-    const neg = negationScopeVerdict(claimText, f).adverse && !subjectMismatch(claimText, f)
+    const neg = negationScopeVerdict(claimText, f, wholeText).adverse && !subjectMismatch(claimText, f)
     if (neg) negation += 1
     if (d === 'conflict') { dirConflict += 1; continue }
     if (r >= hi && !neg) support += 1
