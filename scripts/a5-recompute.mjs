@@ -26,8 +26,13 @@ const HOURS = {
   十一点: { values: [11, 23], needsDaypart: true, why: '11/23 二义' },
 }
 const DAYPART_RE = /(凌晨|上午|下午|晚上|早上|中午)/
-/** Q-60：本脚本仅实现 W7（钟点单元）+ 整窗回退；W1/W5/W6/W8 未实现，
- *  不得用于 K3-01/K4-02/K6-01/K7-01 等依赖 W1/W5/W6/W8 的样本。 */
+/** 覆盖声明（Q-60 更新）：本脚本实现 W7（钟点单元）+ 整窗回退。
+ *  对 5 个必需 ID，被计入的一侧均为**纯 W7 双钟点**：
+ *    K7-01 B「三点到四点」、K2-01 B「十点到十一点」、K4-01 B「十点到十一点」、
+ *    K2-03 A「零点到一点」、K2-05 B「零点到一点」。
+ *  另一侧为 W1/W2/W5/W6/W8（本周/昨天/上周/年月/下周一…）→ **未实现**，
+ *  其 count 输出为 null（不是 0），不得据此推断候选数。
+ *  任何人若把本脚本用于上述未实现侧，属超出声明覆盖范围。 */
 const SCRIPT_RULE_COVERAGE = ['W7', 'whole-window-fallback']
 
 function analyze(text) {
@@ -100,7 +105,11 @@ for (const id of targets) {
   const B = c.inputs?.time?.memoryWindow ?? {}
   const ra = analyze(A.raw_text)
   const rb = analyze(B.raw_text)
-  const agg = ra.normalized && rb.normalized
+  // 未实现该表达式族（W1/W2/W5/W6/W8）的一侧：count **必须为 null**，不得记为 0
+  // （0 会被下游误读为"算过且结果为 0"，属证据失真）
+  if (ra.units.length === 0) { ra.count = null; ra.ic = null; ra.normalized = null; ra.notes = ['A 侧表达式族未实现（W1/W2/W5/W6/W8）→ 不计，count=null'] }
+  if (rb.units.length === 0) { rb.count = null; rb.ic = null; rb.normalized = null; rb.notes = ['B 侧表达式族未实现（W1/W2/W5/W6/W8）→ 不计，count=null'] }
+  const agg = ra.normalized === true && rb.normalized === true
   out.push({
     case: id,
     A: { raw: A.raw_text, current_normalized: A.relative_time_basis?.normalized ?? A.normalized ?? null, ...ra },
