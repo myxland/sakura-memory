@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+/**
+ * G5 闸门自测（`scripts/g5-selftest.mjs`）
+ *
+ * 人类要求：G5 本身也要被测试 —— 必须用**人为植入的错误输入**验证它真的能拦截。
+ * 做法：程序化生成 5 份带缺陷的草案 + 1 份正确草案，逐个跑 `draft-selfcheck.mjs`，
+ * 断言"该红的必须红、该绿的必须绿"。任一不符即本自测失败（exit 1）。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+const TMP = path.resolve(ROOT, '_g5test')
+fs.mkdirSync(TMP, { recursive: true })
+
+const BT = String.fromCharCode(96)          // 反引号，避免任何转义问题
+const q = (s) => BT + s + BT
+
+const CASES = [
+  {
+    file: 'bad1-arith.md',
+    why: '算术：11+3+15 写成 =30',
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 15 |\n\n合计 11 + 3 + 15 = 30\n`,
+    expectRed: ['G5-3'],
+  },
+  {
+    file: 'bad2-assert.md',
+    why: '断言：K2-01 夹具为 must=[false]，草案写 [true]',
+    body: `| K2-01 | must=[true] | false |\n`,
+    expectRed: ['G5-4'],
+  },
+  {
+    file: 'bad3-path.md',
+    why: '字段路径：inputs.time.claimWindow.raw_text 不存在',
+    body: `草案读取 ${q('inputs.time.claimWindow.raw_text')} 作为 A 侧表达式来源。\n`,
+    expectRed: ['G5-5'],
+  },
+  {
+    file: 'bad4-numeric.md',
+    why: '数字：K7-01 实际 3 个候选，草案写 2',
+    body: `| ${q('K7-01')} | 2 | false |\n`,
+    expectRed: ['G5-2'],
+  },
+  {
+    file: 'bad5-source.md',
+    why: '条文来源：声称逐字采用但片段是伪造的',
+    body: `本版逐字采用审查者的条文 ${q('候选存在性不等于归一化成功，此处为伪造片段')} 并已生效。\n`,
+    expectRed: ['G5-1'],
+    source: 'upstream-real.txt',
+  },
+  {
+    file: 'good.md',
+    why: '对照组：全部正确',
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 16 |\n\n合计 11 + 3 + 16 = 30\n\n| ${q('K7-01')} | 3 | false |\n| K2-01 | must=[false] | false |\n| 读取 ${q('inputs.claimScope.window.raw_text')} 作为 A 侧来源 |\n`,
+    expectRed: [],
+  },
+]
+
+fs.writeFileSync(path.join(TMP, 'upstream-real.txt'), '真实的审查者条文：归一化成功不等于候选存在。', 'utf8')
+let failed = 0
+console.log('\nG5 闸门自测（人为植入错误，验证能否拦截）\n')
+for (const c of CASES) {
+  const p = path.join(TMP, c.file)
+  fs.writeFileSync(p, c.body, 'utf8')
+  let exit = 0
+  let out = ''
+  try {
+    const extra = c.source ? ['--source=' + path.join(TMP, c.source)] : []
+    out = execFileSync('node', [path.resolve(ROOT, 'scripts/draft-selfcheck.mjs'), p, ...extra], { encoding: 'utf8', cwd: ROOT })
+  } catch (e) {
+    exit = e.status ?? 1
+    out = String(e.stdout ?? '') + String(e.stderr ?? '')
+  }
+  const redIds = [...out.matchAll(/❌\s+(G5-\d)/g)].map((m) => m[1])
+  const allRed = [...new Set(redIds)]
+  const wantRed = c.expectRed
+  const okExit = wantRed.length ? exit === 1 : exit === 0
+  const okIds = wantRed.every((id) => allRed.includes(id))
+  const ok = okExit && okIds
+  if (!ok) failed += 1
+  console.log(`${ok ? '✅' : '❌'} ${c.file}  exit=${exit}  红项=[${allRed.join(',')}]  期望红=[${wantRed.join(',')}]`)
+  console.log(`     ${c.why}`)
+}
+console.log(`\n合计 ${CASES.length}：符合预期 ${CASES.length - failed} / 不符 ${failed}`)
+if (failed) { console.log('\n【G5 闸门自测失败】闸门不可信，不得依赖它出稿。\n'); process.exit(1) }
+console.log('\nG5 闸门自测通过：该拦的拦住，该放的放行。\n')
