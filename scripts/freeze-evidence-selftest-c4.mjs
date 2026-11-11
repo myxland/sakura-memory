@@ -55,18 +55,20 @@ for (const c of cases) {
   fs.mkdirSync(path.join(root, 'test/independent'), { recursive: true })
   fs.writeFileSync(path.join(root, 'test/independent/cross-rule-X1X8.test.mjs'), '// stub\n')
   const out = path.join(root, 'pack.md')
+  let genExit = 0
   try {
     execFileSync('node', [path.join(process.cwd(), 'scripts/freeze-evidence.mjs'), '--root=' + root, '--out=' + out], { encoding: 'utf8' })
-  } catch { /* 生成器可能非零退出，不影响读取产物 */ }
-  const t = fs.readFileSync(out, 'utf8')
+  } catch (e) { genExit = typeof e.status === 'number' ? e.status : 1 }
+  const genExitOk = genExit === 0        // PF-07：生成器必须 exit=0，不得只查产物内容
+  const t = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : ''
   const noObj = !t.includes('[object Object]')
   const commitUnknown = /^commit: unknown$/m.test(t)
   const branchUnknown = /^branch: unknown$/m.test(t)
   const c4Partial = /^C4_judges_status: partial/m.test(t)
-  const ok = noObj && commitUnknown && branchUnknown && c4Partial
+  const ok = genExitOk && noObj && commitUnknown && branchUnknown && c4Partial
   if (!ok) failed += 1
-  console.log(`${ok ? '✅' : '❌'} A-2-1 生成器级（1/3 判据 + 无 git）→ commit/branch=unknown、C4=partial、无 [object Object]`)
-  console.log(`     noObj=${noObj} commitUnknown=${commitUnknown} branchUnknown=${branchUnknown} c4Partial=${c4Partial}`)
+  console.log(`${ok ? '✅' : '❌'} A-2-1 生成器级（1/3 判据 + 无 git）→ exit=0、commit/branch=unknown、C4=partial、无 [object Object]`)
+  console.log(`     genExit=${genExit} genExitOk=${genExitOk} noObj=${noObj} commitUnknown=${commitUnknown} branchUnknown=${branchUnknown} c4Partial=${c4Partial}`)
 }
 
 console.log(`\n合计 ${cases.length + 1}：PASS ${cases.length + 1 - failed} / FAIL ${failed}`)

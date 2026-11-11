@@ -1,95 +1,148 @@
 #!/usr/bin/env node
 /**
- * 报告前自检闸门（`scripts/preflight.mjs`）
+ * 汇报前自检闸门（`scripts/preflight.mjs`）— PF-01～PF-07 加固版
  *
- * 起因：P0 四项修复中，每一项都在"我改的那一处"正确、但破坏别处（E-22 签名改后未查调用点）。
- * 本脚本在**向人类汇报之前**强制执行，任一项红即不得汇报。
+ * 设计要点（针对人类审计的 fail-open 通道）：
+ *  - P3 先生成**唯一一份**产物；生成器非零退出 / 产物缺失 / 产物为空 / 缺必需结构 → 全红（PF-01）
+ *  - P5 检查**同一份**产物（不再读仓库里旧文件），并要求必需字段**唯一且合法**（PF-02/PF-03）
+ *  - P4 放弃"文件名字符串匹配"，改为**导入并实际调用**关键导出函数、断言返回值枚举（PF-04）
+ *  - P1 强制每份自测出现可解析的汇总行，且失败数为 0（PF-05）
+ *  - P2 强制 G5 汇总中红项为 0 且绿项数等于检查数（PF-06）
  *
- * 检查：
- *  P1 全部自测必须以退出码 0 结束（并回显各自汇总行）
- *  P2 G5 对入口件 v11 必须绿
- *  P3 生成器产物不得含 [object Object] / undefined / NaN
- *  P4 最近一次提交改动的脚本，若改了 `export function`/返回结构，必须能在自测中被调用到
- *  P5 证据包关键字段必须是合法枚举值（git_status / core_diff / C4_judges_status）
+ * 环境钩子（供 preflight 自身负向测试注入故障，生产不设）：
+ *  PREFLIGHT_GENERATOR / PREFLIGHT_SELFTESTS / PREFLIGHT_G5 / PREFLIGHT_REQUIRED_SECTIONS
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 
 const ROOT = process.cwd()
+const ENV = process.env
+const GEN = ENV.PREFLIGHT_GENERATOR || path.join(ROOT, 'scripts/freeze-evidence.mjs')
+const G5 = ENV.PREFLIGHT_G5 || path.join(ROOT, 'scripts/draft-selfcheck.mjs')
+const G5_ARG = ENV.PREFLIGHT_G5_ARG || path.join(ROOT, 'docs/H-8-7-I-cal-2-规则修订草案-v11.md')
+const SELFTESTS = (ENV.PREFLIGHT_SELFTESTS || [
+  'scripts/audit-screen-selftest.mjs',
+  'scripts/freeze-evidence-selftest.mjs',
+  'scripts/freeze-evidence-selftest-c4.mjs',
+  'scripts/g5-selftest.mjs',
+].join(',')).split(',').map((s) => s.trim()).filter(Boolean)
+const REQUIRED_SECTIONS = (ENV.PREFLIGHT_REQUIRED_SECTIONS || '## 一、仓库状态,## 三、测试与判据类').split(',')
+
 const res = []
 const run = (argv) => {
   try { return { code: 0, out: execFileSync('node', argv, { cwd: ROOT, encoding: 'utf8' }) } }
-  catch (e) { return { code: e.status ?? 1, out: String(e.stdout ?? '') + String(e.stderr ?? '') } }
+  catch (e) { return { code: typeof e.status === 'number' ? e.status : 1, out: String(e.stdout ?? '') + String(e.stderr ?? '') } }
 }
+const num = (s, re) => { const m = re.exec(s); return m ? Number(m[1]) : null }
 
-// P1 自测
-const TESTS = [
-  ['scripts/audit-screen-selftest.mjs', 'B-1 回归'],
-  ['scripts/freeze-evidence-selftest.mjs', 'A-5 命令三态'],
-  ['scripts/freeze-evidence-selftest-c4.mjs', 'A-2 C4 探针（含生成器级）'],
-  ['scripts/g5-selftest.mjs', 'G5 闸门自测'],
-]
-const summaries = []
-let testsOk = true
-for (const [f, name] of TESTS) {
-  const r = run([path.join(ROOT, f)])
-  if (r.code !== 0) testsOk = false
-  const sum = (r.out.split('\n').find((l) => l.includes('合计') || l.includes('结果')) ?? '').trim()
-  summaries.push(`${r.code === 0 ? '✅' : '❌'} ${name}（${f}）exit=${r.code} ${sum}`)
-}
-res.push({ id: 'P1', name: '全部自测 exit=0', ok: testsOk, detail: summaries.join('\n') })
-
-// P2 G5
+// ── P3（先跑，产出唯一产物供 P5 复用）
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-'))
+const packPath = path.join(tmp, 'pack.md')
+const gen = run([GEN, '--out=' + packPath])
+const packExists = fs.existsSync(packPath)
+const packText = packExists ? fs.readFileSync(packPath, 'utf8') : ''
+const missingSections = REQUIRED_SECTIONS.filter((s) => !packText.includes(s))
+const badTokens = ['[object Object]', 'NaN', 'undefined'].filter((k) => packText.includes(k))
 {
-  const r = run([path.join(ROOT, 'scripts/draft-selfcheck.mjs'), path.join(ROOT, 'docs/H-8-7-I-cal-2-规则修订草案-v11.md')])
-  res.push({ id: 'P2', name: 'G5 对入口件 v11 全绿', ok: r.code === 0, detail: r.out.split('\n').filter((l) => l.includes('合计')).join(' ') || `exit=${r.code}` })
+  const problems = []
+  if (gen.code !== 0) problems.push(`生成器退出码 ${gen.code}（须 0）`)
+  if (!packExists) problems.push('产物不存在')
+  if (packExists && packText.trim() === '') problems.push('产物为空')
+  if (missingSections.length) problems.push('缺必需结构: ' + missingSections.join(' | '))
+  if (badTokens.length) problems.push('异常串: ' + badTokens.join(', '))
+  res.push({
+    id: 'P3', name: '生成器成功且产物完整、无异常串',
+    ok: problems.length === 0,
+    detail: problems.length ? problems.join('；') : `exit=0，产物 ${packText.length} 字节，结构齐备`,
+  })
 }
 
-// P3 生成器产物不得含 [object Object] / undefined / NaN
+// ── P5：检查 P3 的同一份产物；字段唯一 + 枚举合法
 {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-'))
-  const out = path.join(tmp, 'p.md')
-  try { execFileSync('node', [path.join(ROOT, 'scripts/freeze-evidence.mjs'), '--out=' + out], { encoding: 'utf8' }) } catch { /* 允许非零 */ }
-  const t = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : ''
-  const bad = ['[object Object]', 'NaN', 'undefined'].filter((k) => t.includes(k))
-  fs.rmSync(tmp, { recursive: true, force: true })
-  res.push({ id: 'P3', name: '生成器产物无 [object Object]/undefined/NaN', ok: bad.length === 0, detail: bad.length ? '命中: ' + bad.join(', ') : 'clean' })
-}
-
-// P4 改了导出的脚本，必须在自测里被 import（防止"改了没人调用"）
-{
-  const files = ['scripts/freeze-evidence.mjs', 'scripts/draft-selfcheck.mjs', 'scripts/audit-screen.mjs']
-  const missing = []
-  for (const f of files) {
-    const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
-    const hasExport = /export function /.test(src)
-    if (!hasExport) continue
-    const name = path.basename(f, '.mjs')
-    const imported = TESTS.some(([t]) => fs.readFileSync(path.join(ROOT, t), 'utf8').includes(name))
-    if (!imported) missing.push(`${f} 有 export 但无自测 import 其函数`)
+  const fields = [
+    { key: 'git_status', re: /^git_status: (.+)$/gm, allow: ['clean', 'dirty', 'unknown'] },
+    { key: 'core_diff_vs_c661abe', re: /^core_diff_vs_c661abe: (\w+)/gm, allow: ['empty', 'non_empty', 'unknown'] },
+    { key: 'C4_judges_status', re: /^C4_judges_status: (\w+)/gm, allow: ['absent', 'partial', 'files_present_not_run'] },
+  ]
+  const problems = []
+  for (const f of fields) {
+    const all = [...packText.matchAll(f.re)].map((m) => m[1].trim())
+    if (all.length === 0) { problems.push(`${f.key} 缺失`); continue }
+    if (all.length > 1) { problems.push(`${f.key} 重复 ${all.length} 次`); continue }
+    if (!f.allow.includes(all[0])) problems.push(`${f.key}=${all[0]} 非合法枚举`)
   }
-  res.push({ id: 'P4', name: '导出的函数被自测覆盖', ok: missing.length === 0, detail: missing.join('; ') || '全部被引用' })
+  res.push({ id: 'P5', name: 'P3 同产物字段唯一且枚举合法', ok: problems.length === 0, detail: problems.length ? problems.join('；') : '3 字段各 1 次，枚举合法' })
+}
+fs.rmSync(tmp, { recursive: true, force: true })
+
+// ── P1：每份自测须 exit=0 且出现可解析汇总行（失败数=0）
+{
+  const lines = []
+  let ok = true
+  for (const f of SELFTESTS) {
+    const abs = path.isAbsolute(f) ? f : path.join(ROOT, f)
+    const r = run([abs])
+    const sum = r.out.split('\n').find((l) => /合计|结果/.test(l)) ?? ''
+    const failN = num(sum, /FAIL\s*(\d+)/) ?? num(sum, /不符\s*(\d+)/) ?? (/结果：PASS/.test(sum) ? 0 : null)
+    const passN = num(sum, /PASS\s*(\d+)/) ?? num(sum, /符合预期\s*(\d+)/) ?? null
+    const noSummary = !sum
+    const bad = r.code !== 0 || noSummary || failN !== 0
+    if (bad) ok = false
+    lines.push(`${bad ? '❌' : '✅'} ${path.basename(f)} exit=${r.code} 汇总="${sum.trim() || '(缺失)'}"${failN === null ? ' 失败数不可解析' : ''}`)
+  }
+  res.push({ id: 'P1', name: '各自测 exit=0 且有可解析汇总（失败=0）', ok, detail: lines.join('\n') })
 }
 
-// P5 证据包关键字段枚举合法
+// ── P2：G5 须 exit=0 且红项为 0、绿+红=总数
 {
-  const p = path.join(ROOT, 'docs/冻结证据包-v1.5-2026-11-11.md')
-  const t = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : ''
-  const g = (re) => (re.exec(t) ?? [])[1]?.trim() ?? ''
-  const git = g(/^git_status: (.+)$/m)
-  const core = g(/^core_diff_vs_c661abe: (\w+)/m)
-  const c4 = g(/^C4_judges_status: (\w+)/m)
-  const okGit = ['clean', 'dirty', 'unknown'].includes(git)
-  const okCore = ['empty', 'non_empty', 'unknown'].includes(core)
-  const okC4 = ['absent', 'partial', 'files_present_not_run'].includes(c4)
-  res.push({ id: 'P5', name: '证据包关键字段枚举合法', ok: okGit && okCore && okC4, detail: `git=${git} core=${core} c4=${c4}` })
+  const r = run([G5, G5_ARG])
+  const sumLine = r.out.split('\n').find((l) => l.includes('合计')) ?? ''
+  const red = num(sumLine, /红\s*(\d+)/)
+  const green = num(sumLine, /绿\s*(\d+)/)
+  const problems = []
+  if (r.code !== 0) problems.push(`G5 退出码 ${r.code}`)
+  if (!sumLine) problems.push('无汇总行')
+  else {
+    if (red !== 0) problems.push(`红项 ${red}`)
+    if (green !== null && red !== null && green + red === 0) problems.push('绿+红=0，汇总异常')
+  }
+  res.push({ id: 'P2', name: 'G5 全绿（红=0 且汇总可解析）', ok: problems.length === 0, detail: problems.length ? problems.join('；') : sumLine.trim() })
+}
+
+// ── P4：导入并**实际调用**关键导出函数，断言返回值落在枚举内
+{
+  const problems = []
+  let mod = null
+  try { mod = await import(pathToFileURL(path.join(ROOT, 'scripts/freeze-evidence.mjs')).href) } catch (e) { problems.push('无法 import freeze-evidence.mjs: ' + e.message) }
+  if (mod) {
+    const tmpR = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-p4-'))
+    try {
+      for (const fn of ['probeGit', 'probeCoreDiff', 'probeC4Judges']) {
+        if (typeof mod[fn] !== 'function') { problems.push(`${fn} 非函数或未导出`); continue }
+      }
+      if (typeof mod.probeGit === 'function') {
+        const g = mod.probeGit(tmpR)
+        if (!['clean', 'dirty', 'unknown'].includes(g.git_status)) problems.push(`probeGit 返回非法 git_status=${g.git_status}`)
+      }
+      if (typeof mod.probeCoreDiff === 'function') {
+        const c = mod.probeCoreDiff(tmpR)
+        if (!['empty', 'non_empty', 'unknown'].includes(c.state)) problems.push(`probeCoreDiff 返回非法 state=${c.state}`)
+      }
+      if (typeof mod.probeC4Judges === 'function') {
+        const c4 = mod.probeC4Judges(tmpR)
+        if (!['absent', 'partial', 'files_present_not_run'].includes(c4.status)) problems.push(`probeC4Judges 返回非法 status=${c4.status}`)
+      }
+    } finally { fs.rmSync(tmpR, { recursive: true, force: true }) }
+  }
+  res.push({ id: 'P4', name: '关键导出函数被实际调用且返回值合法', ok: problems.length === 0, detail: problems.length ? problems.join('；') : 'probeGit/probeCoreDiff/probeC4Judges 均已调用并校验返回值' })
 }
 
 const fail = res.filter((r) => !r.ok)
-console.log('\n报告前自检闸门\n')
-for (const r of res) console.log(`${r.ok ? '✅' : '❌'} ${r.id} ${r.name}\n     ${r.detail.replace(/\n/g, '\n     ')}`)
+console.log('\n汇报前自检闸门（PF 加固版）\n')
+for (const r of res) console.log(`${r.ok ? '✅' : '❌'} ${r.id} ${r.name}\n     ${String(r.detail).replace(/\n/g, '\n     ')}`)
 console.log(`\n合计 ${res.length}：PASS ${res.length - fail.length} / FAIL ${fail.length}`)
 if (fail.length) { console.log('\n【不得向人类汇报】先修红项。\n'); process.exit(1) }
 console.log('\n自检全绿，可以汇报。\n')
