@@ -133,6 +133,28 @@ const CASES = [
     expectRed: ['G5-3'],
     noSum: true,
   },
+
+  {
+    file: 'bad15-no-locator.md',
+    why: 'G5-1：逐字采用但缺 @L 行号定位 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + `\n\n本版逐字采用审查者的条文 ${q('归一化成功不等于候选存在，此处为上游真实条文')} 并已生效。\n`,
+    expectRed: ['G5-1'],
+    source: 'upstream-g51.txt',
+  },
+  {
+    file: 'bad16-wrong-locator.md',
+    why: 'G5-1：@L 行号指到不含该片段的行 → 必须红',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + `\n\n本版逐字采用审查者的条文 ${q('归一化成功不等于候选存在，此处为上游真实条文')} @L1。\n`,
+    expectRed: ['G5-1'],
+    source: 'upstream-g51.txt',
+  },
+  {
+    file: 'good-locator.md',
+    why: 'G5-1 正例：@L2 命中该片段 → 必须绿',
+    body: ASSERTS + '\n\n' + CC_OK + '\n\n' + CC_SRC + '\n\n' + SUM + `\n\n本版逐字采用审查者的条文 ${q('归一化成功不等于候选存在，此处为上游真实条文')} @L2。\n`,
+    expectRed: [],
+    source: 'upstream-g51.txt',
+  },
   {
     file: 'good.md',
     why: '对照组：全部正确',
@@ -142,6 +164,7 @@ const CASES = [
 ]
 
 fs.writeFileSync(path.join(TMP, 'upstream-real.txt'), '真实的审查者条文：归一化成功不等于候选存在。', 'utf8')
+fs.writeFileSync(path.join(TMP, 'upstream-g51.txt'), "第1行：无关内容\n第2行：归一化成功不等于候选存在，此处为上游真实条文\n第3行：无关内容", 'utf8')
 
 let failed = 0
 console.log('\nG5 闸门自测（人为植入错误，验证能否拦截）\n')

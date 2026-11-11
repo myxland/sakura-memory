@@ -39,16 +39,25 @@ function main() {
   const ids = new Set(cases.map((c) => c.case_id))
 
   // ① 条文来源：声称"逐字采用 `<片段>`"的片段必须原样出现在草案
+  // ① 条文来源（G5-1 加固：必须带行号定位 @L<n>；删除恒真的 notInDraft 检查）
   check('G5-1', '① 条文来源（source_text_integrity）', () => {
-    const claims = [...draft.matchAll(/逐字采用[^\n]*?`([^`]{20,300})`/g)].map((m) => m[1])
-    if (!claims.length) return { ok: true, detail: '未出现"逐字采用 `<片段>`"声明（跳过）' }
-    // 人类要求：条文来源必须可追溯到上游原文（source_reference），否则硬失败
-    if (!sourceRel) return { ok: false, detail: `出现 ${claims.length} 处"逐字采用"声明，但未提供 --source=<上游文件>，无法追溯来源` }
-    const src = fs.readFileSync(path.resolve(ROOT, sourceRel), 'utf8')
-    const notInSrc = claims.filter((s) => !src.includes(s))
-    const notInDraft = claims.filter((s) => !draft.includes(s))
-    const bad = [...new Set([...notInSrc.map((s) => '源中无此片段: ' + s.slice(0, 24) + '…'), ...notInDraft.map((s) => '草案自身缺此片段: ' + s.slice(0, 24) + '…')])]
-    return { ok: !bad.length, detail: bad.length ? bad.join(' | ') : `核 ${claims.length} 处，源=${sourceRel} 逐字一致` }
+    // 只认形如：逐字采用 … `片段` @L<行号>
+    const claims = [...draft.matchAll(/逐字采用[^\n]*?`([^`]{20,300})`\s*@L(\d+)/g)]
+      .map((m) => ({ frag: m[1], line: Number(m[2]) }))
+    const noLocator = [...draft.matchAll(/逐字采用[^\n]*?`([^`]{20,300})`(?!\s*@L\d+)/g)].map((m) => m[1])
+    if (noLocator.length) {
+      return { ok: false, detail: `${noLocator.length} 处"逐字采用"缺行号定位（须写 @L<行号>）: ${noLocator.map((x) => x.slice(0, 20) + '…').join(' | ')}` }
+    }
+    if (!claims.length) return { ok: true, detail: '未出现带定位的"逐字采用"声明（跳过）' }
+    if (!sourceRel) return { ok: false, detail: `出现 ${claims.length} 处带定位声明，但未提供 --source=<上游文件>` }
+    const src = fs.readFileSync(path.resolve(ROOT, sourceRel), 'utf8').split('\n')
+    const bad = []
+    for (const c of claims) {
+      const at = src[c.line - 1]
+      if (at === undefined) bad.push(`@L${c.line} 超出上游行数（共 ${src.length} 行）`)
+      else if (!at.includes(c.frag)) bad.push(`@L${c.line} 不含该片段（实: ${at.trim().slice(0, 40)}）`)
+    }
+    return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : `核 ${claims.length} 处，行号定位逐一命中` }
   })
 
   // ② 数字可复现（G5-2 加固：必需 ID 齐全 + 唯一 + 未知 ID 拒收 + 必须有命令来源行）
