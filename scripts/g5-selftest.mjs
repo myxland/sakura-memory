@@ -18,6 +18,8 @@ const fence = BT.repeat(3)
 
 const ASSERTS = '| 声明 | 值 |\n|---|---|\n| K1-01 | must=[true] |\n| K2-01 | must=[false] |\n| K2-02 | must=[false] |\n| K2-03 | must=[false] |\n| K2-05 | must=[false] |\n| K2-06 | must=[false] |\n| K3-02 | must=[false] |\n| K4-01 | must=[false] |\n| K4-02 | must=[true] |\n| K7-01 | must=[false] |\n'
 
+const CC_SRC = `${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}`
+
 const CC_OK = `${fence}candidate_counts
 K7-01: 3
 K2-01: 3
@@ -30,7 +32,7 @@ const CASES = [
   {
     file: 'bad1-arith.md',
     why: '算术：11+3+15 写成 =30',
-    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 15 |\n\n合计 11 + 3 + 15 = 30\n\n${CC_OK}\n` + ASSERTS,
+    body: `| 具名 | 11 |\n| 无断言 | 3 |\n| 其余 | 15 |\n\n合计 11 + 3 + 15 = 30\n\n${CC_OK}\n\n${CC_SRC}\n` + ASSERTS,
     expectRed: ['G5-3'],
   },
   {
@@ -61,8 +63,33 @@ const CASES = [
   {
     file: 'bad6-missing-assert.md',
     why: 'D-5-2：夹具要求 must.normalized，草案完全不写断言 → G5-4 必须红',
-    body: `# 空草案（无任何断言行）\n\n${fence}candidate_counts\nK7-01: 3\n${fence}\n`,
+    body: `# 空草案（无任何断言行）\n\n${CC_OK}\n`,
     expectRed: ['G5-4'],
+  },
+
+  {
+    file: 'bad7-missing-id.md',
+    why: 'G5-2：必需 ID 缺失（只写 K7-01）→ 必须红',
+    body: ASSERTS + `\n${fence}candidate_counts\nK7-01: 3\n${fence}\n` + `\n${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}\n`,
+    expectRed: ['G5-2'],
+  },
+  {
+    file: 'bad8-dup-id.md',
+    why: 'G5-2：同一 ID 重复 → 必须红',
+    body: ASSERTS + `\n${fence}candidate_counts\nK7-01: 3\nK2-01: 3\nK4-01: 3\nK2-03: 2\nK2-05: 2\nK7-01: 3\n${fence}\n\n${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}\n`,
+    expectRed: ['G5-2'],
+  },
+  {
+    file: 'bad9-unknown-id.md',
+    why: 'G5-2：未知 ID（K9-99）→ 必须红',
+    body: ASSERTS + `\n${fence}candidate_counts\nK7-01: 3\nK2-01: 3\nK4-01: 3\nK2-03: 2\nK2-05: 2\nK9-99: 1\n${fence}\n\n${fence}candidate_counts_source\n# command: node scripts/a5-recompute.mjs\n${fence}\n`,
+    expectRed: ['G5-2'],
+  },
+  {
+    file: 'bad10-no-source.md',
+    why: 'G5-2：有数字块但无来源命令块 → 必须红',
+    body: ASSERTS + `\n${fence}candidate_counts\nK7-01: 3\nK2-01: 3\nK4-01: 3\nK2-03: 2\nK2-05: 2\n${fence}\n`,
+    expectRed: ['G5-2'],
   },
   {
     file: 'good.md',
@@ -78,7 +105,10 @@ let failed = 0
 console.log('\nG5 闸门自测（人为植入错误，验证能否拦截）\n')
 for (const c of CASES) {
   const p = path.join(TMP, c.file)
-  fs.writeFileSync(p, c.body, 'utf8')
+  const _body = (c.file === 'bad10-no-source.md' || c.body.includes('candidate_counts_source'))
+    ? c.body
+    : c.body + '\n\n' + CC_SRC
+  fs.writeFileSync(p, _body, 'utf8')
   let exit = 0
   let out = ''
   try {

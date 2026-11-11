@@ -51,7 +51,7 @@ function main() {
     return { ok: !bad.length, detail: bad.length ? bad.join(' | ') : `核 ${claims.length} 处，源=${sourceRel} 逐字一致` }
   })
 
-  // ② 数字可复现（Q-73：改为解析专用机器可读块，不再靠表格正则）
+  // ② 数字可复现（G5-2 加固：必需 ID 齐全 + 唯一 + 未知 ID 拒收 + 必须有命令来源行）
   check('G5-2', '② 数字可复现（numeric_reproducibility）', () => {
     const combo = (ss, es) => ss.flatMap((s) => es.filter((e) => s < e).map((e) => `${s}-${e}`))
     const reproducible = {
@@ -61,19 +61,34 @@ function main() {
       'K2-03': combo([0], [1, 13]),
       'K2-05': combo([0], [1, 13]),
     }
+    const REQUIRED_IDS = Object.keys(reproducible)
     const m = draft.match(/```candidate_counts\n([\s\S]*?)```/)
-    if (!m) return { ok: false, detail: '草案缺少 ```candidate_counts 机器可读块 —— 候选数无法复现（不得以表格代替）' }
+    if (!m) return { ok: false, detail: '缺少 ```candidate_counts 机器可读块 —— 候选数无法复现' }
+
+    // 来源行：块内须有 "# command: ..." 说明数字由哪条命令产出
+    const srcM = draft.match(/```candidate_counts_source\n([\s\S]*?)```/)
+    if (!srcM) return { ok: false, detail: '缺少 ```candidate_counts_source 块 —— 未提供数字来源命令（G5-2 要求可复现命令）' }
+    const srcLines = srcM[1].split('\n').map((l) => l.trim()).filter(Boolean)
+    const cmdLines = srcLines.filter((l) => /^#\s*command:/.test(l))
+    if (cmdLines.length === 0) return { ok: false, detail: 'candidate_counts_source 内缺 "# command:" 行' }
+    if (cmdLines.length > 1) return { ok: false, detail: `candidate_counts_source 内 "# command:" 行 ${cmdLines.length} 条（须唯一）` }
+
     const claims = m[1].split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const mm = l.match(/^([A-Z0-9-]+):\s*(\d+)$/)
       return mm ? { id: mm[1], claimed: +mm[2] } : { id: l, claimed: NaN }
     })
-    const bad = []
+    const problems = []
+    const seen = new Map()
     for (const c of claims) {
-      if (!reproducible[c.id]) { bad.push(`${c.id}: 无可复现规则（不得自行声明）`); continue }
-      if (Number.isNaN(c.claimed)) { bad.push(`${c.id}: 格式错`); continue }
-      if (reproducible[c.id].length !== c.claimed) bad.push(`${c.id}: 草案=${c.claimed} 复现=${reproducible[c.id].length}`)
+      if (Number.isNaN(c.claimed)) { problems.push(`${c.id}: 格式错（须 "ID: 数字"）`); continue }
+      if (!reproducible[c.id]) { problems.push(`${c.id}: 未知 ID（不得自行声明）`); continue }
+      if (seen.has(c.id)) { problems.push(`${c.id}: 重复出现 ${seen.get(c.id) + 1} 次`); continue }
+      seen.set(c.id, 1)
+      const real = reproducible[c.id].length
+      if (real !== c.claimed) problems.push(`${c.id}: 草案=${c.claimed} 复现=${real}`)
     }
-    return { ok: bad.length === 0, detail: bad.length ? bad.join('; ') : `核 ${claims.length} 条，全部可复现` }
+    for (const id of REQUIRED_IDS) if (!seen.has(id)) problems.push(`${id}: 必需 ID 缺失`)
+    return { ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${REQUIRED_IDS.length} 个必需 ID 齐全、唯一、全部可复现，且附来源命令` }
   })
 
   // ③ 算术正确
