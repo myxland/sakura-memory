@@ -100,6 +100,23 @@ T('P4 周窗 provenance：当地端点与 boundary 一致，且不改变周窗�
   return { local: c.provenance.localStart, off: c.provenance.startOffsetMinutes, fold: c.provenance.dstFold, hours: (c.endMs - c.startMs) / 3600000, ok: c.provenance.localStart === '2026-03-02T00:00' && c.provenance.dstFold === false && (c.endMs - c.startMs) / 3600000 === 168 }
 })
 
+
+T('A3 周窗候选值来自 strict 求解：boundary 与候选一致，provenance 偏移与当地端点自洽', () => {
+  const cases = [['Asia/Shanghai', '2026-03-05T10:00:00Z'], ['America/New_York', '2026-11-05T10:00:00Z']]
+  const bad = []
+  for (const [tz, n] of cases) {
+    const r = parseWindow('本周', { now: new Date(n), timezone: tz })
+    const c = r.candidates[0]
+    if (!c) { bad.push(tz + ':no-candidate'); continue }
+    if (r.boundary.left !== c.startMs || r.boundary.right !== c.endMs) bad.push(tz + ':boundary!=candidate')
+    // 偏移必须与严格求解得到的绝对时刻自洽：startMs + offset*60000 应回到当地 00:00
+    const local0 = new Date(c.startMs + c.provenance.startOffsetMinutes * 60000).toISOString().slice(11, 16)
+    if (local0 !== '00:00') bad.push(tz + ':offset-mismatch=' + local0)
+    if (c.provenance.dstFold !== false) bad.push(tz + ':unexpected-fold')
+  }
+  return { bad, ok: bad.length === 0 }
+})
+
 let failed = 0
 console.log('\n切片 B 自测：周窗归一化（本周/上周/下周）\n')
 for (const c of cases) {

@@ -143,7 +143,7 @@ export function weekWindow(weeksAgo, { now = new Date(), timezone } = {}) {
   const sStrict = localToUtcStrict(my, mm, md, 0, 0, timezone)
   const eStrict = localToUtcStrict(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timezone)
   const foldW = sStrict.status === 'ambiguous' || eStrict.status === 'ambiguous'
-  return { startMs, endMs, localStart: { y: my, m: mm, d: md }, foldW, hours: (endMs - startMs) / 3600000 }
+  return { startMs, endMs, startStrict: sStrict, endStrict: eStrict, localStart: { y: my, m: mm, d: md }, foldW, hours: (endMs - startMs) / 3600000 }
 }
 
 // 钟点单元（W7）：数字字面 → 24h 读法集合
@@ -163,21 +163,26 @@ const UNIMPLEMENTED_FAMILY_RES = [
 
 /** 按最长匹配取钟点单元（避免「十一点」被读成「一点」） */
 function extractHours(text) {
-  const keys = Object.keys(HOUR_UNITS).sort((a, b) => b.length - a.length)
+  const declOrder = Object.keys(HOUR_UNITS)            // 词表声明顺序（显式基准）
+  const keys = declOrder.slice().sort((a, b) => (b.length - a.length) || (declOrder.indexOf(a) - declOrder.indexOf(b)))
   const taken = []
   const out = []
   for (const k of keys) {
     let idx = text.indexOf(k)
     while (idx !== -1) {
-      const end = idx + k.length
-      if (!taken.some(([s, e]) => idx < e && s < end)) {
+      const endp = idx + k.length
+      if (!taken.some(([ts, te]) => idx < te && ts < endp)) {
         out.push({ key: k, start: idx, hours: HOUR_UNITS[k] })
-        taken.push([idx, end])
+        taken.push([idx, endp])
       }
       idx = text.indexOf(k, idx + 1)
     }
   }
-  return out.sort((a, b) => a.start - b.start)
+  // A1：显式排序键 —— length 降序 → position 升序 → declarationOrder 升序
+  // A1：**匹配**用长度优先（见上方 keys 排序）；**最终排序**按文本位置（同位置再按词表顺序），
+  //     不得用长度参与最终排序 —— 否则「十点到十一点」会被排成 [十一点, 十点]，候选集合改变。
+  out.sort((a, b) => (a.start - b.start) || (declOrder.indexOf(a.key) - declOrder.indexOf(b.key)))
+  return out
 }
 
 const dayStartMs = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
@@ -228,16 +233,25 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
     }
     const weeksAgo = weekHit[1] === '上周' ? 1 : (weekHit[1] === '下周' ? -1 : 0)
     const w = weekWindow(weeksAgo, { now: nowDate, timezone })
+    // A3：周边界**由 strict 求解结果产出**；任一端不存在（DST 跳过整段边界）→ 该周窗不可构造
+    if (w.startStrict.status === 'nonexistent' || w.endStrict.status === 'nonexistent') {
+      notes.push('周边界落在该时区不存在的当地时刻 → 不生成伪造区间')
+      return empty(WINDOW_STATUS.LOCAL_TIME_NONEXISTENT, { family: 'W5' })
+    }
+    // 歧义（fold）时取**较早解**，候选数不变；并在 notes 记录
+    const useStartMs = w.startStrict.msList[0]
+    const useEndMs = w.endStrict.msList[0]
+    if (w.foldW === true) notes.push('周边界处于 DST 回拨歧义时刻 → 取较早解（候选数不变）')
     notes.push(
       `周窗「${weekHit[1]}」→ 周一 00:00 至下周一 00:00（左闭右开）`,
       `timezone=${timezone}；calendar_rule=${calendarRule}`,
-      `实际长度 ${w.hours} 小时（不假定 168h；DST 周可能为 167/169）`,
+      `实际长度 ${(useEndMs - useStartMs) / 3600000} 小时（不假定 168h；DST 周可能为 167/169）`,
     )
     return {
       raw, family: 'W5', status: WINDOW_STATUS.OK,
-      candidates: [{ startMs: w.startMs, endMs: w.endMs, provenance: provenanceOf(w.startMs, w.endMs, timezone, w.foldW === true) }],
+      candidates: [{ startMs: useStartMs, endMs: useEndMs, provenance: provenanceOf(useStartMs, useEndMs, timezone, w.foldW === true) }],
       interval_constructible: true,
-      boundary: { left: new Date(w.startMs).toISOString(), right: new Date(w.endMs).toISOString() },
+      boundary: { left: useStartMs, right: useEndMs },
       precision: { left: 'date', right: 'date', aggregate: 'date' },
       referenceNowMs,   // §13.1：周展开后 precision=date
       normalized: true, n1: true, n4: true,
@@ -267,7 +281,7 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
         raw, family: 'W8', status: WINDOW_STATUS.OK,
         candidates: [{ startMs, endMs, provenance: provenanceOf(startMs, endMs, timezone, s.status === 'ambiguous' || e.status === 'ambiguous') }],
         interval_constructible: true,
-        boundary: { left: new Date(startMs).toISOString(), right: new Date(endMs).toISOString() },
+        boundary: { left: startMs, right: endMs },
         precision: { left: 'date', right: 'date', aggregate: 'date' },
       referenceNowMs,
         normalized: true, n1: true, n4: true,
@@ -320,7 +334,7 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
       raw, family: 'W7', status: WINDOW_STATUS.OK,
       candidates: cands,
       interval_constructible: true,
-      boundary: { left: new Date(cands[0].startMs).toISOString(), right: new Date(cands[cands.length - 1].endMs).toISOString() },
+      boundary: { left: cands[0].startMs, right: cands[cands.length - 1].endMs },
       precision: { left: 'hour', right: 'hour', aggregate: 'hour' },
       referenceNowMs,
       timezone, calendarRule,

@@ -133,6 +133,28 @@ T('P5 referenceNowMs 回显实际参考时刻（Date 与毫秒数都支持）', 
   return { a: a.referenceNowMs, b: b.referenceNowMs, differ: c.referenceNowMs !== a.referenceNowMs, ok: a.referenceNowMs === NOW.getTime() && b.referenceNowMs === NOW.getTime() && c.referenceNowMs !== a.referenceNowMs }
 })
 
+
+// ── 批次 A：A2 boundary 单位 / 空集合
+T('A2 boundary 为整数毫秒且等于候选包络（W7/W8/W5 三族）', () => {
+  const ws = [
+    parseWindow('三点到四点', { now: NOW, timezone: TZ }),
+    parseWindow('昨天', { now: NOW, timezone: TZ }),
+    parseWindow('本周', { now: NOW, timezone: TZ }),
+  ]
+  const bad = ws.filter((r) => {
+    const b = r.boundary
+    if (!b || !Number.isSafeInteger(b.left) || !Number.isSafeInteger(b.right)) return true
+    const mins = Math.min(...r.candidates.map((c) => c.startMs))
+    const maxe = Math.max(...r.candidates.map((c) => c.endMs))
+    return b.left !== mins || b.right !== maxe
+  })
+  return { families: ws.map((r) => r.family), bad: bad.length, ok: bad.length === 0 }
+})
+T('A2 空候选 → boundary 为 null（不得用 min/max 造伪包络）', () => {
+  const r = parseWindow('陪她散步', { now: NOW, timezone: TZ })
+  return { status: r.status, n: r.candidates.length, boundary: r.boundary, ok: r.candidates.length === 0 && r.boundary === null }
+})
+
 let failed = 0
 console.log('\ncore/timewindow.js 切片 A 自测（A-1 后：显式 timezone）\n')
 for (const c of cases) {
