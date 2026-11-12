@@ -116,12 +116,12 @@ T('N6b 注入 RangeError → 解析器按契约返回 timezone_invalid 状态（
 
 // ── N6c：注入 TypeError → 必须继续抛出（不得吞噬）
 T('N6c 注入 TypeError → 继续抛出（不吞噬内部错误）', () => {
-  const db = mkDb(); put(db, 'm1', '我今天陪她去了西湖')
+  const db = mkDb(); put(db, 'm1', '我十点到十一点陪她去了西湖')
   const Orig = Intl.DateTimeFormat
   let threw = false
   try {
     Intl.DateTimeFormat = function (...args) { throw new TypeError('injected internal bug') }
-    try { C.evaluateRef(db, '我上周陪她去了西湖', 'm1', { ...TZ, __now: T0, __diagnostics: true }) } catch { threw = true }
+    try { C.evaluateRef(db, '我三点到四点陪她去了西湖', 'm1', { ...TZ, __now: T0, __diagnostics: true }) } catch { threw = true }
   } finally { Intl.DateTimeFormat = Orig }
   return { threw, ok: threw === true }
 })

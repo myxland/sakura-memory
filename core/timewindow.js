@@ -20,15 +20,29 @@ export const WINDOW_STATUS = Object.freeze({
 })
 
 /** A-1：W7/W8/W5 均要求显式 IANA 时区 */
-const tzOk = (tz) => typeof tz === 'string' && tz.trim() !== '' && (() => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date(0)); return true } catch { return false } })()
+/**
+ * 时区可用性判定（L2 补充授权 2026-11-12）
+ * 异常分类：**只**把非法时区导致的 `RangeError` 视为"不可用"；
+ * 其他异常（如内部 `TypeError`）原样继续抛出，不得伪装成非法时区。
+ */
+const tzCheck = (tz) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date(0))
+    return true
+  } catch (e) {
+    if (e instanceof RangeError) return false
+    throw e
+  }
+}
+const tzOk = (tz) => typeof tz === 'string' && tz.trim() !== '' && tzCheck(tz)
 const tzStatus = (tz) => (typeof tz === 'string' && tz.trim() !== '' ? WINDOW_STATUS.TIMEZONE_INVALID : WINDOW_STATUS.TIMEZONE_MISSING)
 
 // ── 时区工具（不引入依赖；用 Intl 取当地日历分量，边界各自换算，避免固定 168h）
 
-/** 校验 IANA 时区是否可用 */
+/** 校验 IANA 时区是否可用（异常分类同 tzCheck：只吞 RangeError） */
 function tzValid(tz) {
   if (typeof tz !== 'string' || !tz.trim()) return false
-  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date(0)); return true } catch { return false }
+  return tzCheck(tz)
 }
 
 /** 某瞬间在指定时区的当地日历分量 */
