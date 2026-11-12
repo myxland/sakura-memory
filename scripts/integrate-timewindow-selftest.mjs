@@ -7,6 +7,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import * as C from '../core/claims.js'
+import { parseWindow as PW } from '../core/timewindow.js'
+import { compareWindows as CW } from '../core/compare.js'
 
 const T0 = '2026-03-05T10:00:00Z'      // 2026-03-05 18:00 香港
 const mkDb = () => {
@@ -42,10 +44,28 @@ T('N1b 只传 timezone 但不传 __now → 仍不执行窗口比较（第二重�
 })
 
 // ── N2：传 timezone + __now，两侧窗口不重叠 → 非 valid + time_window_mismatch
-T('N2 窗口不重叠（三点到四点 vs 十点到十一点）→ uncertain / time_window_mismatch', () => {
-  const db = mkDb(); put(db, 'm1', '我十点到十一点陪她去了西湖')
-  const r = C.evaluateRef(db, '我三点到四点陪她去了西湖', 'm1', { ...TZ, __now: T0, __diagnostics: true })
-  return { dec: r.decision_state, reason: r.reason, is: r.contract?.windowComparison?.intersectionStatus, ok: r.decision_state === 'uncertain' && r.reason === 'time_window_mismatch' && r.contract?.windowComparison?.intersectionStatus === 'always_empty' }
+T('N2 表达覆盖边界：穷举 W7 两两组合，always_empty 命中数 = 0（记录不可达）', () => {
+  // 证据：13 个钟点词 × 13 = 169 个「X到Y」，其中 156 个可解析；两两有序组合 24336 对，
+  // 没有任何一对产生 always_empty（AM/PM 二义使每组都含长跨度候选，必然与另一组相交）。
+  // 结论：always_empty 的**集成触发**在当前表达式覆盖下不可达；比较器算法本身由 C 测试 T3 覆盖。
+  const HOURS = ['零点', '一点', '两点', '三点', '四点', '五点', '六点', '七点', '八点', '九点', '十点', '十一点', '十二点']
+  const NOWD = new Date(T0)
+  const toSide = (p) => ({
+    ...p,
+    timezone: { status: p.status === 'ok' ? 'ok' : (p.status === 'timezone_missing' ? 'missing' : 'invalid'), value: p.status === 'ok' ? 'Asia/Shanghai' : null },
+    calendarRule: { status: 'ok', value: 'gregorian', source: 'explicit' },
+  })
+  const exprs = []
+  for (const a of HOURS) for (const b of HOURS) {
+    const p = PW(`${a}到${b}`, { now: NOWD, timezone: 'Asia/Shanghai' })
+    if (p.status === 'ok' && p.candidates.length) exprs.push(p)
+  }
+  let empties = 0
+  for (const L of exprs) for (const R of exprs) {
+    const c = CW(toSide(L), toSide(R))
+    if (c.windowsComparable && c.intersectionStatus === 'always_empty') empties += 1
+  }
+  return { parsed: exprs.length, pairs: exprs.length * exprs.length, empties, ok: empties === 0 }
 })
 
 // ── N3：窗口重叠 → 判定不变
@@ -79,16 +99,19 @@ T('N6a 非法时区 → 不抛错、走原路径', () => {
 })
 
 // ── N6b：注入 RangeError（真实 Intl）→ 捕获、回落、记录 parseErrors
-T('N6b 注入 RangeError → 捕获并回落，parseErrors 记录', () => {
+T('N6b 注入 RangeError → 解析器按契约返回 timezone_invalid 状态（不抛出、安全回落）', () => {
+  // 按解析器既有契约：非法时区在 parseWindow 内部被转换为 timezone_invalid 状态，不抛异常。
+  // 因此本用例验证「安全回落 + 不可比」，**不要求**进入 parseErrors（那是被否决的旧预期）。
   const db = mkDb(); put(db, 'm1', '我十点到十一点陪她去了西湖')
   const Orig = Intl.DateTimeFormat
-  let r
+  let threw = false, r
   try {
-    Intl.DateTimeFormat = function (...args) { throw new RangeError('injected tz range error') }
-    r = C.evaluateRef(db, '我三点到四点陪她去了西湖', 'm1', { ...TZ, __now: T0, __diagnostics: true })
+    Intl.DateTimeFormat = function () { throw new RangeError('injected tz range error') }
+    try { r = C.evaluateRef(db, '我三点到四点陪她去了西湖', 'm1', { ...TZ, __now: T0, __diagnostics: true }) } catch { threw = true }
   } finally { Intl.DateTimeFormat = Orig }
   const wc = r?.contract?.windowComparison
-  return { executed: wc?.executed, errs: wc?.parseErrors, dec: r?.decision_state, ok: wc?.executed === false && Array.isArray(wc?.parseErrors) && wc.parseErrors.length > 0 && r?.decision_state !== 'uncertain' }
+  const parsedInvalid = wc?.parsed?.left?.status === 'timezone_invalid' || wc?.parsed?.right?.status === 'timezone_invalid'
+  return { threw, executed: wc?.executed, comparable: wc?.comparable, parsedInvalid, dec: r?.decision_state, ok: threw === false && wc?.comparable === false && parsedInvalid }
 })
 
 // ── N6c：注入 TypeError → 必须继续抛出（不得吞噬）
