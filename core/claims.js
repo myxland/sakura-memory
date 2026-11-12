@@ -364,12 +364,20 @@ export function toAuthoritative(status) {
 
 /** 对外入口：在三元组（decision_state / evaluation_status / status 兼容）之上求值 */
 import { normalizeContract } from './contract.js'
+import { parseWindow } from './timewindow.js'
+import { compareWindows } from './compare.js'
 
 export function evaluateRef(db, claimText, memoryId, opts = {}) {
   const raw = evaluateRefRaw(db, claimText, memoryId, opts)
-  const out = { ...raw, ...toAuthoritative(raw.status) }
-  // I1：规范化结果**只做诊断输出**，不进入公共契约（避免改变既有输出/持久化形状）
-  if (opts && opts.__diagnostics === true) out.contract = normalizeContract(opts)
+  const { __windowComparison, ...rest } = raw
+  const out = { ...rest, ...toAuthoritative(raw.status) }
+  // I1 / C-INTEGRATE-01：诊断结果**只在 __diagnostics 时**出现；默认公共形状不变
+  if (opts && opts.__diagnostics === true) {
+    out.contract = {
+      ...normalizeContract(opts),
+      windowComparison: __windowComparison ?? { executed: false, reason: '__not_evaluated' },
+    }
+  }
   return out
 }
 
@@ -391,6 +399,9 @@ function evaluateRefRaw(db, claimText, memoryId, {
   contextCategory = null,
   sourceReliability = null,
   contentCompleteness = null,   // R3-14 / A-100 情形③：正文可读但内容完整性无法确认
+  context = null,               // C-INTEGRATE-01：会话级上下文 {timezone, calendarRule}（原始字符串）
+  __now = null,                 // C-INTEGRATE-01：内部逻辑时刻（来自 refreshRefs.nowAt），不读墙钟
+  __diagnostics = false,        // C-INTEGRATE-01：仅用于测试/审计的诊断输出
 } = {}) {
   const mid = String(memoryId ?? '')
   // 层 4：证据治理（可用性）
@@ -479,7 +490,78 @@ function evaluateRefRaw(db, claimText, memoryId, {
   if (contentCompleteness === 'unknown' || contentCompleteness === 'partial') {
     return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.CONTENT_INCOMPLETE, ratio: r, completeness: contentCompleteness, decision_model: 'three_state' }
   }
-  return { memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: r, decision_model: 'three_state' }
+  // ── C-INTEGRATE-01：窗口比较（**仅在 __now 具备时执行**；缺失则整条链路跳过）
+  // 契约：只有 comparable===true 且 intersectionStatus==='always_empty' 才改变判定（→ uncertain）
+  //       always_non_empty / candidate_dependent / 不可比 → 全部走原路径
+  let __windowComparison = __diagnostics ? { executed: false, reason: '__now_missing' } : undefined
+  if (__now != null) {
+    const tz = context?.timezone ?? null
+    const cal = context?.calendarRule ?? undefined
+    const nowDate = __now instanceof Date ? __now : new Date(__now)
+    // 两侧共用**同一份参数对象**（同一个 now / 时区 / 历法），不允许各自取值
+    const wOpts = { now: nowDate, timezone: tz, calendarRule: cal }
+    const parseErrors = []
+    // 三分法：返回不可构造 → 正常回落；可预期输入异常 → 捕获并回落；非预期内部错误 → 继续抛出
+    const safeParse = (text) => {
+      try {
+        return { ok: true, value: parseWindow(text, wOpts) }
+      } catch (e) {
+        if (e instanceof RangeError || e instanceof URIError) { parseErrors.push(String(e.message ?? e)); return { ok: false } }
+        throw e   // TypeError 等内部错误不得吞噬
+      }
+    }
+    const lw = safeParse(claimText)
+    const rw = safeParse(memText)
+    // 适配层（C-INTEGRATE-01 实施中发现）：parseWindow 输出 timezone/calendarRule 为**原始字符串**，
+    // 而 compareWindows 按 v4.1 契约要求 {status,value} 状态对象。在此适配，**不改动两个模块**。
+    const toSide = (parsed) => {
+      const tzStatus = parsed.status === 'timezone_missing' ? 'missing'
+        : (parsed.status === 'timezone_invalid' ? 'invalid' : 'ok')
+      const calVal = parsed.calendarRule ?? cal ?? 'gregorian'
+      return {
+        ...parsed,
+        timezone: { status: tzStatus, value: tzStatus === 'ok' ? (parsed.timezone ?? tz) : null },
+        calendarRule: { status: calVal ? 'ok' : 'missing', value: calVal ?? 'gregorian', source: cal ? 'explicit' : 'default' },
+      }
+    }
+    if (lw.ok && rw.ok) {
+      const cmp = compareWindows(toSide(lw.value), toSide(rw.value))
+      if (__diagnostics) {
+        __windowComparison = {
+          executed: true,
+          comparable: cmp.windowsComparable,
+          notComparableReasons: cmp.notComparableReasons,
+          intersectionStatus: cmp.intersectionStatus,
+          setRelation: cmp.setRelation,
+          dstFold: cmp.dstFold,
+          referenceTimeDifferent: cmp.referenceTimeDifferent,
+          parsed: {
+            left: { status: lw.value.status, family: lw.value.family, candidateCount: lw.value.candidates.length },
+            right: { status: rw.value.status, family: rw.value.family, candidateCount: rw.value.candidates.length },
+          },
+          parseErrors,
+        }
+      }
+      if (cmp.windowsComparable === true && cmp.intersectionStatus === 'always_empty') {
+        return {
+          memory_id: mid,
+          status: REF_STATUS.UNCERTAIN,
+          reason: UNCERTAIN_REASON.TIME_WINDOW_MISMATCH,
+          ratio: r,
+          window: { intersectionStatus: cmp.intersectionStatus, setRelation: cmp.setRelation },
+          decision_model: 'three_state',
+          ...(__diagnostics ? { __windowComparison } : {}),
+        }
+      }
+    } else if (__diagnostics) {
+      __windowComparison = { executed: false, reason: 'parse_failed', parseErrors }
+    }
+  }
+
+  return {
+    memory_id: mid, status: REF_STATUS.VALID, reason: null, ratio: r, decision_model: 'three_state',
+    ...(__diagnostics ? { __windowComparison } : {}),
+  }
 }
 
 /**
@@ -584,6 +666,7 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
         ...ctx,
         contentCompleteness: complValue,
         context: context ?? undefined,
+        __now: nowAt,          // C-INTEGRATE-01：既有逻辑时刻，**不另取当前时间**
       })
     }
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
