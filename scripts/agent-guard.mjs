@@ -84,6 +84,32 @@ if (coreTouched.length && process.env.MC_IMPL_AUTHORIZED !== '1') {
 
 // 输出
 const scope = files.length ? `${files.length} 个文件` : '无改动文件'
+
+// R5：契约内枚举与用例的交叉一致性（E-22：同一文档内规则与用例互相矛盾）
+// 只在 1A 契约现存时检查，避免影响其它文件
+const CONTRACT = 'docs/第一批-1A受控实施契约.md'
+if (fs.existsSync(path.join(ROOT, CONTRACT))) {
+  const text = fs.readFileSync(path.join(ROOT, CONTRACT), 'utf8')
+  const enumBlock = text.match(/`reason` 枚举\*\*只有四个\*\*[\s\S]*?(?=\n\n)/)
+  const enums = new Set([...text.matchAll(/\|\s*\d\s*\|\s*`([a-z_]+)`\s*\|/g)].map((m) => m[1]))
+  const cases = text.match(/^\| A\d+ \|.*$/gm) ?? []
+  // 只把"像 reason 的 token"纳入比较：排除字段名/状态名等非 reason 标识
+  const IGNORE = new Set(['prev_hash', 'prev_id', 'self_hash', 'mc_chain', 'detail', 'state', 'duplicate', 'runtime', 'health'])
+  const candidates = new Set()
+  for (const line of cases) {
+    for (const m of line.matchAll(/`([a-z]+_[a-z_]+)`/g)) if (!IGNORE.has(m[1])) candidates.add(m[1])
+  }
+  const used = candidates
+  const unknown = [...used].filter((u) => !enums.has(u))
+  const unusedEnum = [...enums].filter((e) => !used.has(e))
+  if (enums.size && unknown.length) {
+    violations.push({ rule: 'R5/E-22', file: CONTRACT, line: 0, msg: `用例使用了未在 §4.5.1 定义的 reason：${unknown.join(', ')}` })
+  }
+  if (enums.size && unusedEnum.length) {
+    violations.push({ rule: 'R5/E-22', file: CONTRACT, line: 0, msg: `reason 枚举值无对应用例：${unusedEnum.join(', ')}` })
+  }
+}
+
 if (!violations.length) {
   console.log(`agent-guard: PASS（${scope}）`)
   process.exit(0)
