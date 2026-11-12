@@ -1,6 +1,14 @@
 #!/usr/bin/env node
 /** 切片 C 专项验收：compareWindows（C-IMPLEMENT-01）· 覆盖 T1–T10 与 I1–I11 */
-import { compareWindows, MAX_CANDIDATES_PER_SIDE, MAX_PAIRS, NOT_COMPARABLE_REASONS } from '../core/compare.js'
+import { compareWindows } from '../core/compare.js'
+
+// 原因码优先序按 **v4.1 设计文档** 写死（不 import 实现内部常量，避免"用实现验证实现"）
+const REASON_ORDER = [
+  'inconsistent_input', 'interval_not_constructible', 'invalid_interval',
+  'candidate_count_exceeds_limit', 'candidate_product_exceeds_limit',
+  'timezone_missing', 'timezone_invalid', 'calendar_rule_mismatch',
+  'precision_unavailable', 'unsupported_precision',
+]
 
 const H = 3600000
 const T0 = Date.UTC(2026, 2, 5)          // 2026-03-05T00:00:00Z
@@ -128,7 +136,7 @@ T('R9 多原因按优先级排序且全部记录', () => {
     side([], { timezone: { status: 'missing', value: null }, precision: null }),
     side([iv(0, 1)]),
   )
-  const order = r.notComparableReasons.map((x) => NOT_COMPARABLE_REASONS.indexOf(x))
+  const order = r.notComparableReasons.map((x) => REASON_ORDER.indexOf(x))
   const sorted = order.every((v, i) => i === 0 || order[i - 1] <= v)
   return { why: r.notComparableReasons, ok: r.notComparableReasons.length >= 3 && sorted }
 })

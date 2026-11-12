@@ -15,16 +15,16 @@
  *   · 不得从绝对时间反推上述两项
  */
 
-/** 工程边界（Q7 暂定批准，未做性能验收） */
-export const MAX_CANDIDATES_PER_SIDE = 32
-export const MAX_PAIRS = 1024
+/** 工程边界（Q7 暂定批准，未做性能验收）—— **模块内部常量，不对外导出** */
+const MAX_CANDIDATES_PER_SIDE = 32
+const MAX_PAIRS = 1024
 
-/** 精度序（Q4：month 纳入序，但当前解析器不产出） */
-export const PRECISION_COARSENESS = Object.freeze({ minute: 1, hour: 2, date: 3, month: 4 })
-export const SUPPORTED_PRECISION = Object.freeze(['minute', 'hour', 'date', 'month'])
+/** 精度序（Q4：month 纳入序，但当前解析器不产出）—— 内部常量 */
+const PRECISION_COARSENESS = Object.freeze({ minute: 1, hour: 2, date: 3, month: 4 })
+const SUPPORTED_PRECISION = Object.freeze(['minute', 'hour', 'date', 'month'])
 
-/** 不可比原因码（v4.1 §1.2，数组顺序即优先级） */
-export const NOT_COMPARABLE_REASONS = Object.freeze([
+/** 不可比原因码（v4.1 §1.2，数组顺序即优先级）—— 内部常量 */
+const NOT_COMPARABLE_REASONS = Object.freeze([
   'inconsistent_input',
   'interval_not_constructible',
   'invalid_interval',
