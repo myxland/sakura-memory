@@ -517,11 +517,17 @@ function evaluateRefRaw(db, claimText, memoryId, {
     const toSide = (parsed) => {
       const tzStatus = parsed.status === 'timezone_missing' ? 'missing'
         : (parsed.status === 'timezone_invalid' ? 'invalid' : 'ok')
-      const calVal = parsed.calendarRule ?? cal ?? 'gregorian'
+      // D2：按**调用方是否真的提供**派生状态，不再因 ?? 'gregorian' 恒为 'ok'
+      const calProvided = cal != null && String(cal).trim() !== ''
+      const calendarRule = !calProvided
+        ? { status: 'missing', value: 'gregorian', source: 'default' }
+        : (String(cal) === 'gregorian'
+            ? { status: 'ok', value: 'gregorian', source: 'explicit' }
+            : { status: 'unsupported', value: null, source: 'explicit' })
       return {
         ...parsed,
         timezone: { status: tzStatus, value: tzStatus === 'ok' ? (parsed.timezone ?? tz) : null },
-        calendarRule: { status: calVal ? 'ok' : 'missing', value: calVal ?? 'gregorian', source: cal ? 'explicit' : 'default' },
+        calendarRule,
       }
     }
     if (lw.ok && rw.ok) {
