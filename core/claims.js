@@ -402,6 +402,7 @@ function evaluateRefRaw(db, claimText, memoryId, {
   context = null,               // C-INTEGRATE-01：会话级上下文 {timezone, calendarRule}（原始字符串）
   __now = null,                 // C-INTEGRATE-01：内部逻辑时刻（来自 refreshRefs.nowAt），不读墙钟
   __diagnostics = false,        // C-INTEGRATE-01：仅用于测试/审计的诊断输出
+  __requiresCompleteness = false, // D1：内部依赖声明（仅可信调用方/适配层可设；严格 === true 才生效）
 } = {}) {
   const mid = String(memoryId ?? '')
   // 层 4：证据治理（可用性）
@@ -482,6 +483,17 @@ function evaluateRefRaw(db, claimText, memoryId, {
   const pm = periodTokenOf(memText)
   if (pc && pm && pc !== pm) {
     return { memory_id: mid, status: REF_STATUS.UNCERTAIN, reason: UNCERTAIN_REASON.TIME_WINDOW_MISMATCH, ratio: r, time: { claim: pc, memory: pm }, decision_model: 'three_state' }
+  }
+  // D1（O2）：**只有声明了依赖完整性**的规则，missing 才阻断；未声明则行为不变
+  if (__requiresCompleteness === true && contentCompleteness == null) {
+    return {
+      memory_id: mid,
+      status: REF_STATUS.NOT_EVALUABLE,
+      reason: null,
+      ratio: null,
+      blocked_by: 'contentCompleteness',
+      decision_model: 'three_state',
+    }
   }
   // R3-14（A-100 情形③ + B-39）：正文可读、来源可核验，但**内容完整性未知**（无可核对的完整原文）
   // → 即使词面高度一致也不得判 valid；不得判 irrelevant（B-39），取 uncertain + 专属原因码。
@@ -673,6 +685,8 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
         contentCompleteness: complValue,
         context: context ?? undefined,
         __now: nowAt,          // C-INTEGRATE-01：既有逻辑时刻，**不另取当前时间**
+        // D1：证据级依赖声明（仅严格 === true 生效；未声明 → 行为不变）
+        __requiresCompleteness: raw.requiresCompleteness === true,
       })
     }
     const changed = now.status !== prevStatus || (now.reason ?? null) !== prevReason
@@ -718,7 +732,7 @@ export function refreshRefs(db, claimText, existing = [], incoming = [], {
       // I2b：证据级完整性随引用持久化（逐条粘性）；冲突/非法时写 null 并留诊断标记
       completeness: complStatus === 'ok' ? complValue : null,
       completeness_status: complStatus,
-      blocked_by: now.blockedBy ?? null,
+      blocked_by: now.blocked_by ?? now.blockedBy ?? null,
       // 3S-H5f 缺口修复：fact_identity 必须落库，否则 resolveCrossEvidence 的
       // same_fact_not_contradiction 规则**在生产路径永远不可达**（只有单元层能构造）
       fact_identity: raw.fact_identity ?? null,
