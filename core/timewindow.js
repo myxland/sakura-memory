@@ -56,6 +56,33 @@ function zonedParts(ms, tz) {
   return { y: Number(p.year), m: Number(p.month), d: Number(p.day), H: hour, M: Number(p.minute), S: Number(p.second) }
 }
 
+/** 某瞬间在指定时区的当地墙钟（G-C1：供 provenance 使用） */
+const pad2 = (n) => String(n).padStart(2, '0')
+function localWall(ms, tz) {
+  const p = zonedParts(ms, tz)
+  return `${p.y}-${pad2(p.m)}-${pad2(p.d)}T${pad2(p.H)}:${pad2(p.M)}`
+}
+/** 某瞬间在该时区的 UTC 偏移（分钟）；+480 表示 UTC+8 */
+function offsetMinutesOf(ms, tz) {
+  const p = zonedParts(ms, tz)
+  return Math.round((Date.UTC(p.y, p.m - 1, p.d, p.H, p.M, p.S) - ms) / 60000)
+}
+/** 构造候选的 provenance（G-C1）。信息不可得时返回 null，**不伪造** */
+function provenanceOf(startMs, endMs, tz, dstFold) {
+  try {
+    return {
+      localStart: localWall(startMs, tz),
+      localEnd: localWall(endMs, tz),
+      startOffsetMinutes: offsetMinutesOf(startMs, tz),
+      endOffsetMinutes: offsetMinutesOf(endMs, tz),
+      dstFold: dstFold === true,
+    }
+  } catch (e) {
+    if (e instanceof RangeError) return null
+    throw e
+  }
+}
+
 /** 当地 (y,m,d,H,M) → UTC 毫秒（两次逼近，兼容 DST） */
 function localToUtc(y, m, d, H, M, tz) {
   const guess = Date.UTC(y, m - 1, d, H, M, 0)
@@ -76,25 +103,22 @@ function localToUtc(y, m, d, H, M, tz) {
  *  - 得到两个候选（含 DST 回拨的重复时刻），按回验结果分类：
  *    ok（唯一）/ ambiguous（重复，两个都成立）/ nonexistent（不存在，如春季跳过的 02:00）。 */
 function localToUtcStrict(y, m, d, H, M, tz) {
-  const want = { y, m, d, H, M }
-  const same = (p) => p.y === want.y && p.m === want.m && p.d === want.d && p.H === want.H && p.M === want.M
-  const solve = (shiftHours) => {
-    let ms = Date.UTC(y, m - 1, d, H, M, 0) + shiftHours * 3600000
-    for (let i = 0; i < 3; i += 1) {
-      const p = zonedParts(ms, tz)
-      const diff = Date.UTC(want.y, want.m - 1, want.d, want.H, want.M, 0) - Date.UTC(p.y, p.m - 1, p.d, p.H, p.M, 0)
-      if (diff === 0) break
-      ms += diff
-    }
-    return same(zonedParts(ms, tz)) ? ms : null
+  // G-C1 修复：原实现用"从猜测点迭代逼近"，三个初值都收敛到**同一个**解，
+  // 导致 DST fold 的第二个实例被静默丢弃（永远判不了 ambiguous）。
+  // 改为：取墙钟前后 12 小时的实际偏移做候选，逐个回验墙钟是否一致。
+  const wallUtc = Date.UTC(y, m - 1, d, H, M, 0)
+  const wallStr = `${y}-${pad2(m)}-${pad2(d)}T${pad2(H)}:${pad2(M)}`
+  const offA = offsetMinutesOf(wallUtc - 12 * 3600000, tz)
+  const offB = offsetMinutesOf(wallUtc + 12 * 3600000, tz)
+  const msList = []
+  for (const off of new Set([offA, offB])) {
+    const ms = wallUtc - off * 60000
+    if (localWall(ms, tz) === wallStr) msList.push(ms)
   }
-  const a = solve(0)
-  const b = solve(-1)     // DST 回拨：同一墙钟时间出现两次
-  const c = solve(1)
-  const uniq = [...new Set([a, b, c].filter((x) => x !== null))]
+  const uniq = [...new Set(msList)].sort((a, b) => a - b)
   if (uniq.length === 0) return { status: 'nonexistent', msList: [] }
   if (uniq.length === 1) return { status: 'ok', msList: uniq }
-  return { status: 'ambiguous', msList: uniq.sort((x, y2) => x - y2) }
+  return { status: 'ambiguous', msList: uniq }
 }
 
 /** 当地日期所在周的星期一（Gregorian，周一为周首） */
@@ -115,7 +139,11 @@ export function weekWindow(weeksAgo, { now = new Date(), timezone } = {}) {
   const next = new Date(Date.UTC(my, mm - 1, md) + 7 * 86400000)
   const startMs = localToUtc(my, mm, md, 0, 0, timezone)
   const endMs = localToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timezone)
-  return { startMs, endMs, localStart: { y: my, m: mm, d: md }, hours: (endMs - startMs) / 3600000 }
+  // G-C1：仅用于标注，**不影响** startMs/endMs 的取值
+  const sStrict = localToUtcStrict(my, mm, md, 0, 0, timezone)
+  const eStrict = localToUtcStrict(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timezone)
+  const foldW = sStrict.status === 'ambiguous' || eStrict.status === 'ambiguous'
+  return { startMs, endMs, localStart: { y: my, m: mm, d: md }, foldW, hours: (endMs - startMs) / 3600000 }
 }
 
 // 钟点单元（W7）：数字字面 → 24h 读法集合
@@ -172,10 +200,13 @@ const DAY_MS = 24 * HOUR_MS
 export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian', timezone = null } = {}) {
   const raw = String(text ?? '')
   const notes = []
+  // G-C2：解析参考时刻**只取一次**，并在所有返回路径回显（不回读墙钟）
+  const nowDate = now instanceof Date ? now : new Date(now == null ? Date.now() : now)
+  const referenceNowMs = nowDate.getTime()
   const empty = (status, extra = {}) => ({
     raw, family: null, status, candidates: [],
     interval_constructible: false, boundary: null, precision: null, normalized: false,
-    n1: null, n4: null, notes, ...extra,
+    n1: null, n4: null, notes, referenceNowMs, ...extra,
   })
 
   if (!raw.trim()) return empty(WINDOW_STATUS.UNPARSABLE)
@@ -196,7 +227,7 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
       return empty(WINDOW_STATUS.TIMEZONE_INVALID, { family: 'W5' })
     }
     const weeksAgo = weekHit[1] === '上周' ? 1 : (weekHit[1] === '下周' ? -1 : 0)
-    const w = weekWindow(weeksAgo, { now, timezone })
+    const w = weekWindow(weeksAgo, { now: nowDate, timezone })
     notes.push(
       `周窗「${weekHit[1]}」→ 周一 00:00 至下周一 00:00（左闭右开）`,
       `timezone=${timezone}；calendar_rule=${calendarRule}`,
@@ -204,10 +235,11 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
     )
     return {
       raw, family: 'W5', status: WINDOW_STATUS.OK,
-      candidates: [{ startMs: w.startMs, endMs: w.endMs }],
+      candidates: [{ startMs: w.startMs, endMs: w.endMs, provenance: provenanceOf(w.startMs, w.endMs, timezone, w.foldW === true) }],
       interval_constructible: true,
       boundary: { left: new Date(w.startMs).toISOString(), right: new Date(w.endMs).toISOString() },
-      precision: { left: 'date', right: 'date', aggregate: 'date' },   // §13.1：周展开后 precision=date
+      precision: { left: 'date', right: 'date', aggregate: 'date' },
+      referenceNowMs,   // §13.1：周展开后 precision=date
       normalized: true, n1: true, n4: true,
       timezone, calendarRule, hours: w.hours,
       notes,
@@ -218,7 +250,7 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
   for (const [token, off] of Object.entries(DAY_OFFSETS)) {
     if (raw.includes(token)) {
       if (!tzOk(timezone)) return empty(tzStatus(timezone), { family: 'W8' })
-      const p = zonedParts(now.getTime(), timezone)
+      const p = zonedParts(referenceNowMs, timezone)
       const localDay = new Date(Date.UTC(p.y, p.m - 1, p.d) + off * DAY_MS)
       const y = localDay.getUTCFullYear(), mo = localDay.getUTCMonth() + 1, da = localDay.getUTCDate()
       const nextDay = new Date(Date.UTC(y, mo - 1, da) + DAY_MS)
@@ -233,10 +265,11 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
       notes.push(`相对日「${token}」→ 当地日界 00:00–次日 00:00（按 ${timezone} 日历换算）`, `实际长度 ${hours} 小时（DST 日可能为 23/25）`)
       return {
         raw, family: 'W8', status: WINDOW_STATUS.OK,
-        candidates: [{ startMs, endMs }],
+        candidates: [{ startMs, endMs, provenance: provenanceOf(startMs, endMs, timezone, s.status === 'ambiguous' || e.status === 'ambiguous') }],
         interval_constructible: true,
         boundary: { left: new Date(startMs).toISOString(), right: new Date(endMs).toISOString() },
         precision: { left: 'date', right: 'date', aggregate: 'date' },
+      referenceNowMs,
         normalized: true, n1: true, n4: true,
         timezone, calendarRule, hours,
         notes,
@@ -249,7 +282,7 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
   if (units.length === 2) {
     if (!tzOk(timezone)) return empty(tzStatus(timezone), { family: 'W7' })
     const [a, b] = units
-    const lp = zonedParts(now.getTime(), timezone)
+    const lp = zonedParts(referenceNowMs, timezone)
     const cands = []
     const dstNotes = []
     let nonexistent = false
@@ -260,7 +293,11 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
         const e = localToUtcStrict(lp.y, lp.m, lp.d, h2, 0, timezone)
         if (s.status === 'nonexistent' || e.status === 'nonexistent') { nonexistent = true; continue }
         for (const sm of s.msList) for (const em of e.msList) {
-          if (sm < em) cands.push({ startMs: sm, endMs: em })
+          if (sm < em) {
+            // G-C1：该候选是否来自 DST fold（端点求解结果为 ambiguous）
+            const fold = s.status === 'ambiguous' || e.status === 'ambiguous'
+            cands.push({ startMs: sm, endMs: em, provenance: provenanceOf(sm, em, timezone, fold) })
+          }
         }
         if (s.status === 'ambiguous' || e.status === 'ambiguous') dstNotes.push(`当地 ${h1}:00–${h2}:00 在 DST 回拨处重复，保留多个候选`)
       }
@@ -285,6 +322,8 @@ export function parseWindow(text, { now = new Date(), calendarRule = 'gregorian'
       interval_constructible: true,
       boundary: { left: new Date(cands[0].startMs).toISOString(), right: new Date(cands[cands.length - 1].endMs).toISOString() },
       precision: { left: 'hour', right: 'hour', aggregate: 'hour' },
+      referenceNowMs,
+      timezone, calendarRule,
       normalized: n1 && n4, n1, n4,
       notes,
     }

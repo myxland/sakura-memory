@@ -103,6 +103,36 @@ T('不变式：normalized=true ⇒ interval_constructible=true', () => {
   return { bad, ok: bad.length === 0 }
 })
 
+
+// ── G-C1 / G-C2 新增（P1/P2/P3/P5）
+T('P1 provenance：普通 W7 候选带当地墙钟与偏移，dstFold=false', () => {
+  const r = parseWindow('三点到四点', { now: NOW, timezone: TZ })
+  const bad = r.candidates.filter((c) => !c.provenance || c.provenance.dstFold !== false
+    || typeof c.provenance.localStart !== 'string' || c.provenance.startOffsetMinutes !== 480)
+  return { n: r.candidates.length, bad: bad.length, ok: r.candidates.length > 0 && bad.length === 0 }
+})
+T('P2 DST fold：两个 01:00 候选都被保留且 dstFold=true、localStart 相同、startMs 不同', () => {
+  const r = parseWindow('一点到两点', { now: new Date('2026-11-01T15:00:00Z'), timezone: 'America/New_York' })
+  const foldOnes = r.candidates.filter((c) => c.provenance && c.provenance.dstFold === true)
+  const locals = new Set(foldOnes.map((c) => c.provenance.localStart))
+  const starts = new Set(foldOnes.map((c) => c.startMs))
+  const offs = new Set(foldOnes.map((c) => c.provenance.startOffsetMinutes))
+  return { foldCount: foldOnes.length, locals: [...locals], starts: starts.size, offs: [...offs], ok: foldOnes.length >= 2 && locals.size === 1 && starts.size >= 2 && offs.size >= 2 }
+})
+T('P3 W8 DST 日长度：春季 23h / 秋季 25h，且 provenance 当地端点为当日 00:00', () => {
+  const spring = parseWindow('今天', { now: new Date('2026-03-08T15:00:00Z'), timezone: 'America/New_York' })
+  const fall = parseWindow('今天', { now: new Date('2026-11-01T15:00:00Z'), timezone: 'America/New_York' })
+  const hs = (spring.candidates[0].endMs - spring.candidates[0].startMs) / 3600000
+  const hf = (fall.candidates[0].endMs - fall.candidates[0].startMs) / 3600000
+  return { springHours: hs, fallHours: hf, local: fall.candidates[0].provenance.localStart, ok: hs === 23 && hf === 25 && fall.candidates[0].provenance.localStart === '2026-11-01T00:00' }
+})
+T('P5 referenceNowMs 回显实际参考时刻（Date 与毫秒数都支持）', () => {
+  const a = parseWindow('昨天', { now: NOW, timezone: TZ })
+  const b = parseWindow('昨天', { now: NOW.getTime(), timezone: TZ })
+  const c = parseWindow('昨天', { now: new Date('2026-03-06T10:00:00Z'), timezone: TZ })
+  return { a: a.referenceNowMs, b: b.referenceNowMs, differ: c.referenceNowMs !== a.referenceNowMs, ok: a.referenceNowMs === NOW.getTime() && b.referenceNowMs === NOW.getTime() && c.referenceNowMs !== a.referenceNowMs }
+})
+
 let failed = 0
 console.log('\ncore/timewindow.js 切片 A 自测（A-1 后：显式 timezone）\n')
 for (const c of cases) {

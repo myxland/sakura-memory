@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** 切片 C 专项验收：compareWindows（C-IMPLEMENT-01）· 覆盖 T1–T10 与 I1–I11 */
 import { compareWindows } from '../core/compare.js'
+import { parseWindow as PW } from '../core/timewindow.js'
 
 // 原因码优先序按 **v4.1 设计文档** 写死（不 import 实现内部常量，避免"用实现验证实现"）
 const REASON_ORDER = [
@@ -167,9 +168,29 @@ T('I5 跨时区：按绝对时间比较等值', () => {
   const r = compareWindows(a, b)
   return { rel: r.relation, cross: r.flags.crossTimezone, ok: r.relation === 'equal' && r.flags.crossTimezone === true }
 })
-T('I6 dstFold 未实现 → unavailable（不伪造 false）', () => {
-  const r = compareWindows(side([iv(0, 1)]), side([iv(0, 1)]))
-  return { v: r.dstFold, ok: r.dstFold === 'unavailable' }
+T('I6 dstFold：真实解析输入下 fold=true / 无 fold=false / 无 provenance=unavailable', () => {
+  // 断言变更（能力升级，非放宽）：G-C1 落地后候选带 provenance，比较器应反映真实能力。
+  const NOWF = new Date('2026-11-01T15:00:00Z')
+  const fold = PW('一点到两点', { now: NOWF, timezone: 'America/New_York' })
+  const plain = PW('昨天', { now: NOWF, timezone: 'Asia/Shanghai' })
+  const wrap = (p) => ({
+    ...p,
+    timezone: { status: 'ok', value: p.timezone },
+    calendarRule: { status: 'ok', value: 'gregorian', source: 'explicit' },
+  })
+  const rFold = compareWindows(wrap(fold), wrap(plain))
+  const rNoProv = compareWindows(side([iv(0, 1)]), side([iv(0, 1)]))   // 手工构造：无 provenance
+  return { withFold: rFold.dstFold, withoutProvenance: rNoProv.dstFold, ok: rFold.dstFold === true && rNoProv.dstFold === 'unavailable' }
+})
+T('I6b referenceTimeDifferent：两侧参考时刻不同 → true；缺失 → unavailable', () => {
+  const NOWA = new Date('2026-03-05T10:00:00Z')
+  const NOWB = new Date('2026-03-09T10:00:00Z')
+  const a = PW('昨天', { now: NOWA, timezone: 'Asia/Shanghai' })
+  const b = PW('昨天', { now: NOWB, timezone: 'Asia/Shanghai' })
+  const wrap = (p) => ({ ...p, timezone: { status: 'ok', value: p.timezone }, calendarRule: { status: 'ok', value: 'gregorian', source: 'explicit' } })
+  const diff = compareWindows(wrap(a), wrap(b))
+  const noRef = compareWindows(side([iv(0, 1)]), side([iv(0, 1)]))
+  return { diff: diff.referenceTimeDifferent, missing: noRef.referenceTimeDifferent, ok: diff.referenceTimeDifferent === true && noRef.referenceTimeDifferent === 'unavailable' }
 })
 T('I7 不可比不伪装 disjoint', () => {
   const r = compareWindows(side([iv(0, 1)], { timezone: { status: 'missing', value: null } }), side([iv(10, 11)]))

@@ -93,6 +93,13 @@ T('不变式：normalized=true ⇒ interval_constructible=true（含周窗）', 
   return { bad, ok: bad.length === 0 }
 })
 
+
+T('P4 周窗 provenance：当地端点与 boundary 一致，且不改变周窗长度', () => {
+  const r = parseWindow('本周', { now: NOW, timezone: TZ })
+  const c = r.candidates[0]
+  return { local: c.provenance.localStart, off: c.provenance.startOffsetMinutes, fold: c.provenance.dstFold, hours: (c.endMs - c.startMs) / 3600000, ok: c.provenance.localStart === '2026-03-02T00:00' && c.provenance.dstFold === false && (c.endMs - c.startMs) / 3600000 === 168 }
+})
+
 let failed = 0
 console.log('\n切片 B 自测：周窗归一化（本周/上周/下周）\n')
 for (const c of cases) {
