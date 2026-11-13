@@ -41,13 +41,26 @@ export function isUnusable(db) {
   return UNUSABLE.has(db)
 }
 
+/** 同步退避（不引入依赖）：Atomics.wait 在共享内存上阻塞当前线程 ms 毫秒 */
+function sleepSync(ms) {
+  if (!(ms > 0)) return
+  try {
+    const sab = new SharedArrayBuffer(4)
+    Atomics.wait(new Int32Array(sab), 0, 0, Math.min(ms, 1000))
+  } catch {
+    // 环境不支持时退化为空转
+    const end = Date.now() + ms
+    while (Date.now() < end) { /* spin */ }
+  }
+}
+
 /**
  * 同步事务。返回 fn 的返回值；任何失败都会回滚。
  * @param {object} db
  * @param {(tx: {run:Function,get:Function,all:Function}) => any} fn
  */
 export function withTx(db, fn, options = {}) {
-  const { budgetMs = BUSY_BUDGET_MS, now = () => Date.now(), onRetry = null } = options
+  const { budgetMs = BUSY_BUDGET_MS, now = () => Date.now(), onRetry = null, backoff = true } = options
 
   if (typeof fn !== 'function') throw new DalError('E_TX_NOT_FUNCTION', 'withTx 需要同步回调')
   if (UNUSABLE.has(db)) {
@@ -77,6 +90,12 @@ export function withTx(db, fn, options = {}) {
           { attempts, elapsedMs })
       }
       if (typeof onRetry === 'function') onRetry({ attempts, elapsedMs })
+      // 契约 §3.2「3000ms（含退避）」：有界指数退避 1/2/4/8ms，且不得越过剩余预算
+      if (backoff) {
+        const remain = budgetMs - elapsedMs
+        const delay = Math.min(8, 1 << Math.min(3, attempts - 1), Math.max(0, remain))
+        if (delay > 0) sleepSync(delay)
+      }
     }
   }
 

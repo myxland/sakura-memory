@@ -22,7 +22,7 @@ const MUTATIONS = [
   { id: 'M-N4', find: "  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {\n    throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)\n  }\n  // 复核缺陷 7", repl: "  // M-N4 变异：去掉 limit 校验\n  // 复核缺陷 7" },
   { id: 'M-N5', find: 'const windowValue = windowMs !== null && windowMs !== undefined ? windowMs : (olderThanMs ?? 30000)', repl: 'const windowValue = olderThanMs ?? windowMs ?? 30000' },
   { id: 'M-D5', find: '.sort((a, b) => a.ts - b.ts)', repl: '.sort((a, b) => String(a.r.updated_at).localeCompare(String(b.r.updated_at)))' },
-  { id: 'M-D3a', find: '      withTx(db, (tx) => {', repl: '      withTx(db, (tx) => { void 0; }, () => {}); (() => { const tx = q(db);' },
+  { id: 'M-D3a', find: '        completeOperation(tx, { ...key, status: \'failed\', errorCode, at })', repl: '        q(db).run(`UPDATE operation_keys SET status=\'failed\', error_code=?, updated_at=? WHERE scope_type=? AND scope_id=? AND operation_id=?`, errorCode, at ?? new Date().toISOString(), key.scopeType, key.scopeId, key.operationId)' },
   { id: 'N-F-advance', find: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(now()).toISOString(), key.scopeType", repl: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(0).toISOString(), key.scopeType" },
   // 复核（33b7e1b4）：partial 守卫与 N-B 可查回必须各自有判据
   { id: 'G-partial-guard', expect: 'unreachable', note: 'try/catch 已覆盖；单行变异无法表达"去掉 try/catch"，故本项不要求变红（N-C2 的判别力未被变异证明，已在提交说明中声明）', find: '        } catch { /* 挂不上 partial 也要抛出原始错误 */ }', repl: '        } catch { void 0 }' },
