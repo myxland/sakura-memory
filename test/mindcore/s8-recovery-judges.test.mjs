@@ -326,6 +326,32 @@ T('N-C 批内出现致命 BUSY 时，抛出的错误必须携带 partial 进度'
     ok: thrown?.code === 'E_TX_BUSY_BUDGET' && thrown?.partial?.markedFailed === 1 && thrown?.partial?.completed?.length === 1 }
 })
 
+// ── N-C2：冻结对象抛错时，原始错误不得被取代 ──
+T('N-C2 抛出冻结对象时原始错误必须原样保留（不得被 partial 赋值取代）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'r0', at: at(0) })
+  beginOperation(db, { operationId: 'r1', at: at(0) })
+  const frozen = Object.freeze({ code: 'E_TX_SOMETHING_FROZEN', message: 'frozen error' })
+  let thrown = null
+  try {
+    recoverPending(db, {
+      olderThanMs: 1, now: () => T0 + 10000, audit,
+      hasBusinessResult: () => { throw frozen },
+    })
+  } catch (e) { thrown = e }
+  return { same: thrown === frozen, code: thrown?.code, ok: thrown === frozen && thrown?.code === 'E_TX_SOMETHING_FROZEN' }
+})
+
+// ── N-B2：listNeedsReview 必须包含不可解析时间戳的行 ──
+T('N-B2 listNeedsReview 必须返回不可解析时间戳的 pending 行', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'bogus', at: at(0) })
+  db.prepare("UPDATE operation_keys SET updated_at='20261113T000000Z' WHERE operation_id='bogus'").run()
+  recoverPending(db, { olderThanMs: 1, now: () => T0 + 10000, audit })
+  const ids = listNeedsReview(db).map((r) => `${r.operationId}:${r.errorCode}`)
+  return { ids, ok: ids.includes('bogus:E_IDEMPOTENCY_TIMESTAMP_INVALID') }
+})
+
 let failed = 0
 console.log('\nS8 崩溃恢复判别式判据\n')
 for (const c of cases) {

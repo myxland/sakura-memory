@@ -255,16 +255,19 @@ export function recoverPending(db, options = {}) {
       const rowLevel = code === 'E_IDEMPOTENCY_NOT_FOUND' || code === 'E_IDEMPOTENCY_TERMINAL'
         || code === 'E_IDEMPOTENCY_AUDIT_REQUIRED'
       if (!rowLevel) {
-        // N-C：致命错误之前，把**已完成**的进度挂到异常上（只有对象才挂，且与正常返回同构）
-        if (e && typeof e === 'object') {
-          e.partial = {
-            resumed: markedFailed.length,
-            markedFailed: markedFailed.length,
-            needsReview: needsReview.slice(),
-            failures: failures.slice(),
-            completed: markedFailed.slice(),
+        // N-C：致命错误之前，把**已完成**的进度挂到异常上。
+        // 冻结对象/只读对象/Proxy set 陷阱都可能让赋值抛错，绝不能因此取代原始错误。
+        try {
+          if (e && typeof e === 'object') {
+            e.partial = {
+              resumed: markedFailed.length,
+              markedFailed: markedFailed.length,
+              needsReview: needsReview.slice(),
+              failures: failures.slice(),
+              completed: markedFailed.slice(),
+            }
           }
-        }
+        } catch { /* 挂不上 partial 也要抛出原始错误 */ }
         throw e
       }
       // N3：行级失败保留 message，便于定位；②-b：带上 scope
