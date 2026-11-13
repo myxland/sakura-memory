@@ -1,0 +1,120 @@
+/**
+ * Mind Core 首版 · 记忆治理、原子写入与检索
+ *
+ * 治理（裁决）：模型输出只是**候选**；由本地规则决定是否写入。
+ * 原子性：业务写入（memories）+ 审计 + 幂等成功终态在**同一事务**内提交（runIdempotent 两阶段）。
+ */
+import { randomUUID } from 'node:crypto'
+import { runIdempotent, inspect, beginOperation, completeOperation } from './idempotency.js'
+import * as audit from './audit.js'
+
+export const MEMORY_MIN_CHARS = 4
+export const MEMORY_MAX_CHARS = 4000
+export const DEFAULT_SENSITIVITY = 'normal'
+export const DEFAULT_CLOUD_POLICY = 'allow'
+
+export class MemoryError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message)
+    this.name = 'MemoryError'
+    this.code = code
+    Object.assign(this, extra)
+  }
+}
+
+/** 本地治理规则：返回 {accept, reason}；不依赖模型自我判断 */
+export function governCandidate(candidate = {}) {
+  const text = String(candidate.text ?? '').trim()
+  if (text.length < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
+  if (text.length > MEMORY_MAX_CHARS) return { accept: false, reason: 'too_long' }
+  if (candidate.sensitivity === 'secret') return { accept: false, reason: 'sensitive' }
+  if (/\b(api[_-]?key|password|secret)\b\s*[:=]/i.test(text)) return { accept: false, reason: 'contains_credential' }
+  return { accept: true, reason: 'ok' }
+}
+
+function memoryRow({ id, text, now, tags }) {
+  const at = new Date(now).toISOString()
+  return {
+    id,
+    memory_type: 'semantic',
+    gist: text.slice(0, 200),
+    detail: text,
+    quote: text.slice(0, 200),
+    epistemic_status: 'observed',
+    origin: 'heard',
+    confidence: 0.8, importance: 0.6,
+    s_strength: 1, memory_strength: 0.8, r_strength: 0.8,
+    status: 'active', sensitivity: DEFAULT_SENSITIVITY, cloud_policy: DEFAULT_CLOUD_POLICY,
+    scope_type: tags?.scopeType ?? 'global',
+    occurred_at: at, created_at: at, updated_at: at,
+  }
+}
+
+/**
+ * 写入一条记忆（幂等）。治理拒绝时不写业务数据，但幂等记录标记 rejected。
+ * @returns {{status:'succeeded'|'rejected'|'duplicate'|'in_progress', memoryId?:string, reason?:string}}
+ */
+export function writeMemory(db, options = {}) {
+  const {
+    operationId = randomUUID(), text = '', tags = {}, now = Date.now(),
+    resultRef = null, auditModule = audit,
+  } = options
+
+  const candidate = { text, sensitivity: tags.sensitivity }
+  const verdict = governCandidate(candidate)
+
+  if (!verdict.accept) {
+    const begun = runIdempotentReject(db, { operationId, reason: verdict.reason, now })
+    return { status: 'rejected', reason: verdict.reason, ...begun }
+  }
+
+  const memoryId = `mem-${randomUUID()}`
+  const row = memoryRow({ id: memoryId, text: String(text).trim(), now, tags })
+  const keys = Object.keys(row)
+
+  const out = runIdempotent(db, {
+    operationId, now, audit: auditModule, at: new Date(now).toISOString(),
+    action: 'mc:memory_write',
+    payload: `memory=${memoryId}`,
+    resultRef: resultRef ?? `memory:${memoryId}`,
+  }, (tx) => {
+    tx.run(
+      `INSERT INTO memories (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+      ...keys.map((k) => row[k]),
+    )
+    return memoryId
+  })
+  if (out.status === 'succeeded') return { status: 'succeeded', memoryId, auditId: out.auditId }
+  return { status: out.status, memoryId: out.row?.result_ref ?? null }
+}
+
+/** 治理拒绝：写一条 rejected 终态（不写业务数据），保持幂等语义 */
+function runIdempotentReject(db, { operationId, reason, now }) {
+  const begun = beginOperation(db, { operationId, at: new Date(now).toISOString() })
+  if (begun.outcome !== 'created') return { outcome: begun.outcome }
+  completeOperation(db, { operationId, status: 'rejected', errorCode: `governance_${reason}`, at: new Date(now).toISOString() })
+  return { outcome: 'created' }
+}
+
+/** 确定性检索：LIKE 匹配 gist/detail，按更新时间倒序；不依赖向量或模型 */
+export function searchMemories(db, options = {}) {
+  const { query = '', limit = 5 } = options
+  const q = String(query).trim()
+  if (!q) throw new MemoryError('E_MEMORY_EMPTY_QUERY', '检索词不能为空')
+  if (!Number.isInteger(limit) || limit <= 0) throw new MemoryError('E_MEMORY_BAD_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
+  const like = `%${q.replace(/[%_]/g, (m) => `\\${m}`)}%`
+  return db.prepare(
+    `SELECT id, gist, detail, updated_at FROM memories
+      WHERE status='active' AND (gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')
+      ORDER BY updated_at DESC LIMIT ?`,
+  ).all(like, like, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, updatedAt: r.updated_at }))
+}
+
+/** 把检索结果拼成上下文（供回复使用） */
+export function buildContext(memories = []) {
+  if (!memories.length) return '（没有检索到相关记忆）'
+  return memories.map((m, i) => `${i + 1}. ${m.gist}`).join('\n')
+}
+
+export { inspect }
+export default Object.freeze({ writeMemory, searchMemories, governCandidate, buildContext, MemoryError })
