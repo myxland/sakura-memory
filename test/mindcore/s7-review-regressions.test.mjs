@@ -289,6 +289,62 @@ T('N-6c N-3 判别式：带 schema 的连接 busy_timeout 必须是 0', () => {
   return { got, ok: got === 0 }
 })
 
+T('N-6d D1 判别式：resumed/markedFailed/stillPending 必须构成分区（limit 截断时不得谎报）', () => {
+  const db = mk()
+  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) beginOperation(db, { operationId: id, at: '2026-11-13T00:00:00Z' })
+  const r = recoverPending(db, { olderThanMs: 1000, limit: 2, now: () => Date.parse('2026-11-13T01:00:00Z'), audit: auditMod })
+  const inDb = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  const partition = r.resumed === r.markedFailed && r.markedFailed + r.stillPending === 5
+  return { r, inDb, partition, ok: partition && r.stillPending === inDb }
+})
+
+T('N-6e D2 判别式：有业务结果但无 audit → 抛错，不得静默标记失败', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'x', at: '2026-11-13T00:00:00Z' })
+  const r = recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), hasBusinessResult: () => true })
+  const row = db.prepare("SELECT status FROM operation_keys WHERE operation_id='x'").get()
+  return { r, rowStatus: row.status, ok: row.status === 'pending' && r.failures.length === 1 && r.failures[0].code === 'E_IDEMPOTENCY_AUDIT_REQUIRED' }
+})
+
+T('N-6f D3 判别式：olderThanMs 负值/NaN 必须报 E_IDEMPOTENCY_WINDOW', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'x', at: new Date().toISOString() })
+  const codes = [-600000, NaN].map((v) => { try { recoverPending(db, { olderThanMs: v }); return 'ok' } catch (e) { return e.code } })
+  const row = db.prepare("SELECT status FROM operation_keys WHERE operation_id='x'").get()
+  return { codes, rowStatus: row.status, ok: codes.every((c) => c === 'E_IDEMPOTENCY_WINDOW') && row.status === 'pending' }
+})
+
+T('N-6g D4 判别式：单行失败不影响其余行（逐行隔离）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'a', at: '2026-11-13T00:00:00Z' })
+  beginOperation(db, { operationId: 'b', at: '2026-11-13T00:00:01Z' })
+  beginOperation(db, { operationId: 'c', at: '2026-11-13T00:00:02Z' })
+  // 第二行在扫描后被并发删除 → 该行失败，其余仍应恢复
+  let seen = 0
+  const r = recoverPending(db, {
+    olderThanMs: 1,
+    now: () => Date.parse('2026-11-13T01:00:00Z'),
+    audit: auditMod,
+    hasBusinessResult: (k) => {
+      seen += 1
+      if (seen === 2) db.prepare('DELETE FROM operation_keys WHERE operation_id = ?').run(k.operationId)
+      return false
+    },
+  })
+  const left = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  return { r, left, ok: r.markedFailed === 2 && r.failures.length === 1 && left === 0 }
+})
+
+T('N-6h M-D4 判别式：SQLite 自行回滚后连接必须仍可用', () => {
+  const db = mk()
+  db.exec('CREATE TABLE t (x INTEGER UNIQUE ON CONFLICT ROLLBACK)')
+  let code = null
+  try { withTx(db, (tx) => { tx.run('INSERT INTO t VALUES (1)'); tx.run('INSERT INTO t VALUES (1)') }) } catch (e) { code = e.code }
+  let next = 'fail'
+  try { withTx(db, () => { next = 'ok' }) } catch (e) { next = e.code }
+  return { code, next, ok: next === 'ok' }
+})
+
 let failed = 0
 console.log('\nS7 复核回归：F-01…F-05\n')
 for (const c of cases) {

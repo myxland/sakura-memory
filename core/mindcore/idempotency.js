@@ -186,39 +186,60 @@ export function recoverPending(db, options = {}) {
     audit = null, limit = 100, at = undefined,
   } = options
   const windowValue = olderThanMs ?? windowMs ?? 30000
+  // D3：窗口必须是有限非负数（此前 -600000 会让刚建的 pending 立刻判 failed）
+  if (typeof windowValue !== 'number' || !Number.isFinite(windowValue) || windowValue < 0) {
+    throw new IdempotencyError('E_IDEMPOTENCY_WINDOW', `olderThanMs 必须是有限非负数，收到 ${String(windowValue)}`)
+  }
   if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
     throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 recoverPending')
   }
   const cutoff = now() - windowValue
   const rows = q(db).all(
-    `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending' ORDER BY updated_at ASC`,
+    `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending'`,
   )
-  const parsed = rows.map((r) => [r, Date.parse(r.updated_at)])
+  // D5：按解析后的数值排序（TEXT 排序在混用时区偏移时会让"最旧优先"失效）
+  const parsed = rows
+    .map((r) => ({ r, ts: Date.parse(r.updated_at) }))
+    .filter((x) => Number.isFinite(x.ts))
+    .sort((a, b) => a.ts - b.ts)
   // 设计 v4 §R1：updated_at < now - olderThanMs（严格小于）
-  const due = parsed.filter(([, ts]) => Number.isFinite(ts) && ts < cutoff).map(([r]) => r)
-  const stillPendingCount = rows.length - due.length
-  const done = []
+  const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)
+  const batch = due.slice(0, limit)
+
+  const markedFailed = []
   const needsReview = []
-  withTx(db, (tx) => {
-    for (const r of due.slice(0, limit)) {
-      const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
+  const failures = []
+  // D4：逐行独立事务，单行失败不影响其余行（此前整批一个事务，一行冲突就全批回滚）
+  for (const r of batch) {
+    const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
+    try {
       const hasResult = hasBusinessResult(key) === true
-      const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
-      completeOperation(tx, { ...key, status: 'failed', errorCode, at })
-      if (hasResult && audit && typeof audit.append === 'function') {
-        audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
-        needsReview.push(r.operation_id)
+      if (hasResult && (!audit || typeof audit.append !== 'function')) {
+        // D2：有业务结果却没有审计通道 —— 不得静默丢掉人工核查信号
+        throw new IdempotencyError('E_IDEMPOTENCY_AUDIT_REQUIRED',
+          `operation ${r.operation_id} 有业务结果但没有传 audit，拒绝静默标记失败`)
       }
-      done.push({ ...key, errorCode })
+      const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
+      withTx(db, (tx) => {
+        completeOperation(tx, { ...key, status: 'failed', errorCode, at })
+        if (hasResult) {
+          audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
+        }
+      })
+      markedFailed.push(r.operation_id)
+      if (hasResult) needsReview.push(r.operation_id)
+    } catch (e) {
+      failures.push({ operationId: r.operation_id, code: e.code ?? 'UNKNOWN' })
     }
-    return done
-  })
-  // 返回结构以设计 v4 为准（resumed / markedFailed / stillPending），needsReview 为附加信息
+  }
+
+  const stillPending = rows.length - markedFailed.length
   return {
-    resumed: rows.length,
-    markedFailed: done.length,
-    stillPending: stillPendingCount,
+    resumed: markedFailed.length,          // 真正被处理（终结）的条数
+    markedFailed: markedFailed.length,
+    stillPending,                          // 未处理：未到期 / 不可解析 / 超出 limit / 单行失败
     needsReview,
+    failures,
   }
 }
 
