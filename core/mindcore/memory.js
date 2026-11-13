@@ -26,11 +26,22 @@ export class MemoryError extends Error {
   }
 }
 
+/** 敏感内容启发式：命中即按 personal 处理（redact），宁可多脱敏 */
+export function detectSensitivity(text) {
+  const s = String(text ?? '')
+  if (/\b\d{17}[\dXx]\b/.test(s)) return 'personal'                 // 身份证
+  if (/(住址|地址|住在|家住)/.test(s)) return 'personal'
+  if (/\b1[3-9]\d{9}\b/.test(s)) return 'personal'                  // 手机号
+  if (/(银行卡|卡号|密码|password|api[_-]?key)/i.test(s)) return 'restricted'
+  return 'normal'
+}
+
 /** 本地治理规则：返回 {accept, reason}；不依赖模型自我判断 */
 export function governCandidate(candidate = {}) {
   const raw = String(candidate.text ?? '')
-  // N-5：按**码点**计数，并剔除零宽/控制字符后判定（否则 4 个 U+200B 或 2 个 emoji 能绕过下限）
-  const visible = raw.replace(/[\u200B-\u200D\uFEFF\u0000-\u001F]/g, '').trim()
+  // N-5：按**码点**计数，并剔除全部零宽/方向/软连字符/控制字符后判定
+  const ZERO_WIDTH = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u180E\u0000-\u001F]/g
+  const visible = raw.replace(ZERO_WIDTH, '').trim()
   const codePoints = [...visible].length
   if (codePoints < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
   if (codePoints > MEMORY_MAX_CHARS) return { accept: false, reason: 'too_long' }

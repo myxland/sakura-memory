@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -53,9 +53,10 @@ export async function chatOnce(core, provider, options = {}) {
       } else if (findDuplicate(core.db, `用户说：${raw}`)) {
         stored = { status: 'skipped_duplicate' }
       } else {
-        // N-6：opId 不能只靠毫秒 —— 同一毫秒内两句不同输入会互相判重而丢句
-        const opId = operationId ?? `chat-${now}-${randomUUID().slice(0, 8)}`
-        stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: opId, now })
+        // 高危修复：chat 入口必须自己判敏感度，否则隐私明文会以 normal/allow 出网
+        const sensitivity = detectSensitivity(raw)
+        const opId2 = operationId ?? `chat-${now}-${randomUUID().slice(0, 8)}`
+        stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: opId2, now, tags: { sensitivity } })
       }
     } catch (e) {
       // D10：对外给域码，原始 sqlite 码只放在 cause 语义里
