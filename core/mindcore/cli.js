@@ -42,8 +42,12 @@ export async function chatOnce(core, provider, options = {}) {
   if (remember) {
     const raw = String(text).trim()
     try {
+      // D8：治理必须作用在**用户原话**上，而不是加过前缀的文本
+      const verdict = governCandidate({ text: raw })
       // D3：问句不当事实；同样内容不重复写（避免重复问句把真实事实挤出检索窗口）
-      if (isQuestion(raw)) {
+      if (!verdict.accept) {
+        stored = { status: 'rejected', reason: verdict.reason }
+      } else if (isQuestion(raw)) {
         stored = { status: 'skipped_question' }
       } else if (findDuplicate(core.db, `用户说：${raw}`)) {
         stored = { status: 'skipped_duplicate' }
@@ -51,7 +55,9 @@ export async function chatOnce(core, provider, options = {}) {
         stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: operationId ?? `chat-${now}`, now })
       }
     } catch (e) {
-      storeError = e.code ?? 'E_MEMORY_WRITE'
+      // D10：对外给域码，原始 sqlite 码只放在 cause 语义里
+      const raw = String(e.code ?? '')
+      storeError = raw.startsWith('ERR_SQLITE') ? 'E_MEMORY_WRITE' : (e.code ?? 'E_MEMORY_WRITE')
     }
   }
 

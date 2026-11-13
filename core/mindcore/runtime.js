@@ -72,7 +72,12 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
     ['memories', 'extraction_status', `ALTER TABLE memories ADD COLUMN extraction_status TEXT NOT NULL DEFAULT 'unknown'`],
     ['memories', 'evaluation_status', `ALTER TABLE memories ADD COLUMN evaluation_status TEXT NOT NULL DEFAULT 'unknown'`],
   ]) {
-    if (tableExists(db, table) && !columnExists(db, table, col)) { db.exec(ddl); added.push(`${table}.${col}`) }
+    if (tableExists(db, table) && !columnExists(db, table, col)) {
+      try { db.exec(ddl); added.push(`${table}.${col}`) } catch (e) {
+        // 并发迁移下另一实例可能刚加过：按幂等处理
+        if (!/duplicate column name/i.test(String(e.message))) throw e
+      }
+    }
   }
   db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (
     scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
@@ -106,14 +111,24 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
 
   let backupPath = null
   if (current < SCHEMA_VERSION) {
-    if (existedBefore && fs.statSync(dbPath).size > 0) {
-      backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-      fs.copyFileSync(dbPath, backupPath)
+    // D7：迁移必须在 BEGIN IMMEDIATE 内完成，并发 init 不能各自迁移
+    try {
+      db.exec('BEGIN IMMEDIATE')
+    } catch (e) {
+      db.close?.()
+      throw new RuntimeError('E_MIGRATION_BUSY',
+        `另一实例正在迁移该数据库，请稍后重试：${String(e.message)}`, { cause: e })
     }
     try {
+      if (existedBefore && fs.statSync(dbPath).size > 0) {
+        backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
+        fs.copyFileSync(dbPath, backupPath)
+      }
       applySchema(db, resolvedSchema)
       setUserVersion(db, SCHEMA_VERSION)
+      db.exec('COMMIT')
     } catch (e) {
+      try { db.exec('ROLLBACK') } catch { /* 已回滚 */ }
       db.close?.()
       throw new RuntimeError('E_MIGRATION_FAILED',
         `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,

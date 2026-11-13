@@ -21,7 +21,6 @@ for (const f of FILES) {
   for (const l of out.split('\n').filter((x) => x.trim().startsWith('✗'))) console.log('   ', l.trim())
   if (p.status !== 0 && totalFail === 0) console.log('   (exit', p.status, ')')
 }
-console.log(`\n合计：${totalPass} 通过 / ${totalFail} 失败` + (crashed.length ? ` ｜ 崩溃：${crashed.join(',')}` : ''))
 
 // C-6: register every test/mindcore/*.test.mjs so this entry has real coverage of the 1A slices
 const MC_DIR = path.join(HERE, "mindcore")
@@ -36,4 +35,5 @@ for (const f of mcFiles) {
   console.log(`mindcore/${f.replace(".test.mjs", "").padEnd(18)} ${line}`)
 }
 
+console.log(`\n合计（含 mindcore）：${totalPass} 通过 / ${totalFail} 失败` + (crashed.length ? ` ｜ 崩溃：${crashed.join(',')}` : ''))
 process.exit(totalFail || crashed.length ? 1 : 0)
