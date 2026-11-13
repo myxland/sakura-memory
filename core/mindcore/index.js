@@ -1,34 +1,38 @@
 /**
- * Mind Core 入口（最小切片）
+ * Mind Core 入口（1A 第一批 · S6 装配）
  *
- * 授权范围：仅本文件 + scripts/mindcore-selftest.mjs + package.json 的 main / engines 字段。
- * 只提供 describe()。不含 DAL / 审计链 / 进程锁 / 幂等 / 身份 / 迁移。
+ * 授权范围：core/mindcore/** 内的本批文件、schema D1–D4、package.json 的 main。
+ * 已实现：DAL 事务（dal）、审计链（audit）、进程锁（lock）、幂等（idempotency）、身份（identity）。
+ * 未实现：迁移（migration）、模型提供方（provider）、DLCM。
  *
  * 约束（契约 §2）：静态声明；无网络/文件/时钟/环境读取；capabilities 只列已实现；
- * runtime 只回显传入值且**不与入参共享引用**；health **由 capabilities 推导**（不得硬编码）；
- * 返回值为**深冻结**。
+ * runtime 只回显传入值且**不与入参共享引用**；health **由 capabilities 推导**；返回值为**深冻结**。
  */
+import * as dal from './dal.js'
+import * as audit from './audit.js'
+import * as lock from './lock.js'
+import * as idempotency from './idempotency.js'
+import * as identity from './identity.js'
 
-export const CORE_VERSION = '0.1.0'
+export const CORE_VERSION = '0.2.0'
 export const INTERFACE_VERSION = 'mindcore/1'
 
 /** 本切片**未实现**的能力（显式列出，测试须覆盖全部键） */
-export const NOT_IMPLEMENTED = Object.freeze([
-  'dal',
-  'audit_chain',
-  'process_lock',
-  'idempotency',
-  'identity',
-  'migration',
-  'provider',
-  'dlcm',
-])
+export const NOT_IMPLEMENTED = Object.freeze(['migration', 'provider', 'dlcm'])
 
 const CAPABILITIES = Object.freeze({
   entry: true,
+  core: Object.freeze({
+    dal: true,
+    audit: true,
+    lock: true,
+    idempotency: true,
+    identity: true,
+    migration: false,
+  }),
   storage: Object.freeze({ read: false, write: false, fts: false, vector: false }),
   retrieval: Object.freeze({ keyword: false, timeWindow: false, vector: false }),
-  identity: Object.freeze({ persistent: false, multiAgent: false }),
+  identity: Object.freeze({ persistent: true, multiAgent: false }),
   provider: Object.freeze({ ids: Object.freeze([]), extract: 'unavailable', summarize: 'unavailable', embed: 'unavailable' }),
   evaluation: Object.freeze({ threeState: 'unavailable', contradiction: 'unavailable' }),
 })
@@ -36,14 +40,18 @@ const CAPABILITIES = Object.freeze({
 /** 由 capabilities 推导健康状态（不是字面量） */
 export function deriveHealth(caps) {
   const reasons = []
+  if (!caps.core.dal) reasons.push('no_dal')
+  if (!caps.core.audit) reasons.push('no_audit')
+  if (!caps.core.lock) reasons.push('no_lock')
+  if (!caps.core.idempotency) reasons.push('no_idempotency')
+  if (!caps.core.identity || !caps.identity.persistent) reasons.push('no_identity')
+  if (!caps.core.migration) reasons.push('no_migration')
   if (!caps.storage.read || !caps.storage.write) reasons.push('no_storage')
   if (!caps.retrieval.keyword) reasons.push('no_retrieval')
-  if (!caps.identity.persistent) reasons.push('no_identity')
   if (caps.provider.extract === 'unavailable') reasons.push('no_provider')
   if (caps.evaluation.threeState === 'unavailable') reasons.push('no_evaluation')
-  const degraded = reasons.length > 0
   return {
-    degraded,
+    degraded: reasons.length > 0,
     degradedReasons: Object.freeze(reasons),
     warnings: Object.freeze(['single_writer_unenforced']),
   }
@@ -57,12 +65,10 @@ function deepFreeze(o) {
   return o
 }
 
-/** 浅拷贝 provider 入参，避免与调用方共享引用 */
+/** 深拷贝入参，避免与调用方共享引用，也不冻结调用方对象 */
 function cloneProvider(p) {
   if (!p || typeof p !== 'object') return null
-  // 深拷贝：不得与调用方共享引用，也不得冻结调用方对象（MC-3）
-  const json = JSON.stringify(p)
-  return JSON.parse(json)
+  return JSON.parse(JSON.stringify(p))
 }
 
 /**
@@ -86,4 +92,23 @@ export function describe(options = {}) {
   return deepFreeze(body)
 }
 
-export default Object.freeze({ describe, CORE_VERSION, INTERFACE_VERSION, NOT_IMPLEMENTED })
+/**
+ * 装配第一批能力（不做隐式 IO：db 由调用方提供）。
+ * @param {{ db: object }} args
+ */
+export function createMindCore({ db } = {}) {
+  if (!db) throw new dal.DalError('E_MIND_CORE_NO_DB', 'createMindCore 需要一个已打开的数据库连接')
+  return Object.freeze({
+    db,
+    dal: Object.freeze({ openDatabase: dal.openDatabase, withTx: dal.withTx, DalError: dal.DalError }),
+    audit,
+    lock,
+    idempotency,
+    identity,
+    describe: () => describe({ runtimeInput: { dbPath: null, schemaVersion: null, provider: null } }),
+  })
+}
+
+export { dal, audit, lock, idempotency, identity }
+
+export default Object.freeze({ describe, createMindCore, deriveHealth, CORE_VERSION, INTERFACE_VERSION, NOT_IMPLEMENTED })

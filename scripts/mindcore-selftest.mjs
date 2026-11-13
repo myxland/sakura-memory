@@ -43,9 +43,12 @@ T('T-03 capabilities 逐键断言：除 entry 外全部 false / unavailable', ()
   const c = describe().capabilities
   const bad = []
   if (c.entry !== true) bad.push('entry')
+  for (const k of ['dal', 'audit', 'lock', 'idempotency', 'identity']) if (c.core[k] !== true) bad.push('core.' + k)
+  if (c.core.migration !== false) bad.push('core.migration')
   for (const k of ['read', 'write', 'fts', 'vector']) if (c.storage[k] !== false) bad.push('storage.' + k)
   for (const k of ['keyword', 'timeWindow', 'vector']) if (c.retrieval[k] !== false) bad.push('retrieval.' + k)
-  for (const k of ['persistent', 'multiAgent']) if (c.identity[k] !== false) bad.push('identity.' + k)
+  if (c.identity.persistent !== true) bad.push('identity.persistent')
+  if (c.identity.multiAgent !== false) bad.push('identity.multiAgent')
   for (const k of ['extract', 'summarize', 'embed']) if (c.provider[k] !== 'unavailable') bad.push('provider.' + k)
   if (!Array.isArray(c.provider.ids) || c.provider.ids.length !== 0) bad.push('provider.ids')
   for (const k of ['threeState', 'contradiction']) if (c.evaluation[k] !== 'unavailable') bad.push('evaluation.' + k)
@@ -53,18 +56,20 @@ T('T-03 capabilities 逐键断言：除 entry 外全部 false / unavailable', ()
 })
 
 // T-04 notImplemented 覆盖全部 8 项（防"删条目仍绿"）
-T('T-04 notImplemented 精确等于约定的 8 项', () => {
-  const want = ['dal', 'audit_chain', 'process_lock', 'idempotency', 'identity', 'migration', 'provider', 'dlcm']
+T('T-04 notImplemented 精确等于约定的 3 项', () => {
+  const want = ['migration', 'provider', 'dlcm']
   const got = [...NOT_IMPLEMENTED].sort()
-  return { got: got.length, equals: JSON.stringify(got) === JSON.stringify([...want].sort()), ok: JSON.stringify(got) === JSON.stringify([...want].sort()) && describe().notImplemented.length === 8 }
+  return { got: got.length, equals: JSON.stringify(got) === JSON.stringify([...want].sort()), ok: JSON.stringify(got) === JSON.stringify([...want].sort()) && describe().notImplemented.length === want.length }
 })
 
 // T-05 health 由 capabilities 推导（不是字面量）：degradedReasons 必须对应未实现项
 T('T-05 deriveHealth 是推导：不同 caps 得到不同结果（MC-2）', () => {
-  const full = deriveHealth({ storage: { read: true, write: true }, retrieval: { keyword: true }, identity: { persistent: true }, provider: { extract: 'ok' }, evaluation: { threeState: 'ok' } })
-  const none = deriveHealth({ storage: { read: false, write: false }, retrieval: { keyword: false }, identity: { persistent: false }, provider: { extract: 'unavailable' }, evaluation: { threeState: 'unavailable' } })
+  const allOn = { dal: true, audit: true, lock: true, idempotency: true, identity: true, migration: true }
+  const allOff = { dal: false, audit: false, lock: false, idempotency: false, identity: false, migration: false }
+  const full = deriveHealth({ core: allOn, storage: { read: true, write: true }, retrieval: { keyword: true }, identity: { persistent: true }, provider: { extract: 'ok' }, evaluation: { threeState: 'ok' } })
+  const none = deriveHealth({ core: allOff, storage: { read: false, write: false }, retrieval: { keyword: false }, identity: { persistent: false }, provider: { extract: 'unavailable' }, evaluation: { threeState: 'unavailable' } })
   return { fullDegraded: full.degraded, noneDegraded: none.degraded, noneReasons: none.degradedReasons.length,
-    ok: full.degraded === false && none.degraded === true && none.degradedReasons.length === 5 }
+    ok: full.degraded === false && none.degraded === true && none.degradedReasons.length === 10 }
 })
 
 T('T-05b describe().health 与 deriveHealth(自身 capabilities) 完全一致', () => {
@@ -76,6 +81,7 @@ T('T-05b describe().health 与 deriveHealth(自身 capabilities) 完全一致', 
   if (!c.identity.persistent) need.push('no_identity')
   if (c.provider.extract === 'unavailable') need.push('no_provider')
   if (c.evaluation.threeState === 'unavailable') need.push('no_evaluation')
+  if (!c.core.migration) need.unshift('no_migration')
   const got = [...d.health.degradedReasons]
   return { need, got, same: JSON.stringify(need) === JSON.stringify(got), degradedMatches: d.health.degraded === (need.length > 0), ok: JSON.stringify(need) === JSON.stringify(got) && d.health.degraded === (need.length > 0) }
 })
@@ -237,8 +243,10 @@ function runProbeIneffective(childRunner) {
   const cp = require_('node:child_process'); const { pathToFileURL } = require_('node:url')
   const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1b-'))
   try {
-    const copy = pathMod.join(dir, 'entry.mjs')
-    fsMod.writeFileSync(copy, fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8'), 'utf8')
+    const copyDir = pathMod.join(dir, 'mindcore')
+    fsMod.cpSync(pathMod.resolve('core/mindcore'), copyDir, { recursive: true })
+    const copy = pathMod.join(copyDir, 'index.js')
+    void fsMod.readFileSync(copy, 'utf8')
     // 故意把 SENSITIVE 清空 → 正控应失败 → 必须是 infra
     const script = makeChildScript(pathToFileURL(copy).href).replace(
       'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
@@ -265,12 +273,15 @@ function runProbe(inject, childRunner) {
 
   const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1-'))
   try {
-    let src = fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8')
+    const pkgDir = pathMod.resolve('core/mindcore')
+    const copyDir = pathMod.join(dir, 'mindcore')
+    fsMod.cpSync(pkgDir, copyDir, { recursive: true })
+    const copy = pathMod.join(copyDir, 'index.js')
+    let src = fsMod.readFileSync(copy, 'utf8')
     if (inject) {
       src = src.replace('export const CORE_VERSION', inject.head + 'export const CORE_VERSION')
       src = src.replace('interfaceVersion: INTERFACE_VERSION,', 'interfaceVersion: INTERFACE_VERSION, ' + inject.field)
     }
-    const copy = pathMod.join(dir, 'entry.mjs')
     fsMod.writeFileSync(copy, src, 'utf8')
     const script = makeChildScript(pathToFileURL(copy).href)
     let out = ''
