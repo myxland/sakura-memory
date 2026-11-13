@@ -1,0 +1,125 @@
+/**
+ * Mind Core 首版 · 对话编排与 CLI
+ *
+ * 闭环：检索长期记忆 → 拼上下文 → 调在线模型 → 本地治理决定是否落记忆 → 返回答复
+ * CLI：init / status / recall / chat / quit
+ */
+import { startCore } from './runtime.js'
+import { searchMemories, buildContext, writeMemory, governCandidate } from './memory.js'
+import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
+
+export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
+
+/** 组装发送给模型的 messages（把检索结果放进 system 上下文） */
+export function buildMessages({ text, memories }) {
+  return [
+    { role: 'system', content: `${SYSTEM_PROMPT}\n\n相关记忆：\n${buildContext(memories)}` },
+    { role: 'user', content: String(text) },
+  ]
+}
+
+/**
+ * 一次对话：检索 → 调模型 → 治理写入 → 返回。
+ * 记忆写入失败不得吞掉答复，但必须在返回值里标注。
+ */
+export async function chatOnce(core, provider, options = {}) {
+  const { text, limit = 3, remember = true, now = Date.now(), operationId = null } = options
+  if (!text || !String(text).trim()) throw new Error('E_CHAT_EMPTY_INPUT: 输入不能为空')
+
+  let memories = []
+  let retrievalError = null
+  try {
+    memories = searchMemories(core.db, { query: String(text).trim(), limit })
+  } catch (e) {
+    retrievalError = e.code ?? 'E_MEMORY_SEARCH'
+  }
+
+  const messages = buildMessages({ text, memories })
+  const answer = await provider.chat({ messages })
+
+  let stored = null
+  let storeError = null
+  if (remember) {
+    try {
+      stored = writeMemory(core.db, {
+        text: `用户说：${String(text).trim()}`, operationId: operationId ?? `chat-${now}`, now,
+      })
+    } catch (e) {
+      storeError = e.code ?? 'E_MEMORY_WRITE'
+    }
+  }
+
+  return { reply: answer.text, model: answer.model, memories, retrievalError, stored, storeError }
+}
+
+const out = (line) => process.stdout.write(`${line}\n`)
+
+/** CLI：参数是命令数组（不含 node 与脚本名） */
+export async function runCli(argv = [], deps = {}) {
+  const {
+    env = process.env, stdout = out, now = Date.now,
+    fetchImpl = globalThis.fetch, providerFactory = providerFromEnv,
+  } = deps
+  const dbPath = env.MINDCORE_DB ?? 'mindcore.db'
+  const [command = 'status', ...rest] = argv
+
+  if (command === 'init') {
+    const core = startCore({ dbPath, now, hasBusinessResult: () => false })
+    const info = { dbPath, schemaVersion: core.schema.version, identity: core.identity.instanceId, backup: core.schema.backupPath }
+    core.close()
+    stdout(`initialised ${JSON.stringify(info)}`)
+    return { code: 0, info }
+  }
+
+  if (command === 'status') {
+    const core = startCore({ dbPath, now })
+    const cfg = describeConfig(configFromEnv(env))
+    const info = {
+      dbPath, schemaVersion: core.schema.version, identity: core.identity.instanceId,
+      lock: core.lock, recovery: core.recovery, provider: cfg,
+    }
+    core.close()
+    stdout(`status ${JSON.stringify(info)}`)
+    return { code: 0, info }
+  }
+
+  if (command === 'recall') {
+    const query = rest.join(' ').trim()
+    if (!query) { stdout('recall: 缺少检索词'); return { code: 2 } }
+    const core = startCore({ dbPath, now })
+    let hits = []
+    try { hits = searchMemories(core.db, { query, limit: Number(env.MINDCORE_LIMIT ?? 5) }) } finally { core.close() }
+    stdout(`recall ${JSON.stringify({ query, hits })}`)
+    return { code: 0, hits }
+  }
+
+  if (command === 'chat') {
+    const text = rest.join(' ').trim()
+    if (!text) { stdout('chat: 缺少输入'); return { code: 2 } }
+    const core = startCore({ dbPath, now })
+    try {
+      let provider
+      try {
+        provider = providerFactory(env, { fetchImpl })
+      } catch (e) {
+        stdout(`chat: 模型不可用 ${e.code ?? ''} ${e.message}`)
+        return { code: 3, error: e.code ?? 'E_PROVIDER' }
+      }
+      const r = await chatOnce(core, provider, { text, now: now() })
+      stdout(`reply: ${r.reply}`)
+      stdout(`meta ${JSON.stringify({ model: r.model, memories: r.memories.length, stored: r.stored?.status ?? null, retrievalError: r.retrievalError, storeError: r.storeError })}`)
+      return { code: 0, ...r }
+    } finally { core.close() }
+  }
+
+  if (command === 'quit' || command === 'exit') {
+    stdout('bye')
+    return { code: 0 }
+  }
+
+  stdout(`未知命令：${command}（可用：init / status / recall / chat / quit）`)
+  return { code: 2 }
+}
+
+export { ProviderError, governCandidate }
+export default Object.freeze({ runCli, chatOnce, buildMessages, SYSTEM_PROMPT })

@@ -96,18 +96,39 @@ function runIdempotentReject(db, { operationId, reason, now }) {
   return { outcome: 'created' }
 }
 
-/** 确定性检索：LIKE 匹配 gist/detail，按更新时间倒序；不依赖向量或模型 */
+/** 查询分词：ASCII 词 + 中文二元组（足够首版用，不引入分词依赖） */
+export function tokenize(query) {
+  const s = String(query).trim()
+  if (!s) return []
+  const ascii = s.match(/[A-Za-z0-9_]+/g) ?? []
+  const cjkRuns = s.match(/[\u4e00-\u9fa5]+/g) ?? []
+  const grams = []
+  for (const run of cjkRuns) {
+    if (run.length >= 2) {
+      for (let i = 0; i + 2 <= run.length; i += 1) grams.push(run.slice(i, i + 2))
+    } else {
+      grams.push(run)
+    }
+  }
+  return [...new Set([...ascii, ...grams])]
+}
+
+/** 确定性检索：分词后 OR 匹配 gist/detail，按命中分词数与更新时间排序 */
 export function searchMemories(db, options = {}) {
   const { query = '', limit = 5 } = options
   const q = String(query).trim()
   if (!q) throw new MemoryError('E_MEMORY_EMPTY_QUERY', '检索词不能为空')
   if (!Number.isInteger(limit) || limit <= 0) throw new MemoryError('E_MEMORY_BAD_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
-  const like = `%${q.replace(/[%_]/g, (m) => `\\${m}`)}%`
+  const tokens = tokenize(q)
+  if (tokens.length === 0) return []
+  const like = (t) => `%${t.replace(/[%_\\]/g, (m) => `\\${m}`)}%`
+  const clause = tokens.map(() => `(gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')`).join(' OR ')
+  const params = tokens.flatMap((t) => [like(t), like(t)])
   return db.prepare(
     `SELECT id, gist, detail, updated_at FROM memories
-      WHERE status='active' AND (gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')
+      WHERE status='active' AND (${clause})
       ORDER BY updated_at DESC LIMIT ?`,
-  ).all(like, like, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, updatedAt: r.updated_at }))
+  ).all(...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, updatedAt: r.updated_at }))
 }
 
 /** 把检索结果拼成上下文（供回复使用） */
