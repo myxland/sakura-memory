@@ -316,22 +316,46 @@ T('T-19 探针失效时报 infra（不把失效当检出）', () => {
 })
 
 // T-20 反例回归：入口自身损坏（普通异常 / 语法错误 / 伪造延迟证据）**不得**被算作检出
+// 判据抽成纯函数，便于用合成结果回归（T-21），避免"基础设施失败被当成通过"
+function judgeCounterexample(res, expectKind) {
+  const wronglyCaught = res.kind === 'caught'
+  // 证据为空必须是**确实是数组且长度为 0**；字段缺失不算"没有证据"
+  const evidenceEmpty = Array.isArray(res.hits) && res.hits.length === 0
+  const kindOk = expectKind !== null && res.kind === expectKind   // 不再接受 null 期望
+  return { kind: res.kind, hits: res.hits, expectKind, wronglyCaught, evidenceEmpty, kindOk,
+    ok: wronglyCaught === false && evidenceEmpty && kindOk }
+}
+
 const MC1_FALSE_POSITIVE = [
   ['普通异常', 'throw new Error("unrelated");\n', 'entry_error'],
   ['语法错误', 'const = ;\n', 'entry_error'],
-  // 入口抛出与拦截文案相同的异常——结构化证据仍应为空，不得判 caught
-  ['伪造延迟证据 blocked:pid', 'setTimeout(() => { throw new Error("blocked:pid"); }, 0);\n', null],
+  // 入口抛出与拦截文案相同的异常——结构化证据仍应为空，且必须明确为 pass
+  ['伪造延迟证据 blocked:pid', 'setTimeout(() => { throw new Error("blocked:pid"); }, 0);\n', 'pass'],
 ]
 for (const [name, head, expectKind] of MC1_FALSE_POSITIVE) {
   T(`T-20 反例：${name} 不得被分类为 caught`, () => {
     const res = runProbe({ head, field: '' })
-    const wrongly = res.kind === 'caught'
-    const noEvidence = !Array.isArray(res.hits) || res.hits.length === 0
-    const kindOk = expectKind === null ? true : res.kind === expectKind
-    return { kind: res.kind, why: res.why, hits: res.hits, wronglyCaught: wrongly, noEvidence, kindOk,
-      ok: wrongly === false && noEvidence && kindOk }
+    return judgeCounterexample(res, expectKind)
   })
 }
+
+// T-21 判据自检：合成结果必须被正确判负（infra 不得通过；缺失 hits 不算证据为空）
+T('T-21 判据自检：infra / 缺 hits / caught 均不得通过反例断言', () => {
+  const cases = [
+    ['infra 必须失败', { kind: 'infra', why: 'spawn' }, 'pass', false],
+    ['缺 hits 字段不算证据为空', { kind: 'pass' }, 'pass', false],
+    ['caught 必须失败', { kind: 'caught', hits: [{ key: 'pid', stage: 'delay' }] }, 'pass', false],
+    ['分类不符必须失败', { kind: 'entry_error', hits: [] }, 'pass', false],
+    ['合格结果应通过', { kind: 'pass', hits: [] }, 'pass', true],
+    ['entry_error + 空证据应通过', { kind: 'entry_error', hits: [] }, 'entry_error', true],
+  ]
+  const bad = []
+  for (const [name, res, expectKind, want] of cases) {
+    const got = judgeCounterexample(res, expectKind).ok
+    if (got !== want) bad.push(`${name}(期望${want} 实际${got})`)
+  }
+  return { bad, count: cases.length, ok: bad.length === 0 }
+})
 
 let failed = 0
 console.log('\nMind Core 最小切片自测（入口 / describe）\n')
