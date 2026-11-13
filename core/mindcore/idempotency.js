@@ -214,15 +214,14 @@ export function recoverPending(db, options = {}) {
   const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)   // 严格 <
   const batch = due.slice(0, limit)
 
-  const wallStart = Date.now()
   const markedFailed = []
   const needsReview = []
   const failures = []
   for (const r of batch) {
     const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
-    // 契约 §3.2：预算**只约束重试阶段**；调度/IO/GC 导致的总耗时超预算不算违约。
-    // 因而不做墙钟硬截止，只把剩余额度交给 withTx（它按真实时钟结算重试）。
-    const remaining = Math.max(1, budgetMs - (Date.now() - wallStart))
+    // 契约 §3.2：计时起点是**每行首次发起事务时**，T 只约束重试阶段。
+    // 因此不得把前一行（或回调本身）的耗时从本行额度里扣除——每行拿完整预算。
+    const remaining = budgetMs
     try {
       const hasResult = hasBusinessResult(key) === true
       if (hasResult && (!audit || typeof audit.append !== 'function')) {

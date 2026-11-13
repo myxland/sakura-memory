@@ -196,6 +196,54 @@ T('X1 listNeedsReview 只返回需人工核查的行：含 atomicity_violation �
   return { rows, ok: rows.length === 2 && rows.includes('atomic:atomicity_violation') && rows.includes('noaudit:E_IDEMPOTENCY_AUDIT_REQUIRED') && !rows.some((r) => r.startsWith('crash:')) }
 })
 
+// ── J-3.2：慢回调不得侵蚀后续行的重试额度（契约 §3.2） ──
+T('J-3.2 前一行回调很慢时，后一行遇锁竞争仍不得误报 E_TX_BUSY_BUDGET', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'slow', at: at(0) })
+  beginOperation(db, { operationId: 'second', at: at(0) })
+  let calls = 0
+  const r = recoverPending(db, {
+    olderThanMs: 1, now: () => T0 + 10000, audit, budgetMs: 200,
+    hasBusinessResult: () => { calls += 1; if (calls === 1) { const t = Date.now(); while (Date.now() - t < 300) {} } return false },
+  })
+  return { markedFailed: r.markedFailed, ok: r.markedFailed === 2 && r.failures.length === 0 }
+})
+
+// ── R2/R4：listNeedsReview 必须按数值时间排序、且不泄漏内部排序键 ──
+T('R2 listNeedsReview 按数值时间排序（混时区偏移），且返回值不含内部 ts 字段', () => {
+  const db = mk()
+  // 直接构造行：recoverPending 会把 updated_at 覆盖为当前时间，无法用于验证排序
+  const ins = (id, updatedAt) => db.prepare(
+    `INSERT INTO operation_keys (scope_type, scope_id, operation_id, status, result_ref, error_code, created_at, updated_at)
+     VALUES ('global','__global__',?,'failed',NULL,'atomicity_violation',?,?)`,
+  ).run(id, updatedAt, updatedAt)
+  ins('off', '2026-11-13T18:00:00+09:00')   // = 09:00Z，数值更旧
+  ins('z', '2026-11-13T10:00:00Z')          // 10:00Z，数值更新
+  const rows = listNeedsReview(db, { limit: 2 })
+  const ids = rows.map((r) => r.operationId)
+  const hasTs = rows.some((r) => 'ts' in r)
+  return { ids, hasTs, ok: ids[0] === 'off' && ids[1] === 'z' && hasTs === false }
+})
+
+// ── R3：listNeedsReview 的 limit 必须校验 ──
+T('R3 listNeedsReview limit 非法值必须报 E_IDEMPOTENCY_LIMIT', () => {
+  const db = mk()
+  const codes = [0, -1, 1.5, NaN, Infinity].map((v) => {
+    try { listNeedsReview(db, { limit: v }); return 'ok' } catch (e) { return e.code }
+  })
+  return { codes, ok: codes.every((c) => c === 'E_IDEMPOTENCY_LIMIT') }
+})
+
+// ── R7：budgetMs 必须校验 ──
+T('R7 budgetMs 非法值必须报 E_IDEMPOTENCY_BUDGET', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'x', at: at(0) })
+  const codes = [NaN, Infinity, 0, -1, '3000'].map((v) => {
+    try { recoverPending(db, { olderThanMs: 1, budgetMs: v, now: () => T0 + 10000, audit }); return 'ok' } catch (e) { return e.code }
+  })
+  return { codes, ok: codes.every((c) => c === 'E_IDEMPOTENCY_BUDGET') }
+})
+
 let failed = 0
 console.log('\nS8 崩溃恢复判别式判据\n')
 for (const c of cases) {

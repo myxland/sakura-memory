@@ -23,6 +23,11 @@ const MUTATIONS = [
   { id: 'M-N5', find: 'const windowValue = windowMs !== null && windowMs !== undefined ? windowMs : (olderThanMs ?? 30000)', repl: 'const windowValue = olderThanMs ?? windowMs ?? 30000' },
   { id: 'M-D5', find: '.sort((a, b) => a.ts - b.ts)', repl: '.sort((a, b) => String(a.r.updated_at).localeCompare(String(b.r.updated_at)))' },
   { id: 'M-D3a', find: '      withTx(db, (tx) => {', repl: '      withTx(db, (tx) => { void 0; }, () => {}); (() => { const tx = q(db);' },
+  // 复核（a84f3d2）新增：这四处此前无判据守护
+  { id: 'R2-listNeedsReview-order', find: '.sort((a, b) => (Number.isFinite(a.ts) ? a.ts : Infinity) - (Number.isFinite(b.ts) ? b.ts : Infinity))', repl: '.sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)))' },
+  { id: 'R3-listNeedsReview-limit', find: "  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {\n    throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)\n  }\n  const rows = q(db).all(", repl: "  const rows = q(db).all(" },
+  { id: 'R4-strip-ts', find: '.map(({ ts, ...rest }) => rest)', repl: '.map((x) => x)' },
+  { id: 'R7-budget-check', find: "  if (typeof budgetMs !== 'number' || !Number.isFinite(budgetMs) || budgetMs <= 0) {", repl: "  if (false) {" },
   // 复核新增：这两个变异此前无判据守护
   { id: 'X1-listNeedsReview-filter', find: "WHERE (status = 'failed' AND error_code = 'atomicity_violation')", repl: "WHERE (status = 'failed')" },
   { id: 'X3-processed-removed-check', find: '    failures,\n  }', repl: '    failures,\n    processed: markedFailed,\n  }', expect: 'unreachable', note: 'processed 已按复核意见删除；本变异为反向检查（加回字段不应改变行为）' },
