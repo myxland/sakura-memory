@@ -207,16 +207,19 @@ export function recoverPending(db, options = {}) {
     `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending'`,
   )
   // D5：按解析后的数值排序（TEXT 排序在混用时区偏移时会让"最旧优先"失效）
-  const parsed = rows
-    .map((r) => ({ r, ts: Date.parse(r.updated_at) }))
-    .filter((x) => Number.isFinite(x.ts))
-    .sort((a, b) => a.ts - b.ts)
+  const parsedAll = rows.map((r) => ({ r, ts: Date.parse(r.updated_at) }))
+  const parsed = parsedAll.filter((x) => Number.isFinite(x.ts)).sort((a, b) => a.ts - b.ts)
   const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)   // 严格 <
   const batch = due.slice(0, limit)
+  // N-B：不可解析的时间戳不得静默跳过 —— 记入 failures，供人工处理
+  const badTimestamps = parsedAll.filter((x) => !Number.isFinite(x.ts)).map((x) => x.r)
 
   const markedFailed = []
   const needsReview = []
-  const failures = []
+  const failures = badTimestamps.map((r) => ({
+    scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id,
+    code: 'E_IDEMPOTENCY_TIMESTAMP_INVALID', message: `updated_at 不可解析：${String(r.updated_at)}`,
+  }))
   for (const r of batch) {
     const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
     // 契约 §3.2：计时起点是**每行首次发起事务时**，T 只约束重试阶段。
@@ -243,7 +246,11 @@ export function recoverPending(db, options = {}) {
       // 行级失败（含"有业务结果但缺 audit"）只影响本行，逐行隔离；其余一律上抛（N2）
       const rowLevel = code === 'E_IDEMPOTENCY_NOT_FOUND' || code === 'E_IDEMPOTENCY_TERMINAL'
         || code === 'E_IDEMPOTENCY_AUDIT_REQUIRED'
-      if (!rowLevel) throw e
+      if (!rowLevel) {
+        // N-C：致命错误之前，把**已完成**的进度挂到异常上，避免调用方只拿到异常而看不到进展
+        e.partial = { markedFailed: markedFailed.slice(), needsReview: needsReview.slice(), failures: failures.slice() }
+        throw e
+      }
       // N3：行级失败保留 message，便于定位；②-b：带上 scope
       failures.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id, code, message: String(e && e.message).slice(0, 200) })
       // 复核缺陷 3：缺审计而卡住的行必须可被 listNeedsReview 查回，否则人工核查无从下手

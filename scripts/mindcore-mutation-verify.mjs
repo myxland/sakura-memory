@@ -18,7 +18,7 @@ const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16)
 
 const MUTATIONS = [
   { id: 'M-D1', find: "const stillPending = q(db).get(`SELECT COUNT(*) AS n FROM operation_keys WHERE status = 'pending'`)?.n ?? 0", repl: 'const stillPending = rows.length - markedFailed.length' },
-  { id: 'M-N2', find: 'if (!rowLevel) throw e', repl: 'void rowLevel' },
+  { id: 'M-N2', find: '      if (!rowLevel) {', repl: '      if (!rowLevel && false) {' },
   { id: 'M-N4', find: "  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {\n    throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)\n  }\n  // 复核缺陷 7", repl: "  // M-N4 变异：去掉 limit 校验\n  // 复核缺陷 7" },
   { id: 'M-N5', find: 'const windowValue = windowMs !== null && windowMs !== undefined ? windowMs : (olderThanMs ?? 30000)', repl: 'const windowValue = olderThanMs ?? windowMs ?? 30000' },
   { id: 'M-D5', find: '.sort((a, b) => a.ts - b.ts)', repl: '.sort((a, b) => String(a.r.updated_at).localeCompare(String(b.r.updated_at)))' },

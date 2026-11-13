@@ -281,6 +281,49 @@ T('N-F 卡住行推进 updated_at 后不再饿死 limit 之后的行', () => {
   return { r2Marked: r2.markedFailed, healthy, ok: r2.markedFailed === 1 && healthy === 'failed' }
 })
 
+// ── N-B：不可解析的时间戳必须记入 failures，不得静默跳过 ──
+T('N-B 不可解析的 updated_at 必须出现在 failures 中（不得静默跳过）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'good', at: at(0) })
+  beginOperation(db, { operationId: 'bogus', at: at(0) })
+  db.prepare("UPDATE operation_keys SET updated_at='20261113T000000Z' WHERE operation_id='bogus'").run()
+  const r = recoverPending(db, { olderThanMs: 1, now: () => T0 + 10000, audit })
+  const codes = r.failures.map((f) => `${f.operationId}:${f.code}`)
+  const bogusRow = db.prepare("SELECT status FROM operation_keys WHERE operation_id='bogus'").get().status
+  return { codes, bogusRow, ok: codes.includes('bogus:E_IDEMPOTENCY_TIMESTAMP_INVALID') && bogusRow === 'pending' }
+})
+
+// ── N-C：批内致命 BUSY 时，异常必须携带已完成进度 ──
+T('N-C 批内出现致命 BUSY 时，抛出的错误必须携带 partial 进度', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'r0', at: at(0) })
+  beginOperation(db, { operationId: 'r1', at: at(0) })
+  let calls = 0
+  let busyFrom = Infinity
+  const busyDb = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') {
+        return (sql) => {
+          if (String(sql).trim().toUpperCase().startsWith('BEGIN') && Date.now() >= busyFrom) {
+            throw new Error('SQLITE_BUSY: database is locked')
+          }
+          return t.exec(sql)
+        }
+      }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  let thrown = null
+  try {
+    recoverPending(busyDb, {
+      olderThanMs: 1, now: () => T0 + 10000, audit, budgetMs: 120,
+      hasBusinessResult: () => { calls += 1; if (calls === 2) busyFrom = Date.now(); return false },
+    })
+  } catch (e) { thrown = { code: e.code, partial: e.partial } }
+  return { code: thrown?.code, partialMarked: thrown?.partial?.markedFailed?.length, ok: thrown?.code === 'E_TX_BUSY_BUDGET' && (thrown?.partial?.markedFailed?.length ?? 0) === 1 }
+})
+
 let failed = 0
 console.log('\nS8 崩溃恢复判别式判据\n')
 for (const c of cases) {
