@@ -140,7 +140,11 @@ export function takeoverIfExpired(db, options = {}) {
     if (cur.unverifiable || typeof cur.instanceId !== 'string' || cur.instanceId.length === 0) {
       return { acquired: false, reason: 'unverifiable_instance' }
     }
-    if (!isExpired(cur, nowMs, ttlMs)) return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
+    // D5：PID 明确不存在即可立即接管，不必等 TTL 到期
+    const pidKnownDead = cur.pid !== null && cur.pid !== undefined && isPidAlive(cur.pid) === false
+    if (!isExpired(cur, nowMs, ttlMs) && !pidKnownDead) {
+      return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
+    }
     // 契约 §3①：boot id 不同 ⇒ 旧进程必已退出（即使 PID 被复用也可接管）
     const bootDiffers = bootId !== null && cur.hostBootId !== null
       && cur.hostBootId !== undefined && String(bootId) !== String(cur.hostBootId)

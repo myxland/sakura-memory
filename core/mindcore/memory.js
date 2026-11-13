@@ -62,6 +62,19 @@ function memoryRow({ id, text, now, tags }) {
   }
 }
 
+/** D3：问句不得当作事实落库（否则会把真实事实挤出检索窗口） */
+export function isQuestion(text) {
+  const s = String(text).trim()
+  if (!s) return false
+  if (/[?？]\s*$/.test(s)) return true
+  return /(什么|为什么|怎么|怎样|如何|哪些|哪个|是否|吗|呢)\s*$/.test(s)
+}
+
+/** D3：同一内容已有 active 记忆则不重复写入 */
+export function findDuplicate(db, text) {
+  return db.prepare(`SELECT id FROM memories WHERE status='active' AND detail=? LIMIT 1`).get(String(text).trim()) ?? null
+}
+
 /**
  * 写入一条记忆（幂等）。治理拒绝时不写业务数据，但幂等记录标记 rejected。
  * @returns {{status:'succeeded'|'rejected'|'duplicate'|'in_progress', memoryId?:string, reason?:string}}

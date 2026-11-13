@@ -5,7 +5,7 @@
  * CLI：init / status / recall / chat / quit
  */
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -40,10 +40,16 @@ export async function chatOnce(core, provider, options = {}) {
   let stored = null
   let storeError = null
   if (remember) {
+    const raw = String(text).trim()
     try {
-      stored = writeMemory(core.db, {
-        text: `用户说：${String(text).trim()}`, operationId: operationId ?? `chat-${now}`, now,
-      })
+      // D3：问句不当事实；同样内容不重复写（避免重复问句把真实事实挤出检索窗口）
+      if (isQuestion(raw)) {
+        stored = { status: 'skipped_question' }
+      } else if (findDuplicate(core.db, `用户说：${raw}`)) {
+        stored = { status: 'skipped_duplicate' }
+      } else {
+        stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: operationId ?? `chat-${now}`, now })
+      }
     } catch (e) {
       storeError = e.code ?? 'E_MEMORY_WRITE'
     }

@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { openDatabase, DalError, isUnusable } from './dal.js'
 import { ensureIdentity, getIdentity, assertIdentity } from './identity.js'
@@ -86,8 +87,13 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
 /**
  * 初始化或迁移数据库。失败时抛 RuntimeError，调用方必须阻断业务启动。
  */
-export function prepareDatabase({ dbPath, schemaPath = 'core/schema.sql', now = Date.now() } = {}) {
+export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } = {}) {
   if (!dbPath) throw new RuntimeError('E_RUNTIME_NO_PATH', 'dbPath 必填')
+  // D4：schema 路径必须相对本文件解析，不能依赖 cwd
+  const resolvedSchema = schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url))
+  if (!fs.existsSync(resolvedSchema)) {
+    throw new RuntimeError('E_SCHEMA_MISSING', `找不到 schema 文件：${resolvedSchema}`)
+  }
   const existedBefore = fs.existsSync(dbPath)
   const db = openDatabase(dbPath)
   const current = readUserVersion(db)
@@ -105,7 +111,7 @@ export function prepareDatabase({ dbPath, schemaPath = 'core/schema.sql', now = 
       fs.copyFileSync(dbPath, backupPath)
     }
     try {
-      applySchema(db, schemaPath)
+      applySchema(db, resolvedSchema)
       setUserVersion(db, SCHEMA_VERSION)
     } catch (e) {
       db.close?.()
@@ -138,7 +144,7 @@ export function businessResultProbe(db) {
 export function startCore(options = {}) {
   const {
     dbPath, instanceId = null, pid = process.pid, now = Date.now,
-    ttlMs = 15000, recoveryWindowMs = 60000, schemaPath = 'core/schema.sql',
+    ttlMs = 15000, recoveryWindowMs = 60000, schemaPath = null,
   } = options
 
   const prepared = prepareDatabase({ dbPath, schemaPath, now: now() })

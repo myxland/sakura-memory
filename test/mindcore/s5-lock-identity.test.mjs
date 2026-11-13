@@ -54,7 +54,7 @@ T('S5-5 PID 复用/实例标识不可验证 → 拒绝接管', () => {
 T('S5-6 未过期时接管被拒（not_expired）', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 111, now: at(0) })
-  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(500), isPidAlive: () => false })
+  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(500), isPidAlive: () => true })
   return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'not_expired' }
 })
 
@@ -75,7 +75,7 @@ T('S5-8 心跳续期后不会被误接管', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 111, now: at(0) })
   heartbeat(db, { instanceId: 'A', now: at(900) })
-  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(1500), isPidAlive: () => false })
+  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(1500), isPidAlive: () => true })
   return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'not_expired' }
 })
 
