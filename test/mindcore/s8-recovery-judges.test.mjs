@@ -127,6 +127,24 @@ T('M-D3a 审计追加失败时该行必须留在 pending（无审计不得标终
     ok: row.status === 'pending' && row.error_code === null && auditRows === 0 }
 })
 
+// ── N6b：整批共享一份墙钟预算（3 行不得各得 300ms） ──
+T('N6b BUSY 下 3 行整批耗时必须受单一预算约束（< 2×budget）', () => {
+  const db = mk()
+  for (let i = 0; i < 3; i += 1) beginOperation(db, { operationId: `w${i}`, at: at(0) })
+  const busyDb = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') return (sql) => { if (String(sql).trim().toUpperCase().startsWith('BEGIN')) throw new Error('SQLITE_BUSY: database is locked'); return t.exec(sql) }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  const started = Date.now()
+  let thrown = null
+  try { recoverPending(busyDb, { olderThanMs: 1, audit, budgetMs: 300 }) } catch (e) { thrown = e.code }
+  const wallMs = Date.now() - started
+  return { thrown, wallMs, ok: thrown === 'E_TX_BUSY_BUDGET' && wallMs < 600 }
+})
+
 let failed = 0
 console.log('\nS8 崩溃恢复判别式判据\n')
 for (const c of cases) {
