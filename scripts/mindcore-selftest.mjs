@@ -231,6 +231,31 @@ function makeChildScript(entryHref) {
 }
 
 /** 在临时副本上跑探针；inject 为注入的源码片段（null = 原样）；childRunner 可替换以注入故障 */
+/** T-19 自身的执行路径；childRunner 可替换以注入故障（默认真实子进程） */
+function runProbeIneffective(childRunner) {
+  const fsMod = require_('node:fs'); const os = require_('node:os'); const pathMod = require_('node:path')
+  const cp = require_('node:child_process'); const { pathToFileURL } = require_('node:url')
+  const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1b-'))
+  try {
+    const copy = pathMod.join(dir, 'entry.mjs')
+    fsMod.writeFileSync(copy, fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8'), 'utf8')
+    // 故意把 SENSITIVE 清空 → 正控应失败 → 必须是 infra
+    const script = makeChildScript(pathToFileURL(copy).href).replace(
+      'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
+    const run = typeof childRunner === 'function' ? childRunner : cp.execFileSync
+    let out = ''
+    try { out = run(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
+    catch (e) { return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 60), ok: false } }
+    let r = {}
+    try { r = JSON.parse(out.trim().split('\n').pop()) }
+    catch { return { kind: 'infra', why: 'unparsable', ok: false } }
+    const isInfra = r.probeWorks !== true
+    return { probeWorks: r.probeWorks, kind: isInfra ? 'infra' : 'wrong', ok: isInfra }
+  } finally {
+    try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+}
+
 function runProbe(inject, childRunner) {
   const fsMod = require_('node:fs')
   const os = require_('node:os')
@@ -294,27 +319,25 @@ for (const [name, inject] of MC1_CASES) {
 
 // T-19 基础设施失败必须可区分：探针被禁用时应报 infra，而不是"检出"
 T('T-19 探针失效时报 infra（不把失效当检出）', () => {
-  const fsMod = require_('node:fs'); const os = require_('node:os'); const pathMod = require_('node:path')
-  const cp = require_('node:child_process'); const { pathToFileURL } = require_('node:url')
-  const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1b-'))
-  try {
-    const copy = pathMod.join(dir, 'entry.mjs')
-    fsMod.writeFileSync(copy, fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8'), 'utf8')
-    // 故意把 SENSITIVE 清空 → 正控应失败 → 必须是 infra
-    const script = makeChildScript(pathToFileURL(copy).href).replace(
-      'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
-    const run = typeof childRunner === 'function' ? childRunner : cp.execFileSync
-    let out = ''
-    try { out = run(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
-    catch (e) { return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 60), ok: false } }   // 执行故障 → 本用例失败
-    let r = {}
-    try { r = JSON.parse(out.trim().split('\n').pop()) }
-    catch { return { kind: 'infra', why: 'unparsable', ok: false } }                                      // 输出不可解析 → 本用例失败
-    const isInfra = r.probeWorks !== true
-    return { probeWorks: r.probeWorks, classified: isInfra ? 'infra' : 'wrong', ok: isInfra }
-  } finally {
-    try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
-  }
+  const res = runProbeIneffective()
+  return { kind: res.kind, probeWorks: res.probeWorks, ok: res.kind === 'infra' && res.ok === true }
+})
+
+// T-22 故障注入**接到 T-19 自己的执行路径**（不是 runProbe）
+T('T-22 故障注入 T-19：子进程启动失败 → T-19 判失败（infra，不计通过）', () => {
+  const res = runProbeIneffective(() => { throw new Error('forced_spawn_failure') })
+  return { kind: res.kind, why: res.why, ok: res.kind === 'infra' && res.ok === false }
+})
+
+T('T-22b 故障注入 T-19：输出不可解析 → T-19 判失败（infra，不计通过）', () => {
+  const res = runProbeIneffective(() => 'not-json at all')
+  return { kind: res.kind, why: res.why, ok: res.kind === 'infra' && res.ok === false }
+})
+
+// T-22c 对照：未注入时 T-19 仍走真实路径并判通过，证明 T-22 的失败由注入导致
+T('T-22c 对照：T-19 真实路径未注入时判通过', () => {
+  const res = runProbeIneffective(null)
+  return { kind: res.kind, probeWorks: res.probeWorks, ok: res.kind === 'infra' && res.ok === true }
 })
 
 // T-20 反例回归：入口自身损坏（普通异常 / 语法错误 / 伪造延迟证据）**不得**被算作检出
@@ -357,29 +380,6 @@ T('T-21 判据自检：infra / 缺 hits / caught 均不得通过反例断言', (
     if (got !== want) bad.push(`${name}(期望${want} 实际${got})`)
   }
   return { bad, count: cases.length, ok: bad.length === 0 }
-})
-
-// T-22 T-19 两条故障路径的**独立故障注入**：真实走 runProbe 的执行/解析分支
-// 外层回归在"确认内部判失败"时通过；故障不得计作 caught，也不得算作正常探针通过
-T('T-22 故障注入：子进程启动失败 → infra 且判失败（不计 caught）', () => {
-  const res = runProbe(null, () => { throw new Error('forced_spawn_failure') })
-  const countedAsCaught = res.kind === 'caught'
-  const countedAsPass = res.kind === 'pass'
-  return { kind: res.kind, why: res.why, countedAsCaught, countedAsPass,
-    ok: res.kind === 'infra' && res.ok !== true && !countedAsCaught && !countedAsPass }
-})
-
-T('T-22b 故障注入：子进程输出不可解析 → infra 且判失败（不计 caught）', () => {
-  const res = runProbe(null, () => 'not-json at all')
-  const countedAsCaught = res.kind === 'caught'
-  const countedAsPass = res.kind === 'pass'
-  return { kind: res.kind, why: res.why, countedAsCaught, countedAsPass,
-    ok: res.kind === 'infra' && res.ok !== true && !countedAsCaught && !countedAsPass }
-})
-
-T('T-22c 对照：真实子进程（未注入故障）仍为 pass，证明 T-22 是注入导致而非恒失败', () => {
-  const res = runProbe(null)
-  return { kind: res.kind, ok: res.kind === 'pass' }
 })
 
 let failed = 0
