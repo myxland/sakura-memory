@@ -59,7 +59,7 @@ function getRow(db, key) {
 export function beginOperation(db, options = {}) {
   const key = scope(options)
   if (!key.operationId) throw new IdempotencyError('E_IDEMPOTENCY_OPERATION_ID', 'operationId 必填')
-  const at = options.at ?? new Date(0).toISOString()
+  const at = options.at ?? new Date().toISOString()
 
   const existing = getRow(db, key)
   if (existing) {
@@ -87,7 +87,7 @@ export function beginOperation(db, options = {}) {
 export function completeOperation(db, options = {}) {
   const key = scope(options)
   const status = options.status
-  const at = options.at ?? new Date(0).toISOString()
+  const at = options.at ?? new Date().toISOString()
   const resultRef = options.resultRef ?? null
   const errorCode = options.errorCode ?? null
 
@@ -149,7 +149,7 @@ export function runIdempotent(db, opts = {}, work) {
     throw new IdempotencyError('E_IDEMPOTENCY_AUDIT', 'runIdempotent 需要传入 audit 模块（审计与业务必须同事务）')
   }
   // D-2：已在外层事务内时，阶段 1 不可能独立提交 —— 明确拒绝，不要退化为 E_TX_BUSY_BUDGET
-  if (db && db.isTransaction === true) {
+  if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
     throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 runIdempotent（阶段 1 必须独立提交）')
   }
   // 阶段 1：独立提交 pending
@@ -185,27 +185,37 @@ export function recoverPending(db, options = {}) {
     windowMs = 30000, now = () => Date.now(), hasBusinessResult = () => false,
     audit = null, limit = 100, at = undefined,
   } = options
-  const cutoff = new Date(now() - windowMs).toISOString()
+  const cutoff = now() - windowMs
+  // D-3：数值比较（此前用字符串比较，带时区偏移的 ISO 会永久漏恢复）
   const rows = q(db).all(
-    `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys
-      WHERE status = 'pending' AND updated_at <= ? ORDER BY updated_at ASC LIMIT ?`, cutoff, limit,
+    `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending' ORDER BY updated_at ASC`,
   )
+  const due = rows.filter((r) => {
+    const ts = Date.parse(r.updated_at)
+    return Number.isFinite(ts) && ts <= cutoff        // 不可解析的时间戳跳过并计入 unparsable
+  })
+  const unparsable = rows.length - due.length
   const done = []
-  for (const r of rows) {
-    const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
-    const hasResult = hasBusinessResult(key) === true
-    const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
-    completeOperation(db, { ...key, status: 'failed', errorCode, at })
-    if (hasResult && audit && typeof audit.append === 'function') {
-      audit.append(db, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at })
+  // D-3：整批在一个事务内完成，审计失败则整体回滚，不会留下"已终态但无审计"的行
+  withTx(db, (tx) => {
+    for (const r of due.slice(0, limit)) {
+      const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
+      const hasResult = hasBusinessResult(key) === true
+      const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
+      completeOperation(tx, { ...key, status: 'failed', errorCode, at })
+      if (hasResult && audit && typeof audit.append === 'function') {
+        audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at })
+      }
+      done.push({ ...key, errorCode, needsReview: hasResult })
     }
-    done.push({ ...key, errorCode, needsReview: hasResult })
-  }
+    return done
+  })
   return {
     recovered: done.length,
     crashRecovery: done.filter((d) => d.errorCode === 'crash_recovery').length,
     atomicityViolation: done.filter((d) => d.errorCode === 'atomicity_violation').length,
     needsReview: done.filter((d) => d.needsReview).map((d) => d.operationId),
+    unparsable,
   }
 }
 

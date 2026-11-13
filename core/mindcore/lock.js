@@ -75,7 +75,8 @@ export function acquire(db, options = {}) {
         : (isExpired(cur, nowMs, ttlMs) ? 'expired_requires_takeover' : 'held')
       return { acquired: false, reason, owner: cur.instanceId ?? null }
     }
-    writeHolder(q, { instanceId, pid, hostBootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
+      writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
+  return { acquired: true, tookOver: false }
     return { acquired: true, tookOver: false }
   })
   return value

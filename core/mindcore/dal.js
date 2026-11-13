@@ -26,8 +26,9 @@ export class DalError extends Error {
 /** 打开连接：自持、显式设置 busy_timeout，可选执行 schema */
 export function openDatabase(path = ':memory:', { schemaSql = null } = {}) {
   const db = new DatabaseSync(path)
-  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
   if (schemaSql) db.exec(schemaSql)
+  // 必须在 schema 之后设置：schema.sql 自带 PRAGMA busy_timeout=5000，会覆盖先设的值
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
   return db
 }
 
@@ -113,6 +114,9 @@ export function withTx(db, fn, options = {}) {
     const rb = rollback()
     token.closed = true
     if (rb) {
+      // SQLite 自行回滚后再 ROLLBACK 会报 "no transaction is active"：这不是真失败，连接仍可用
+      const benign = /no transaction is active/i.test(String(rb.message))
+      if (benign) return
       UNUSABLE.add(db)
       throw new DalError('E_TX_ROLLBACK_FAILED',
         `回滚失败，事务可能仍打开，连接已标记不可用：${String(rb.message)}（原始错误：${String(originalCause && originalCause.message ? originalCause.message : originalCause)}）`,
