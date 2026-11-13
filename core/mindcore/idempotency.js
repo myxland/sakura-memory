@@ -148,6 +148,10 @@ export function runIdempotent(db, opts = {}, work) {
   if (!audit || typeof audit.append !== 'function') {
     throw new IdempotencyError('E_IDEMPOTENCY_AUDIT', 'runIdempotent 需要传入 audit 模块（审计与业务必须同事务）')
   }
+  // D-2：已在外层事务内时，阶段 1 不可能独立提交 —— 明确拒绝，不要退化为 E_TX_BUSY_BUDGET
+  if (db && db.isTransaction === true) {
+    throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 runIdempotent（阶段 1 必须独立提交）')
+  }
   // 阶段 1：独立提交 pending
   const begun = beginOperation(db, opts)
   if (begun.outcome === 'duplicate') return { status: 'duplicate', row: begun.row }
@@ -169,4 +173,40 @@ export function runIdempotent(db, opts = {}, work) {
   return { status: 'succeeded', ...value }
 }
 
-export default Object.freeze({ beginOperation, completeOperation, pendingWithResultNeedsReview, inspect, STATUSES, TERMINAL, GLOBAL_SCOPE })
+/**
+ * D-3 · 崩溃恢复（T10 语义）：只处理**超过恢复窗口**的 pending，且必须先确认旧实例已退出
+ * （由调用方保证——只在取得锁之后调用）。
+ *   - 无业务结果 → failed(error_code='crash_recovery')
+ *   - 有业务结果 → failed(error_code='atomicity_violation')，写完整性异常审计，进入人工核查
+ * **不得**从审计反推成功。
+ */
+export function recoverPending(db, options = {}) {
+  const {
+    windowMs = 60000, now = () => Date.now(), hasBusinessResult = () => false,
+    audit = null, limit = 100, at = undefined,
+  } = options
+  const cutoff = new Date(now() - windowMs).toISOString()
+  const rows = q(db).all(
+    `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys
+      WHERE status = 'pending' AND updated_at <= ? ORDER BY updated_at ASC LIMIT ?`, cutoff, limit,
+  )
+  const done = []
+  for (const r of rows) {
+    const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
+    const hasResult = hasBusinessResult(key) === true
+    const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
+    completeOperation(db, { ...key, status: 'failed', errorCode, at })
+    if (hasResult && audit && typeof audit.append === 'function') {
+      audit.append(db, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at })
+    }
+    done.push({ ...key, errorCode, needsReview: hasResult })
+  }
+  return {
+    recovered: done.length,
+    crashRecovery: done.filter((d) => d.errorCode === 'crash_recovery').length,
+    atomicityViolation: done.filter((d) => d.errorCode === 'atomicity_violation').length,
+    needsReview: done.filter((d) => d.needsReview).map((d) => d.operationId),
+  }
+}
+
+export default Object.freeze({ beginOperation, completeOperation, runIdempotent, recoverPending, pendingWithResultNeedsReview, inspect, IdempotencyError, STATUSES, TERMINAL, GLOBAL_SCOPE })

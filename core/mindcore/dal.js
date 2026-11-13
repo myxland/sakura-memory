@@ -33,6 +33,13 @@ export function openDatabase(path = ':memory:', { schemaSql = null } = {}) {
 
 const isBusy = (err) => /SQLITE_BUSY|database is locked/i.test(String(err && err.message))
 
+/** D-4：回滚失败后连接可能仍停在事务里，标记为不可用，拒绝后续复用 */
+const UNUSABLE = new WeakSet()
+
+export function isUnusable(db) {
+  return UNUSABLE.has(db)
+}
+
 /**
  * 同步事务。返回 fn 的返回值；任何失败都会回滚。
  * @param {object} db
@@ -42,6 +49,9 @@ export function withTx(db, fn, options = {}) {
   const { budgetMs = BUSY_BUDGET_MS, now = () => Date.now(), onRetry = null } = options
 
   if (typeof fn !== 'function') throw new DalError('E_TX_NOT_FUNCTION', 'withTx 需要同步回调')
+  if (UNUSABLE.has(db)) {
+    throw new DalError('E_CONNECTION_UNUSABLE', '该连接此前回滚失败，已被标记为不可用；请重建连接')
+  }
   if (fn.constructor && fn.constructor.name === 'AsyncFunction') {
     throw new DalError('E_TX_ASYNC_NOT_ALLOWED', 'async 回调不允许：事务必须在开始前拒绝')
   }
@@ -56,7 +66,11 @@ export function withTx(db, fn, options = {}) {
       break
     } catch (e) {
       const elapsedMs = now() - startedAt
-      if (!isBusy(e) || elapsedMs >= budgetMs) {
+      if (!isBusy(e)) {
+        // D-8：非 BUSY 的 BEGIN 失败不得报成"取不到写锁"（掩盖参数类型错等）
+        throw new DalError('E_TX_BEGIN_FAILED', `BEGIN 失败：${String(e.message)}`, { cause: e, attempts })
+      }
+      if (elapsedMs >= budgetMs) {
         throw new DalError('E_TX_BUSY_BUDGET',
           `无法在预算内取得写锁：${String(e.message)}（attempts=${attempts}, elapsedMs=${Math.round(elapsedMs)}）`,
           { attempts, elapsedMs })
@@ -99,9 +113,10 @@ export function withTx(db, fn, options = {}) {
     const rb = rollback()
     token.closed = true
     if (rb) {
+      UNUSABLE.add(db)
       throw new DalError('E_TX_ROLLBACK_FAILED',
-        `回滚失败，事务可能仍打开：${String(rb.message)}（原始错误：${String(originalCode)}）`,
-        { cause: rb, original: originalCause })
+        `回滚失败，事务可能仍打开，连接已标记不可用：${String(rb.message)}（原始错误：${String(originalCause && originalCause.message ? originalCause.message : originalCause)}）`,
+        { cause: rb, original: originalCause, connectionUnusable: true })
     }
   }
 

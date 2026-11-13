@@ -3,8 +3,9 @@
 import fs from 'node:fs'
 import { openDatabase, withTx, DalError } from '../../core/mindcore/dal.js'
 import { acquire, takeoverIfExpired } from '../../core/mindcore/lock.js'
-import { beginOperation, completeOperation, runIdempotent, inspect } from '../../core/mindcore/idempotency.js'
+import { beginOperation, completeOperation, runIdempotent, inspect, recoverPending } from '../../core/mindcore/idempotency.js'
 import * as auditMod from '../../core/mindcore/audit.js'
+import idemDefault from '../../core/mindcore/idempotency.js'
 import { append, verify, buildDetail, selfHash, GENESIS_HASH } from '../../core/mindcore/audit.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
@@ -185,6 +186,79 @@ T('F-03 两阶段：成功时业务+审计+succeeded 同事务；业务失败时
   return { okStatus: okRun.status, auditId: okRun.auditId, failErr, opB: opB.status, auditRows, bizRows,
     ok: okRun.status === 'succeeded' && Number.isInteger(okRun.auditId) && failErr === 'work failed'
       && opB.status === 'pending' && auditRows === 1 && bizRows === 1 }
+})
+
+T('D-1 空锁路径保留 boot 元数据 → 真重启可走 boot_id_changed', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'A', pid: 7, now: at(0), hostBootId: 'boot-A' })
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 9, ttlMs: 1000, now: at(20000), hostBootId: 'boot-B', isPidAlive: () => true })
+  return { bootKept: holder.hostBootId, reason: r.reason, ok: holder.hostBootId === 'boot-A' && r.acquired === true && r.reason === 'boot_id_changed' }
+})
+
+T('D-2 已在外层事务内调用 runIdempotent → E_IDEMPOTENCY_IN_TX', () => {
+  const db = mk()
+  db.exec('CREATE TABLE biz (id INTEGER PRIMARY KEY, op TEXT)')
+  let code = null
+  try { withTx(db, () => runIdempotent(db, { operationId: 'n1', audit: auditMod }, () => 1)) } catch (e) { code = e.code }
+  return { code, ok: code === 'E_IDEMPOTENCY_IN_TX' }
+})
+
+T('D-3 崩溃恢复：无业务结果→crash_recovery；有业务结果→atomicity_violation+审计+人工核查', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'crash', at: '2026-11-13T00:00:00Z' })
+  const r1 = recoverPending(db, { windowMs: 0, now: () => Date.parse('2026-11-13T01:00:00Z'), audit: auditMod, hasBusinessResult: () => false })
+  beginOperation(db, { operationId: 'half', at: '2026-11-13T00:00:00Z' })
+  const r2 = recoverPending(db, { windowMs: 0, now: () => Date.parse('2026-11-13T02:00:00Z'), audit: auditMod, hasBusinessResult: (k) => k.operationId === 'half' })
+  const rows = db.prepare('SELECT operation_id, status, error_code FROM operation_keys ORDER BY operation_id').all()
+  const auditRows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get().n
+  return { r1: r1.crashRecovery, r2: r2.atomicityViolation, review: r2.needsReview.length, rows,
+    auditRows, ok: r1.crashRecovery === 1 && r2.atomicityViolation === 1 && r2.needsReview.length === 1 && auditRows === 1 }
+})
+
+T('D-4 回滚失败 → 连接标记不可用，后续 withTx 拒绝', () => {
+  const db = mk()
+  db.exec('CREATE TABLE t (x)')
+  const proxy = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') return (sql) => { if (String(sql).trim().toUpperCase() === 'ROLLBACK') throw new Error('forced'); return t.exec(sql) }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  let first = null, second = null
+  try { withTx(proxy, (tx) => { tx.run('INSERT INTO t VALUES (1)'); throw new Error('boom') }) } catch (e) { first = e.code }
+  try { withTx(proxy, () => 1) } catch (e) { second = e.code }
+  return { first, second, ok: first === 'E_TX_ROLLBACK_FAILED' && second === 'E_CONNECTION_UNUSABLE' }
+})
+
+T('D-5 ttlMs 非有限正数 → E_LOCK_TTL（不抢活锁）', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'A', pid: 7, now: at(0) })
+  const codes = [-1, 0, NaN].map((ttl) => {
+    try { takeoverIfExpired(db, { instanceId: 'B', pid: 9, ttlMs: ttl, now: at(10), isPidAlive: () => false }); return 'acquired' } catch (e) { return e.code }
+  })
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v).instanceId
+  return { codes, holder, ok: codes.every((c) => c === 'E_LOCK_TTL') && holder === 'A' }
+})
+
+T('D-6 空串 boot id 视同未知（不因此接管）', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'A', pid: 7, now: at(0), hostBootId: 'boot-A' })
+  const r = takeoverIfExpired(db, { instanceId: 'B', pid: 9, ttlMs: 1000, now: at(20000), hostBootId: '', isPidAlive: () => true })
+  return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'pid_alive_unverifiable' }
+})
+
+T('D-7 默认导出包含 runIdempotent / recoverPending', () => {
+  const d = idemDefault
+  return { run: typeof d.runIdempotent, recover: typeof d.recoverPending, ok: typeof d.runIdempotent === 'function' && typeof d.recoverPending === 'function' }
+})
+
+T('D-8 非 BUSY 的 BEGIN 失败 → E_TX_BEGIN_FAILED（不报成取锁失败）', () => {
+  const fake = { exec() { throw new Error('db.exec is not a function') }, prepare() { throw new Error('x') } }
+  let code = null
+  try { withTx(fake, () => 1) } catch (e) { code = e.code }
+  return { code, ok: code === 'E_TX_BEGIN_FAILED' }
 })
 
 let failed = 0

@@ -49,10 +49,22 @@ const isExpired = (holder, nowMs, ttlMs) => {
   return nowMs - beat >= ttlMs
 }
 
+/** D-5：ttlMs 必须是有限正数，否则拒绝（负数会让活锁立即"过期"） */
+const assertTtl = (ttlMs) => {
+  if (typeof ttlMs !== 'number' || !Number.isFinite(ttlMs) || ttlMs <= 0) {
+    throw new LockError('E_LOCK_TTL', `ttlMs 必须是有限正数，收到 ${String(ttlMs)}`)
+  }
+}
+
+/** D-6：空串/空白 boot id 等同未知（否则会被当成"换了机器"而免证明接管） */
+const normBoot = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null)
+
 /** 申请锁；**任何**已有锁（含过期、损坏）都拒绝——过期只能走 takeoverIfExpired */
 export function acquire(db, options = {}) {
   const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), hostBootId = null, bootedAt = null, schemaVersion = null } = options
   if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
+  assertTtl(ttlMs)
+  const bootId = normBoot(hostBootId)
   const nowMs = now()
   const at = new Date(nowMs).toISOString()
   const { value } = withTx(db, (q) => {
@@ -110,6 +122,8 @@ export function release(db, options = {}) {
 export function takeoverIfExpired(db, options = {}) {
   const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = null, hostBootId = null, bootedAt = null, schemaVersion = null } = options
   if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
+  assertTtl(ttlMs)
+  const bootId = normBoot(hostBootId)
   // 必须显式提供可验证的活性探测；缺省一律拒绝接管
   if (typeof isPidAlive !== 'function') {
     return { acquired: false, reason: 'liveness_unverifiable' }
@@ -119,7 +133,8 @@ export function takeoverIfExpired(db, options = {}) {
   const { value } = withTx(db, (q) => {
     const cur = readHolder(q)
     if (!cur) {
-      writeHolder(q, { instanceId, pid, acquiredAt: at, heartbeatAt: at }, at)
+      // D-1：空锁路径也必须写 boot 元数据，否则该实例此后永远走不到 boot_id_changed
+      writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
       return { acquired: true, tookOver: false }
     }
     if (cur.unverifiable || typeof cur.instanceId !== 'string' || cur.instanceId.length === 0) {
@@ -127,8 +142,8 @@ export function takeoverIfExpired(db, options = {}) {
     }
     if (!isExpired(cur, nowMs, ttlMs)) return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
     // 契约 §3①：boot id 不同 ⇒ 旧进程必已退出（即使 PID 被复用也可接管）
-    const bootDiffers = hostBootId !== null && cur.hostBootId !== null
-      && cur.hostBootId !== undefined && String(hostBootId) !== String(cur.hostBootId)
+    const bootDiffers = bootId !== null && cur.hostBootId !== null
+      && cur.hostBootId !== undefined && String(bootId) !== String(cur.hostBootId)
     if (!bootDiffers) {
       // 无 PID ⇒ 无法证明已退出（不得跳过探测，N16）
       if (cur.pid === null || cur.pid === undefined) {
