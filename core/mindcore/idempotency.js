@@ -182,17 +182,22 @@ export function runIdempotent(db, opts = {}, work) {
  */
 export function recoverPending(db, options = {}) {
   const {
-    olderThanMs = 30000, windowMs = null, now = () => Date.now(), hasBusinessResult = () => false,
-    audit = null, limit = 100, at = undefined,
+    olderThanMs = null, windowMs = null, now = () => Date.now(), hasBusinessResult = () => false,
+    audit = null, limit = 100, at = undefined, budgetMs = 3000,
   } = options
-  const windowValue = olderThanMs ?? windowMs ?? 30000
-  // D3：窗口必须是有限非负数（此前 -600000 会让刚建的 pending 立刻判 failed）
+  // N5：显式传 windowMs 时以它为准（此前 windowMs 被静默忽略）
+  const windowValue = windowMs !== null && windowMs !== undefined ? windowMs : (olderThanMs ?? 30000)
   if (typeof windowValue !== 'number' || !Number.isFinite(windowValue) || windowValue < 0) {
-    throw new IdempotencyError('E_IDEMPOTENCY_WINDOW', `olderThanMs 必须是有限非负数，收到 ${String(windowValue)}`)
+    throw new IdempotencyError('E_IDEMPOTENCY_WINDOW', `窗口必须是有限非负数，收到 ${String(windowValue)}`)
+  }
+  // N4：limit 必须为正整数（此前 0/NaN/-5 静默空转、负数丢掉最新行）
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {
+    throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
   }
   if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
     throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 recoverPending')
   }
+
   const cutoff = now() - windowValue
   const rows = q(db).all(
     `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending'`,
@@ -202,20 +207,19 @@ export function recoverPending(db, options = {}) {
     .map((r) => ({ r, ts: Date.parse(r.updated_at) }))
     .filter((x) => Number.isFinite(x.ts))
     .sort((a, b) => a.ts - b.ts)
-  // 设计 v4 §R1：updated_at < now - olderThanMs（严格小于）
-  const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)
+  const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)   // 严格 <
   const batch = due.slice(0, limit)
 
+  const deadline = now() + budgetMs    // N6：整批共享一份忙等预算
   const markedFailed = []
   const needsReview = []
   const failures = []
-  // D4：逐行独立事务，单行失败不影响其余行（此前整批一个事务，一行冲突就全批回滚）
   for (const r of batch) {
     const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
+    const remaining = Math.max(1, deadline - now())
     try {
       const hasResult = hasBusinessResult(key) === true
       if (hasResult && (!audit || typeof audit.append !== 'function')) {
-        // D2：有业务结果却没有审计通道 —— 不得静默丢掉人工核查信号
         throw new IdempotencyError('E_IDEMPOTENCY_AUDIT_REQUIRED',
           `operation ${r.operation_id} 有业务结果但没有传 audit，拒绝静默标记失败`)
       }
@@ -225,19 +229,25 @@ export function recoverPending(db, options = {}) {
         if (hasResult) {
           audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
         }
-      })
+      }, { budgetMs: remaining })
       markedFailed.push(r.operation_id)
       if (hasResult) needsReview.push(r.operation_id)
     } catch (e) {
-      failures.push({ operationId: r.operation_id, code: e.code ?? 'UNKNOWN' })
+      // N2：存储层故障（忙等用尽 / 连接不可用）不是行级异常，必须上抛，不能被 failures 吞掉
+      const code = e && e.code
+      if (code === 'E_TX_BUSY_BUDGET' || code === 'E_CONNECTION_UNUSABLE' || code === 'E_TX_ROLLBACK_FAILED') throw e
+      if (code === 'E_IDEMPOTENCY_AUDIT_REQUIRED') throw e
+      // N3：行级失败保留 message，便于定位
+      failures.push({ operationId: r.operation_id, code: code ?? 'UNKNOWN', message: String(e && e.message).slice(0, 200) })
     }
   }
 
-  const stillPending = rows.length - markedFailed.length
+  // D1：完成后再从库里取真实 pending 数，避免扫描期间删行/改终态导致谎报
+  const stillPending = q(db).get(`SELECT COUNT(*) AS n FROM operation_keys WHERE status = 'pending'`)?.n ?? 0
   return {
-    resumed: markedFailed.length,          // 真正被处理（终结）的条数
+    resumed: markedFailed.length,
     markedFailed: markedFailed.length,
-    stillPending,                          // 未处理：未到期 / 不可解析 / 超出 limit / 单行失败
+    stillPending,
     needsReview,
     failures,
   }

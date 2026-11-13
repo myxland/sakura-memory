@@ -301,9 +301,12 @@ T('N-6d D1 判别式：resumed/markedFailed/stillPending 必须构成分区（li
 T('N-6e D2 判别式：有业务结果但无 audit → 抛错，不得静默标记失败', () => {
   const db = mk()
   beginOperation(db, { operationId: 'x', at: '2026-11-13T00:00:00Z' })
-  const r = recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), hasBusinessResult: () => true })
+  let code = null
+  try {
+    recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), hasBusinessResult: () => true })
+  } catch (e) { code = e.code }
   const row = db.prepare("SELECT status FROM operation_keys WHERE operation_id='x'").get()
-  return { r, rowStatus: row.status, ok: row.status === 'pending' && r.failures.length === 1 && r.failures[0].code === 'E_IDEMPOTENCY_AUDIT_REQUIRED' }
+  return { code, rowStatus: row.status, ok: code === 'E_IDEMPOTENCY_AUDIT_REQUIRED' && row.status === 'pending' }
 })
 
 T('N-6f D3 判别式：olderThanMs 负值/NaN 必须报 E_IDEMPOTENCY_WINDOW', () => {
