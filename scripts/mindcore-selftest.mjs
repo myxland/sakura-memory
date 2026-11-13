@@ -208,23 +208,25 @@ function makeChildScript(entryHref) {
   return [
     'const SENSITIVE = new Set(["pid","env","cwd","argv","execPath","title","exitCode","uptime","memoryUsage","getBuiltinModule","binding","stdout","stderr"]);',
     'const original = globalThis.process;',
-    'const touched = []; const blocked = []; const deferred = [];',
+    'const hits = [];          // 结构化拦截事件：只有拦截器能写，入口无法伪造',
+    'const deferred = [];      // 仅作诊断，**不作为拦截证据**',
     'original.on("uncaughtException", (e) => { deferred.push(String(e && e.message)); });',
+    'let stage = "import";',
     'globalThis.process = new Proxy(original, {',
-    '  get(t, k) { const key = String(k); touched.push(key);',
-    '    if (SENSITIVE.has(key)) { blocked.push(key); throw new Error("blocked:" + key); }',
+    '  get(t, k) { const key = String(k);',
+    '    if (SENSITIVE.has(key)) { hits.push({ key, stage }); throw new Error("blocked:" + key); }',
     '    return Reflect.get(t, k); },',
     '});',
-    'let stage = "import", err = null, probeWorks = false;',
+    'let err = null, probeWorks = false;',
     'try {',
-    '  try { void globalThis.process.pid; } catch (e) { probeWorks = String(e && e.message) === "blocked:pid"; }',
-    '  blocked.length = 0; touched.length = 0;  // 正控自身访问不计入命中',
+    '  try { void globalThis.process.pid; } catch (e) { probeWorks = hits.length === 1 && hits[0].key === "pid"; }',
+    '  hits.length = 0;        // 正控自身访问不计入命中',
     '  const m = await import(' + JSON.stringify('__ENTRY__') + ');',
     '  stage = "call"; m.describe(); m.describe();',
     '  stage = "delay"; await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setImmediate(r));  // 显式延迟窗口：20ms + 一轮 immediate',
     '} catch (e) { err = String(e && e.message); }',
     'finally { globalThis.process = original; }',
-    'console.log(JSON.stringify({ stage, touched, blocked, err, probeWorks, deferred }));',
+    'console.log(JSON.stringify({ stage, hits, err, probeWorks, deferred }));',
   ].join('\n').replace('__ENTRY__', entryHref)
 }
 
@@ -255,17 +257,15 @@ function runProbe(inject) {
     let r
     try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { kind: 'infra', why: 'unparsable' } }
     if (!r || r.probeWorks !== true) return { kind: 'infra', why: 'probe_not_effective', r }
-    // caught 必须有**与预期相符的拦截证据**（敏感键被拦 或 延迟窗口内记录了 blocked:）
-    // 仅有 err（普通异常、语法错误、加载失败）不算检出
-    const blockedEv = Array.isArray(r.blocked) ? r.blocked : []
-    const deferredEv = Array.isArray(r.deferred) ? r.deferred : []
-    const evidence = blockedEv.includes('pid') || deferredEv.some((m) => String(m).includes('blocked:pid'))
+    // 证据必须是**拦截器写入的结构化事件**；异常文本不可作为证据（可被入口伪造）
+    const hits = Array.isArray(r.hits) ? r.hits : []
+    const evidence = hits.some((h) => h && h.key === 'pid')
     if (!evidence) {
       return r.err !== null
-        ? { kind: 'entry_error', why: String(r.err).slice(0, 60), r }   // 入口自身坏了，不是"检出"
-        : { kind: 'pass', r }
+        ? { kind: 'entry_error', why: String(r.err).slice(0, 60), hits, r }   // 入口自身坏了，不是"检出"
+        : { kind: 'pass', hits, r }
     }
-    return { kind: 'caught', r }
+    return { kind: 'caught', hits, r }
   } finally {
     try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* 清理失败不掩盖结果 */ }
   }
@@ -315,16 +315,21 @@ T('T-19 探针失效时报 infra（不把失效当检出）', () => {
   }
 })
 
-// T-20 反例回归：入口自身损坏（普通异常 / 语法错误）**不得**被算作检出
+// T-20 反例回归：入口自身损坏（普通异常 / 语法错误 / 伪造延迟证据）**不得**被算作检出
 const MC1_FALSE_POSITIVE = [
-  ['普通异常', 'throw new Error("unrelated");\n'],
-  ['语法错误', 'const = ;\n'],
+  ['普通异常', 'throw new Error("unrelated");\n', 'entry_error'],
+  ['语法错误', 'const = ;\n', 'entry_error'],
+  // 入口抛出与拦截文案相同的异常——结构化证据仍应为空，不得判 caught
+  ['伪造延迟证据 blocked:pid', 'setTimeout(() => { throw new Error("blocked:pid"); }, 0);\n', null],
 ]
-for (const [name, head] of MC1_FALSE_POSITIVE) {
+for (const [name, head, expectKind] of MC1_FALSE_POSITIVE) {
   T(`T-20 反例：${name} 不得被分类为 caught`, () => {
     const res = runProbe({ head, field: '' })
     const wrongly = res.kind === 'caught'
-    return { kind: res.kind, why: res.why, blocked: res.r?.blocked, wronglyCaught: wrongly, ok: wrongly === false }
+    const noEvidence = !Array.isArray(res.hits) || res.hits.length === 0
+    const kindOk = expectKind === null ? true : res.kind === expectKind
+    return { kind: res.kind, why: res.why, hits: res.hits, wronglyCaught: wrongly, noEvidence, kindOk,
+      ok: wrongly === false && noEvidence && kindOk }
   })
 }
 
