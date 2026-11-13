@@ -29,9 +29,10 @@
 ## 3. 初始化
 
 ```powershell
-$env:MINDCORE_DB = "C:\data\mindcore.db"
+# 用当前目录下的文件；如需固定目录请先自行创建（例如 C:\data）
+$env:MINDCORE_DB = ".\mindcore.db"
 node bin\mindcore.mjs init
-# initialised {"dbPath":"...","schemaVersion":1,"identity":"<uuid>","backup":null}
+# initialised {"dbPath":".\\mindcore.db","schemaVersion":1,"identity":"<uuid>","backup":null}
 ```
 
 - 新库：建表并写入 `user_version = 1`。
@@ -66,6 +67,7 @@ node bin\mindcore.mjs recall 杭州
 # recall {"query":"杭州","hits":[{"id":"mem-...","gist":"用户说：我住在杭州",...}]}
 
 node bin\mindcore.mjs quit
+# 无状态命令：CLI 每条命令执行完即释放锁，quit 只打印 bye 并退出
 ```
 
 `chat` 的内部顺序：检索相关记忆 → 拼进 system 上下文 → 调在线模型 → **本地治理**判定是否落记忆 → 打印答复。
@@ -95,7 +97,7 @@ node bin\mindcore.mjs quit
 | 并发 | 单进程单实例；真实多进程竞争与 WAL 未验证 |
 | 平台标识 | `hostBootId` 由 `os.uptime()` 取整推算，非操作系统原生 boot id |
 | 人工核查队列 | 无独立表；`listNeedsReview(db)` 按 `error_code` 查询 |
-| 未实现能力 | `migration`（跨版本自动迁移）、`provider` 多供应商、`dlcm` 均未实现 |
+| 未实现能力 | 跨版本自动迁移（>v1）、多供应商适配、`dlcm` 均未实现 |
 
 ## 8. 测试
 

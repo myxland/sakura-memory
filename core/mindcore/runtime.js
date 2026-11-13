@@ -27,10 +27,26 @@ export class RuntimeError extends Error {
   }
 }
 
-/** 真实平台标识：用系统启动时间近似 boot id，按分钟取整以抵消 uptime 的连续推进 */
+/**
+ * 平台启动标识。
+ * - Linux：优先读 /proc/sys/kernel/random/boot_id（内核提供，重启必变、同次启动稳定）
+ * - 其他平台：用 uptime 反推启动时刻，向下取整到 10 分钟桶
+ * 返回值附带来源，便于诊断；调用方不得把"来源不明"当作接管证据。
+ */
+export function bootIdentity(now = Date.now()) {
+  try {
+    const raw = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+    if (/^[0-9a-f-]{36}$/i.test(raw)) {
+      return { id: createHash('sha256').update(`kernel:${raw}`).digest('hex').slice(0, 16), source: 'proc-boot-id' }
+    }
+  } catch { /* 非 Linux 或不可读 */ }
+  const bootMs = Math.floor((now - os.uptime() * 1000) / 600000) * 600000
+  return { id: createHash('sha256').update(`uptime:${bootMs}`).digest('hex').slice(0, 16), source: 'uptime-bucket-10min' }
+}
+
+/** 兼容旧调用：只取 id */
 export function hostBootId(now = Date.now()) {
-  const bootMs = Math.round((now - os.uptime() * 1000) / 60000) * 60000
-  return createHash('sha256').update(`boot:${bootMs}`).digest('hex').slice(0, 16)
+  return bootIdentity(now).id
 }
 
 /** 真实 PID 存活探测；返回布尔，探测本身失败时抛错（调用方据此保守拒绝） */
@@ -164,7 +180,8 @@ export function startCore(options = {}) {
 
   const prepared = prepareDatabase({ dbPath, schemaPath, now: now() })
   const { db } = prepared
-  const boot = hostBootId(now())
+  const bootInfo = bootIdentity(now())
+  const boot = bootInfo.id
 
   // 身份（持久，重启后稳定）
   const { identity, created } = ensureIdentity(db, { now, pid })
@@ -191,6 +208,9 @@ export function startCore(options = {}) {
     olderThanMs: recoveryWindowMs, now, audit,
     hasBusinessResult: options.hasBusinessResult ?? businessResultProbe(db),
   })
+  // D11：resumePending 作为"当前持有者能看到哪些 pending"的查询接口接到启动编排里
+  let resumeScanned = null
+  try { resumeScanned = resumePending(db, { instanceId: me }).resumed } catch { resumeScanned = null }
 
   return {
     db,
@@ -200,6 +220,8 @@ export function startCore(options = {}) {
     hostBootId: boot,
     lock: { acquired: true, tookOver: Boolean(takeover?.acquired), reason: takeover?.reason ?? null },
     recovery,
+    resumeScanned,
+    bootSource: bootInfo.source,
     schema: { version: prepared.schemaVersion, migratedFrom: prepared.migratedFrom, backupPath: prepared.backupPath },
     heartbeat: () => heartbeat(db, { instanceId: me, now }),
     close() {
