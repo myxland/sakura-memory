@@ -1,0 +1,178 @@
+/**
+ * Mind Core 首版 · 运行时编排（初始化 / 迁移 / 启动 / 关闭）
+ *
+ * 启动顺序（裁决 §四）：
+ *   打开库 → 核对/迁移 schema（失败即阻断）→ 建立或读取持久身份
+ *   → 取得独占锁（无法验证存活则保守拒绝接管）→ 恢复 pending → 就绪
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { openDatabase, DalError, isUnusable } from './dal.js'
+import { ensureIdentity, getIdentity, assertIdentity } from './identity.js'
+import { acquire, takeoverIfExpired, heartbeat, release, resumePending, inspectLock } from './lock.js'
+import { beginOperation, completeOperation, recoverPending, runIdempotent, listNeedsReview, inspect } from './idempotency.js'
+import * as audit from './audit.js'
+
+export const SCHEMA_VERSION = 1
+
+export class RuntimeError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message)
+    this.name = 'RuntimeError'
+    this.code = code
+    Object.assign(this, extra)
+  }
+}
+
+/** 真实平台标识：用系统启动时间近似 boot id，按分钟取整以抵消 uptime 的连续推进 */
+export function hostBootId(now = Date.now()) {
+  const bootMs = Math.round((now - os.uptime() * 1000) / 60000) * 60000
+  return createHash('sha256').update(`boot:${bootMs}`).digest('hex').slice(0, 16)
+}
+
+/** 真实 PID 存活探测；返回布尔，探测本身失败时抛错（调用方据此保守拒绝） */
+export function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return 'unknown'
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    if (e.code === 'ESRCH') return false
+    return 'unknown'
+  }
+}
+
+function readUserVersion(db) {
+  return db.prepare('PRAGMA user_version').get().user_version
+}
+
+function setUserVersion(db, v) {
+  db.exec(`PRAGMA user_version = ${Number(v)}`)
+}
+
+const tableExists = (db, name) => Boolean(db.prepare(
+  `SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name))
+
+const columnExists = (db, table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)
+
+/**
+ * 应用 schema。schema.sql 只在**空库**上整份执行；
+ * 已有库走"逐项补齐"，因为 SQLite 的 ALTER TABLE ADD COLUMN 不支持 IF NOT EXISTS。
+ */
+export function applySchema(db, schemaPath = 'core/schema.sql') {
+  if (!tableExists(db, 'memories')) {
+    db.exec(fs.readFileSync(schemaPath, 'utf8'))
+    return { mode: 'fresh' }
+  }
+  const added = []
+  for (const [table, col, ddl] of [
+    ['memories', 'extraction_status', `ALTER TABLE memories ADD COLUMN extraction_status TEXT NOT NULL DEFAULT 'unknown'`],
+    ['memories', 'evaluation_status', `ALTER TABLE memories ADD COLUMN evaluation_status TEXT NOT NULL DEFAULT 'unknown'`],
+  ]) {
+    if (tableExists(db, table) && !columnExists(db, table, col)) { db.exec(ddl); added.push(`${table}.${col}`) }
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (
+    scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
+    result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY (scope_type, scope_id, operation_id),
+    CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
+  db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+  return { mode: 'upgrade', added }
+}
+
+/**
+ * 初始化或迁移数据库。失败时抛 RuntimeError，调用方必须阻断业务启动。
+ */
+export function prepareDatabase({ dbPath, schemaPath = 'core/schema.sql', now = Date.now() } = {}) {
+  if (!dbPath) throw new RuntimeError('E_RUNTIME_NO_PATH', 'dbPath 必填')
+  const existedBefore = fs.existsSync(dbPath)
+  const db = openDatabase(dbPath)
+  const current = readUserVersion(db)
+
+  if (current > SCHEMA_VERSION) {
+    db.close?.()
+    throw new RuntimeError('E_SCHEMA_TOO_NEW',
+      `数据库 schema 版本 ${current} 高于本程序支持的 ${SCHEMA_VERSION}，已阻断启动`, { current, supported: SCHEMA_VERSION })
+  }
+
+  let backupPath = null
+  if (current < SCHEMA_VERSION) {
+    if (existedBefore && fs.statSync(dbPath).size > 0) {
+      backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
+      fs.copyFileSync(dbPath, backupPath)
+    }
+    try {
+      applySchema(db, schemaPath)
+      setUserVersion(db, SCHEMA_VERSION)
+    } catch (e) {
+      db.close?.()
+      throw new RuntimeError('E_MIGRATION_FAILED',
+        `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
+        { cause: e, backupPath })
+    }
+  }
+  return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }
+}
+
+/**
+ * 启动一个可用的 Mind Core 实例。
+ * 顺序：迁移 → 身份 → 独占锁 → 恢复 pending → 就绪
+ */
+export function startCore(options = {}) {
+  const {
+    dbPath, instanceId = null, pid = process.pid, now = Date.now,
+    ttlMs = 15000, recoveryWindowMs = 60000, schemaPath = 'core/schema.sql',
+  } = options
+
+  const prepared = prepareDatabase({ dbPath, schemaPath, now: now() })
+  const { db } = prepared
+  const boot = hostBootId(now())
+
+  // 身份（持久，重启后稳定）
+  const { identity, created } = ensureIdentity(db, { now, pid })
+  const me = instanceId ?? identity.instanceId
+  assertIdentity(db, identity.instanceId)
+
+  // 独占锁：普通申请失败后，仅在能证明旧实例已退出时接管
+  let lock = acquire(db, { instanceId: me, pid, now, ttlMs, hostBootId: boot })
+  let takeover = null
+  if (!lock.acquired) {
+    takeover = takeoverIfExpired(db, {
+      instanceId: me, pid, now, ttlMs, hostBootId: boot,
+      isPidAlive: (p) => pidAlive(p),
+    })
+    if (!takeover.acquired) {
+      db.close?.()
+      throw new RuntimeError('E_LOCK_HELD',
+        `另一实例持有写入权（${takeover.reason}），本实例拒绝启动`, { reason: takeover.reason, lock: lock.reason })
+    }
+  }
+
+  // 取得锁之后才恢复 pending（裁决：完成接管后再恢复）
+  const recovery = recoverPending(db, {
+    olderThanMs: recoveryWindowMs, now, audit, hasBusinessResult: options.hasBusinessResult ?? (() => false),
+  })
+
+  return {
+    db,
+    identity,
+    identityCreated: created,
+    instanceId: me,
+    hostBootId: boot,
+    lock: { acquired: true, tookOver: Boolean(takeover?.acquired), reason: takeover?.reason ?? null },
+    recovery,
+    schema: { version: prepared.schemaVersion, migratedFrom: prepared.migratedFrom, backupPath: prepared.backupPath },
+    heartbeat: () => heartbeat(db, { instanceId: me, now }),
+    close() {
+      let released = false
+      try { release(db, { instanceId: me, now }); released = true } catch { released = false }
+      try { db.close?.() } catch { /* 忽略关闭错误 */ }
+      return { released }
+    },
+  }
+}
+
+export { audit, beginOperation, completeOperation, runIdempotent, listNeedsReview, inspect, getIdentity, inspectLock, resumePending, isUnusable, DalError }

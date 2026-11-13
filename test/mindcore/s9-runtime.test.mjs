@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/** S9 首版运行时分片：初始化 / 迁移 / 启动编排 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { openDatabase } from '../../core/mindcore/dal.js'
+import { startCore, prepareDatabase, hostBootId, pidAlive, SCHEMA_VERSION } from '../../core/mindcore/runtime.js'
+
+const cases = []
+const T = (n, fn) => cases.push({ n, fn })
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mc-rt-'))
+const cleanup = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ } }
+
+T('S9-1 新库初始化：建库、写入 schema 版本、无备份', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    const r = prepareDatabase({ dbPath })
+    return { version: r.schemaVersion, migratedFrom: r.migratedFrom, backup: r.backupPath, exists: fs.existsSync(dbPath),
+      ok: r.schemaVersion === SCHEMA_VERSION && r.migratedFrom === 0 && r.backupPath === null && fs.existsSync(dbPath) }
+  } finally { cleanup(dir) }
+})
+
+T('S9-2 已是最新版本：不重复迁移、不产生新备份', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    prepareDatabase({ dbPath })
+    const r = prepareDatabase({ dbPath })
+    const backups = fs.readdirSync(dir).filter((f) => f.includes('.bak-'))
+    return { migratedFrom: r.migratedFrom, backup: r.backupPath, backups: backups.length,
+      ok: r.migratedFrom === SCHEMA_VERSION && r.backupPath === null && backups.length === 0 }
+  } finally { cleanup(dir) }
+})
+
+T('S9-3 旧库升级会先备份', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    prepareDatabase({ dbPath })
+    const db = openDatabase(dbPath)
+    db.exec('PRAGMA user_version = 0')
+    db.close()
+    const r = prepareDatabase({ dbPath })
+    const backups = fs.readdirSync(dir).filter((f) => f.includes('.bak-'))
+    return { migratedFrom: r.migratedFrom, backup: r.backupPath !== null, backups: backups.length,
+      ok: r.migratedFrom === 0 && r.backupPath !== null && backups.length === 1 }
+  } finally { cleanup(dir) }
+})
+
+T('S9-4 数据库版本高于程序支持 → 阻断启动', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    prepareDatabase({ dbPath })
+    const db = openDatabase(dbPath)
+    db.exec('PRAGMA user_version = 99')
+    db.close()
+    let code = null
+    try { prepareDatabase({ dbPath }) } catch (e) { code = e.code }
+    return { code, ok: code === 'E_SCHEMA_TOO_NEW' }
+  } finally { cleanup(dir) }
+})
+
+T('S9-5 启动编排：身份持久、取锁、恢复、关闭释放锁', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    const a = startCore({ dbPath })
+    const identityId = a.identity.instanceId
+    const st = a.close()
+    const b = startCore({ dbPath })
+    const id = b.identity.instanceId
+    const ready = b.lock.acquired
+    b.close()
+    return { identityCreatedA: a.identityCreated, sameIdentity: id === identityId, released: st.released, lockAcquired: ready,
+      ok: a.identityCreated === true && id === identityId && st.released === true && ready === true }
+  } finally { cleanup(dir) }
+})
+
+T('S9-6 第二实例：已被持锁时必须拒绝启动', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    const a = startCore({ dbPath })
+    let code = null
+    try { startCore({ dbPath, instanceId: 'other-instance' }) } catch (e) { code = e.code }
+    a.close()
+    return { code, ok: code === 'E_LOCK_HELD' }
+  } finally { cleanup(dir) }
+})
+
+T('S9-7 boot id：同一次启动内稳定', () => {
+  const now = Date.now()
+  const a = hostBootId(now)
+  const b = hostBootId(now + 5)
+  return { stable: a === b, len: a.length, ok: a === b && typeof a === 'string' && a.length > 0 }
+})
+
+T('S9-8 pidAlive：当前进程为 true，非法 pid 为 unknown', () => {
+  const self = pidAlive(process.pid)
+  const bad = pidAlive(-1)
+  return { self, bad, ok: self === true && bad === 'unknown' }
+})
+
+T('S9-9 恢复只在取得锁之后执行（第二实例被拒时不产生恢复）', () => {
+  const dir = tmp()
+  try {
+    const dbPath = path.join(dir, 'core.db')
+    const a = startCore({ dbPath })
+    // 造一条逾期 pending
+    a.db.prepare(`INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at)
+      VALUES ('global','__global__','op-old','pending','2000-01-01T00:00:00Z','2000-01-01T00:00:00Z')`).run()
+    let code = null
+    try { startCore({ dbPath, instanceId: 'other' }) } catch (e) { code = e.code }
+    const row = a.db.prepare("SELECT status FROM operation_keys WHERE operation_id='op-old'").get()
+    a.close()
+    return { refused: code, status: row.status, ok: code === 'E_LOCK_HELD' && row.status === 'pending' }
+  } finally { cleanup(dir) }
+})
+
+let failed = 0
+console.log('\nS9 首版运行时（初始化/迁移/启动）\n')
+for (const c of cases) {
+  let r
+  try { r = c.fn() } catch (e) { r = { ok: false, crash: String(e.message).slice(0, 120) } }
+  const ok = r.ok === true
+  if (!ok) failed += 1
+  const detail = Object.entries(r).filter(([k]) => k !== 'ok').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
+  console.log(`${ok ? '✅' : '❌'} ${c.n}\n     ${detail}`)
+}
+console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
+process.exit(failed ? 1 : 0)
