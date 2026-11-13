@@ -150,6 +150,10 @@ export const COLUMN_EXTRA_OWN = [
     reason: '库内兼容列（与 memory_strength 同值，CHECK 强制相等）',
   },
   { table: 'memories', column: 'dormant_since', docRef: '§5.7', reason: 'dormant→archived 的 90 天起点（否则无法计算）' },
+  // v1 首版：崩溃恢复需要 operation → 业务行的关联，否则"业务已落、终态缺失"无法判定（复核 D2）
+  { table: 'memories', column: 'operation_id', docRef: '§3.2', reason: '幂等操作关联：恢复时据此判定业务是否已落地' },
+  { table: 'memories', column: 'extraction_status', docRef: '§5.9', reason: '抽取状态（1A 已实现，登记以便契约核对）' },
+  { table: 'memories', column: 'evaluation_status', docRef: '§5.9', reason: '评估状态（1A 已实现，登记以便契约核对）' },
 ]
 
 /**
@@ -428,6 +432,7 @@ export const INFRA_TABLES = Object.freeze([
   Object.freeze({ table: 'evaluation_runs', reason: '§12 评测运行记录（CORE 维护）' }),
   Object.freeze({ table: 'memory_events', reason: '§5.8.5 状态事件史（CORE 记账）' }),
   Object.freeze({ table: 'outbox', reason: '§5.8 事件发件箱（CORE 记账）' }),
+  Object.freeze({ table: 'operation_keys', reason: '§3.2 幂等键与终态（CORE 记账，非业务数据）' }),
 ])
 
 /** 预留表：schema 里建了、本版**没有任何写入点**——登记为预留，避免"看起来是能力" */
