@@ -211,12 +211,21 @@ export function recoverPending(db, options = {}) {
   const batch = due.slice(0, limit)
 
   const deadline = now() + budgetMs    // N6：整批共享一份忙等预算
+  const wallStart = Date.now()          // 兜底：注入的 now 可能恒定，用真实时钟保证一定会终止
   const markedFailed = []
   const needsReview = []
   const failures = []
   for (const r of batch) {
     const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
-    const remaining = Math.max(1, deadline - now())
+    // 取两种时钟下更紧的那个：注入时钟的剩余档期 vs 真实墙钟已用时间
+    const remainingByNow = deadline - now()
+    const remainingByWall = budgetMs - (Date.now() - wallStart)
+    const remaining = Math.max(1, Math.min(remainingByNow, remainingByWall))
+    if (remaining <= 1 && (remainingByNow <= 1 || remainingByWall <= 1)) {
+      const err = new Error(`整批恢复超出忙等预算 ${budgetMs}ms`)
+      err.code = 'E_TX_BUSY_BUDGET'
+      throw err
+    }
     try {
       const hasResult = hasBusinessResult(key) === true
       if (hasResult && (!audit || typeof audit.append !== 'function')) {
@@ -224,6 +233,7 @@ export function recoverPending(db, options = {}) {
           `operation ${r.operation_id} 有业务结果但没有传 audit，拒绝静默标记失败`)
       }
       const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
+      // 预算必须用**真实时钟**结算（N6）：注入的 now 可能恒定，传进去会让 withTx 永不超时
       withTx(db, (tx) => {
         completeOperation(tx, { ...key, status: 'failed', errorCode, at })
         if (hasResult) {
@@ -233,12 +243,13 @@ export function recoverPending(db, options = {}) {
       markedFailed.push(r.operation_id)
       if (hasResult) needsReview.push(r.operation_id)
     } catch (e) {
-      // N2：存储层故障（忙等用尽 / 连接不可用）不是行级异常，必须上抛，不能被 failures 吞掉
       const code = e && e.code
-      if (code === 'E_TX_BUSY_BUDGET' || code === 'E_CONNECTION_UNUSABLE' || code === 'E_TX_ROLLBACK_FAILED') throw e
-      if (code === 'E_IDEMPOTENCY_AUDIT_REQUIRED') throw e
+      // 只有**行级**失败才记入 failures；其余（存储层、审计缺失、回调编程错误）一律上抛。
+      // 这里按"是否行级"判定，而不是枚举存储层 code（N2）。
+      const rowLevel = code === 'E_IDEMPOTENCY_NOT_FOUND' || code === 'E_IDEMPOTENCY_TERMINAL'
+      if (!rowLevel) throw e
       // N3：行级失败保留 message，便于定位
-      failures.push({ operationId: r.operation_id, code: code ?? 'UNKNOWN', message: String(e && e.message).slice(0, 200) })
+      failures.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id, code, message: String(e && e.message).slice(0, 200) })
     }
   }
 

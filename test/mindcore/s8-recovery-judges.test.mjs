@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+/**
+ * S8：崩溃恢复的判别式判据（每条都对应一个"撤销修复后必须变红"的变异）
+ * 目的：让 M-D1 / M-N2 / M-N4 / M-N5 / M-N6 / M-D5 / M-D3a 这类变异无法再存活。
+ */
+import fs from 'node:fs'
+import { openDatabase, withTx } from '../../core/mindcore/dal.js'
+import { beginOperation, recoverPending } from '../../core/mindcore/idempotency.js'
+import * as audit from '../../core/mindcore/audit.js'
+
+const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
+const mk = () => openDatabase(':memory:', { schemaSql: SCHEMA })
+const T0 = Date.parse('2026-11-13T00:00:00Z')
+const at = (ms) => new Date(T0 + ms).toISOString()
+
+const cases = []
+const T = (n, fn) => cases.push({ n, fn })
+
+// ── D1：stillPending 必须等于库内实际 pending（并发删行/改终态/新增行） ──
+T('D1 stillPending 与库内实际 pending 严格相等（删行）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'a', at: at(0) })
+  beginOperation(db, { operationId: 'b', at: at(1) })
+  let seen = 0
+  const r = recoverPending(db, {
+    olderThanMs: 1, now: () => T0 + 10000, audit,
+    hasBusinessResult: (k) => {
+      seen += 1
+      if (seen === 1) db.prepare('DELETE FROM operation_keys WHERE operation_id = ?').run('b')
+      return false
+    },
+  })
+  const actual = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  return { stillPending: r.stillPending, actual, ok: r.stillPending === actual }
+})
+
+T('D1 stillPending 与库内实际 pending 严格相等（新增行）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'a', at: at(0) })
+  let done = false
+  const r = recoverPending(db, {
+    olderThanMs: 1, now: () => T0 + 10000, audit,
+    hasBusinessResult: () => {
+      if (!done) { done = true; beginOperation(db, { operationId: 'late', at: at(5000) }) }
+      return false
+    },
+  })
+  const actual = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  return { stillPending: r.stillPending, actual, ok: r.stillPending === actual }
+})
+
+// ── N2：hasBusinessResult 的编程错误必须上抛，不得吞成 failures ──
+T('N2 hasBusinessResult 抛 TypeError 必须上抛', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'x', at: at(0) })
+  let thrown = null
+  try {
+    recoverPending(db, { olderThanMs: 1, now: () => T0 + 10000, audit, hasBusinessResult: () => { throw new TypeError('cb_boom') } })
+  } catch (e) { thrown = { name: e.name, message: e.message } }
+  return { thrown, ok: thrown !== null && thrown.message === 'cb_boom' }
+})
+
+// ── N4：limit 必须为正整数 ──
+T('N4 limit 非法值必须报 E_IDEMPOTENCY_LIMIT', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'x', at: at(0) })
+  const codes = [0, NaN, -5, 1.9, '2', Infinity].map((v) => {
+    try { recoverPending(db, { olderThanMs: 1, limit: v, now: () => T0 + 10000, audit }); return 'ok' } catch (e) { return e.code }
+  })
+  return { codes, ok: codes.every((c) => c === 'E_IDEMPOTENCY_LIMIT') }
+})
+
+// ── N5：显式 windowMs 必须优先于 olderThanMs ──
+T('N5 windowMs 显式给出时优先于 olderThanMs', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'p1', at: at(0) })
+  beginOperation(db, { operationId: 'p2', at: at(0) })
+  // 行龄 10s；olderThanMs=1h 不应恢复任何行，windowMs=10ms 应恢复两者 → 以 windowMs 为准时 markedFailed=2
+  const r = recoverPending(db, { olderThanMs: 3600000, windowMs: 10, now: () => T0 + 10000, audit })
+  return { markedFailed: r.markedFailed, ok: r.markedFailed === 2 }
+})
+
+// ── N6：BUSY 时必须被预算拦住并上抛（不是吞成 failures） ──
+T('N6 BUSY 持续占用时预算生效并上抛 E_TX_BUSY_BUDGET', () => {
+  const db = mk()
+  for (let i = 0; i < 2; i += 1) beginOperation(db, { operationId: `r${i}`, at: at(0) })
+  // 代理：BEGIN IMMEDIATE 一律抛 SQLITE_BUSY（模拟持续锁竞争）
+  const busyDb = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') return (sql) => { if (String(sql).trim().toUpperCase().startsWith('BEGIN')) throw new Error('SQLITE_BUSY: database is locked'); return t.exec(sql) }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  const started = Date.now()
+  let thrown = null
+  try { recoverPending(busyDb, { olderThanMs: 1, now: () => T0 + 10000, audit, budgetMs: 200 }) } catch (e) { thrown = e.code }
+  const wall = Date.now() - started
+  const pending = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  return { thrown, wallMs: wall, pending, ok: thrown === 'E_TX_BUSY_BUDGET' && pending === 2 }
+})
+
+// ── M-D5：按数值时间选最旧，而非文本序 ──
+T('M-D5 limit=1 时必须按数值时间选最旧行（混用时区偏移）', () => {
+  const db = mk()
+  // 文本序：'2026-11-13T10:00:00+09:00' < '2026-11-13T09:00:00Z'（按字符串）；数值序则 09:00Z 更旧
+  beginOperation(db, { operationId: 'offset', at: '2026-11-13T18:00:00+09:00' })  // = 09:00Z
+  beginOperation(db, { operationId: 'z', at: '2026-11-13T10:00:00Z' })            // = 10:00Z
+  recoverPending(db, { olderThanMs: 1, limit: 1, now: () => T0 + 86400000, audit })
+  const rows = db.prepare('SELECT operation_id, status FROM operation_keys ORDER BY operation_id').all()
+  const byId = Object.fromEntries(rows.map((x) => [x.operation_id, x.status]))
+  return { picked: byId.offset === 'failed' ? 'offset' : (byId.z === 'failed' ? 'z' : 'none'), byId, ok: byId.offset === 'failed' && byId.z === 'pending' }
+})
+
+// ── M-D3a：审计写失败时，状态与审计必须同生共死（逐行事务） ──
+T('M-D3a 审计追加失败时该行必须留在 pending（无审计不得标终态）', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 't1', at: at(0) })
+  const badAudit = { append() { throw new Error('audit down') } }
+  let thrown = null
+  try {
+    recoverPending(db, { olderThanMs: 1, now: () => T0 + 10000, audit: badAudit, hasBusinessResult: () => true })
+  } catch (e) { thrown = e.code ?? e.message }
+  const row = db.prepare("SELECT status, error_code FROM operation_keys WHERE operation_id='t1'").get()
+  const auditRows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get().n
+  return { thrown, status: row.status, errorCode: row.error_code, auditRows,
+    ok: row.status === 'pending' && row.error_code === null && auditRows === 0 }
+})
+
+let failed = 0
+console.log('\nS8 崩溃恢复判别式判据\n')
+for (const c of cases) {
+  let r
+  try { r = c.fn() } catch (e) { r = { ok: false, crash: String(e.message).slice(0, 90) } }
+  const ok = r.ok === true
+  if (!ok) failed += 1
+  const detail = Object.entries(r).filter(([k]) => k !== 'ok').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
+  console.log(`${ok ? '✅' : '❌'} ${c.n}\n     ${detail}`)
+}
+console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
+process.exit(failed ? 1 : 0)
