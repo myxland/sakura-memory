@@ -12,6 +12,18 @@ export const STATUSES = Object.freeze(['pending', 'succeeded', 'rejected', 'fail
 export const TERMINAL = Object.freeze(['succeeded', 'rejected', 'failed'])
 export const GLOBAL_SCOPE = '__global__'
 
+/**
+ * 接受**裸连接**或 DAL 的受限事务对象 {run,get,all}（F-03：幂等必须能在事务内执行，
+ * 才能与业务写入、审计追加同生共死）。
+ */
+const q = (h) => (h && typeof h.prepare === 'function'
+  ? {
+      get: (sql, ...args) => h.prepare(sql).get(...args),
+      all: (sql, ...args) => h.prepare(sql).all(...args),
+      run: (sql, ...args) => h.prepare(sql).run(...args),
+    }
+  : h)
+
 export class IdempotencyError extends Error {
   constructor(code, message, extra = {}) {
     super(message)
@@ -28,10 +40,11 @@ const scope = (o = {}) => ({
 })
 
 function getRow(db, key) {
-  return db.prepare(
+  return q(db).get(
     `SELECT scope_type, scope_id, operation_id, status, result_ref, error_code, created_at, updated_at
        FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
-  ).get(key.scopeType, key.scopeId, key.operationId) ?? null
+    key.scopeType, key.scopeId, key.operationId,
+  ) ?? null
 }
 
 /**

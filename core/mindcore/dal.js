@@ -88,27 +88,46 @@ export function withTx(db, fn, options = {}) {
   }
 
   const finish = (action) => {
-    try { db.exec(action) } finally { token.closed = true }
+    try { db.exec(action) } catch (e) { return e } finally { token.closed = true }
+    return null
   }
+  const rollbackQuietly = () => { try { db.exec('ROLLBACK') } catch { /* 已无事务时忽略 */ } }
 
   let result
   try {
     result = fn(tx)
   } catch (e) {
-    finish('ROLLBACK')
+    rollbackQuietly()
+    token.closed = true
     throw e
   }
 
-  if (result && typeof result.then === 'function') {
-    finish('ROLLBACK')
+  // thenable 检查本身可能抛（getter）：也必须回滚并关闭令牌
+  let isThenable = false
+  try {
+    isThenable = !!result && typeof result.then === 'function'
+  } catch (e) {
+    rollbackQuietly()
+    token.closed = true
+    throw new DalError('E_TX_THENABLE_GETTER', '读取返回值的 then 属性时抛错：已回滚', { cause: e })
+  }
+  if (isThenable) {
+    rollbackQuietly()
+    token.closed = true
     throw new DalError('E_TX_THENABLE', '回调返回 thenable：已回滚，拒绝提交')
   }
   if (token.poisoned) {
-    finish('ROLLBACK')
+    rollbackQuietly()
+    token.closed = true
     throw new DalError('E_TX_POISONED', '事务中的 DAL 操作失败，已回滚（即使回调吞掉了异常）', { cause: token.cause })
   }
 
-  finish('COMMIT')
+  // 提交失败同样必须回滚并关闭令牌（例如延迟触发的外键约束）
+  const commitErr = finish('COMMIT')
+  if (commitErr) {
+    rollbackQuietly()
+    throw new DalError('E_TX_COMMIT', `COMMIT 失败：${String(commitErr.message)}`, { cause: commitErr })
+  }
   return { value: result, attempts, elapsedMs: now() - startedAt }
 }
 

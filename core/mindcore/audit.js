@@ -53,7 +53,10 @@ export function append(db, { action, payload = '', at } = {}) {
     `SELECT hash FROM audit_logs WHERE detail LIKE '{"mc_chain":' || ${CHAIN_VERSION} || '%' ORDER BY rowid DESC LIMIT 1`,
   ).get()
   const prevHash = tail?.hash ?? GENESIS_HASH
-  const prevId = db.prepare(`SELECT MAX(id) AS id FROM audit_logs`).get()?.id ?? null
+  // 前驱只取**链行**的最后一条：旧格式行不参与链，否则混合库首次追加即 missing_predecessor（F-05）
+  const prevId = db.prepare(
+    `SELECT id FROM audit_logs WHERE detail LIKE '{"mc_chain":' || ${CHAIN_VERSION} || '%' ORDER BY rowid DESC LIMIT 1`,
+  ).get()?.id ?? null
   const detail = buildDetail({ prevId, payload })
   if (detail.length > DETAIL_MAX) {
     throw new Error(`E_AUDIT_DETAIL_TOO_LONG: length(detail)=${detail.length} > ${DETAIL_MAX}`)
@@ -88,7 +91,8 @@ export function verify(db) {
     const k = String(r.prevId)
     byPrevId.set(k, (byPrevId.get(k) ?? 0) + 1)
   }
-  const duplicate = [...byPrevId.values()].some((n) => n > 2)
+  // 分叉：同一前驱下有 ≥2 条子记录即 duplicate（两条子分支本身就算分叉，F-04）
+  const duplicate = [...byPrevId.entries()].some(([k, n]) => k !== 'null' && n > 1)
 
   // 按优先级逐一检查；命中即返回（唯一 reason）
   for (let i = 0; i < chain.length; i += 1) {

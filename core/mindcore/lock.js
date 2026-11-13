@@ -49,20 +49,22 @@ const isExpired = (holder, nowMs, ttlMs) => {
   return nowMs - beat >= ttlMs
 }
 
-/** 申请锁；已有未过期持有者则失败（并发启动） */
+/** 申请锁；**任何**已有锁（含过期、损坏）都拒绝——过期只能走 takeoverIfExpired */
 export function acquire(db, options = {}) {
-  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = options
+  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), hostBootId = null, bootedAt = null, schemaVersion = null } = options
   if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
   const nowMs = now()
   const at = new Date(nowMs).toISOString()
   const { value } = withTx(db, (q) => {
     const cur = readHolder(q)
-    if (cur && !cur.unverifiable && !isExpired(cur, nowMs, ttlMs)) {
-      return { acquired: false, reason: 'held', owner: cur }
+    if (cur) {
+      const reason = cur.unverifiable
+        ? 'corrupt_holder_requires_takeover'
+        : (isExpired(cur, nowMs, ttlMs) ? 'expired_requires_takeover' : 'held')
+      return { acquired: false, reason, owner: cur.instanceId ?? null }
     }
-    writeHolder(q, { instanceId, pid, acquiredAt: at, heartbeatAt: at }, at)
-    return { acquired: true, tookOver: !!cur, previousOwner: cur?.instanceId ?? null,
-      holder: { instanceId, pid, acquiredAt: at, heartbeatAt: at } }
+    writeHolder(q, { instanceId, pid, hostBootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
+    return { acquired: true, tookOver: false }
   })
   return value
 }
@@ -106,8 +108,12 @@ export function release(db, options = {}) {
  *   5 否则接管
  */
 export function takeoverIfExpired(db, options = {}) {
-  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = () => false } = options
+  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = null, hostBootId = null, bootedAt = null, schemaVersion = null } = options
   if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
+  // 必须显式提供可验证的活性探测；缺省一律拒绝接管
+  if (typeof isPidAlive !== 'function') {
+    return { acquired: false, reason: 'liveness_unverifiable' }
+  }
   const nowMs = now()
   const at = new Date(nowMs).toISOString()
   const { value } = withTx(db, (q) => {
