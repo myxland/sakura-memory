@@ -70,25 +70,33 @@ T('S2-6 四桶统计：legacy / null / unparsable / invalid-marker', () => {
   return { ...r.buckets, ok: r.buckets.legacyRecordCount === 1 && r.buckets.nullDetailCount === 1 && r.buckets.unparsableCount === 1 && r.buckets.invalidMarkerCount === 1 }
 })
 
-T('S2-7 detail 超 512 抛错（不截断）', () => {
-  // 逐个加长 payload，找出在当前 prev_id 形态下能插入的最大长度，再断言 +1 必抛
-  const db = mk()
-  let maxOk = -1
-  let maxDetail = null
-  for (let n = 0; n <= 600; n += 1) {
-    const probe = mk()
-    append(probe, { action: 'seed' })               // 让第二行的 prev_id 变成数字，形态与正式调用一致
-    try {
-      const r = append(probe, { action: 'grow', payload: 'a'.repeat(n) })
-      if (r.detail.length <= DETAIL_MAX) { maxOk = n; maxDetail = r.detail.length }
-    } catch { break }
+T('S2-7 双上限：detail ≤512 字符 且 payload ≤380 字节，按更严格者拒绝（不截断）', () => {
+  // C-1 裁决后：ASCII 的约束来自 380 字节 payload 上限；中文受 512 字符约束
+  const grow = (ch) => {
+    const probeAll = []
+    let maxOk = -1, maxDetail = null
+    for (let n = 0; n <= 600; n += 1) {
+      const probe = mk()
+      append(probe, { action: 'seed' })
+      try {
+        const r = append(probe, { action: 'grow', payload: ch.repeat(n) })
+        maxOk = n; maxDetail = r.detail.length
+      } catch (e) { probeAll.push(e.code); break }
+    }
+    const over = mk()
+    append(over, { action: 'seed' })
+    let threw = null
+    try { append(over, { action: 'grow', payload: ch.repeat(maxOk + 1) }) } catch (e) { threw = e.code }
+    return { maxOk, maxDetail, threw, firstErr: probeAll[0] }
   }
-  const over = mk()
-  append(over, { action: 'seed' })
-  let threw = null
-  try { append(over, { action: 'grow', payload: 'a'.repeat(maxOk + 1) }) } catch (e) { threw = String(e.message) }
-  return { maxPayloadOk: maxOk, maxDetailLen: maxDetail, threw: threw ? threw.slice(0, 46) : null,
-    ok: maxDetail === DETAIL_MAX && /E_AUDIT_DETAIL_TOO_LONG/.test(String(threw)) }
+  const ascii = grow('a')
+  const cjk = grow('中')
+  // ASCII：380 字节上限先命中；中文：每字 3 字节，仍由字节上限约束
+  const asciiRejectsByBytes = ascii.threw === 'E_AUDIT_PAYLOAD_TOO_LARGE'
+  const detailWithinLimit = ascii.maxDetail <= DETAIL_MAX && cjk.maxDetail <= DETAIL_MAX
+  return { asciiMaxPayload: ascii.maxOk, asciiDetail: ascii.maxDetail, asciiThrew: ascii.threw,
+    cjkMaxPayload: cjk.maxOk, cjkDetail: cjk.maxDetail, cjkThrew: cjk.threw,
+    ok: asciiRejectsByBytes && detailWithinLimit && ascii.maxOk === 378 && cjk.maxOk === 126 }
 })
 
 T('S2-8 reason 五值常量与 classify 分类正确', () => {

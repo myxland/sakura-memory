@@ -31,7 +31,14 @@ const git = (args) => {
 /** 待检查文件：暂存优先，其次工作区改动 + 未跟踪 */
 function targetFiles() {
   const staged = git(['diff', '--cached', '--name-only', '--diff-filter=ACM']).split('\n').filter(Boolean)
-  if (staged.length && !ALL) return staged
+  if (ALL) {
+    // C-3：--all 必须真的扫描全部受管文件（此前在干净树上返回空集，等于空转）
+    const tracked = git(['ls-files']).split('\n').filter(Boolean)
+    const extra = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
+    const managed = [...new Set([...tracked, ...extra])].filter((f) => /\.(mjs|js|json|md|sql)$/.test(f))
+    return managed
+  }
+  if (staged.length) return staged
   const changed = git(['diff', '--name-only', '--diff-filter=ACM']).split('\n').filter(Boolean)
   const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
   return [...new Set([...changed, ...untracked])]
@@ -77,7 +84,7 @@ for (const rel of files) {
 }
 
 // R4/E-18：改动 core/** 需显式授权声明
-const coreTouched = files.filter((f) => f.startsWith('core/') && !f.startsWith('core/mindcore/'))
+const coreTouched = files.filter((f) => f.startsWith('core/'))
 if (coreTouched.length && process.env.MC_IMPL_AUTHORIZED !== '1') {
   add('R4/E-18', coreTouched[0], 0, `本次改动涉及 core/ 共 ${coreTouched.length} 个文件，但没有 MC_IMPL_AUTHORIZED=1（实施须有明文 L2 授权）`)
 }

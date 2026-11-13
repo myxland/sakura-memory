@@ -14,6 +14,8 @@ export const CHAIN_MARKER = 'mc_chain'
 export const CHAIN_VERSION = 1
 export const GENESIS_HASH = '0'.repeat(64)
 export const DETAIL_MAX = 512
+/** C-1：payload 序列化后的字节上限（与 512 字符同时生效，按更严格者拒绝） */
+export const PAYLOAD_MAX_BYTES = 380
 export const REASONS = Object.freeze([
   'extra_genesis',
   'missing_predecessor',
@@ -32,6 +34,11 @@ export function buildDetail({ prevId = null, payload = '' } = {}) {
 
 export function selfHash(prevHash, action, detail) {
   return sha256(`${prevHash}\n${action}\n${detail}`)
+}
+
+/** C-2：v2 哈希把 at 纳入（新链行使用） */
+export function selfHashV2(prevHash, action, at, detail) {
+  return sha256(`${prevHash}\n${action}\n${at}\n${detail}`)
 }
 
 /** 行分类：chain / legacy / null / unparsable / invalid-marker */
@@ -76,20 +83,27 @@ export function append(db, { action, payload = '', at } = {}) {
     err.code = 'E_AUDIT_DETAIL_TOO_LONG'
     throw err
   }
-  const hash = selfHash(prevHash, action, detail)
+  // C-1：payload 序列化后的字节上限单独校验，按更严格者拒绝（不截断）
+  const payloadBytes = Buffer.byteLength(JSON.stringify(String(payload)), 'utf8')
+  if (payloadBytes > PAYLOAD_MAX_BYTES) {
+    const err = new Error(`E_AUDIT_PAYLOAD_TOO_LARGE: payloadBytes=${payloadBytes} > ${PAYLOAD_MAX_BYTES}`)
+    err.code = 'E_AUDIT_PAYLOAD_TOO_LARGE'
+    throw err
+  }
   const when = at ?? new Date(0).toISOString()
+  const hash = selfHashV2(prevHash, action, when, detail)
   const info = c.run(
     `INSERT INTO audit_logs (at, action, detail, prev_hash, hash) VALUES (?,?,?,?,?)`,
     when, action, detail, prevHash, hash,
   )
-  return { id: Number(info.lastInsertRowid), detail, prevHash, hash }
+  return { id: Number(info.lastInsertRowid), detail, prevHash, hash, hashVersion: 2, at: when }
 }
 
 /**
  * 校验整条链。返回唯一 reason（若有）、断点、分叉标志与四桶统计。
  */
 export function verify(db) {
-  const rows = conn(db).all(`SELECT id, action, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`)
+  const rows = conn(db).all(`SELECT id, at, action, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`)
   const buckets = { legacyRecordCount: 0, unparsableCount: 0, nullDetailCount: 0, invalidMarkerCount: 0 }
   const chain = []
   for (const r of rows) {
@@ -133,8 +147,14 @@ export function verify(db) {
     if (!prev && cur.prev_hash !== GENESIS_HASH) {
       return { ok: false, reason: 'prev_hash_mismatch', brokenAt: cur.id, duplicate, buckets }
     }
-    // 5 self_hash_mismatch：自身哈希不符
-    if (cur.hash !== selfHash(cur.prev_hash, cur.action, cur.detail)) {
+    // 5 self_hash_mismatch：自身哈希不符（v2 含 at；旧行回退 v1 并计入 v1HashCount）
+    const v2 = selfHashV2(cur.prev_hash, cur.action, cur.at, cur.detail)
+    const v1 = selfHash(cur.prev_hash, cur.action, cur.detail)
+    if (cur.hash === v2) {
+      // 新格式，无需回退
+    } else if (cur.hash === v1) {
+      buckets.v1HashCount = (buckets.v1HashCount ?? 0) + 1
+    } else {
       return { ok: false, reason: 'self_hash_mismatch', brokenAt: cur.id, duplicate, buckets }
     }
   }

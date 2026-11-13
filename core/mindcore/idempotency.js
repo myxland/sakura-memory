@@ -182,7 +182,7 @@ export function runIdempotent(db, opts = {}, work) {
  */
 export function recoverPending(db, options = {}) {
   const {
-    windowMs = 60000, now = () => Date.now(), hasBusinessResult = () => false,
+    windowMs = 30000, now = () => Date.now(), hasBusinessResult = () => false,
     audit = null, limit = 100, at = undefined,
   } = options
   const cutoff = new Date(now() - windowMs).toISOString()
