@@ -23,7 +23,7 @@ const MUTATIONS = [
   { id: 'M-N5', find: 'const windowValue = windowMs !== null && windowMs !== undefined ? windowMs : (olderThanMs ?? 30000)', repl: 'const windowValue = olderThanMs ?? windowMs ?? 30000' },
   { id: 'M-D5', find: '.sort((a, b) => a.ts - b.ts)', repl: '.sort((a, b) => String(a.r.updated_at).localeCompare(String(b.r.updated_at)))' },
   { id: 'M-D3a', find: '      withTx(db, (tx) => {', repl: '      withTx(db, (tx) => { void 0; }, () => {}); (() => { const tx = q(db);' },
-  { id: 'N-F-advance', find: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date().toISOString(), key.scopeType", repl: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(0).toISOString(), key.scopeType" },
+  { id: 'N-F-advance', find: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(now()).toISOString(), key.scopeType", repl: "'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(0).toISOString(), key.scopeType" },
   // 复核（33b7e1b4）：partial 守卫与 N-B 可查回必须各自有判据
   { id: 'G-partial-guard', expect: 'unreachable', note: 'try/catch 已覆盖；单行变异无法表达"去掉 try/catch"，故本项不要求变红（N-C2 的判别力未被变异证明，已在提交说明中声明）', find: '        } catch { /* 挂不上 partial 也要抛出原始错误 */ }', repl: '        } catch { void 0 }' },
   { id: 'G-timestamp-in-list', find: "E_IDEMPOTENCY_AUDIT_REQUIRED', 'E_IDEMPOTENCY_TIMESTAMP_INVALID'", repl: "E_IDEMPOTENCY_AUDIT_REQUIRED'" },

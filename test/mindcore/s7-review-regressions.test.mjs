@@ -213,7 +213,8 @@ T('D-3 崩溃恢复：无业务结果→crash_recovery；有业务结果→atomi
   const rows = db.prepare('SELECT operation_id, status, error_code FROM operation_keys ORDER BY operation_id').all()
   const auditRows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get().n
   return { r1, r2, rows, auditRows,
-    ok: r1.markedFailed === 1 && r2.markedFailed === 1 && r2.needsReview.length === 1 && auditRows === 1 }
+    // 裁决 N7：两种情形都写审计（crash_recovery + integrity_violation），故为 2 条
+    ok: r1.markedFailed === 1 && r2.markedFailed === 1 && r2.needsReview.length === 1 && auditRows === 2 }
 })
 
 T('D-4 回滚失败 → 连接标记不可用，后续 withTx 拒绝', () => {

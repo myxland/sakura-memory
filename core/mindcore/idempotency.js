@@ -234,17 +234,24 @@ export function recoverPending(db, options = {}) {
     // 因此不得把前一行（或回调本身）的耗时从本行额度里扣除——每行拿完整预算。
     const remaining = budgetMs
     try {
-      const hasResult = hasBusinessResult(key) === true
+      // 裁决：非布尔返回必须显式报错，不得按"无业务结果"处理
+      const probe = hasBusinessResult(key)
+      if (typeof probe !== 'boolean') {
+        throw new IdempotencyError('E_IDEMPOTENCY_RESULT_NOT_BOOLEAN',
+          `hasBusinessResult 必须返回布尔，收到 ${typeof probe}（${String(probe)}）`)
+      }
+      const hasResult = probe === true
       if (hasResult && (!audit || typeof audit.append !== 'function')) {
         throw new IdempotencyError('E_IDEMPOTENCY_AUDIT_REQUIRED',
           `operation ${r.operation_id} 有业务结果但没有传 audit，拒绝静默标记失败`)
       }
       const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
-      // 预算必须用**真实时钟**结算（N6）：注入的 now 可能恒定，传进去会让 withTx 永不超时
+      // 裁决 N7：两种情形都要写审计，事件名按裁决固定
+      const action = hasResult ? 'mc:integrity_violation' : 'mc:crash_recovery'
       withTx(db, (tx) => {
         completeOperation(tx, { ...key, status: 'failed', errorCode, at })
-        if (hasResult) {
-          audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
+        if (audit && typeof audit.append === 'function') {
+          audit.append(tx, { action, payload: `operation=${r.operation_id};error_code=${errorCode}`, at: at ?? new Date().toISOString() })
         }
       }, { budgetMs: remaining })
       markedFailed.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id })
@@ -275,10 +282,10 @@ export function recoverPending(db, options = {}) {
       // 复核缺陷 3：缺审计而卡住的行必须可被 listNeedsReview 查回，否则人工核查无从下手
       if (code === 'E_IDEMPOTENCY_AUDIT_REQUIRED') {
         try {
-          // 同时推进 updated_at：否则该行永远是最旧的，会永久占住 limit 前排饿死后续行（N-F）
+          // 同时推进 updated_at（用注入的 now，保证时间源可控）：否则该行永远最旧、占住 limit 前排
           q(db).run(
             `UPDATE operation_keys SET error_code = ?, updated_at = ? WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
-            'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date().toISOString(), key.scopeType, key.scopeId, key.operationId,
+            'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date(now()).toISOString(), key.scopeType, key.scopeId, key.operationId,
           )
         } catch { /* 标记失败不得掩盖原始失败 */ }
       }
