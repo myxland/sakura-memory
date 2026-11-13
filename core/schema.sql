@@ -23,6 +23,7 @@ PRAGMA busy_timeout = 5000;
 
 -- ══════════════ 记忆主表（§4.2 核心列，逐条覆盖）══════════════
 CREATE TABLE IF NOT EXISTS memories (
+  operation_id  TEXT,                       -- D2：幂等操作关联（recovery 判定业务是否已落地）
   id                  TEXT PRIMARY KEY,
   owner_user_id       TEXT,
   project_id          TEXT,

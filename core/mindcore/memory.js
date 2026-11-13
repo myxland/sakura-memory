@@ -12,13 +12,10 @@ export const MEMORY_MIN_CHARS = 4
 export const MEMORY_MAX_CHARS = 4000
 export const DEFAULT_SENSITIVITY = 'normal'
 export const DEFAULT_CLOUD_POLICY = 'allow'
-/** 敏感度 → 云策略：deny 不进 prompt；redact 脱敏后进 */
-export const CLOUD_POLICY_BY_SENSITIVITY = Object.freeze({
-  normal: 'allow',
-  private: 'redact',
-  sensitive: 'redact',
-  restricted: 'deny',
-})
+// D1/N-2：敏感度→云策略**只能**来自 core/security.js（唯一真相源），不得自造映射
+import { CLOUD_POLICY_BY_SENSITIVITY, deriveCloudPolicy, REDACTED } from '../security.js'
+
+export { CLOUD_POLICY_BY_SENSITIVITY, deriveCloudPolicy, REDACTED }
 
 export class MemoryError extends Error {
   constructor(code, message, extra = {}) {
@@ -39,13 +36,18 @@ export function governCandidate(candidate = {}) {
   return { accept: true, reason: 'ok' }
 }
 
-function memoryRow({ id, text, now, tags }) {
+function memoryRow({ id, text, now, tags, operationId }) {
   const at = new Date(now).toISOString()
-  // D1：敏感度必须**落库**并据此派生云策略（此前一律写 normal/allow）
-  const sensitivity = Object.prototype.hasOwnProperty.call(CLOUD_POLICY_BY_SENSITIVITY, tags?.sensitivity)
-    ? tags.sensitivity : DEFAULT_SENSITIVITY
+  // D1/N-2：档位只接受 security.js 登记值；未登记即报错（fail-closed，不静默降级）
+  const requested = tags?.sensitivity ?? DEFAULT_SENSITIVITY
+  const policy = deriveCloudPolicy(requested)
+  if (policy === undefined) {
+    throw new MemoryError('E_MEMORY_SENSITIVITY', `未登记的敏感度档位：${String(requested)}`)
+  }
+  const sensitivity = requested
   return {
     id,
+    operation_id: operationId ?? null,
     memory_type: 'semantic',
     gist: text.slice(0, 200),
     detail: text,
@@ -56,7 +58,7 @@ function memoryRow({ id, text, now, tags }) {
     s_strength: 1, memory_strength: 0.8, r_strength: 0.8,
     status: 'active',
     sensitivity,
-    cloud_policy: CLOUD_POLICY_BY_SENSITIVITY[sensitivity],
+    cloud_policy: policy,
     scope_type: tags?.scopeType ?? 'global',
     occurred_at: at, created_at: at, updated_at: at,
   }
@@ -94,7 +96,7 @@ export function writeMemory(db, options = {}) {
   }
 
   const memoryId = `mem-${randomUUID()}`
-  const row = memoryRow({ id: memoryId, text: String(text).trim(), now, tags })
+  const row = memoryRow({ id: memoryId, text: String(text).trim(), now, tags, operationId })
   const keys = Object.keys(row)
 
   const out = runIdempotent(db, {
@@ -150,16 +152,23 @@ export function searchMemories(db, options = {}) {
   const clause = tokens.map(() => `(gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')`).join(' OR ')
   const params = tokens.flatMap((t) => [like(t), like(t)])
   return db.prepare(
-    `SELECT id, gist, detail, updated_at FROM memories
+    `SELECT id, gist, detail, sensitivity, updated_at FROM memories
       WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny' AND (${clause})
       ORDER BY updated_at DESC LIMIT ?`,
-  ).all(...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, updatedAt: r.updated_at }))
+  ).all(...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at }))
 }
 
-/** 把检索结果拼成上下文（供回复使用） */
+/** 把检索结果拼成上下文（供回复使用）；D1：按云策略脱敏/剔除 */
 export function buildContext(memories = []) {
   if (!memories.length) return '（没有检索到相关记忆）'
-  return memories.map((m, i) => `${i + 1}. ${m.gist}`).join('\n')
+  const lines = []
+  for (const [i, m] of memories.entries()) {
+    const policy = deriveCloudPolicy(m.sensitivity) ?? 'deny'   // 未登记档位 fail-closed
+    if (policy === 'deny') continue
+    const content = policy === 'allow' ? m.gist : REDACTED
+    lines.push(`${i + 1}. ${content}`)
+  }
+  return lines.length ? lines.join('\n') : '（没有检索到相关记忆）'
 }
 
 export { inspect }

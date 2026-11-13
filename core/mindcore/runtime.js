@@ -87,6 +87,7 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
   for (const [table, col, ddl] of [
     ['memories', 'extraction_status', `ALTER TABLE memories ADD COLUMN extraction_status TEXT NOT NULL DEFAULT 'unknown'`],
     ['memories', 'evaluation_status', `ALTER TABLE memories ADD COLUMN evaluation_status TEXT NOT NULL DEFAULT 'unknown'`],
+    ['memories', 'operation_id', `ALTER TABLE memories ADD COLUMN operation_id TEXT`],
   ]) {
     if (tableExists(db, table) && !columnExists(db, table, col)) {
       try { db.exec(ddl); added.push(`${table}.${col}`) } catch (e) {
@@ -170,15 +171,18 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
 }
 
 /**
- * 默认"业务结果"探测：以 operation_keys.result_ref 为准（有引用即视为业务已落地）。
- * 调用方不得用 `() => false` 冒充——那会把 atomicity_violation 错判成 crash_recovery。
+ * 默认"业务结果"探测（D2）：不能只看 operation_keys.result_ref —— 它与终态由同一条 UPDATE 写入，
+ * 因此"业务行已落、终态未写"这种真实原子性违规永远探测不到。
+ * 改为查业务表：memories.operation_id 命中即说明业务已落地。
  */
 export function businessResultProbe(db) {
-  const stmt = db.prepare(
+  const byOp = db.prepare(`SELECT 1 AS hit FROM memories WHERE operation_id = ? LIMIT 1`)
+  const byRef = db.prepare(
     `SELECT result_ref FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
   )
   return (key) => {
-    const row = stmt.get(key.scopeType, key.scopeId, key.operationId)
+    if (byOp.get(key.operationId)) return true
+    const row = byRef.get(key.scopeType, key.scopeId, key.operationId)
     return Boolean(row && row.result_ref)
   }
 }
