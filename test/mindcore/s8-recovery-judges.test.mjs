@@ -225,8 +225,9 @@ T('J-3.2 前一行回调很慢时，后一行遇锁竞争仍不得误报 E_TX_BU
       if (calls === 1) {
         const t = Date.now()
         while (Date.now() - t < 300) { /* 模拟慢回调 */ }
-        busyUntil = Date.now() + 80          // 第二行的 BEGIN 落在 BUSY 窗口内
       }
+      // 关键：BUSY 必须在**第二行自己的 BEGIN** 之前打开（calls>=2 时）
+      if (calls >= 2 && Number.isFinite(busyUntil) && busyUntil === 0) busyUntil = Date.now() + 80
       return false
     },
   })
@@ -321,7 +322,8 @@ T('N-C 批内出现致命 BUSY 时，抛出的错误必须携带 partial 进度'
       hasBusinessResult: () => { calls += 1; if (calls === 2) busyFrom = Date.now(); return false },
     })
   } catch (e) { thrown = { code: e.code, partial: e.partial } }
-  return { code: thrown?.code, partialMarked: thrown?.partial?.markedFailed?.length, ok: thrown?.code === 'E_TX_BUSY_BUDGET' && (thrown?.partial?.markedFailed?.length ?? 0) === 1 }
+  return { code: thrown?.code, partialMarked: thrown?.partial?.markedFailed, completed: thrown?.partial?.completed?.length,
+    ok: thrown?.code === 'E_TX_BUSY_BUDGET' && thrown?.partial?.markedFailed === 1 && thrown?.partial?.completed?.length === 1 }
 })
 
 let failed = 0

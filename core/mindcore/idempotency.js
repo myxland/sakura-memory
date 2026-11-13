@@ -211,8 +211,16 @@ export function recoverPending(db, options = {}) {
   const parsed = parsedAll.filter((x) => Number.isFinite(x.ts)).sort((a, b) => a.ts - b.ts)
   const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)   // 严格 <
   const batch = due.slice(0, limit)
-  // N-B：不可解析的时间戳不得静默跳过 —— 记入 failures，供人工处理
+  // N-B：不可解析的时间戳不得静默跳过 —— 记入 failures 并打标记，使 listNeedsReview 可查
   const badTimestamps = parsedAll.filter((x) => !Number.isFinite(x.ts)).map((x) => x.r)
+  for (const r of badTimestamps) {
+    try {
+      q(db).run(
+        `UPDATE operation_keys SET error_code = ? WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
+        'E_IDEMPOTENCY_TIMESTAMP_INVALID', r.scope_type, r.scope_id, r.operation_id,
+      )
+    } catch { /* 标记失败不得掩盖原始问题 */ }
+  }
 
   const markedFailed = []
   const needsReview = []
@@ -247,8 +255,16 @@ export function recoverPending(db, options = {}) {
       const rowLevel = code === 'E_IDEMPOTENCY_NOT_FOUND' || code === 'E_IDEMPOTENCY_TERMINAL'
         || code === 'E_IDEMPOTENCY_AUDIT_REQUIRED'
       if (!rowLevel) {
-        // N-C：致命错误之前，把**已完成**的进度挂到异常上，避免调用方只拿到异常而看不到进展
-        e.partial = { markedFailed: markedFailed.slice(), needsReview: needsReview.slice(), failures: failures.slice() }
+        // N-C：致命错误之前，把**已完成**的进度挂到异常上（只有对象才挂，且与正常返回同构）
+        if (e && typeof e === 'object') {
+          e.partial = {
+            resumed: markedFailed.length,
+            markedFailed: markedFailed.length,
+            needsReview: needsReview.slice(),
+            failures: failures.slice(),
+            completed: markedFailed.slice(),
+          }
+        }
         throw e
       }
       // N3：行级失败保留 message，便于定位；②-b：带上 scope
@@ -288,7 +304,7 @@ export function listNeedsReview(db, options = {}) {
   const rows = q(db).all(
     `SELECT scope_type, scope_id, operation_id, error_code, updated_at FROM operation_keys
       WHERE (status = 'failed' AND error_code = 'atomicity_violation')
-         OR (status = 'pending' AND error_code = 'E_IDEMPOTENCY_AUDIT_REQUIRED')`,
+         OR (status = 'pending' AND error_code IN ('E_IDEMPOTENCY_AUDIT_REQUIRED', 'E_IDEMPOTENCY_TIMESTAMP_INVALID'))`,
   )
   return rows
     .map((r) => ({ scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id, errorCode: r.error_code, updatedAt: r.updated_at, ts: Date.parse(r.updated_at) }))
