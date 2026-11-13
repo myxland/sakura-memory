@@ -103,13 +103,33 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
     PRIMARY KEY (scope_type, scope_id, operation_id),
     CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)`)
-  // N-3：其余必备表（state_kv / audit_logs 等）在旧库上可能整体缺失 —— 用 IF NOT EXISTS 补齐
+  // N-3：其余必备表在旧库上可能整体缺失 —— 用**权威 DDL** 补齐（列形状必须与 schema.sql 一致）
   const supplemental = [
     `CREATE TABLE IF NOT EXISTS state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS audit_logs (
-       id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, action TEXT, detail TEXT, prev_hash TEXT, hash TEXT)`,
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       at TEXT NOT NULL,
+       action TEXT NOT NULL,
+       target_type TEXT,
+       target_id TEXT,
+       actor TEXT,
+       detail TEXT CHECK (detail IS NULL OR length(detail) <= 512),
+       prev_hash TEXT,
+       hash TEXT)`,
   ]
   for (const ddl of supplemental) db.exec(ddl)
+  // 旧库若已有 audit_logs 但缺列（历史形态），逐列补齐
+  for (const [col, ddl] of [
+    ['target_type', 'ALTER TABLE audit_logs ADD COLUMN target_type TEXT'],
+    ['target_id', 'ALTER TABLE audit_logs ADD COLUMN target_id TEXT'],
+    ['actor', 'ALTER TABLE audit_logs ADD COLUMN actor TEXT'],
+    ['prev_hash', 'ALTER TABLE audit_logs ADD COLUMN prev_hash TEXT'],
+    ['hash', 'ALTER TABLE audit_logs ADD COLUMN hash TEXT'],
+  ]) {
+    if (columnExists(db, 'audit_logs', 'id') && !columnExists(db, 'audit_logs', col)) {
+      try { db.exec(ddl) } catch (e) { if (!/duplicate column name/i.test(String(e.message))) throw e }
+    }
+  }
   return { mode: 'upgrade', added }
 }
 
@@ -149,13 +169,23 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
         fs.copyFileSync(dbPath, backupPath)
       }
       applySchema(db, resolvedSchema)
-      // N-3：迁移后必须校验必备表/列齐全，否则宁可阻断也不能"烧库"（库被标成 v1 但不可用）
-      const required = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
-      const missingTables = required.filter((t) => !tableExists(db, t))
-      const missingCols = ['extraction_status', 'evaluation_status']
-        .filter((c) => !columnExists(db, 'memories', c))
+      // 迁移后必须校验**形状**（不只存在性），否则会造出"v1 但首写失败"的库
+      const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
+      const missingTables = requiredTables.filter((t) => !tableExists(db, t))
+      const requiredCols = {
+        memories: ['id', 'memory_type', 'gist', 'detail', 'status', 'sensitivity', 'cloud_policy',
+          'extraction_status', 'evaluation_status', 'operation_id'],
+        operation_keys: ['scope_type', 'scope_id', 'operation_id', 'status', 'result_ref', 'error_code', 'created_at', 'updated_at'],
+        audit_logs: ['id', 'at', 'action', 'target_type', 'target_id', 'actor', 'detail', 'prev_hash', 'hash'],
+        state_kv: ['k', 'v', 'updated_at'],
+      }
+      const missingCols = []
+      for (const [table, cols] of Object.entries(requiredCols)) {
+        if (!tableExists(db, table)) continue
+        for (const col of cols) if (!columnExists(db, table, col)) missingCols.push(`${table}.${col}`)
+      }
       if (missingTables.length || missingCols.length) {
-        throw new Error(`迁移后结构不完整：缺表 ${missingTables.join(',') || '无'}；缺列 ${missingCols.join(',') || '无'}`)
+        throw new Error(`迁移后结构不完整：缺表 [${missingTables.join(',') || '无'}]；缺列 [${missingCols.slice(0, 8).join(',') || '无'}]`)
       }
       setUserVersion(db, SCHEMA_VERSION)
       db.exec('COMMIT')

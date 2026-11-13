@@ -93,22 +93,49 @@ T('D2-2 无业务行 → crash_recovery（不误判为原子性异常）', () =>
     ok: row.status === 'failed' && row.error_code === 'crash_recovery' && rec.needsReview.length === 0 }
 }))
 
-T('N-3 旧库（缺 state_kv/audit_logs）升级后可启动且旧数据保留', () => {
+T('N-3 旧库（缺 state_kv/audit_logs 与新列）升级后可启动且旧数据保留', () => {
   const dir = tmpDir()
   const dbPath = path.join(dir, 'old.db')
   try {
-    const raw = openDatabase(dbPath)
-    raw.exec('CREATE TABLE memories (id TEXT PRIMARY KEY, gist TEXT, detail TEXT, status TEXT)')
-    raw.exec("INSERT INTO memories (id,gist,detail,status) VALUES ('m1','旧数据','旧数据','active')")
-    raw.exec('PRAGMA user_version = 0')
-    raw.close()
+    // 构造真实的 v0 旧库：先用权威 schema 建库，再回退新列与版本，模拟 1A 基线形态
+    const seed = prepareDatabase({ dbPath })
+    seed.db.exec(`INSERT INTO memories (id,memory_type,gist,detail,quote,epistemic_status,origin,confidence,importance,
+        s_strength,memory_strength,r_strength,status,sensitivity,cloud_policy,scope_type,occurred_at,created_at,updated_at)
+      VALUES ('m1','semantic','旧数据','旧数据','q','observed','heard',0.8,0.6,1,0.8,0.8,'active','normal','allow','global','t','t','t')`)
+    for (const col of ['operation_id', 'extraction_status', 'evaluation_status']) {
+      try { seed.db.exec(`ALTER TABLE memories DROP COLUMN ${col}`) } catch { /* 忽略 */ }
+    }
+    seed.db.exec('PRAGMA user_version = 0')
+    seed.db.close()
+
     const core = startCore({ dbPath })
     const tables = core.db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name)
     const legacy = core.db.prepare('SELECT COUNT(*) AS n FROM memories').get().n
     const version = core.db.prepare('PRAGMA user_version').get().user_version
+    const cols = core.db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name)
+    const auditCols = core.db.prepare('PRAGMA table_info(audit_logs)').all().map((c) => c.name)
+    const w = writeMemory(core.db, { text: '迁移后仍可写记忆', operationId: 'after-mig' })
     core.close()
-    return { tables: tables.join(','), legacy, version,
-      ok: tables.includes('state_kv') && tables.includes('audit_logs') && legacy === 1 && version === 1 }
+    return { tables: tables.join(','), legacy, version, hasOp: cols.includes('operation_id'), auditCols: auditCols.length, write: w.status,
+      ok: tables.includes('state_kv') && tables.includes('audit_logs') && legacy === 1 && version === 1
+        && cols.includes('operation_id') && auditCols.length === 9 && w.status === 'succeeded' }
+  } finally { cleanup(dir) }
+})
+
+T('N-3b 结构畸形的旧库必须阻断启动，不得标成 v1', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'bad.db')
+  try {
+    const raw = openDatabase(dbPath)
+    raw.exec('CREATE TABLE memories (id TEXT PRIMARY KEY, gist TEXT)')   // 缺大量必备列
+    raw.exec('PRAGMA user_version = 0')
+    raw.close()
+    let code = null
+    try { startCore({ dbPath }) } catch (e) { code = e.code }
+    const check = openDatabase(dbPath)
+    const version = check.prepare('PRAGMA user_version').get().user_version
+    check.close()
+    return { code, version, ok: code === 'E_MIGRATION_FAILED' && version === 0 }
   } finally { cleanup(dir) }
 })
 
