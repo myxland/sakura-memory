@@ -75,8 +75,7 @@ export function acquire(db, options = {}) {
         : (isExpired(cur, nowMs, ttlMs) ? 'expired_requires_takeover' : 'held')
       return { acquired: false, reason, owner: cur.instanceId ?? null }
     }
-      writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
-  return { acquired: true, tookOver: false }
+    writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
     return { acquired: true, tookOver: false }
   })
   return value
@@ -161,7 +160,7 @@ export function takeoverIfExpired(db, options = {}) {
     }
     // CAS：仅当持有者仍是刚才读到的那个实例才接管，并保留锁元数据
     writeHolder(q, {
-      instanceId, pid, hostBootId, bootedAt, schemaVersion,
+      instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion,
       acquiredAt: at, heartbeatAt: at, tookOverFrom: cur.instanceId, tookOverReason: bootDiffers ? 'boot_id_changed' : 'pid_gone',
     }, at)
     return { acquired: true, tookOver: true, previousOwner: cur.instanceId, reason: bootDiffers ? 'boot_id_changed' : 'pid_gone' }

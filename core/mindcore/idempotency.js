@@ -163,7 +163,7 @@ export function runIdempotent(db, opts = {}, work) {
     if (result && typeof result.then === 'function') {
       throw new IdempotencyError('E_IDEMPOTENCY_ASYNC_WORK', 'work 不得返回 thenable')
     }
-    const entry = audit.append(tx, { action: opts.action ?? `mc:${opts.operationId}`, payload: opts.payload ?? '', at: opts.at })
+    const entry = audit.append(tx, { action: opts.action ?? `mc:${opts.operationId}`, payload: opts.payload ?? '', at: opts.at ?? new Date().toISOString() })
     const row = completeOperation(tx, {
       scopeType: opts.scopeType, scopeId: opts.scopeId, operationId: opts.operationId,
       status: 'succeeded', resultRef: opts.resultRef ?? `audit:${entry.id}`, at: opts.at,
@@ -185,16 +185,18 @@ export function recoverPending(db, options = {}) {
     windowMs = 30000, now = () => Date.now(), hasBusinessResult = () => false,
     audit = null, limit = 100, at = undefined,
   } = options
+  if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
+    throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 recoverPending')
+  }
   const cutoff = now() - windowMs
   // D-3：数值比较（此前用字符串比较，带时区偏移的 ISO 会永久漏恢复）
   const rows = q(db).all(
     `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending' ORDER BY updated_at ASC`,
   )
-  const due = rows.filter((r) => {
-    const ts = Date.parse(r.updated_at)
-    return Number.isFinite(ts) && ts <= cutoff        // 不可解析的时间戳跳过并计入 unparsable
-  })
-  const unparsable = rows.length - due.length
+  const parsed = rows.map((r) => [r, Date.parse(r.updated_at)])
+  const due = parsed.filter(([, ts]) => Number.isFinite(ts) && ts <= cutoff).map(([r]) => r)
+  // N-1：unparsable 只统计**不可解析**的时间戳，未到期不得计入
+  const unparsable = parsed.filter(([, ts]) => !Number.isFinite(ts)).length
   const done = []
   // D-3：整批在一个事务内完成，审计失败则整体回滚，不会留下"已终态但无审计"的行
   withTx(db, (tx) => {
@@ -204,7 +206,7 @@ export function recoverPending(db, options = {}) {
       const errorCode = hasResult ? 'atomicity_violation' : 'crash_recovery'
       completeOperation(tx, { ...key, status: 'failed', errorCode, at })
       if (hasResult && audit && typeof audit.append === 'function') {
-        audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at })
+        audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
       }
       done.push({ ...key, errorCode, needsReview: hasResult })
     }
