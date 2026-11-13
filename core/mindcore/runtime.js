@@ -185,7 +185,13 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     try {
       if (existedBefore && fs.statSync(dbPath).size > 0) {
         backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-        fs.copyFileSync(dbPath, backupPath)
+        // 备份必须包含 WAL 中已提交的帧：直接 copyFile 只复制主库文件，WAL 未 checkpoint 时会得到"合法但空"的备份。
+        // VACUUM INTO 生成一致性快照；失败再退回文件复制。
+        try {
+          db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+        } catch {
+          fs.copyFileSync(dbPath, backupPath)
+        }
       }
       applySchema(db, resolvedSchema)
       const shape = validateSchema(db)

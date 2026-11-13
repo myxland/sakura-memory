@@ -116,7 +116,8 @@ export function isQuestion(text) {
   const s = String(text).trim()
   if (!s) return false
   if (/[?？]\s*$/.test(s)) return true
-  return /(什么|为什么|怎么|怎样|如何|哪些|哪个|是否|吗|呢)\s*$/.test(s)
+  // 疑问词出现在句中同样算问句（如「我平时喜欢喝什么饮品」）
+  return /(什么|为什么|怎么|怎样|如何|哪些|哪个|哪种|多少|多久|是否|有没有|吗|呢)/.test(s)
 }
 
 /** D3：同一内容已有 active 记忆则不重复写入 */
