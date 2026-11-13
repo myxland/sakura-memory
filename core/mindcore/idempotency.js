@@ -194,6 +194,10 @@ export function recoverPending(db, options = {}) {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {
     throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
   }
+  // 复核缺陷 7：budgetMs 必须是有限正数（NaN/Infinity 会让重试永不超时）
+  if (typeof budgetMs !== 'number' || !Number.isFinite(budgetMs) || budgetMs <= 0) {
+    throw new IdempotencyError('E_IDEMPOTENCY_BUDGET', `budgetMs 必须是有限正数，收到 ${String(budgetMs)}`)
+  }
   if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
     throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 recoverPending')
   }
@@ -210,22 +214,15 @@ export function recoverPending(db, options = {}) {
   const due = parsed.filter((x) => x.ts < cutoff).map((x) => x.r)   // 严格 <
   const batch = due.slice(0, limit)
 
-  const deadline = now() + budgetMs    // N6：整批共享一份忙等预算
-  const wallStart = Date.now()          // 兜底：注入的 now 可能恒定，用真实时钟保证一定会终止
+  const wallStart = Date.now()
   const markedFailed = []
   const needsReview = []
   const failures = []
   for (const r of batch) {
     const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
-    // 取两种时钟下更紧的那个：注入时钟的剩余档期 vs 真实墙钟已用时间
-    const remainingByNow = deadline - now()
-    const remainingByWall = budgetMs - (Date.now() - wallStart)
-    const remaining = Math.max(1, Math.min(remainingByNow, remainingByWall))
-    if (remaining <= 1 && (remainingByNow <= 1 || remainingByWall <= 1)) {
-      const err = new Error(`整批恢复超出忙等预算 ${budgetMs}ms`)
-      err.code = 'E_TX_BUSY_BUDGET'
-      throw err
-    }
+    // 契约 §3.2：预算**只约束重试阶段**；调度/IO/GC 导致的总耗时超预算不算违约。
+    // 因而不做墙钟硬截止，只把剩余额度交给 withTx（它按真实时钟结算重试）。
+    const remaining = Math.max(1, budgetMs - (Date.now() - wallStart))
     try {
       const hasResult = hasBusinessResult(key) === true
       if (hasResult && (!audit || typeof audit.append !== 'function')) {
@@ -250,6 +247,15 @@ export function recoverPending(db, options = {}) {
       if (!rowLevel) throw e
       // N3：行级失败保留 message，便于定位；②-b：带上 scope
       failures.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id, code, message: String(e && e.message).slice(0, 200) })
+      // 复核缺陷 3：缺审计而卡住的行必须可被 listNeedsReview 查回，否则人工核查无从下手
+      if (code === 'E_IDEMPOTENCY_AUDIT_REQUIRED') {
+        try {
+          q(db).run(
+            `UPDATE operation_keys SET error_code = ? WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
+            'E_IDEMPOTENCY_AUDIT_REQUIRED', key.scopeType, key.scopeId, key.operationId,
+          )
+        } catch { /* 标记失败不得掩盖原始失败 */ }
+      }
     }
   }
 
@@ -261,18 +267,27 @@ export function recoverPending(db, options = {}) {
     stillPending,
     needsReview,
     failures,
-    processed: markedFailed,
   }
 }
 
-/** ②-b：人工核查的可查询依据（落库在 operation_keys.error_code） */
+/** ②-b：人工核查的可查询依据（落库在 operation_keys.error_code）
+ *  返回两类：已判 atomicity_violation 的终态行，以及因缺审计而卡住待核查的 pending 行。
+ *  排序按解析后的数值时间（不再用 TEXT 序）；limit 严格校验。 */
 export function listNeedsReview(db, options = {}) {
   const { limit = 100 } = options
-  return q(db).all(
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {
+    throw new IdempotencyError('E_IDEMPOTENCY_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
+  }
+  const rows = q(db).all(
     `SELECT scope_type, scope_id, operation_id, error_code, updated_at FROM operation_keys
-      WHERE status = 'failed' AND error_code = 'atomicity_violation'
-      ORDER BY updated_at ASC LIMIT ?`, limit,
-  ).map((r) => ({ scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id, errorCode: r.error_code, updatedAt: r.updated_at }))
+      WHERE (status = 'failed' AND error_code = 'atomicity_violation')
+         OR (status = 'pending' AND error_code = 'E_IDEMPOTENCY_AUDIT_REQUIRED')`,
+  )
+  return rows
+    .map((r) => ({ scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id, errorCode: r.error_code, updatedAt: r.updated_at, ts: Date.parse(r.updated_at) }))
+    .sort((a, b) => (Number.isFinite(a.ts) ? a.ts : Infinity) - (Number.isFinite(b.ts) ? b.ts : Infinity))
+    .slice(0, limit)
+    .map(({ ts, ...rest }) => rest)
 }
 
 export default Object.freeze({ beginOperation, completeOperation, runIdempotent, recoverPending, listNeedsReview, pendingWithResultNeedsReview, inspect, IdempotencyError, STATUSES, TERMINAL, GLOBAL_SCOPE })

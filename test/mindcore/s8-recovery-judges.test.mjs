@@ -182,6 +182,20 @@ T('②-b failures/needsReview 带 scope，且 listNeedsReview 能查回落库行
       && persisted.length === 1 && persisted[0].scopeId === 'P1' && persisted[0].errorCode === 'atomicity_violation' }
 })
 
+// ── X1：listNeedsReview 必须只回人工核查项（crash_recovery 不得混入） ──
+T('X1 listNeedsReview 只返回需人工核查的行：含 atomicity_violation 与缺审计 pending，排除 crash_recovery', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'crash', at: at(0) })
+  beginOperation(db, { operationId: 'atomic', at: at(0) })
+  // 第一批：crash 无业务结果 → crash_recovery；atomic 有业务结果 → atomicity_violation
+  recoverPending(db, { olderThanMs: 1, now: () => T0 + 10000, audit, hasBusinessResult: (k) => k.operationId === 'atomic' })
+  // 第二批：noaudit 有业务结果但不传 audit → 记 E_IDEMPOTENCY_AUDIT_REQUIRED 并留 pending
+  beginOperation(db, { operationId: 'noaudit', at: at(0) })
+  recoverPending(db, { olderThanMs: 1, now: () => T0 + 20000, hasBusinessResult: (k) => k.operationId === 'noaudit' })
+  const rows = listNeedsReview(db).map((r) => `${r.operationId}:${r.errorCode}`).sort()
+  return { rows, ok: rows.length === 2 && rows.includes('atomic:atomicity_violation') && rows.includes('noaudit:E_IDEMPOTENCY_AUDIT_REQUIRED') && !rows.some((r) => r.startsWith('crash:')) }
+})
+
 let failed = 0
 console.log('\nS8 崩溃恢复判别式判据\n')
 for (const c of cases) {
