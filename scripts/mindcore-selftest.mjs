@@ -194,6 +194,117 @@ T('T-16 子进程内导入前安装观测：导入期与调用期均不得读 pr
   return { stage: r.stage, touched: r.touched, hit: r.hit, err: r.err, ok: r.touched === 0 && r.err === null }
 })
 
+// ─────────────────────────────────────────────────────────────
+// MC-1 加固：变异只在**临时副本**进行，工作区产品源码永不被注入。
+// 三种结果严格区分：
+//   pass   = 正常入口，探针无命中
+//   caught = 已知违规变异，被断言捕获
+//   infra  = 探针自身崩溃/输出不可解析（测试基础设施失败，不得计入"检出"）
+// ─────────────────────────────────────────────────────────────
+const Q = String.fromCharCode(39)
+const ENTRY_REL = 'core/mindcore/index.js'
+
+function makeChildScript(entryHref) {
+  return [
+    'const SENSITIVE = new Set(["pid","env","cwd","argv","execPath","title","exitCode","uptime","memoryUsage","getBuiltinModule","binding","stdout","stderr"]);',
+    'const original = globalThis.process;',
+    'const touched = []; const blocked = []; const deferred = [];',
+    'original.on("uncaughtException", (e) => { deferred.push(String(e && e.message)); });',
+    'globalThis.process = new Proxy(original, {',
+    '  get(t, k) { const key = String(k); touched.push(key);',
+    '    if (SENSITIVE.has(key)) { blocked.push(key); throw new Error("blocked:" + key); }',
+    '    return Reflect.get(t, k); },',
+    '});',
+    'let stage = "import", err = null, probeWorks = false;',
+    'try {',
+    '  try { void globalThis.process.pid; } catch (e) { probeWorks = String(e && e.message) === "blocked:pid"; }',
+    '  blocked.length = 0; touched.length = 0;  // 正控自身访问不计入命中',
+    '  const m = await import(' + JSON.stringify('__ENTRY__') + ');',
+    '  stage = "call"; m.describe(); m.describe();',
+    '  stage = "delay"; await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setImmediate(r));  // 显式延迟窗口：20ms + 一轮 immediate',
+    '} catch (e) { err = String(e && e.message); }',
+    'finally { globalThis.process = original; }',
+    'console.log(JSON.stringify({ stage, touched, blocked, err, probeWorks, deferred }));',
+  ].join('\n').replace('__ENTRY__', entryHref)
+}
+
+/** 在临时副本上跑探针；inject 为注入的源码片段（null = 原样） */
+function runProbe(inject) {
+  const fsMod = require_('node:fs')
+  const os = require_('node:os')
+  const pathMod = require_('node:path')
+  const cp = require_('node:child_process')
+  const { pathToFileURL } = require_('node:url')
+
+  const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1-'))
+  try {
+    let src = fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8')
+    if (inject) {
+      src = src.replace('export const CORE_VERSION', inject.head + 'export const CORE_VERSION')
+      src = src.replace('interfaceVersion: INTERFACE_VERSION,', 'interfaceVersion: INTERFACE_VERSION, ' + inject.field)
+    }
+    const copy = pathMod.join(dir, 'entry.mjs')
+    fsMod.writeFileSync(copy, src, 'utf8')
+    const script = makeChildScript(pathToFileURL(copy).href)
+    let out = ''
+    try {
+      out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 })
+    } catch (e) {
+      return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 60) }
+    }
+    let r
+    try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { kind: 'infra', why: 'unparsable' } }
+    if (!r || r.probeWorks !== true) return { kind: 'infra', why: 'probe_not_effective', r }
+    const hit = (r.blocked && r.blocked.length > 0) || (r.deferred && r.deferred.length > 0) || r.err !== null
+    return hit ? { kind: 'caught', r } : { kind: 'pass', r }
+  } finally {
+    try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* 清理失败不掩盖结果 */ }
+  }
+}
+
+// T-17 正常入口：探针有效且无命中（正控在子进程内独立完成，不污染本结果）
+T('T-17 正常入口：探针有效、导入期/调用期/延迟窗口均无敏感访问', () => {
+  const res = runProbe(null)
+  return { kind: res.kind, stage: res.r?.stage, blocked: res.r?.blocked, why: res.why, ok: res.kind === 'pass' }
+})
+
+// T-18 已知违规变异（全部在临时副本注入）：每种都应 caught
+const MC1_CASES = [
+  ['globalThis 拼接', { head: 'const B = globalThis[' + Q + 'pro' + Q + " + 'cess'].pid\n", field: 'bootPid: B,' }],
+  ['process["pid"]', { head: 'const B = process[' + Q + 'p' + Q + " + 'id']\n", field: 'bootPid: B,' }],
+  ['global["process"]', { head: 'const B = global[' + Q + 'process' + Q + '].pid\n', field: 'bootPid: B,' }],
+  ['延迟读取（窗口内）', { head: '', field: 'bootPid: (setTimeout(() => { void globalThis[' + Q + 'pro' + Q + " + 'cess'].pid }, 0), 1)," }],
+]
+for (const [name, inject] of MC1_CASES) {
+  T(`T-18 MC-1 变异应被捕获：${name}`, () => {
+    const res = runProbe(inject)
+    return { kind: res.kind, stage: res.r?.stage, blocked: res.r?.blocked, deferred: res.r?.deferred, why: res.why, ok: res.kind === 'caught' }
+  })
+}
+
+// T-19 基础设施失败必须可区分：探针被禁用时应报 infra，而不是"检出"
+T('T-19 探针失效时报 infra（不把失效当检出）', () => {
+  const fsMod = require_('node:fs'); const os = require_('node:os'); const pathMod = require_('node:path')
+  const cp = require_('node:child_process'); const { pathToFileURL } = require_('node:url')
+  const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'mc1b-'))
+  try {
+    const copy = pathMod.join(dir, 'entry.mjs')
+    fsMod.writeFileSync(copy, fsMod.readFileSync(pathMod.resolve(ENTRY_REL), 'utf8'), 'utf8')
+    // 故意把 SENSITIVE 清空 → 正控应失败 → 必须是 infra
+    const script = makeChildScript(pathToFileURL(copy).href).replace(
+      'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
+    let out = ''
+    try { out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
+    catch (e) { return { kind: 'infra', why: 'spawn', ok: true } }
+    let r = {}
+    try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { kind: 'infra', why: 'unparsable', ok: true } }
+    const isInfra = r.probeWorks !== true
+    return { probeWorks: r.probeWorks, classified: isInfra ? 'infra' : 'wrong', ok: isInfra }
+  } finally {
+    try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+})
+
 let failed = 0
 console.log('\nMind Core 最小切片自测（入口 / describe）\n')
 for (const c of cases) {
