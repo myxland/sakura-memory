@@ -46,26 +46,42 @@ export function classify(detail) {
   return { kind: 'chain', prevId: obj.prev_id === undefined ? null : obj.prev_id, payload: obj.payload }
 }
 
+/** 接受裸连接或 DAL 受限事务对象 {run,get,all}（N1：审计必须能进事务） */
+const conn = (h) => (h && typeof h.prepare === 'function'
+  ? {
+      get: (sql, ...args) => h.prepare(sql).get(...args),
+      all: (sql, ...args) => h.prepare(sql).all(...args),
+      run: (sql, ...args) => h.prepare(sql).run(...args),
+    }
+  : h)
+
 /** 追加一条链式审计行；detail 超限即抛错（不截断） */
 export function append(db, { action, payload = '', at } = {}) {
   if (!action || typeof action !== 'string') throw new Error('E_AUDIT_ACTION: action 必填')
-  const tail = db.prepare(
-    `SELECT hash FROM audit_logs WHERE detail LIKE '{"mc_chain":' || ${CHAIN_VERSION} || '%' ORDER BY rowid DESC LIMIT 1`,
-  ).get()
+  const c = conn(db)
+  // 链尾判定与 classify 用同一真相：json_extract(detail,'$.mc_chain') = 1（N7）
+  const tail = c.get(
+    `SELECT hash FROM audit_logs WHERE json_valid(detail) AND json_extract(detail,'$.mc_chain') = ? ORDER BY rowid DESC LIMIT 1`,
+    CHAIN_VERSION,
+  )
   const prevHash = tail?.hash ?? GENESIS_HASH
-  // 前驱只取**链行**的最后一条：旧格式行不参与链，否则混合库首次追加即 missing_predecessor（F-05）
-  const prevId = db.prepare(
-    `SELECT id FROM audit_logs WHERE detail LIKE '{"mc_chain":' || ${CHAIN_VERSION} || '%' ORDER BY rowid DESC LIMIT 1`,
-  ).get()?.id ?? null
+  const prevRow = c.get(
+    `SELECT id FROM audit_logs WHERE json_valid(detail) AND json_extract(detail,'$.mc_chain') = ? ORDER BY rowid DESC LIMIT 1`,
+    CHAIN_VERSION,
+  )
+  const prevId = prevRow?.id ?? null
   const detail = buildDetail({ prevId, payload })
   if (detail.length > DETAIL_MAX) {
-    throw new Error(`E_AUDIT_DETAIL_TOO_LONG: length(detail)=${detail.length} > ${DETAIL_MAX}`)
+    const err = new Error(`E_AUDIT_DETAIL_TOO_LONG: length(detail)=${detail.length} > ${DETAIL_MAX}`)
+    err.code = 'E_AUDIT_DETAIL_TOO_LONG'
+    throw err
   }
   const hash = selfHash(prevHash, action, detail)
   const when = at ?? new Date(0).toISOString()
-  const info = db.prepare(
+  const info = c.run(
     `INSERT INTO audit_logs (at, action, detail, prev_hash, hash) VALUES (?,?,?,?,?)`,
-  ).run(when, action, detail, prevHash, hash)
+    when, action, detail, prevHash, hash,
+  )
   return { id: Number(info.lastInsertRowid), detail, prevHash, hash }
 }
 
@@ -73,7 +89,7 @@ export function append(db, { action, payload = '', at } = {}) {
  * 校验整条链。返回唯一 reason（若有）、断点、分叉标志与四桶统计。
  */
 export function verify(db) {
-  const rows = db.prepare(`SELECT id, action, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`).all()
+  const rows = conn(db).all(`SELECT id, action, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`)
   const buckets = { legacyRecordCount: 0, unparsableCount: 0, nullDetailCount: 0, invalidMarkerCount: 0 }
   const chain = []
   for (const r of rows) {

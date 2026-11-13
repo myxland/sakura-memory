@@ -8,6 +8,8 @@
  * - 回滚**不留虚假成功**（状态与业务同生共死）
  * - `pending` 与业务结果并存 → 进入**人工核查**
  */
+import { withTx } from './dal.js'
+
 export const STATUSES = Object.freeze(['pending', 'succeeded', 'rejected', 'failed'])
 export const TERMINAL = Object.freeze(['succeeded', 'rejected', 'failed'])
 export const GLOBAL_SCOPE = '__global__'
@@ -129,6 +131,42 @@ export function pendingWithResultNeedsReview(db, options = {}, hasBusinessResult
 /** 只读快照，便于测试与人工核查 */
 export function inspect(db, options = {}) {
   return getRow(db, scope(options))
+}
+
+/**
+ * 两阶段幂等执行（F-03）：
+ *   阶段 1：pending **独立提交**（自己的事务），崩溃后仍可见待恢复；
+ *   阶段 2：业务写入 + 审计追加 + succeeded **同一事务**，任一失败整体回滚。
+ * 审计失败必须中止（不得提交 succeeded）。
+ * @param {object} db
+ * @param {{operationId:string, scopeType?:string, scopeId?:string, at?:string, action?:string, payload?:string}} opts
+ * @param {(tx:object) => any} work 业务写入（必须同步，使用传入的 tx）
+ */
+export function runIdempotent(db, opts = {}, work) {
+  if (typeof work !== 'function') throw new IdempotencyError('E_IDEMPOTENCY_WORK', 'work 必须是同步函数')
+  const audit = opts.audit
+  if (!audit || typeof audit.append !== 'function') {
+    throw new IdempotencyError('E_IDEMPOTENCY_AUDIT', 'runIdempotent 需要传入 audit 模块（审计与业务必须同事务）')
+  }
+  // 阶段 1：独立提交 pending
+  const begun = beginOperation(db, opts)
+  if (begun.outcome === 'duplicate') return { status: 'duplicate', row: begun.row }
+  if (begun.outcome === 'in_progress') return { status: 'in_progress', row: begun.row }
+
+  // 阶段 2：业务 + 审计 + succeeded 同事务
+  const { value } = withTx(db, (tx) => {
+    const result = work(tx)
+    if (result && typeof result.then === 'function') {
+      throw new IdempotencyError('E_IDEMPOTENCY_ASYNC_WORK', 'work 不得返回 thenable')
+    }
+    const entry = audit.append(tx, { action: opts.action ?? `mc:${opts.operationId}`, payload: opts.payload ?? '', at: opts.at })
+    const row = completeOperation(tx, {
+      scopeType: opts.scopeType, scopeId: opts.scopeId, operationId: opts.operationId,
+      status: 'succeeded', resultRef: opts.resultRef ?? `audit:${entry.id}`, at: opts.at,
+    })
+    return { result, auditId: entry.id, row }
+  })
+  return { status: 'succeeded', ...value }
 }
 
 export default Object.freeze({ beginOperation, completeOperation, pendingWithResultNeedsReview, inspect, STATUSES, TERMINAL, GLOBAL_SCOPE })

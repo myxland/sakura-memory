@@ -3,7 +3,8 @@
 import fs from 'node:fs'
 import { openDatabase, withTx, DalError } from '../../core/mindcore/dal.js'
 import { acquire, takeoverIfExpired } from '../../core/mindcore/lock.js'
-import { beginOperation, completeOperation } from '../../core/mindcore/idempotency.js'
+import { beginOperation, completeOperation, runIdempotent, inspect } from '../../core/mindcore/idempotency.js'
+import * as auditMod from '../../core/mindcore/audit.js'
 import { append, verify, buildDetail, selfHash, GENESIS_HASH } from '../../core/mindcore/audit.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
@@ -150,6 +151,40 @@ T('F-06 回滚失败必须报告（不得静默）', () => {
   let code = null
   try { withTx(proxy, (tx) => { tx.run('INSERT INTO t VALUES (1)'); throw new Error('work failed') }) } catch (e) { code = e.code }
   return { code, ok: code === 'E_TX_ROLLBACK_FAILED' }
+})
+
+T('N1 审计可在事务对象内 append/verify', () => {
+  const db = mk()
+  let appendErr = null, verifyOk = null
+  try { withTx(db, (tx) => append(tx, { action: 'in-tx' })) } catch (e) { appendErr = e.message }
+  try { verifyOk = withTx(db, (tx) => verify(tx)).value.ok } catch (e) { verifyOk = 'ERR ' + e.message }
+  return { appendErr, verifyOk, ok: appendErr === null && verifyOk === true }
+})
+
+T('N2 重启（hostBootId 不同）可接管，即使 PID 仍被占用', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'old', pid: 4242, now: at(0), hostBootId: 'boot-OLD' })
+  const r = takeoverIfExpired(db, { instanceId: 'new', pid: 9, ttlMs: 1, now: at(20000), hostBootId: 'boot-NEW', isPidAlive: () => true })
+  return { acquired: r.acquired, reason: r.reason, previousOwner: r.previousOwner,
+    ok: r.acquired === true && r.reason === 'boot_id_changed' && r.previousOwner === 'old' }
+})
+
+T('F-03 两阶段：成功时业务+审计+succeeded 同事务；业务失败时三者都不留', () => {
+  const db = mk()
+  db.exec('CREATE TABLE biz (id INTEGER PRIMARY KEY, op TEXT)')
+  const okRun = runIdempotent(db, { operationId: 'op-a', audit: auditMod, resultRef: 'biz:1' },
+    (tx) => { tx.run('INSERT INTO biz (op) VALUES (?)', 'op-a'); return 'done' })
+  let failErr = null
+  try {
+    runIdempotent(db, { operationId: 'op-b', audit: auditMod },
+      (tx) => { tx.run('INSERT INTO biz (op) VALUES (?)', 'op-b'); throw new Error('work failed') })
+  } catch (e) { failErr = e.message }
+  const opB = inspect(db, { operationId: 'op-b' })
+  const auditRows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get().n
+  const bizRows = db.prepare('SELECT COUNT(*) AS n FROM biz').get().n
+  return { okStatus: okRun.status, auditId: okRun.auditId, failErr, opB: opB.status, auditRows, bizRows,
+    ok: okRun.status === 'succeeded' && Number.isInteger(okRun.auditId) && failErr === 'work failed'
+      && opB.status === 'pending' && auditRows === 1 && bizRows === 1 }
 })
 
 let failed = 0

@@ -126,20 +126,29 @@ export function takeoverIfExpired(db, options = {}) {
       return { acquired: false, reason: 'unverifiable_instance' }
     }
     if (!isExpired(cur, nowMs, ttlMs)) return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
-    // 活性探测结果未知（undefined/null）不得当成"已退出"
-    const alive = cur.pid === null || cur.pid === undefined ? false : isPidAlive(cur.pid)
-    if (alive === undefined || alive === null) {
-      return { acquired: false, reason: 'liveness_unknown', owner: cur.instanceId, pid: cur.pid ?? null }
-    }
-    if (alive === true) {
-      return { acquired: false, reason: 'pid_alive_unverifiable', owner: cur.instanceId, pid: cur.pid }
+    // 契约 §3①：boot id 不同 ⇒ 旧进程必已退出（即使 PID 被复用也可接管）
+    const bootDiffers = hostBootId !== null && cur.hostBootId !== null
+      && cur.hostBootId !== undefined && String(hostBootId) !== String(cur.hostBootId)
+    if (!bootDiffers) {
+      // 无 PID ⇒ 无法证明已退出（不得跳过探测，N16）
+      if (cur.pid === null || cur.pid === undefined) {
+        return { acquired: false, reason: 'liveness_unverifiable', owner: cur.instanceId, pid: null }
+      }
+      const alive = isPidAlive(cur.pid)
+      // 只接受布尔结果；其它一律视为未知（N3）
+      if (alive !== true && alive !== false) {
+        return { acquired: false, reason: 'liveness_unknown', owner: cur.instanceId, pid: cur.pid }
+      }
+      if (alive === true) {
+        return { acquired: false, reason: 'pid_alive_unverifiable', owner: cur.instanceId, pid: cur.pid }
+      }
     }
     // CAS：仅当持有者仍是刚才读到的那个实例才接管，并保留锁元数据
     writeHolder(q, {
       instanceId, pid, hostBootId, bootedAt, schemaVersion,
-      acquiredAt: at, heartbeatAt: at, tookOverFrom: cur.instanceId,
+      acquiredAt: at, heartbeatAt: at, tookOverFrom: cur.instanceId, tookOverReason: bootDiffers ? 'boot_id_changed' : 'pid_gone',
     }, at)
-    return { acquired: true, tookOver: true, previousOwner: cur.instanceId }
+    return { acquired: true, tookOver: true, previousOwner: cur.instanceId, reason: bootDiffers ? 'boot_id_changed' : 'pid_gone' }
   })
   return value
 }
