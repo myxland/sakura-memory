@@ -101,7 +101,14 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
     result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     PRIMARY KEY (scope_type, scope_id, operation_id),
     CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
-  db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)`)
+  // N-3：其余必备表（state_kv / audit_logs 等）在旧库上可能整体缺失 —— 用 IF NOT EXISTS 补齐
+  const supplemental = [
+    `CREATE TABLE IF NOT EXISTS state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS audit_logs (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, action TEXT, detail TEXT, prev_hash TEXT, hash TEXT)`,
+  ]
+  for (const ddl of supplemental) db.exec(ddl)
   return { mode: 'upgrade', added }
 }
 
@@ -141,6 +148,14 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
         fs.copyFileSync(dbPath, backupPath)
       }
       applySchema(db, resolvedSchema)
+      // N-3：迁移后必须校验必备表/列齐全，否则宁可阻断也不能"烧库"（库被标成 v1 但不可用）
+      const required = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
+      const missingTables = required.filter((t) => !tableExists(db, t))
+      const missingCols = ['extraction_status', 'evaluation_status']
+        .filter((c) => !columnExists(db, 'memories', c))
+      if (missingTables.length || missingCols.length) {
+        throw new Error(`迁移后结构不完整：缺表 ${missingTables.join(',') || '无'}；缺列 ${missingCols.join(',') || '无'}`)
+      }
       setUserVersion(db, SCHEMA_VERSION)
       db.exec('COMMIT')
     } catch (e) {
