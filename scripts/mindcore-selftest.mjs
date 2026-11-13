@@ -230,8 +230,8 @@ function makeChildScript(entryHref) {
   ].join('\n').replace('__ENTRY__', entryHref)
 }
 
-/** 在临时副本上跑探针；inject 为注入的源码片段（null = 原样） */
-function runProbe(inject) {
+/** 在临时副本上跑探针；inject 为注入的源码片段（null = 原样）；childRunner 可替换以注入故障 */
+function runProbe(inject, childRunner) {
   const fsMod = require_('node:fs')
   const os = require_('node:os')
   const pathMod = require_('node:path')
@@ -250,7 +250,8 @@ function runProbe(inject) {
     const script = makeChildScript(pathToFileURL(copy).href)
     let out = ''
     try {
-      out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 })
+    const run = typeof childRunner === 'function' ? childRunner : cp.execFileSync
+    out = run(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 })
     } catch (e) {
       return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 60) }
     }
@@ -302,9 +303,10 @@ T('T-19 探针失效时报 infra（不把失效当检出）', () => {
     // 故意把 SENSITIVE 清空 → 正控应失败 → 必须是 infra
     const script = makeChildScript(pathToFileURL(copy).href).replace(
       'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
+    const run = typeof childRunner === 'function' ? childRunner : cp.execFileSync
     let out = ''
-    try { out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
-    catch (e) { return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 40), ok: false } }   // 执行故障 → 本用例失败
+    try { out = run(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
+    catch (e) { return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 60), ok: false } }   // 执行故障 → 本用例失败
     let r = {}
     try { r = JSON.parse(out.trim().split('\n').pop()) }
     catch { return { kind: 'infra', why: 'unparsable', ok: false } }                                      // 输出不可解析 → 本用例失败
@@ -355,6 +357,29 @@ T('T-21 判据自检：infra / 缺 hits / caught 均不得通过反例断言', (
     if (got !== want) bad.push(`${name}(期望${want} 实际${got})`)
   }
   return { bad, count: cases.length, ok: bad.length === 0 }
+})
+
+// T-22 T-19 两条故障路径的**独立故障注入**：真实走 runProbe 的执行/解析分支
+// 外层回归在"确认内部判失败"时通过；故障不得计作 caught，也不得算作正常探针通过
+T('T-22 故障注入：子进程启动失败 → infra 且判失败（不计 caught）', () => {
+  const res = runProbe(null, () => { throw new Error('forced_spawn_failure') })
+  const countedAsCaught = res.kind === 'caught'
+  const countedAsPass = res.kind === 'pass'
+  return { kind: res.kind, why: res.why, countedAsCaught, countedAsPass,
+    ok: res.kind === 'infra' && res.ok !== true && !countedAsCaught && !countedAsPass }
+})
+
+T('T-22b 故障注入：子进程输出不可解析 → infra 且判失败（不计 caught）', () => {
+  const res = runProbe(null, () => 'not-json at all')
+  const countedAsCaught = res.kind === 'caught'
+  const countedAsPass = res.kind === 'pass'
+  return { kind: res.kind, why: res.why, countedAsCaught, countedAsPass,
+    ok: res.kind === 'infra' && res.ok !== true && !countedAsCaught && !countedAsPass }
+})
+
+T('T-22c 对照：真实子进程（未注入故障）仍为 pass，证明 T-22 是注入导致而非恒失败', () => {
+  const res = runProbe(null)
+  return { kind: res.kind, ok: res.kind === 'pass' }
 })
 
 let failed = 0
