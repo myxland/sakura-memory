@@ -182,23 +182,23 @@ export function runIdempotent(db, opts = {}, work) {
  */
 export function recoverPending(db, options = {}) {
   const {
-    windowMs = 30000, now = () => Date.now(), hasBusinessResult = () => false,
+    olderThanMs = 30000, windowMs = null, now = () => Date.now(), hasBusinessResult = () => false,
     audit = null, limit = 100, at = undefined,
   } = options
+  const windowValue = olderThanMs ?? windowMs ?? 30000
   if (db && (db.isTransaction === true || typeof db.prepare !== 'function')) {
     throw new IdempotencyError('E_IDEMPOTENCY_IN_TX', '不得在已开启的事务内调用 recoverPending')
   }
-  const cutoff = now() - windowMs
-  // D-3：数值比较（此前用字符串比较，带时区偏移的 ISO 会永久漏恢复）
+  const cutoff = now() - windowValue
   const rows = q(db).all(
     `SELECT scope_type, scope_id, operation_id, updated_at FROM operation_keys WHERE status = 'pending' ORDER BY updated_at ASC`,
   )
   const parsed = rows.map((r) => [r, Date.parse(r.updated_at)])
-  const due = parsed.filter(([, ts]) => Number.isFinite(ts) && ts <= cutoff).map(([r]) => r)
-  // N-1：unparsable 只统计**不可解析**的时间戳，未到期不得计入
-  const unparsable = parsed.filter(([, ts]) => !Number.isFinite(ts)).length
+  // 设计 v4 §R1：updated_at < now - olderThanMs（严格小于）
+  const due = parsed.filter(([, ts]) => Number.isFinite(ts) && ts < cutoff).map(([r]) => r)
+  const stillPendingCount = rows.length - due.length
   const done = []
-  // D-3：整批在一个事务内完成，审计失败则整体回滚，不会留下"已终态但无审计"的行
+  const needsReview = []
   withTx(db, (tx) => {
     for (const r of due.slice(0, limit)) {
       const key = { scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id }
@@ -207,17 +207,18 @@ export function recoverPending(db, options = {}) {
       completeOperation(tx, { ...key, status: 'failed', errorCode, at })
       if (hasResult && audit && typeof audit.append === 'function') {
         audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
+        needsReview.push(r.operation_id)
       }
-      done.push({ ...key, errorCode, needsReview: hasResult })
+      done.push({ ...key, errorCode })
     }
     return done
   })
+  // 返回结构以设计 v4 为准（resumed / markedFailed / stillPending），needsReview 为附加信息
   return {
-    recovered: done.length,
-    crashRecovery: done.filter((d) => d.errorCode === 'crash_recovery').length,
-    atomicityViolation: done.filter((d) => d.errorCode === 'atomicity_violation').length,
-    needsReview: done.filter((d) => d.needsReview).map((d) => d.operationId),
-    unparsable,
+    resumed: rows.length,
+    markedFailed: done.length,
+    stillPending: stillPendingCount,
+    needsReview,
   }
 }
 

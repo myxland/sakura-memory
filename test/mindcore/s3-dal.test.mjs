@@ -98,6 +98,12 @@ T('S3-7 忙等预算：锁被占用时到截止即失败，记录 attempts 与 e
     ok: thrown === 'E_TX_BUSY_BUDGET' && info.attempts >= 1 && info.elapsedMs >= 100 }
 })
 
+T('S3-9 打开带 schema 的连接后 busy_timeout 仍为 0（N-3 回归）', () => {
+  const db = openDatabase(':memory:', { schemaSql: 'PRAGMA busy_timeout = 5000;' })
+  const got = db.prepare('PRAGMA busy_timeout').get().timeout
+  return { got, ok: got === BUSY_TIMEOUT_MS }
+})
+
 T('S3-8 常量：busy_timeout=0、预算 3000ms', () => {
   return { busyTimeout: BUSY_TIMEOUT_MS, budget: BUSY_BUDGET_MS, ok: BUSY_TIMEOUT_MS === 0 && BUSY_BUDGET_MS === 3000 }
 })

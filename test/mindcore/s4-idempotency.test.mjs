@@ -5,7 +5,7 @@ import { openDatabase, withTx } from '../../core/mindcore/dal.js'
 import { beginOperation, completeOperation, pendingWithResultNeedsReview, inspect, STATUSES, TERMINAL } from '../../core/mindcore/idempotency.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
-const mk = () => { const db = openDatabase(':memory:'); db.exec(SCHEMA); db.exec('CREATE TABLE IF NOT EXISTS biz (id INTEGER PRIMARY KEY, op TEXT)'); return db }
+const mk = () => { const db = openDatabase(':memory:', { schemaSql: SCHEMA }); db.exec('CREATE TABLE IF NOT EXISTS biz (id INTEGER PRIMARY KEY, op TEXT)'); return db }
 const cases = []
 const T = (n, fn, want = true) => cases.push({ n, fn, want })
 const OP = 'op-1'

@@ -11,7 +11,7 @@ import { append, verify, buildDetail, selfHash, GENESIS_HASH } from '../../core/
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
 const cases = []
 const T = (n, fn, want = true) => cases.push({ n, fn, want })
-const mk = () => { const db = openDatabase(':memory:'); db.exec(SCHEMA); return db }
+const mk = () => { const db = openDatabase(':memory:', { schemaSql: SCHEMA }); return db }
 const t0 = Date.parse('2026-11-13T00:00:00Z')
 const at = (ms) => () => t0 + ms
 
@@ -207,13 +207,13 @@ T('D-2 已在外层事务内调用 runIdempotent → E_IDEMPOTENCY_IN_TX', () =>
 T('D-3 崩溃恢复：无业务结果→crash_recovery；有业务结果→atomicity_violation+审计+人工核查', () => {
   const db = mk()
   beginOperation(db, { operationId: 'crash', at: '2026-11-13T00:00:00Z' })
-  const r1 = recoverPending(db, { windowMs: 0, now: () => Date.parse('2026-11-13T01:00:00Z'), audit: auditMod, hasBusinessResult: () => false })
+  const r1 = recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), audit: auditMod, hasBusinessResult: () => false })
   beginOperation(db, { operationId: 'half', at: '2026-11-13T00:00:00Z' })
-  const r2 = recoverPending(db, { windowMs: 0, now: () => Date.parse('2026-11-13T02:00:00Z'), audit: auditMod, hasBusinessResult: (k) => k.operationId === 'half' })
+  const r2 = recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T02:00:00Z'), audit: auditMod, hasBusinessResult: (k) => k.operationId === 'half' })
   const rows = db.prepare('SELECT operation_id, status, error_code FROM operation_keys ORDER BY operation_id').all()
   const auditRows = db.prepare('SELECT COUNT(*) AS n FROM audit_logs').get().n
-  return { r1: r1.crashRecovery, r2: r2.atomicityViolation, review: r2.needsReview.length, rows,
-    auditRows, ok: r1.crashRecovery === 1 && r2.atomicityViolation === 1 && r2.needsReview.length === 1 && auditRows === 1 }
+  return { r1, r2, rows, auditRows,
+    ok: r1.markedFailed === 1 && r2.markedFailed === 1 && r2.needsReview.length === 1 && auditRows === 1 }
 })
 
 T('D-4 回滚失败 → 连接标记不可用，后续 withTx 拒绝', () => {
@@ -259,6 +259,34 @@ T('D-8 非 BUSY 的 BEGIN 失败 → E_TX_BEGIN_FAILED（不报成取锁失败�
   let code = null
   try { withTx(fake, () => 1) } catch (e) { code = e.code }
   return { code, ok: code === 'E_TX_BEGIN_FAILED' }
+})
+
+T('N-6a D-1 判别式：takeoverIfExpired 的空锁分支必须写入 boot 元数据', () => {
+  const db = mk()
+  // 不调用 acquire：直接走 takeoverIfExpired 的 !cur 分支（V-8 指出该分支从未被执行）
+  const r = takeoverIfExpired(db, { instanceId: 'A', pid: 7, ttlMs: 1000, now: at(0), hostBootId: 'boot-A', isPidAlive: () => false })
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  return { acquired: r.acquired, boot: holder.hostBootId, ok: r.acquired === true && holder.hostBootId === 'boot-A' }
+})
+
+T('N-6b D-3b 判别式：严格小于边界 + 时区偏移 + 不可解析不动', () => {
+  const db = mk()
+  const cutoffAt = Date.parse('2026-11-13T10:00:00Z')
+  beginOperation(db, { operationId: 'exact', at: new Date(cutoffAt).toISOString() })
+  beginOperation(db, { operationId: 'before', at: new Date(cutoffAt - 1).toISOString() })
+  beginOperation(db, { operationId: 'offset', at: '2026-11-13T18:00:00+09:00' })
+  beginOperation(db, { operationId: 'junk', at: 'not-a-date' })
+  const r = recoverPending(db, { olderThanMs: 0, now: () => cutoffAt, audit: auditMod, hasBusinessResult: () => false })
+  const rows = db.prepare('SELECT operation_id, status FROM operation_keys ORDER BY operation_id').all()
+  const byId = Object.fromEntries(rows.map((x) => [x.operation_id, x.status]))
+  return { r, exact: byId.exact, before: byId.before, offset: byId.offset, junk: byId.junk,
+    ok: byId.exact === 'pending' && byId.before === 'failed' && byId.offset === 'failed' && byId.junk === 'pending' && r.markedFailed === 2 }
+})
+
+T('N-6c N-3 判别式：带 schema 的连接 busy_timeout 必须是 0', () => {
+  const db = openDatabase(':memory:', { schemaSql: fs.readFileSync('core/schema.sql', 'utf8') })
+  const got = db.prepare('PRAGMA busy_timeout').get().timeout
+  return { got, ok: got === 0 }
 })
 
 let failed = 0

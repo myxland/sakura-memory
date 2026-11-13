@@ -6,7 +6,7 @@ import { acquire, heartbeat, release, takeoverIfExpired, resumePending, inspectL
 import { ensureIdentity, getIdentity, assertIdentity } from '../../core/mindcore/identity.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
-const mk = () => { const db = openDatabase(':memory:'); db.exec(SCHEMA); return db }
+const mk = () => { const db = openDatabase(':memory:', { schemaSql: SCHEMA }); return db }
 const cases = []
 const T = (n, fn, want = true) => cases.push({ n, fn, want })
 const t0 = Date.parse('2026-11-13T00:00:00Z')
