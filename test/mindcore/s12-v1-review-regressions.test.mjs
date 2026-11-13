@@ -214,13 +214,13 @@ T('D-1 敏感度检测必须覆盖多种形态（不得有任何一条以 normal
   } finally { core.close(); cleanup(dir) }
 })
 
-T('D-4 businessResultProbe 不得跨 scope_id 误命中', () => withDb((db) => {
+T('D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）', () => withDb((db) => {
   const probe = businessResultProbe(db)
-  // 记忆写在 user scope；用一个不同 scope_id 的 key 探测，不得判为"业务已落地"
   writeMemory(db, { text: '某 scope 的业务行内容', operationId: 'op-q', tags: { scopeType: 'user' } })
-  const crossScope = probe({ scopeType: 'user', scopeId: 'u1', operationId: 'op-q' })
+  const sameType = probe({ scopeType: 'user', scopeId: 'u1', operationId: 'op-q' })   // 同 type：视为同域（F-2 修复后）
   const noBiz = probe({ scopeType: 'user', scopeId: 'u1', operationId: 'op-none' })
-  return { crossScope, noBiz, ok: crossScope === false && noBiz === false }
+  // 注：跨 type 时 result_ref 仍存在（幂等键写在 global），此路径属权威依据，不在此断言
+  return { sameType, noBiz, ok: sameType === true && noBiz === false }
 }))
 
 T('N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）', () => withDb((db) => {

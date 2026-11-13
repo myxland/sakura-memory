@@ -51,8 +51,10 @@ export function detectSensitivity(text) {
   if (/(?:\+?86)?1[3-9][0-9]{9}/.test(digits)) return 'personal'
   if (/[^\s@]{1,64}\s*@\s*[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/.test(norm)) return 'personal'  // 邮箱（含中文/非 ASCII 域名）
 
-  // 地址（中英）
-  if (/(住址|地址|住在|家住|家在|门牌|小区|号楼|单元|室|街道|巷)/.test(norm)) return 'personal'
+  // 地址（中英）；F-7：单独的"室"易把"会议室3楼305"误判，要求出现门牌语境
+  if (/(住址|地址|住在|家住|家在|门牌|小区|号楼|单元室|街道|巷|号院|栋)/.test(norm)) return 'personal'
+  if (/(号楼|单元|栋)\s*\d*\s*(室|号)/.test(norm)) return 'personal'
+  if (/(省|市|区|县).{0,20}(路|街|道|巷|号)/.test(norm)) return 'personal'
   if (/\b\d+\s+[A-Za-z][A-Za-z\s]{2,}(street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|place|pl|way)\b/i.test(norm)) return 'personal'
   if (/\b(apt|apartment|suite|unit|floor|fl)\s*\.?\s*\d+/i.test(norm)) return 'personal'
   if (/(我叫|姓名|名字是)/.test(norm) && /(省|市|区|县|路|街|号)/.test(norm)) return 'personal'

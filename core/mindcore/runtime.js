@@ -229,9 +229,9 @@ export function businessResultProbe(db) {
     `SELECT result_ref FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
   )
   return (key) => {
-    // 只有在 global scope 下，operation_id 才足以定位业务行；其它 scope 缺少 scope_id 关联，
-    // 用 result_ref 判定，避免跨 scope_id 误命中（D-4）
-    if (key.scopeType === 'global' && byOp.get(key.operationId, key.scopeType)) return true
+    // F-2：writeMemory 至今把幂等键写成 global，而业务行带 tags.scopeType。
+    // 因此 scope_type 相同即视为同一域（memories 没有 scope_id 列，无法再细分，已在文档声明）。
+    if (byOp.get(key.operationId, key.scopeType)) return true
     const row = byRef.get(key.scopeType, key.scopeId, key.operationId)
     return Boolean(row && row.result_ref)
   }
