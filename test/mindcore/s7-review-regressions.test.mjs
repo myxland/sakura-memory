@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import { openDatabase, withTx, DalError } from '../../core/mindcore/dal.js'
 import { acquire, takeoverIfExpired } from '../../core/mindcore/lock.js'
+import { beginOperation, completeOperation } from '../../core/mindcore/idempotency.js'
 import { append, verify, buildDetail, selfHash, GENESIS_HASH } from '../../core/mindcore/audit.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
@@ -102,6 +103,53 @@ T('F-05 旧格式行存在时，首次追加的新链行仍能通过校验', () 
   append(db, { action: 'first-chain-row' })
   const r = verify(db)
   return { ok_: r.ok, reason: r.reason, legacy: r.buckets.legacyRecordCount, ok: r.ok === true && r.buckets.legacyRecordCount === 1 && r.reason === null }
+})
+
+T('F-02d 活性未知（undefined）→ 拒绝接管，持有者不变', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'old', pid: 123, now: at(0), hostBootId: 'boot-a', bootedAt: 'b-a', schemaVersion: 'v1' })
+  const r = takeoverIfExpired(db, { instanceId: 'new', pid: 456, ttlMs: 1, now: at(20000), isPidAlive: () => undefined })
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  return { acquired: r.acquired, reason: r.reason, holderIsOld: holder.instanceId === 'old',
+    ok: r.acquired === false && r.reason === 'liveness_unknown' && holder.instanceId === 'old' }
+})
+
+T('F-02e 接管后保留锁元数据（hostBootId/bootedAt/schemaVersion/tookOverFrom）', () => {
+  const db = mk()
+  acquire(db, { instanceId: 'old', pid: 123, now: at(0) })
+  takeoverIfExpired(db, { instanceId: 'new', pid: 456, ttlMs: 1, now: at(20000), isPidAlive: () => false,
+    hostBootId: 'boot-b', bootedAt: 'b-b', schemaVersion: 'v2' })
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  return { id: holder.instanceId, boot: holder.hostBootId, schema: holder.schemaVersion, from: holder.tookOverFrom,
+    ok: holder.instanceId === 'new' && holder.hostBootId === 'boot-b' && holder.schemaVersion === 'v2' && holder.tookOverFrom === 'old' }
+})
+
+T('F-03 幂等可在 DAL 事务对象内执行（begin / complete 都走 {run,get,all}）', () => {
+  const db = mk()
+  let beginOk = false, completeOk = false, beginErr = null, completeErr = null
+  try { withTx(db, (tx) => { beginOperation(tx, { operationId: 'x' }); beginOk = true }) } catch (e) { beginErr = e.message }
+  try {
+    beginOperation(db, { operationId: 'y' })
+    withTx(db, (tx) => { completeOperation(tx, { operationId: 'y', status: 'succeeded', resultRef: 'r' }); completeOk = true })
+  } catch (e) { completeErr = e.message }
+  const row = db.prepare(`SELECT status, result_ref FROM operation_keys WHERE operation_id='y'`).get()
+  return { beginOk, completeOk, beginErr, completeErr, status: row?.status, resultRef: row?.result_ref,
+    ok: beginOk === true && completeOk === true && row?.status === 'succeeded' && row?.result_ref === 'r' }
+})
+
+T('F-06 回滚失败必须报告（不得静默）', () => {
+  const db = mk()
+  db.exec('CREATE TABLE t (x)')
+  const proxy = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') return (sql) => { if (String(sql).trim().toUpperCase() === 'ROLLBACK') throw new Error('forced rollback failure'); return t.exec(sql) }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
+  let code = null
+  try { withTx(proxy, (tx) => { tx.run('INSERT INTO t VALUES (1)'); throw new Error('work failed') }) } catch (e) { code = e.code }
+  return { code, ok: code === 'E_TX_ROLLBACK_FAILED' }
 })
 
 let failed = 0

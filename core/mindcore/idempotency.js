@@ -65,10 +65,11 @@ export function beginOperation(db, options = {}) {
     return { outcome, row: existing }
   }
   try {
-    db.prepare(
+    q(db).run(
       `INSERT INTO operation_keys (scope_type, scope_id, operation_id, status, created_at, updated_at)
        VALUES (?,?,?,?,?,?)`,
-    ).run(key.scopeType, key.scopeId, key.operationId, 'pending', at, at)
+      key.scopeType, key.scopeId, key.operationId, 'pending', at, at,
+    )
   } catch (e) {
     // 并发下的唯一约束冲突 → 读回既有行，不视为错误
     const row = getRow(db, key)
@@ -101,10 +102,11 @@ export function completeOperation(db, options = {}) {
     throw new IdempotencyError('E_IDEMPOTENCY_TERMINAL', `终态不可覆盖（当前 ${row.status}）`, { current: row.status })
   }
 
-  db.prepare(
+  q(db).run(
     `UPDATE operation_keys SET status=?, result_ref=?, error_code=?, updated_at=?
       WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
-  ).run(status, resultRef, errorCode, at, key.scopeType, key.scopeId, key.operationId)
+    status, resultRef, errorCode, at, key.scopeType, key.scopeId, key.operationId,
+  )
 
   return getRow(db, key)
 }
