@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -104,7 +104,7 @@ export async function runCli(argv = [], deps = {}) {
     if (!query) { stdout('recall: 缺少检索词'); return { code: 2 } }
     const core = startCore({ dbPath, now })
     let hits = []
-    try { hits = searchMemories(core.db, { query, limit: Number(env.MINDCORE_LIMIT ?? 5) }) } finally { core.close() }
+    try { hits = redactHits(searchMemories(core.db, { query, limit: Number(env.MINDCORE_LIMIT ?? 5) })) } finally { core.close() }
     stdout(`recall ${JSON.stringify({ query, hits })}`)
     return { code: 0, hits }
   }

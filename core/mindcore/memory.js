@@ -185,5 +185,15 @@ export function buildContext(memories = []) {
   return lines.length ? lines.join('\n') : '（没有检索到相关记忆）'
 }
 
+/** 按云策略脱敏任意检索结果（供 recall 等对外输出使用，避免只有 buildContext 一处生效） */
+export function redactHits(memories = []) {
+  return memories
+    .map((m) => ({ ...m, policy: deriveCloudPolicy(m.sensitivity) ?? 'deny' }))
+    .filter((m) => m.policy !== 'deny')
+    .map((m) => (m.policy === 'allow'
+      ? m
+      : { ...m, gist: REDACTED, detail: REDACTED, redacted: true }))
+}
+
 export { inspect }
 export default Object.freeze({ writeMemory, searchMemories, governCandidate, buildContext, MemoryError })

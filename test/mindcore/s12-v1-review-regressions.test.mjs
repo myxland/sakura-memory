@@ -9,7 +9,7 @@ import { writeMemory, searchMemories, buildContext, governCandidate } from '../.
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
-import { chatOnce } from '../../core/mindcore/cli.js'
+import { chatOnce, runCli } from '../../core/mindcore/cli.js'
 
 const cases = []
 const T = (n, fn) => cases.push({ n, fn })
@@ -31,11 +31,32 @@ T('D1-1 personal 记忆落库为 redact，进入上下文时被脱敏', () => wi
     ok: row.sensitivity === 'personal' && row.cloud_policy === 'redact' && ctx.includes('已脱敏') && !ctx.includes('某某路') }
 }))
 
-T('D1-2 restricted 记忆不进上下文', () => withDb((db) => {
-  writeMemory(db, { text: '身份证号 123456', tags: { sensitivity: 'restricted' }, operationId: 'r1' })
-  const ctx = buildContext(searchMemories(db, { query: '身份证号' }))
-  return { ctx, ok: !ctx.includes('123456') }
+T('D1-2 restricted 记忆不进上下文（直接落库，绕过治理）', () => withDb((db) => {
+  // 绕过治理直接写 restricted 行：治理层会拒，但库里可能存在历史/导入的 restricted 行
+  db.prepare(`INSERT INTO memories (id, memory_type, gist, detail, quote, epistemic_status, origin, confidence, importance,
+      s_strength, memory_strength, r_strength, status, sensitivity, cloud_policy, scope_type, occurred_at, created_at, updated_at, operation_id)
+    VALUES ('m-restricted','semantic','身份证号 123456','身份证号 123456','q','observed','heard',0.8,0.6,1,0.8,0.8,
+      'active','restricted','deny','global','t','t','t',NULL)`).run()
+  const hits = searchMemories(db, { query: '身份证号' })
+  const ctx = buildContext(hits)
+  return { hits: hits.length, ctx, ok: !ctx.includes('123456') }
 }))
+
+T('D1-2b recall 输出不得泄漏 personal 原文', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const core = startCore({ dbPath })
+    writeMemory(core.db, { text: '我的住址是幸福路5号3单元', tags: { sensitivity: 'personal' }, operationId: 'x1' })
+    core.close()
+    const lines = []
+    return runCli(['recall', '住址'], { env: { MINDCORE_DB: dbPath }, stdout: (l) => lines.push(l) })
+      .then((r) => {
+        const out = lines.join(' ')
+        return { out: out.slice(0, 80), ok: r.code === 0 && !out.includes('幸福路') && out.includes('已脱敏') }
+      })
+  } finally { cleanup(dir) }
+})
 
 T('D1-3 未登记档位必须报错，不静默降级', () => withDb((db) => {
   let code = null
