@@ -1,0 +1,155 @@
+/**
+ * Mind Core 1A · 进程锁（S5）
+ *
+ * 已裁定契约：并发启动、心跳过期、旧实例存活、PID 不存在/复用、实例标识不可验证、
+ * CAS 接管、仅当前实例释放、接管完成后才恢复 pending。
+ *
+ * 存储：复用现有 `state_kv`（k/v/updated_at），**不新增表**。
+ * 所有读-判-写都在 BEGIN IMMEDIATE 事务内完成（CAS 语义）。
+ * 注意：withTx 回调收到的是受限事务对象 {run,get,all}，不是裸 db。
+ */
+import { withTx } from './dal.js'
+
+export const LOCK_KEY = 'mc:lock:writer'
+export const DEFAULT_TTL_MS = 15000
+
+export class LockError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message)
+    this.name = 'LockError'
+    this.code = code
+    Object.assign(this, extra)
+  }
+}
+
+function parseRow(row) {
+  if (!row) return null
+  try {
+    const parsed = JSON.parse(row.v)
+    if (!parsed || typeof parsed !== 'object') return { unverifiable: true, raw: row.v, updatedAt: row.updated_at }
+    return parsed
+  } catch {
+    return { unverifiable: true, raw: row.v, updatedAt: row.updated_at }
+  }
+}
+
+const readHolder = (q) => parseRow(q.get('SELECT v, updated_at FROM state_kv WHERE k = ?', LOCK_KEY))
+
+const writeHolder = (q, payload, at) => q.run(
+  `INSERT INTO state_kv (k, v, updated_at) VALUES (?,?,?)
+   ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+  LOCK_KEY, JSON.stringify(payload), at,
+)
+
+const clearHolder = (q) => q.run('DELETE FROM state_kv WHERE k = ?', LOCK_KEY)
+
+const isExpired = (holder, nowMs, ttlMs) => {
+  const beat = Date.parse(holder?.heartbeatAt ?? holder?.acquiredAt ?? '')
+  if (!Number.isFinite(beat)) return false        // 无可用心跳 → 不判过期（保守）
+  return nowMs - beat >= ttlMs
+}
+
+/** 申请锁；已有未过期持有者则失败（并发启动） */
+export function acquire(db, options = {}) {
+  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = options
+  if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
+  const nowMs = now()
+  const at = new Date(nowMs).toISOString()
+  const { value } = withTx(db, (q) => {
+    const cur = readHolder(q)
+    if (cur && !cur.unverifiable && !isExpired(cur, nowMs, ttlMs)) {
+      return { acquired: false, reason: 'held', owner: cur }
+    }
+    writeHolder(q, { instanceId, pid, acquiredAt: at, heartbeatAt: at }, at)
+    return { acquired: true, tookOver: !!cur, previousOwner: cur?.instanceId ?? null,
+      holder: { instanceId, pid, acquiredAt: at, heartbeatAt: at } }
+  })
+  return value
+}
+
+/** 心跳：只有当前实例能续期 */
+export function heartbeat(db, options = {}) {
+  const { instanceId, now = () => Date.now() } = options
+  const at = new Date(now()).toISOString()
+  const { value } = withTx(db, (q) => {
+    const cur = readHolder(q)
+    if (!cur || cur.instanceId !== instanceId) {
+      throw new LockError('E_LOCK_NOT_OWNER', '心跳只能由当前持有实例发起', { owner: cur?.instanceId ?? null })
+    }
+    writeHolder(q, { ...cur, heartbeatAt: at }, at)
+    return { ok: true, heartbeatAt: at }
+  })
+  return value
+}
+
+/** 释放：只有当前实例能释放 */
+export function release(db, options = {}) {
+  const { instanceId, now = () => Date.now() } = options
+  const at = new Date(now()).toISOString()
+  const { value } = withTx(db, (q) => {
+    const cur = readHolder(q)
+    if (!cur || cur.instanceId !== instanceId) {
+      throw new LockError('E_LOCK_NOT_OWNER', '只有当前持有实例可以释放', { owner: cur?.instanceId ?? null, at })
+    }
+    clearHolder(q)
+    return { released: true }
+  })
+  return value
+}
+
+/**
+ * 过期锁接管（CAS）。判定顺序（先安全后接管）：
+ *   1 无锁 → 直接取
+ *   2 实例标识不可验证 → unverifiable_instance（拒绝）
+ *   3 未过期 → not_expired
+ *   4 持有者 PID 仍存活 → pid_alive_unverifiable（可能 PID 复用，拒绝）
+ *   5 否则接管
+ */
+export function takeoverIfExpired(db, options = {}) {
+  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = () => false } = options
+  if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
+  const nowMs = now()
+  const at = new Date(nowMs).toISOString()
+  const { value } = withTx(db, (q) => {
+    const cur = readHolder(q)
+    if (!cur) {
+      writeHolder(q, { instanceId, pid, acquiredAt: at, heartbeatAt: at }, at)
+      return { acquired: true, tookOver: false }
+    }
+    if (cur.unverifiable || typeof cur.instanceId !== 'string' || cur.instanceId.length === 0) {
+      return { acquired: false, reason: 'unverifiable_instance' }
+    }
+    if (!isExpired(cur, nowMs, ttlMs)) return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
+    if (cur.pid !== null && cur.pid !== undefined && isPidAlive(cur.pid)) {
+      return { acquired: false, reason: 'pid_alive_unverifiable', owner: cur.instanceId, pid: cur.pid }
+    }
+    writeHolder(q, { instanceId, pid, acquiredAt: at, heartbeatAt: at, tookOverFrom: cur.instanceId }, at)
+    return { acquired: true, tookOver: true, previousOwner: cur.instanceId }
+  })
+  return value
+}
+
+/** 接管后恢复 pending：只有当前持有者能调用 */
+export function resumePending(db, options = {}) {
+  const { instanceId, limit = 100 } = options
+  const { value } = withTx(db, (q) => {
+    const cur = readHolder(q)
+    if (!cur || cur.instanceId !== instanceId) {
+      throw new LockError('E_LOCK_NOT_OWNER', '只有接管后的当前实例可以恢复 pending', { owner: cur?.instanceId ?? null })
+    }
+    const rows = q.all(
+      `SELECT scope_type, scope_id, operation_id, status, updated_at FROM operation_keys
+        WHERE status = 'pending' ORDER BY updated_at ASC LIMIT ?`, limit,
+    )
+    return { resumed: rows.length, operations: rows }
+  })
+  return value
+}
+
+/** 只读快照 */
+export function inspectLock(db) {
+  const row = db.prepare('SELECT v, updated_at FROM state_kv WHERE k = ?').get(LOCK_KEY)
+  return parseRow(row)
+}
+
+export default Object.freeze({ acquire, heartbeat, release, takeoverIfExpired, resumePending, inspectLock, LOCK_KEY, DEFAULT_TTL_MS })
