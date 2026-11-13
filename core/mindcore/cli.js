@@ -65,7 +65,7 @@ export async function chatOnce(core, provider, options = {}) {
     }
   }
 
-  return { reply: answer.text, model: answer.model, memories, retrievalError, stored, storeError }
+  return { reply: answer.text, model: answer.model, memories: redactHits(memories), retrievalError, stored, storeError }
 }
 
 const out = (line) => process.stdout.write(`${line}\n`)

@@ -29,30 +29,32 @@ export class MemoryError extends Error {
 /** 敏感内容启发式：先做归一化（全角→半角、去分隔符），再多形态识别；宁可多脱敏 */
 export function detectSensitivity(text) {
   const raw = String(text ?? '')
-  // NFKC 把全角数字/字母折成半角，再去掉数字串里的空格/-/./_
   const norm = raw.normalize('NFKC')
-  const digits = norm.replace(/[\s\-._]/g, '')
+  // 归一化：去掉数字串里的常见分隔符（空格 - . _ / ( )），便于识别分段书写
+  const digits = norm.replace(/[\s\-._/()（）]/g, '')
 
-  // 凭据：字面词 + 常见密钥形态（sk-、token=、Bearer …）
-  if (/(api[\s_-]?key|access[\s_-]?key|secret|password|passwd|token|credential|密钥|口令|密码)/i.test(norm)) return 'restricted'
+  // 凭据：措辞 + 形态（含裸 JWT）
+  if (/(api[\s_-]?key|access[\s_-]?key|secret|password|passwd|token|credential|密钥|口令|密码|凭据)/i.test(norm)) return 'restricted'
   if (/\b(sk|pk|ghp|xox[baprs])[-_][A-Za-z0-9._-]{8,}/i.test(norm)) return 'restricted'
   if (/\bBearer\s+[A-Za-z0-9._-]{10,}/i.test(norm)) return 'restricted'
+  if (/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/.test(norm)) return 'restricted'  // JWT
 
-  // 身份证：15 位 / 18 位（含 X），允许带空格与分隔符，允许前缀字母（工号G…）
-  if (/[0-9]{17}[0-9Xx]/.test(digits)) return 'personal'
-  if (/(?<![0-9])[0-9]{15}(?![0-9])/.test(digits)) return 'personal'
+  // 证件类
+  if (/[0-9]{17}[0-9Xx]/.test(digits)) return 'personal'                       // 18 位身份证
+  if (/(?<![0-9])[0-9]{15}(?![0-9])/.test(digits)) return 'personal'           // 15 位旧证
+  if (/(?<![0-9])[0-9]{16,19}(?![0-9])/.test(digits)) return 'personal'        // 银行卡
+  if (/(?<![0-9])[0-9]{3}[-.\s]?[0-9]{2}[-.\s]?[0-9]{4}(?![0-9])/.test(norm)) return 'personal'  // SSN
+  if (/\b[A-Z]{1,2}[0-9]{7,8}\b/.test(norm)) return 'personal'                 // 护照
+  if (/(京|津|沪|渝|冀|豫|云|辽|黑|湘|皖|鲁|新|苏|浙|赣|鄂|桂|甘|晋|蒙|陕|吉|闽|贵|粤|青|藏|川|宁|琼)[A-Z][A-Z0-9]{5}/.test(norm)) return 'personal' // 车牌
 
-  // 银行卡：16–19 位
-  if (/(?<![0-9])[0-9]{16,19}(?![0-9])/.test(digits)) return 'personal'
-
-  // 手机号：可带 +86 / 分隔符
+  // 联系方式
   if (/(?:\+?86)?1[3-9][0-9]{9}/.test(digits)) return 'personal'
+  if (/[^\s@]{1,64}\s*@\s*[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/.test(norm)) return 'personal'  // 邮箱（含中文/非 ASCII 域名）
 
-  // 邮箱
-  if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(norm)) return 'personal'
-
-  // 住址 / 姓名+地址
-  if (/(住址|地址|住在|家住|家在|门牌|小区|号楼|单元|室)/.test(norm)) return 'personal'
+  // 地址（中英）
+  if (/(住址|地址|住在|家住|家在|门牌|小区|号楼|单元|室|街道|巷)/.test(norm)) return 'personal'
+  if (/\b\d+\s+[A-Za-z][A-Za-z\s]{2,}(street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|place|pl|way)\b/i.test(norm)) return 'personal'
+  if (/\b(apt|apartment|suite|unit|floor|fl)\s*\.?\s*\d+/i.test(norm)) return 'personal'
   if (/(我叫|姓名|名字是)/.test(norm) && /(省|市|区|县|路|街|号)/.test(norm)) return 'personal'
 
   return 'normal'
@@ -81,7 +83,8 @@ export function governCandidate(candidate = {}) {
 function memoryRow({ id, text, now, tags, operationId }) {
   const at = new Date(now).toISOString()
   // D1/N-2：档位只接受 security.js 登记值；未登记即报错（fail-closed，不静默降级）
-  const requested = normalizeSensitivity(tags?.sensitivity)
+  // F-3：调用方没显式给档位时，写入侧自己判敏感度（否则直接调 writeMemory 会以 normal/allow 落库）
+  const requested = normalizeSensitivity(tags?.sensitivity ?? detectSensitivity(text))
   const policy = deriveCloudPolicy(requested)
   if (policy === undefined) {
     throw new MemoryError('E_MEMORY_SENSITIVITY', `未登记的敏感度档位：${String(requested)}`)
