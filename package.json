@@ -2,7 +2,7 @@
   "name": "personal-memory",
   "version": "0.1.0",
   "description": "心智系统（记忆 + 人格插件）：core 实现 + 独立判据",
-  "main": "index.js",
+  "main": "core/mindcore/index.js",
   "directories": {
     "doc": "docs",
     "test": "test"

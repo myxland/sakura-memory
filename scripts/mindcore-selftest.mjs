@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+/**
+ * Mind Core 最小切片专项自测
+ * 用例编号为**本测试自定**（T-*），不冒用契约 §5 的 A 编号（契约当前只到 A33）。
+ * 只读，不建库、不写文件、不联网。
+ */
+import { createRequire } from 'node:module'
+import { describe, deriveHealth, CORE_VERSION, INTERFACE_VERSION, NOT_IMPLEMENTED } from '../core/mindcore/index.js'
+
+const require_ = createRequire(import.meta.url)
+const cases = []
+const T = (n, fn, want = true) => cases.push({ n, fn, want })
+
+// T-01 三段齐全 + 无 URL/时间戳
+T('T-01 describe() 三段齐全，且不含 URL/ISO 时间戳', () => {
+  const d = describe()
+  const s = JSON.stringify(d)
+  const sections = ['capabilities', 'runtime', 'health'].every((k) => d[k] && typeof d[k] === 'object')
+  return { sections, ok: sections && !/https?:\/\//.test(s) && !/20\d\d-\d\d-\d\dT/.test(s) }
+})
+
+// T-02 纯度：把可能被隐式读取的全局换成"读即抛"
+T('T-02 纯度：替换 Date/random/fetch 为抛错后仍可调用（仅覆盖这三项）', () => {
+  const saved = { Date: globalThis.Date, random: Math.random, fetch: globalThis.fetch }
+  let touched = 0
+  const boom = (name) => () => { touched += 1; throw new Error('touched:' + name) }
+  try {
+    globalThis.Date = new Proxy(saved.Date, { construct: boom('Date'), apply: boom('Date'), get: boom('Date.get') })
+    Math.random = boom('random')
+    globalThis.fetch = boom('fetch')
+    const a = JSON.stringify(describe())
+    const b = JSON.stringify(describe())
+    return { identical: a === b, touched, ok: a === b && touched === 0 }
+  } finally {
+    globalThis.Date = saved.Date
+    Math.random = saved.random
+    globalThis.fetch = saved.fetch
+  }
+})
+
+// T-03 capabilities 全量断言（逐键，防"未实现却写 true"）
+T('T-03 capabilities 逐键断言：除 entry 外全部 false / unavailable', () => {
+  const c = describe().capabilities
+  const bad = []
+  if (c.entry !== true) bad.push('entry')
+  for (const k of ['read', 'write', 'fts', 'vector']) if (c.storage[k] !== false) bad.push('storage.' + k)
+  for (const k of ['keyword', 'timeWindow', 'vector']) if (c.retrieval[k] !== false) bad.push('retrieval.' + k)
+  for (const k of ['persistent', 'multiAgent']) if (c.identity[k] !== false) bad.push('identity.' + k)
+  for (const k of ['extract', 'summarize', 'embed']) if (c.provider[k] !== 'unavailable') bad.push('provider.' + k)
+  if (!Array.isArray(c.provider.ids) || c.provider.ids.length !== 0) bad.push('provider.ids')
+  for (const k of ['threeState', 'contradiction']) if (c.evaluation[k] !== 'unavailable') bad.push('evaluation.' + k)
+  return { bad, ok: bad.length === 0 }
+})
+
+// T-04 notImplemented 覆盖全部 8 项（防"删条目仍绿"）
+T('T-04 notImplemented 精确等于约定的 8 项', () => {
+  const want = ['dal', 'audit_chain', 'process_lock', 'idempotency', 'identity', 'migration', 'provider', 'dlcm']
+  const got = [...NOT_IMPLEMENTED].sort()
+  return { got: got.length, equals: JSON.stringify(got) === JSON.stringify([...want].sort()), ok: JSON.stringify(got) === JSON.stringify([...want].sort()) && describe().notImplemented.length === 8 }
+})
+
+// T-05 health 由 capabilities 推导（不是字面量）：degradedReasons 必须对应未实现项
+T('T-05 deriveHealth 是推导：不同 caps 得到不同结果（MC-2）', () => {
+  const full = deriveHealth({ storage: { read: true, write: true }, retrieval: { keyword: true }, identity: { persistent: true }, provider: { extract: 'ok' }, evaluation: { threeState: 'ok' } })
+  const none = deriveHealth({ storage: { read: false, write: false }, retrieval: { keyword: false }, identity: { persistent: false }, provider: { extract: 'unavailable' }, evaluation: { threeState: 'unavailable' } })
+  return { fullDegraded: full.degraded, noneDegraded: none.degraded, noneReasons: none.degradedReasons.length,
+    ok: full.degraded === false && none.degraded === true && none.degradedReasons.length === 5 }
+})
+
+T('T-05b describe().health 与 deriveHealth(自身 capabilities) 完全一致', () => {
+  const d = describe()
+  const c = d.capabilities
+  const need = []
+  if (!c.storage.read || !c.storage.write) need.push('no_storage')
+  if (!c.retrieval.keyword) need.push('no_retrieval')
+  if (!c.identity.persistent) need.push('no_identity')
+  if (c.provider.extract === 'unavailable') need.push('no_provider')
+  if (c.evaluation.threeState === 'unavailable') need.push('no_evaluation')
+  const got = [...d.health.degradedReasons]
+  return { need, got, same: JSON.stringify(need) === JSON.stringify(got), degradedMatches: d.health.degraded === (need.length > 0), ok: JSON.stringify(need) === JSON.stringify(got) && d.health.degraded === (need.length > 0) }
+})
+
+// T-06 health 不得含无依据的 ok 字段（契约 §2.4 否认"当下正常"）
+T('T-06 health 不含 ok 字段', () => {
+  const h = describe().health
+  return { hasOk: 'ok' in h, ok: !('ok' in h) }
+})
+
+// T-07 返回值深冻结
+T('T-07 返回值深冻结，外部改写无效（严格模式下抛错）', () => {
+  const d = describe()
+  let threw = false
+  try { d.capabilities.storage.read = true } catch { threw = true }
+  return { frozen: Object.isFrozen(d) && Object.isFrozen(d.capabilities) && Object.isFrozen(d.capabilities.storage), readStill: d.capabilities.storage.read, threw, ok: Object.isFrozen(d) && d.capabilities.storage.read === false }
+})
+
+// T-08 runtime 不与入参共享引用
+T('T-08 runtime.provider 与入参隔离（改写入参不影响返回值）', () => {
+  const input = { runtimeInput: { provider: { id: 'p1', model: 'm1' } } }
+  const d = describe(input)
+  input.runtimeInput.provider.id = 'HIJACKED'
+  return { seen: d.runtime.provider.id, ok: d.runtime.provider.id === 'p1' }
+})
+
+// T-09 runtime 未传时为 null；传入后如实回显
+T('T-09 runtime 回显规则', () => {
+  const e = describe().runtime
+  const f = describe({ runtimeInput: { dbPath: '/tmp/x.db', schemaVersion: 7 } }).runtime
+  return { e1: e.dbPath, e2: e.schemaVersion, e3: e.provider, f1: f.dbPath, f2: f.schemaVersion,
+    ok: e.dbPath === null && e.schemaVersion === null && e.provider === null && f.dbPath === '/tmp/x.db' && f.schemaVersion === 7 }
+})
+
+// T-10 package main 指向本入口，且经 package 解析（不是直接读文件）
+T('T-10 main 指向 core/mindcore/index.js，且 require("./") 可解析到它', () => {
+  const pkg = require_('../package.json')
+  let viaPkg = null
+  try { viaPkg = require_.resolve('../') } catch { /* 忽略 */ }
+  return { main: pkg.main, resolved: viaPkg, ok: pkg.main === 'core/mindcore/index.js' && typeof viaPkg === 'string' && viaPkg.endsWith('mindcore' + require_('node:path').sep + 'index.js') }
+})
+
+// T-11 仓库根不得存在 index.js（契约 §1 禁止项）
+T('T-11 仓库根无 index.js', () => {
+  let exists = false
+  try { require_.resolve('../index.js'); exists = true } catch { exists = false }
+  return { exists, ok: exists === false }
+})
+
+
+// T-13 版本常量一致
+T('T-13 版本常量与 describe 一致', () => {
+  const d = describe()
+  return { v: d.coreVersion, iv: d.interfaceVersion, ok: d.coreVersion === CORE_VERSION && d.interfaceVersion === INTERFACE_VERSION }
+})
+
+
+// T-14 静态扫描：入口源码不得出现隐式读取（process / fs / Date / random / fetch / require）
+T('T-14 源码静态扫描：入口不含隐式读取符号（MC-1）', () => {
+  const src = require_('node:fs').readFileSync(new URL('../core/mindcore/index.js', import.meta.url), 'utf8')
+  const bad = []
+  for (const pat of [/process\./, /require\s*\(/, /fs\./, /\bDate\b/, /Math\.random/, /fetch\s*\(/, /performance\./, /\bhrtime\b/]) {
+    if (pat.test(src)) bad.push(String(pat))
+  }
+  return { bad, ok: bad.length === 0 }
+})
+
+// T-15 运行时探针：把 globalThis.process 换成"读即抛"，describe() 不得触碰
+T('T-15 运行时探针：process 被替换为抛错 Proxy 后 describe() 仍可调用（MC-1）', () => {
+  const saved = globalThis.process
+  let touched = 0
+  const guard = new Proxy({}, {
+    get(_t, k) { touched += 1; throw new Error('touched:process.' + String(k)) },
+    has() { touched += 1; throw new Error('touched:process(has)') },
+  })
+  try {
+    globalThis.process = guard
+    const a = JSON.stringify(describe())
+    const b = JSON.stringify(describe())
+    return { identical: a === b, touched, ok: a === b && touched === 0 }
+  } catch (e) {
+    globalThis.process = saved
+    return { touched, error: String(e && e.message), ok: false }
+  } finally {
+    globalThis.process = saved
+  }
+})
+
+// T-16 导入前观测（子进程）：先装 Proxy 再首次导入，覆盖"导入期"与"调用期"两个阶段（MC-1）
+T('T-16 子进程内导入前安装观测：导入期与调用期均不得读 process', () => {
+  const cp = require_('node:child_process')
+  const { pathToFileURL } = require_('node:url')
+  const entry = pathToFileURL(require_('node:path').resolve('core/mindcore/index.js')).href
+  const probe = [
+    "const keys = new Set(['pid','env','cwd','argv','version','versions','platform','arch']);",
+    'const original = globalThis.process;',
+    'let touched = 0; const hit = [];',
+    'globalThis.process = new Proxy(original, { get(t, k) { if (keys.has(k)) { touched++; hit.push(String(k)); throw new Error("blocked:" + String(k)); } return Reflect.get(t, k); } });',
+    'let stage = "import", err = null;',
+    'try {',
+    '  const m = await import(' + JSON.stringify('__ENTRY__') + ');',
+    '  stage = "call";',
+    '  m.describe(); m.describe();',
+    '} catch (e) { err = String(e && e.message); }',
+    'finally { globalThis.process = original; }',
+    'console.log(JSON.stringify({ stage, touched, hit, err }));',
+  ].join('\n').replace('__ENTRY__', entry)
+  let out = ''
+  try {
+    out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', probe], { encoding: 'utf8' })
+  } catch (e) {
+    return { spawnFailed: String(e.message).slice(0, 80), ok: false }
+  }
+  let r = {}
+  try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { badJson: out.slice(0, 80), ok: false } }
+  return { stage: r.stage, touched: r.touched, hit: r.hit, err: r.err, ok: r.touched === 0 && r.err === null }
+})
+
+let failed = 0
+console.log('\nMind Core 最小切片自测（入口 / describe）\n')
+for (const c of cases) {
+  const r = c.fn()
+  const ok = r.ok === c.want
+  if (!ok) failed += 1
+  const detail = Object.entries(r).filter(([k]) => k !== 'ok').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
+  console.log(`${ok ? '✅' : '❌'} ${c.n}\n     ${detail}`)
+}
+console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
+process.exit(failed ? 1 : 0)
