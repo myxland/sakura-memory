@@ -298,15 +298,13 @@ T('N-6d D1 判别式：resumed/markedFailed/stillPending 必须构成分区（li
   return { r, inDb, partition, ok: partition && r.stillPending === inDb }
 })
 
-T('N-6e D2 判别式：有业务结果但无 audit → 抛错，不得静默标记失败', () => {
+T('N-6e D2 判别式：有业务结果但无 audit → 该行记失败、保持 pending，其余行不受影响', () => {
   const db = mk()
   beginOperation(db, { operationId: 'x', at: '2026-11-13T00:00:00Z' })
-  let code = null
-  try {
-    recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), hasBusinessResult: () => true })
-  } catch (e) { code = e.code }
+  const r = recoverPending(db, { olderThanMs: 1000, now: () => Date.parse('2026-11-13T01:00:00Z'), hasBusinessResult: () => true })
   const row = db.prepare("SELECT status FROM operation_keys WHERE operation_id='x'").get()
-  return { code, rowStatus: row.status, ok: code === 'E_IDEMPOTENCY_AUDIT_REQUIRED' && row.status === 'pending' }
+  const f = r.failures[0]
+  return { rowStatus: row.status, code: f?.code, scope: f?.scopeType, ok: row.status === 'pending' && f?.code === 'E_IDEMPOTENCY_AUDIT_REQUIRED' && f?.scopeType === 'global' }
 })
 
 T('N-6f D3 判别式：olderThanMs 负值/NaN 必须报 E_IDEMPOTENCY_WINDOW', () => {

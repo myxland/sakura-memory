@@ -240,15 +240,15 @@ export function recoverPending(db, options = {}) {
           audit.append(tx, { action: 'mc:integrity_violation', payload: `operation=${r.operation_id};error_code=atomicity_violation`, at: at ?? new Date().toISOString() })
         }
       }, { budgetMs: remaining })
-      markedFailed.push(r.operation_id)
-      if (hasResult) needsReview.push(r.operation_id)
+      markedFailed.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id })
+      if (hasResult) needsReview.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id })
     } catch (e) {
       const code = e && e.code
-      // 只有**行级**失败才记入 failures；其余（存储层、审计缺失、回调编程错误）一律上抛。
-      // 这里按"是否行级"判定，而不是枚举存储层 code（N2）。
+      // 行级失败（含"有业务结果但缺 audit"）只影响本行，逐行隔离；其余一律上抛（N2）
       const rowLevel = code === 'E_IDEMPOTENCY_NOT_FOUND' || code === 'E_IDEMPOTENCY_TERMINAL'
+        || code === 'E_IDEMPOTENCY_AUDIT_REQUIRED'
       if (!rowLevel) throw e
-      // N3：行级失败保留 message，便于定位
+      // N3：行级失败保留 message，便于定位；②-b：带上 scope
       failures.push({ scopeType: key.scopeType, scopeId: key.scopeId, operationId: r.operation_id, code, message: String(e && e.message).slice(0, 200) })
     }
   }
@@ -261,7 +261,18 @@ export function recoverPending(db, options = {}) {
     stillPending,
     needsReview,
     failures,
+    processed: markedFailed,
   }
 }
 
-export default Object.freeze({ beginOperation, completeOperation, runIdempotent, recoverPending, pendingWithResultNeedsReview, inspect, IdempotencyError, STATUSES, TERMINAL, GLOBAL_SCOPE })
+/** ②-b：人工核查的可查询依据（落库在 operation_keys.error_code） */
+export function listNeedsReview(db, options = {}) {
+  const { limit = 100 } = options
+  return q(db).all(
+    `SELECT scope_type, scope_id, operation_id, error_code, updated_at FROM operation_keys
+      WHERE status = 'failed' AND error_code = 'atomicity_violation'
+      ORDER BY updated_at ASC LIMIT ?`, limit,
+  ).map((r) => ({ scopeType: r.scope_type, scopeId: r.scope_id, operationId: r.operation_id, errorCode: r.error_code, updatedAt: r.updated_at }))
+}
+
+export default Object.freeze({ beginOperation, completeOperation, runIdempotent, recoverPending, listNeedsReview, pendingWithResultNeedsReview, inspect, IdempotencyError, STATUSES, TERMINAL, GLOBAL_SCOPE })

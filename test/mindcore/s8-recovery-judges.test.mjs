@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs'
 import { openDatabase, withTx } from '../../core/mindcore/dal.js'
-import { beginOperation, recoverPending } from '../../core/mindcore/idempotency.js'
+import { beginOperation, recoverPending, listNeedsReview } from '../../core/mindcore/idempotency.js'
 import * as audit from '../../core/mindcore/audit.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
@@ -143,6 +143,43 @@ T('N6b BUSY 下 3 行整批耗时必须受单一预算约束（< 2×budget）', 
   try { recoverPending(busyDb, { olderThanMs: 1, audit, budgetMs: 300 }) } catch (e) { thrown = e.code }
   const wallMs = Date.now() - started
   return { thrown, wallMs, ok: thrown === 'E_TX_BUSY_BUDGET' && wallMs < 600 }
+})
+
+// ── ②-a：审计缺失只影响该行，不得中断整批 ──
+T('②-a 某行缺 audit 不得中断整批，其余行照常恢复', () => {
+  const db = mk()
+  for (const id of ['a', 'b', 'c']) beginOperation(db, { operationId: id, at: at(0) })
+  const r = recoverPending(db, {
+    olderThanMs: 1, now: () => T0 + 10000,
+    // 只有 a 有业务结果但没有 audit
+    hasBusinessResult: (k) => k.operationId === 'a',
+  })
+  const rows = db.prepare('SELECT operation_id, status, error_code FROM operation_keys ORDER BY operation_id').all()
+  const byId = Object.fromEntries(rows.map((x) => [x.operation_id, x.status]))
+  return { markedFailed: r.markedFailed, failures: r.failures.map((f) => f.operationId), byId,
+    ok: byId.a === 'pending' && byId.b === 'failed' && byId.c === 'failed' && r.failures.length === 1 && r.failures[0].operationId === 'a' }
+})
+
+// ── ②-b：返回值必须带 scope，且人工核查可从库里查回 ──
+T('②-b failures/needsReview 带 scope，且 listNeedsReview 能查回落库行', () => {
+  const db = mk()
+  beginOperation(db, { scopeType: 'project', scopeId: 'P1', operationId: 'same', at: at(0) })
+  beginOperation(db, { scopeType: 'project', scopeId: 'P2', operationId: 'same', at: at(0) })
+  let first = true
+  const r = recoverPending(db, {
+    olderThanMs: 1, now: () => T0 + 10000, audit,
+    hasBusinessResult: (k) => {
+      if (first) { first = false; db.prepare("DELETE FROM operation_keys WHERE scope_id='P2'").run() }
+      return k.scopeId === 'P1'
+    },
+  })
+  const [f] = r.failures
+  const persisted = listNeedsReview(db)
+  return { markedFailed: r.markedFailed, failureScope: f && `${f.scopeType}/${f.scopeId}/${f.operationId}`, failureCode: f?.code,
+    needsReviewScopes: r.needsReview.map((n) => `${n.scopeType}/${n.scopeId}/${n.operationId}`),
+    persisted: persisted.map((p) => `${p.scopeType}/${p.scopeId}/${p.operationId}`),
+    ok: f !== undefined && f.scopeId === 'P2' && r.needsReview.length === 1 && r.needsReview[0].scopeId === 'P1'
+      && persisted.length === 1 && persisted[0].scopeId === 'P1' && persisted[0].errorCode === 'atomicity_violation' }
 })
 
 let failed = 0
