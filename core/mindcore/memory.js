@@ -58,12 +58,18 @@ export function detectSensitivity(text) {
   return 'normal'
 }
 
+/** 应用边界归一化：security.js 登记的 public 与 DDL 枚举不一致，统一折成 normal（allow） */
+export function normalizeSensitivity(value) {
+  const v = String(value ?? DEFAULT_SENSITIVITY)
+  return v === 'public' ? 'normal' : v
+}
+
 /** 本地治理规则：返回 {accept, reason}；不依赖模型自我判断 */
 export function governCandidate(candidate = {}) {
   const raw = String(candidate.text ?? '')
-  // N-5：按**码点**计数，并剔除全部零宽/方向/软连字符/控制字符后判定
-  const ZERO_WIDTH = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u180E\u0000-\u001F]/g
-  const visible = raw.replace(ZERO_WIDTH, '').trim()
+  // N-5/D-7：剔除全部不可见字符（零宽、方向、软连字符、变体选择符、填充符、tag chars）
+  const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF\u00AD\u180E\u3164\u0000-\u001F\u{E0000}-\u{E007F}]/gu
+  const visible = raw.replace(INVISIBLE, '').trim()
   const codePoints = [...visible].length
   if (codePoints < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
   if (codePoints > MEMORY_MAX_CHARS) return { accept: false, reason: 'too_long' }
@@ -75,7 +81,7 @@ export function governCandidate(candidate = {}) {
 function memoryRow({ id, text, now, tags, operationId }) {
   const at = new Date(now).toISOString()
   // D1/N-2：档位只接受 security.js 登记值；未登记即报错（fail-closed，不静默降级）
-  const requested = tags?.sensitivity ?? DEFAULT_SENSITIVITY
+  const requested = normalizeSensitivity(tags?.sensitivity)
   const policy = deriveCloudPolicy(requested)
   if (policy === undefined) {
     throw new MemoryError('E_MEMORY_SENSITIVITY', `未登记的敏感度档位：${String(requested)}`)

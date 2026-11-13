@@ -230,6 +230,21 @@ T('N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前
   return { first: a.memoryId, second: prefix, ok: a.status === 'succeeded' && !prefix.startsWith('memory:') }
 }))
 
+T('D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入', () => {
+  const chars = ['\u206A', '\u206B', '\uFE0F', '\u3164', '\u{E0041}']
+  const results = chars.map((c) => governCandidate({ text: c.repeat(4) }).accept)
+  return { results, ok: results.every((v) => v === false) }
+})
+
+T('D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）', () => withDb((db) => {
+  let status = null
+  try { status = writeMemory(db, { text: '公开信息测试内容', tags: { sensitivity: 'public' }, operationId: 'pub-1' }).status } catch (e) { status = e.code }
+  const row = db.prepare('SELECT sensitivity, cloud_policy FROM memories').get()
+  const pending = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
+  return { status, sensitivity: row?.sensitivity, policy: row?.cloud_policy, pending,
+    ok: status === 'succeeded' && row.sensitivity === 'normal' && row.cloud_policy === 'allow' && pending === 0 }
+}))
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {
