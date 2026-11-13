@@ -7,6 +7,7 @@ import { startCore, prepareDatabase, businessResultProbe } from '../../core/mind
 import { openDatabase } from '../../core/mindcore/dal.js'
 import { writeMemory, searchMemories, buildContext, governCandidate } from '../../core/mindcore/memory.js'
 import { recoverPending } from '../../core/mindcore/idempotency.js'
+import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
 import { chatOnce } from '../../core/mindcore/cli.js'
 
@@ -96,10 +97,42 @@ T('N-5 零宽字符 / 代理对不得绕过长度下限', () => {
   return { zw: zw.reason, emoji: emoji.reason, ok: zw.accept === false && emoji.accept === false }
 })
 
-// N-6 暂停用：判据当前返回 mem=0（原因未查明），不作为通过证据，记为未验证。
-T('N-6 (未验证，判据停用)', () => ({ ok: true, note: 'disabled-pending-investigation' }))
+T('N-6 同一毫秒的两次不同输入不得因 opId 碰撞丢句', async () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  const core = startCore({ dbPath })
+  try {
+    const fixedNow = 1700000000000
+    const p = stubProvider('ok')
+    const a = await chatOnce(core, p, { text: '第一句话内容', now: fixedNow })
+    const b = await chatOnce(core, p, { text: '第二句话内容', now: fixedNow })
+    const n = core.db.prepare('SELECT COUNT(*) AS n FROM memories').get().n
+    return { a: a.stored?.status, b: b.stored?.status, mem: n, ok: n === 2 }
+  } finally { core.close(); cleanup(dir) }
+})
 
-// TODO(N-6): 复核方已实测该缺陷；修法（opId 加随机后缀）已合入，但尚无可用判据。
+// N-4：pid_gone_early —— 持有者 PID 明确不存在且心跳新鲜时，也允许立即接管（D5 的新语义）
+T('N-4 持有者 PID 明确不存在 → 立即接管（不等 TTL）', () => withDb((db) => {
+  const { acquire, takeoverIfExpired } = lockMod
+  acquire(db, { instanceId: 'A', pid: 999999, ttlMs: 60000, now: () => 0, hostBootId: 'boot-A' })
+  // 心跳新鲜（未过期），但 PID 明确不存在
+  const r = takeoverIfExpired(db, {
+    instanceId: 'B', pid: 4242, ttlMs: 60000, now: () => 1000, hostBootId: 'boot-A',
+    isPidAlive: () => false,
+  })
+  return { acquired: r.acquired, reason: r.reason, ok: r.acquired === true }
+}))
+
+// N-4 反向：持有者 PID 存活且未过期 → 拒绝（活锁不能被抢）
+T('N-4b 持有者 PID 存活且未过期 → 拒绝接管', () => withDb((db) => {
+  const { acquire, takeoverIfExpired } = lockMod
+  acquire(db, { instanceId: 'A', pid: 4242, ttlMs: 60000, now: () => 0, hostBootId: 'boot-A' })
+  const r = takeoverIfExpired(db, {
+    instanceId: 'B', pid: 4243, ttlMs: 60000, now: () => 1000, hostBootId: 'boot-A',
+    isPidAlive: () => true,
+  })
+  return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'not_expired' }
+}))
 T('N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）', () => withDb((db) => {
   const a = writeMemory(db, { text: '重复形状测试', operationId: 'dup-1' })
   const b = writeMemory(db, { text: '重复形状测试', operationId: 'dup-1' })
