@@ -71,8 +71,8 @@ export function normalizeSensitivity(value) {
 /** 本地治理规则：返回 {accept, reason}；不依赖模型自我判断 */
 export function governCandidate(candidate = {}) {
   const raw = String(candidate.text ?? '')
-  // N-5/D-7：剔除全部不可见字符（零宽、方向、软连字符、变体选择符、填充符、tag chars）
-  const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF\u00AD\u180E\u3164\u0000-\u001F\u{E0000}-\u{E007F}]/gu
+  // N-5/D-7/F-8：剔除全部不可见字符（零宽、方向、软连字符、变体选择符、填充符、tag、蒙古/藏文元音符等）
+  const INVISIBLE = /[\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\u00AD\uFFA0\u0000-\u001F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu
   const visible = raw.replace(INVISIBLE, '').trim()
   const codePoints = [...visible].length
   if (codePoints < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
