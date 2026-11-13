@@ -10,10 +10,11 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
+import { openDatabase } from '../../core/mindcore/dal.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
 const G = '0'.repeat(64)
-const mk = () => { const db = new DatabaseSync(':memory:'); db.exec(SCHEMA); return db }
+const mk = () => { const db = openDatabase(':memory:', { schemaSql: SCHEMA }); return db }
 
 const cases = []
 const T = (n, fn, want = true) => cases.push({ n, fn, want })
