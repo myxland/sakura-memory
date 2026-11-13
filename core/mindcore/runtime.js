@@ -206,12 +206,16 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
  * 改为查业务表：memories.operation_id 命中即说明业务已落地。
  */
 export function businessResultProbe(db) {
-  const byOp = db.prepare(`SELECT 1 AS hit FROM memories WHERE operation_id = ? LIMIT 1`)
+  // 限定 scope，并排除已删除行：否则 opId 跨 scope 撞号或已删记忆会被误判成"业务已落地"
+  const byOp = db.prepare(
+    `SELECT 1 AS hit FROM memories
+      WHERE operation_id = ? AND scope_type = ? AND status <> 'deleted' LIMIT 1`,
+  )
   const byRef = db.prepare(
     `SELECT result_ref FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
   )
   return (key) => {
-    if (byOp.get(key.operationId)) return true
+    if (byOp.get(key.operationId, key.scopeType)) return true
     const row = byRef.get(key.scopeType, key.scopeId, key.operationId)
     return Boolean(row && row.result_ref)
   }
@@ -253,13 +257,21 @@ export function startCore(options = {}) {
   }
 
   // 取得锁之后才恢复 pending（裁决：完成接管后再恢复）
-  const recovery = recoverPending(db, {
-    olderThanMs: recoveryWindowMs, now, audit,
-    hasBusinessResult: options.hasBusinessResult ?? businessResultProbe(db),
-  })
-  // D11：resumePending 作为"当前持有者能看到哪些 pending"的查询接口接到启动编排里
+  let recovery
   let resumeScanned = null
-  try { resumeScanned = resumePending(db, { instanceId: me }).resumed } catch { resumeScanned = null }
+  try {
+    recovery = recoverPending(db, {
+      olderThanMs: recoveryWindowMs, now, audit,
+      hasBusinessResult: options.hasBusinessResult ?? businessResultProbe(db),
+    })
+    // D11：resumePending 作为"当前持有者能看到哪些 pending"的查询接口接到启动编排里
+    try { resumeScanned = resumePending(db, { instanceId: me }).resumed } catch { resumeScanned = null }
+  } catch (e) {
+    // 启动失败必须清理：释放锁 + 关连接，否则同进程重试会撞 E_LOCK_HELD(not_expired)
+    try { release(db, { instanceId: me, now }) } catch { /* ignore */ }
+    try { db.close?.() } catch { /* ignore */ }
+    throw e
+  }
 
   return {
     db,
