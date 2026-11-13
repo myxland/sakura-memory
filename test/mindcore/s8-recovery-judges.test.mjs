@@ -196,17 +196,41 @@ T('X1 listNeedsReview 只返回需人工核查的行：含 atomicity_violation �
   return { rows, ok: rows.length === 2 && rows.includes('atomic:atomicity_violation') && rows.includes('noaudit:E_IDEMPOTENCY_AUDIT_REQUIRED') && !rows.some((r) => r.startsWith('crash:')) }
 })
 
-// ── J-3.2：慢回调不得侵蚀后续行的重试额度（契约 §3.2） ──
+// ── J-3.2：慢回调不得侵蚀后续行的重试额度（契约 §3.2） —— 必须注入真实 BUSY ──
 T('J-3.2 前一行回调很慢时，后一行遇锁竞争仍不得误报 E_TX_BUSY_BUDGET', () => {
   const db = mk()
   beginOperation(db, { operationId: 'slow', at: at(0) })
   beginOperation(db, { operationId: 'second', at: at(0) })
   let calls = 0
-  const r = recoverPending(db, {
-    olderThanMs: 1, now: () => T0 + 10000, audit, budgetMs: 200,
-    hasBusinessResult: () => { calls += 1; if (calls === 1) { const t = Date.now(); while (Date.now() - t < 300) {} } return false },
+  let busyUntil = 0
+  // 第一行回调烧 300ms，之后打开 80ms 的 BUSY 窗口，让第二行的 BEGIN 真的失败
+  const slowDb = new Proxy(db, {
+    get(t, k) {
+      if (k === 'exec') {
+        return (sql) => {
+          if (String(sql).trim().toUpperCase().startsWith('BEGIN') && Date.now() < busyUntil) {
+            throw new Error('SQLITE_BUSY: database is locked')
+          }
+          return t.exec(sql)
+        }
+      }
+      const v = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
   })
-  return { markedFailed: r.markedFailed, ok: r.markedFailed === 2 && r.failures.length === 0 }
+  const r = recoverPending(slowDb, {
+    olderThanMs: 1, now: () => T0 + 10000, audit, budgetMs: 200,
+    hasBusinessResult: () => {
+      calls += 1
+      if (calls === 1) {
+        const t = Date.now()
+        while (Date.now() - t < 300) { /* 模拟慢回调 */ }
+        busyUntil = Date.now() + 80          // 第二行的 BEGIN 落在 BUSY 窗口内
+      }
+      return false
+    },
+  })
+  return { markedFailed: r.markedFailed, failures: r.failures.length, ok: r.markedFailed === 2 && r.failures.length === 0 }
 })
 
 // ── R2/R4：listNeedsReview 必须按数值时间排序、且不泄漏内部排序键 ──
@@ -242,6 +266,19 @@ T('R7 budgetMs 非法值必须报 E_IDEMPOTENCY_BUDGET', () => {
     try { recoverPending(db, { olderThanMs: 1, budgetMs: v, now: () => T0 + 10000, audit }); return 'ok' } catch (e) { return e.code }
   })
   return { codes, ok: codes.every((c) => c === 'E_IDEMPOTENCY_BUDGET') }
+})
+
+// ── N-F：卡住行推进 updated_at 后不再饿死 limit 之后的行 ──
+T('N-F 卡住行推进 updated_at 后不再饿死 limit 之后的行', () => {
+  const db = mk()
+  beginOperation(db, { operationId: 'stuck', at: at(0) })
+  beginOperation(db, { operationId: 'healthy', at: at(1) })
+  // 第一次 limit=1：stuck 被标记并推进 updated_at
+  recoverPending(db, { olderThanMs: 1, limit: 1, now: () => T0 + 10000, hasBusinessResult: (k) => k.operationId === 'stuck' })
+  // 第二次 limit=1：healthy 必须被处理（不再被 stuck 占位）
+  const r2 = recoverPending(db, { olderThanMs: 1, limit: 1, now: () => T0 + 20000, audit, hasBusinessResult: () => false })
+  const healthy = db.prepare("SELECT status FROM operation_keys WHERE operation_id='healthy'").get().status
+  return { r2Marked: r2.markedFailed, healthy, ok: r2.markedFailed === 1 && healthy === 'failed' }
 })
 
 let failed = 0

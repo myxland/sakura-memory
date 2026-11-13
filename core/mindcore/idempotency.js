@@ -249,9 +249,10 @@ export function recoverPending(db, options = {}) {
       // 复核缺陷 3：缺审计而卡住的行必须可被 listNeedsReview 查回，否则人工核查无从下手
       if (code === 'E_IDEMPOTENCY_AUDIT_REQUIRED') {
         try {
+          // 同时推进 updated_at：否则该行永远是最旧的，会永久占住 limit 前排饿死后续行（N-F）
           q(db).run(
-            `UPDATE operation_keys SET error_code = ? WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
-            'E_IDEMPOTENCY_AUDIT_REQUIRED', key.scopeType, key.scopeId, key.operationId,
+            `UPDATE operation_keys SET error_code = ?, updated_at = ? WHERE scope_type=? AND scope_id=? AND operation_id=? AND status='pending'`,
+            'E_IDEMPOTENCY_AUDIT_REQUIRED', new Date().toISOString(), key.scopeType, key.scopeId, key.operationId,
           )
         } catch { /* 标记失败不得掩盖原始失败 */ }
       }
