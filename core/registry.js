@@ -161,6 +161,8 @@ export const COLUMN_EXTRA_OWN = [
 export const TABLE_LEDGER = [
 
   // §8.2 LEARN 的运行时留痕（文档未在 §4.3 建表 → 文档外表，登记在此）
+  // Mind Core 1A · D1（L2 授权批）：幂等键表，结构见 core/schema.sql 末尾 D1 段
+  { name: 'operation_keys', logical: false, mvp: false, docRef: '1A契约§1.2', reason: '幂等键：scope + operation_id 唯一；status 四态（pending/succeeded/rejected/failed）；succeeded 必须带非空 result_ref' },
   { name: 'learnings', logical: false, mvp: false, docRef: '§8.2', reason: '提交版本 + diff 的留痕（§8.2「提交（版本+diff）」）' },
   { name: 'learning_observations', logical: false, mvp: false, docRef: '§8.2', reason: '观察期 7 天的逐次判定（before/after/verdict）' },
   { name: 'learning_rollbacks', logical: false, mvp: false, docRef: '§8.2', reason: '回滚留痕：候选/证据/diff/判据数值（§8.2 失败留痕）' },
@@ -216,7 +218,7 @@ export const TABLE_LEDGER = [
 ]
 
 /** 文档外新增的表（必须显式声明回写状态） */
-export const EXTRA_TABLES = ['memory_events', 'outbox', 'learnings', 'learning_observations', 'learning_rollbacks', 'stumbles', 'memory_embeddings']
+export const EXTRA_TABLES = ['memory_events', 'outbox', 'learnings', 'learning_observations', 'learning_rollbacks', 'stumbles', 'memory_embeddings', 'operation_keys']
 
 /** 台账卫生：这套登记本身是否自洽（缺字段 / 重复 / 互相矛盾） */
 /**

@@ -666,3 +666,26 @@ WHEN NEW.status = 'deleted'
 BEGIN
   SELECT RAISE(ABORT, 'MIND_DELETED_REQUIRES_JOB: deleted 必须经由 deletion_jobs');
 END;
+
+-- ═══════════════════════════════════════════════════════════════
+-- Mind Core 1A · D1–D4（L2 授权批，仅此四项）
+--   D1 operation_keys 表；D2 索引；
+--   D3/D4 memories 两个状态列（默认 'unknown'，**不得**回填为 pending）
+-- ═══════════════════════════════════════════════════════════════
+CREATE TABLE IF NOT EXISTS operation_keys (
+  scope_type   TEXT NOT NULL,
+  scope_id     TEXT NOT NULL,                 -- 全局作用域用 '__global__'，禁止真 NULL
+  operation_id TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
+  result_ref   TEXT,
+  error_code   TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (scope_type, scope_id, operation_id),
+  CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))
+);
+
+CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at);
+
+ALTER TABLE memories ADD COLUMN extraction_status TEXT NOT NULL DEFAULT 'unknown';
+ALTER TABLE memories ADD COLUMN evaluation_status TEXT NOT NULL DEFAULT 'unknown';
