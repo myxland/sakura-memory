@@ -255,8 +255,17 @@ function runProbe(inject) {
     let r
     try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { kind: 'infra', why: 'unparsable' } }
     if (!r || r.probeWorks !== true) return { kind: 'infra', why: 'probe_not_effective', r }
-    const hit = (r.blocked && r.blocked.length > 0) || (r.deferred && r.deferred.length > 0) || r.err !== null
-    return hit ? { kind: 'caught', r } : { kind: 'pass', r }
+    // caught 必须有**与预期相符的拦截证据**（敏感键被拦 或 延迟窗口内记录了 blocked:）
+    // 仅有 err（普通异常、语法错误、加载失败）不算检出
+    const blockedEv = Array.isArray(r.blocked) ? r.blocked : []
+    const deferredEv = Array.isArray(r.deferred) ? r.deferred : []
+    const evidence = blockedEv.includes('pid') || deferredEv.some((m) => String(m).includes('blocked:pid'))
+    if (!evidence) {
+      return r.err !== null
+        ? { kind: 'entry_error', why: String(r.err).slice(0, 60), r }   // 入口自身坏了，不是"检出"
+        : { kind: 'pass', r }
+    }
+    return { kind: 'caught', r }
   } finally {
     try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* 清理失败不掩盖结果 */ }
   }
@@ -295,15 +304,29 @@ T('T-19 探针失效时报 infra（不把失效当检出）', () => {
       'const SENSITIVE = new Set([', 'const SENSITIVE = new Set([]) || new Set([')
     let out = ''
     try { out = cp.execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 }) }
-    catch (e) { return { kind: 'infra', why: 'spawn', ok: true } }
+    catch (e) { return { kind: 'infra', why: 'spawn: ' + String(e.message).slice(0, 40), ok: false } }   // 执行故障 → 本用例失败
     let r = {}
-    try { r = JSON.parse(out.trim().split('\n').pop()) } catch { return { kind: 'infra', why: 'unparsable', ok: true } }
+    try { r = JSON.parse(out.trim().split('\n').pop()) }
+    catch { return { kind: 'infra', why: 'unparsable', ok: false } }                                      // 输出不可解析 → 本用例失败
     const isInfra = r.probeWorks !== true
     return { probeWorks: r.probeWorks, classified: isInfra ? 'infra' : 'wrong', ok: isInfra }
   } finally {
     try { require_('node:fs').rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
   }
 })
+
+// T-20 反例回归：入口自身损坏（普通异常 / 语法错误）**不得**被算作检出
+const MC1_FALSE_POSITIVE = [
+  ['普通异常', 'throw new Error("unrelated");\n'],
+  ['语法错误', 'const = ;\n'],
+]
+for (const [name, head] of MC1_FALSE_POSITIVE) {
+  T(`T-20 反例：${name} 不得被分类为 caught`, () => {
+    const res = runProbe({ head, field: '' })
+    const wrongly = res.kind === 'caught'
+    return { kind: res.kind, why: res.why, blocked: res.r?.blocked, wronglyCaught: wrongly, ok: wrongly === false }
+  })
+}
 
 let failed = 0
 console.log('\nMind Core 最小切片自测（入口 / describe）\n')
