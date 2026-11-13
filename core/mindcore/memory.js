@@ -12,6 +12,13 @@ export const MEMORY_MIN_CHARS = 4
 export const MEMORY_MAX_CHARS = 4000
 export const DEFAULT_SENSITIVITY = 'normal'
 export const DEFAULT_CLOUD_POLICY = 'allow'
+/** 敏感度 → 云策略：deny 不进 prompt；redact 脱敏后进 */
+export const CLOUD_POLICY_BY_SENSITIVITY = Object.freeze({
+  normal: 'allow',
+  private: 'redact',
+  sensitive: 'redact',
+  restricted: 'deny',
+})
 
 export class MemoryError extends Error {
   constructor(code, message, extra = {}) {
@@ -34,6 +41,9 @@ export function governCandidate(candidate = {}) {
 
 function memoryRow({ id, text, now, tags }) {
   const at = new Date(now).toISOString()
+  // D1：敏感度必须**落库**并据此派生云策略（此前一律写 normal/allow）
+  const sensitivity = Object.prototype.hasOwnProperty.call(CLOUD_POLICY_BY_SENSITIVITY, tags?.sensitivity)
+    ? tags.sensitivity : DEFAULT_SENSITIVITY
   return {
     id,
     memory_type: 'semantic',
@@ -44,7 +54,9 @@ function memoryRow({ id, text, now, tags }) {
     origin: 'heard',
     confidence: 0.8, importance: 0.6,
     s_strength: 1, memory_strength: 0.8, r_strength: 0.8,
-    status: 'active', sensitivity: DEFAULT_SENSITIVITY, cloud_policy: DEFAULT_CLOUD_POLICY,
+    status: 'active',
+    sensitivity,
+    cloud_policy: CLOUD_POLICY_BY_SENSITIVITY[sensitivity],
     scope_type: tags?.scopeType ?? 'global',
     occurred_at: at, created_at: at, updated_at: at,
   }
@@ -126,7 +138,7 @@ export function searchMemories(db, options = {}) {
   const params = tokens.flatMap((t) => [like(t), like(t)])
   return db.prepare(
     `SELECT id, gist, detail, updated_at FROM memories
-      WHERE status='active' AND (${clause})
+      WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny' AND (${clause})
       ORDER BY updated_at DESC LIMIT ?`,
   ).all(...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, updatedAt: r.updated_at }))
 }

@@ -64,7 +64,7 @@ export async function runCli(argv = [], deps = {}) {
   const [command = 'status', ...rest] = argv
 
   if (command === 'init') {
-    const core = startCore({ dbPath, now, hasBusinessResult: () => false })
+    const core = startCore({ dbPath, now })
     const info = { dbPath, schemaVersion: core.schema.version, identity: core.identity.instanceId, backup: core.schema.backupPath }
     core.close()
     stdout(`initialised ${JSON.stringify(info)}`)

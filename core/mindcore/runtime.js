@@ -118,6 +118,20 @@ export function prepareDatabase({ dbPath, schemaPath = 'core/schema.sql', now = 
 }
 
 /**
+ * 默认"业务结果"探测：以 operation_keys.result_ref 为准（有引用即视为业务已落地）。
+ * 调用方不得用 `() => false` 冒充——那会把 atomicity_violation 错判成 crash_recovery。
+ */
+export function businessResultProbe(db) {
+  const stmt = db.prepare(
+    `SELECT result_ref FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
+  )
+  return (key) => {
+    const row = stmt.get(key.scopeType, key.scopeId, key.operationId)
+    return Boolean(row && row.result_ref)
+  }
+}
+
+/**
  * 启动一个可用的 Mind Core 实例。
  * 顺序：迁移 → 身份 → 独占锁 → 恢复 pending → 就绪
  */
@@ -153,7 +167,8 @@ export function startCore(options = {}) {
 
   // 取得锁之后才恢复 pending（裁决：完成接管后再恢复）
   const recovery = recoverPending(db, {
-    olderThanMs: recoveryWindowMs, now, audit, hasBusinessResult: options.hasBusinessResult ?? (() => false),
+    olderThanMs: recoveryWindowMs, now, audit,
+    hasBusinessResult: options.hasBusinessResult ?? businessResultProbe(db),
   })
 
   return {
