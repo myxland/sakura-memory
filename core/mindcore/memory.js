@@ -26,13 +26,35 @@ export class MemoryError extends Error {
   }
 }
 
-/** 敏感内容启发式：命中即按 personal 处理（redact），宁可多脱敏 */
+/** 敏感内容启发式：先做归一化（全角→半角、去分隔符），再多形态识别；宁可多脱敏 */
 export function detectSensitivity(text) {
-  const s = String(text ?? '')
-  if (/\b\d{17}[\dXx]\b/.test(s)) return 'personal'                 // 身份证
-  if (/(住址|地址|住在|家住)/.test(s)) return 'personal'
-  if (/\b1[3-9]\d{9}\b/.test(s)) return 'personal'                  // 手机号
-  if (/(银行卡|卡号|密码|password|api[_-]?key)/i.test(s)) return 'restricted'
+  const raw = String(text ?? '')
+  // NFKC 把全角数字/字母折成半角，再去掉数字串里的空格/-/./_
+  const norm = raw.normalize('NFKC')
+  const digits = norm.replace(/[\s\-._]/g, '')
+
+  // 凭据：字面词 + 常见密钥形态（sk-、token=、Bearer …）
+  if (/(api[\s_-]?key|access[\s_-]?key|secret|password|passwd|token|credential|密钥|口令|密码)/i.test(norm)) return 'restricted'
+  if (/\b(sk|pk|ghp|xox[baprs])[-_][A-Za-z0-9._-]{8,}/i.test(norm)) return 'restricted'
+  if (/\bBearer\s+[A-Za-z0-9._-]{10,}/i.test(norm)) return 'restricted'
+
+  // 身份证：15 位 / 18 位（含 X），允许带空格与分隔符，允许前缀字母（工号G…）
+  if (/[0-9]{17}[0-9Xx]/.test(digits)) return 'personal'
+  if (/(?<![0-9])[0-9]{15}(?![0-9])/.test(digits)) return 'personal'
+
+  // 银行卡：16–19 位
+  if (/(?<![0-9])[0-9]{16,19}(?![0-9])/.test(digits)) return 'personal'
+
+  // 手机号：可带 +86 / 分隔符
+  if (/(?:\+?86)?1[3-9][0-9]{9}/.test(digits)) return 'personal'
+
+  // 邮箱
+  if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(norm)) return 'personal'
+
+  // 住址 / 姓名+地址
+  if (/(住址|地址|住在|家住|家在|门牌|小区|号楼|单元|室)/.test(norm)) return 'personal'
+  if (/(我叫|姓名|名字是)/.test(norm) && /(省|市|区|县|路|街|号)/.test(norm)) return 'personal'
+
   return 'normal'
 }
 

@@ -181,6 +181,48 @@ T('N-4b 持有者 PID 存活且未过期 → 拒绝接管', () => withDb((db) =>
   })
   return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'not_expired' }
 }))
+T('D-1 敏感度检测必须覆盖多种形态（不得有任何一条以 normal 落库或出网）', async () => {
+  const samples = [
+    '我的身份证 110101 1990 0101 1234',
+    '１１０１０１１９９００１０１１２３４',
+    '工号G110101199001011234',
+    '我的邮箱是 zhangsan.test@example.com',
+    '6222021234567890 是我的工资卡',
+    '我的 API key 是 sk-live-abcdef123456',
+    '我叫张伟，家在北京市海淀区中关村大街1号',
+    '136-1234-5678',
+    '+8613612345678',
+    '6222-0212-3456-7890',
+  ]
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  const core = startCore({ dbPath })
+  try {
+    const p = stubProvider('ok')
+    for (const [i, s] of samples.entries()) {
+      await chatOnce(core, p, { text: s, now: 1700000000000 + i })
+    }
+    const rows = core.db.prepare('SELECT detail, sensitivity, cloud_policy FROM memories').all()
+    const leaks = rows.filter((r) => r.cloud_policy === 'allow').map((r) => r.detail.slice(0, 24))
+    // 再问一句，检查拼进 system 的内容
+    const p2 = stubProvider('ok')
+    await chatOnce(core, p2, { text: '我刚才说了什么', now: 1700000009999 })
+    const system = p2.calls[0][0].content
+    const leaked = samples.filter((s) => system.includes(s.slice(0, 8)))
+    return { allowRows: leaks, systemLeaked: leaked,
+      ok: leaks.length === 0 && leaked.length === 0 }
+  } finally { core.close(); cleanup(dir) }
+})
+
+T('D-4 businessResultProbe 不得跨 scope_id 误命中', () => withDb((db) => {
+  const probe = businessResultProbe(db)
+  // 记忆写在 user scope；用一个不同 scope_id 的 key 探测，不得判为"业务已落地"
+  writeMemory(db, { text: '某 scope 的业务行内容', operationId: 'op-q', tags: { scopeType: 'user' } })
+  const crossScope = probe({ scopeType: 'user', scopeId: 'u1', operationId: 'op-q' })
+  const noBiz = probe({ scopeType: 'user', scopeId: 'u1', operationId: 'op-none' })
+  return { crossScope, noBiz, ok: crossScope === false && noBiz === false }
+}))
+
 T('N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）', () => withDb((db) => {
   const a = writeMemory(db, { text: '重复形状测试', operationId: 'dup-1' })
   const b = writeMemory(db, { text: '重复形状测试', operationId: 'dup-1' })

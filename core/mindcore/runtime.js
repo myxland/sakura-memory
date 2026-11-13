@@ -215,7 +215,9 @@ export function businessResultProbe(db) {
     `SELECT result_ref FROM operation_keys WHERE scope_type=? AND scope_id=? AND operation_id=?`,
   )
   return (key) => {
-    if (byOp.get(key.operationId, key.scopeType)) return true
+    // 只有在 global scope 下，operation_id 才足以定位业务行；其它 scope 缺少 scope_id 关联，
+    // 用 result_ref 判定，避免跨 scope_id 误命中（D-4）
+    if (key.scopeType === 'global' && byOp.get(key.operationId, key.scopeType)) return true
     const row = byRef.get(key.scopeType, key.scopeId, key.operationId)
     return Boolean(row && row.result_ref)
   }
