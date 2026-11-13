@@ -28,11 +28,14 @@ export class MemoryError extends Error {
 
 /** 本地治理规则：返回 {accept, reason}；不依赖模型自我判断 */
 export function governCandidate(candidate = {}) {
-  const text = String(candidate.text ?? '').trim()
-  if (text.length < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
-  if (text.length > MEMORY_MAX_CHARS) return { accept: false, reason: 'too_long' }
-  if (candidate.sensitivity === 'secret') return { accept: false, reason: 'sensitive' }
-  if (/\b(api[_-]?key|password|secret)\b\s*[:=]/i.test(text)) return { accept: false, reason: 'contains_credential' }
+  const raw = String(candidate.text ?? '')
+  // N-5：按**码点**计数，并剔除零宽/控制字符后判定（否则 4 个 U+200B 或 2 个 emoji 能绕过下限）
+  const visible = raw.replace(/[\u200B-\u200D\uFEFF\u0000-\u001F]/g, '').trim()
+  const codePoints = [...visible].length
+  if (codePoints < MEMORY_MIN_CHARS) return { accept: false, reason: 'too_short' }
+  if (codePoints > MEMORY_MAX_CHARS) return { accept: false, reason: 'too_long' }
+  if (candidate.sensitivity === 'restricted') return { accept: false, reason: 'sensitive' }
+  if (/\b(api[_-]?key|password|secret)\b\s*[:=]/i.test(visible)) return { accept: false, reason: 'contains_credential' }
   return { accept: true, reason: 'ok' }
 }
 
@@ -112,7 +115,7 @@ export function writeMemory(db, options = {}) {
     return memoryId
   })
   if (out.status === 'succeeded') return { status: 'succeeded', memoryId, auditId: out.auditId }
-  return { status: out.status, memoryId: out.row?.result_ref ?? null }
+  const ref = out.row?.result_ref ?? null; return { status: out.status, memoryId: ref ? String(ref).replace(/^memory:/, '') : null }
 }
 
 /** 治理拒绝：写一条 rejected 终态（不写业务数据），保持幂等语义 */

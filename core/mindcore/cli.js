@@ -4,6 +4,7 @@
  * 闭环：检索长期记忆 → 拼上下文 → 调在线模型 → 本地治理决定是否落记忆 → 返回答复
  * CLI：init / status / recall / chat / quit
  */
+import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
 import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
@@ -52,7 +53,9 @@ export async function chatOnce(core, provider, options = {}) {
       } else if (findDuplicate(core.db, `用户说：${raw}`)) {
         stored = { status: 'skipped_duplicate' }
       } else {
-        stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: operationId ?? `chat-${now}`, now })
+        // N-6：opId 不能只靠毫秒 —— 同一毫秒内两句不同输入会互相判重而丢句
+        const opId = operationId ?? `chat-${now}-${randomUUID().slice(0, 8)}`
+        stored = writeMemory(core.db, { text: `用户说：${raw}`, operationId: opId, now })
       }
     } catch (e) {
       // D10：对外给域码，原始 sqlite 码只放在 cause 语义里
