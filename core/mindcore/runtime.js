@@ -133,6 +133,25 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
   return { mode: 'upgrade', added }
 }
 
+/** 校验结构形状；返回缺失项清单（不抛错，调用方决定如何处置） */
+export function validateSchema(db) {
+  const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
+  const requiredCols = {
+    memories: ['id', 'memory_type', 'gist', 'detail', 'status', 'sensitivity', 'cloud_policy',
+      'extraction_status', 'evaluation_status', 'operation_id'],
+    operation_keys: ['scope_type', 'scope_id', 'operation_id', 'status', 'result_ref', 'error_code', 'created_at', 'updated_at'],
+    audit_logs: ['id', 'at', 'action', 'target_type', 'target_id', 'actor', 'detail', 'prev_hash', 'hash'],
+    state_kv: ['k', 'v', 'updated_at'],
+  }
+  const missingTables = requiredTables.filter((t) => !tableExists(db, t))
+  const missingCols = []
+  for (const [table, cols] of Object.entries(requiredCols)) {
+    if (!tableExists(db, table)) continue
+    for (const col of cols) if (!columnExists(db, table, col)) missingCols.push(`${table}.${col}`)
+  }
+  return { missingTables, missingCols, ok: missingTables.length === 0 && missingCols.length === 0 }
+}
+
 /**
  * 初始化或迁移数据库。失败时抛 RuntimeError，调用方必须阻断业务启动。
  */
@@ -169,23 +188,9 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
         fs.copyFileSync(dbPath, backupPath)
       }
       applySchema(db, resolvedSchema)
-      // 迁移后必须校验**形状**（不只存在性），否则会造出"v1 但首写失败"的库
-      const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
-      const missingTables = requiredTables.filter((t) => !tableExists(db, t))
-      const requiredCols = {
-        memories: ['id', 'memory_type', 'gist', 'detail', 'status', 'sensitivity', 'cloud_policy',
-          'extraction_status', 'evaluation_status', 'operation_id'],
-        operation_keys: ['scope_type', 'scope_id', 'operation_id', 'status', 'result_ref', 'error_code', 'created_at', 'updated_at'],
-        audit_logs: ['id', 'at', 'action', 'target_type', 'target_id', 'actor', 'detail', 'prev_hash', 'hash'],
-        state_kv: ['k', 'v', 'updated_at'],
-      }
-      const missingCols = []
-      for (const [table, cols] of Object.entries(requiredCols)) {
-        if (!tableExists(db, table)) continue
-        for (const col of cols) if (!columnExists(db, table, col)) missingCols.push(`${table}.${col}`)
-      }
-      if (missingTables.length || missingCols.length) {
-        throw new Error(`迁移后结构不完整：缺表 [${missingTables.join(',') || '无'}]；缺列 [${missingCols.slice(0, 8).join(',') || '无'}]`)
+      const shape = validateSchema(db)
+      if (!shape.ok) {
+        throw new Error(`迁移后结构不完整：缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]`)
       }
       setUserVersion(db, SCHEMA_VERSION)
       db.exec('COMMIT')
@@ -195,6 +200,15 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
       throw new RuntimeError('E_MIGRATION_FAILED',
         `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
         { cause: e, backupPath })
+    }
+  }
+  // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
+  if (current === SCHEMA_VERSION) {
+    const shape = validateSchema(db)
+    if (!shape.ok) {
+      db.close?.()
+      throw new RuntimeError('E_SCHEMA_INVALID',
+        `数据库结构不完整（缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]），已阻断启动`)
     }
   }
   return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }
