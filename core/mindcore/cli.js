@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, egressOf } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -30,7 +30,10 @@ export async function chatOnce(core, provider, options = {}) {
   let memories = []
   let retrievalError = null
   try {
-    memories = searchMemories(core.db, { query: String(text).trim(), limit })
+    // 先多取再过滤：被 egress 拦截的敏感行不得挤占 top-N（否则普通事实会被挤出 prompt）
+    memories = searchMemories(core.db, { query: String(text).trim(), limit: limit * 4 })
+      .filter((m) => egressOf(m.sensitivity) !== 'block')
+      .slice(0, limit)
   } catch (e) {
     retrievalError = e.code ?? 'E_MEMORY_SEARCH'
   }

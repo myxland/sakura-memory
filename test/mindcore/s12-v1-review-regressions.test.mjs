@@ -418,6 +418,60 @@ T('D2 confirm/deny 档一律不外发（context 与 redactHits 都不得出现�
   return { ctx, hits, ok: !ctx.includes('糖尿病') && !ctx.includes('机密') && !hits.includes('糖尿病') && !hits.includes('机密') && ctx.includes('乌龙茶') }
 }))
 
+T('D9 超时后底层请求必须被 abort', async () => {
+  const { createProvider } = await import('../../core/mindcore/provider.js')
+  let aborted = null
+  const p = createProvider({
+    apiKey: 'synthetic', timeoutMs: 30,
+    fetchImpl: (url, opts) => new Promise((_, reject) => {
+      opts.signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')) })
+    }),
+  })
+  const call = p.chat({ messages: [{ role: 'user', content: 'x' }] }).then(() => 'resolved', (e) => e.code ?? 'error')
+  const watchdog = new Promise((r) => setTimeout(() => r('WATCHDOG'), 1200))
+  const outcome = await Promise.race([call, watchdog])
+  return { outcome, aborted, ok: aborted === true && outcome === 'E_PROVIDER_TIMEOUT' }
+})
+
+T('D5 快照失败必须给 E_BACKUP_FAILED 且连接已关闭（临时库可删）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'w.db')
+  const fixedNow = 1734567890000
+  try {
+    const seed = prepareDatabase({ dbPath })
+    seed.db.exec(`INSERT INTO memories (id,memory_type,gist,detail,status,epistemic_status,origin,confidence,importance,
+        s_strength,memory_strength,r_strength,access_count,sensitivity,created_at,updated_at,occurred_at)
+      VALUES ('m1','semantic','旧','旧','active','observed','heard',0.8,0.6,1,1,1,0,'normal','t','t','t')`)
+    seed.db.exec('PRAGMA user_version = 0')
+    seed.db.close()
+    const stamp = new Date(fixedNow).toISOString().replace(/[:.]/g, '-')
+    fs.mkdirSync(`${dbPath}.bak-${stamp}`)   // 目标被目录占用 → VACUUM 失败
+    let code = null
+    try { prepareDatabase({ dbPath, now: fixedNow }) } catch (e) { code = e.code }
+    let deletable = false
+    try { fs.rmSync(dbPath, { force: true }); deletable = !fs.existsSync(dbPath) } catch { deletable = false }
+    return { code, deletable, ok: code === 'E_BACKUP_FAILED' && deletable === true }
+  } finally { cleanup(dir) }
+})
+
+T('D4 迁移失败消息必须指出具体缺口（不能只说缺表/缺列皆无）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'bad.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    db.exec(`CREATE TABLE operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type,scope_id,operation_id))`)
+    db.exec('PRAGMA user_version = 0')
+    db.close()
+    let msg = ''
+    try { prepareDatabase({ dbPath }) } catch (e) { msg = String(e.message) }
+    return { msg: msg.slice(0, 140), ok: /缺关键约束/.test(msg) }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

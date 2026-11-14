@@ -17,7 +17,7 @@ const MUTATIONS = [
     file: 'core/mindcore/memory.js',
     find: '  return maskDigitRuns(s)',
     repl: '  return s',
-    judge: 'F-01',
+    judge: 'F-01b',
   },
   {
     id: 'M2-deadline-body',
@@ -29,8 +29,8 @@ const MUTATIONS = [
   {
     id: 'M3-probe-always-true',
     file: 'core/mindcore/runtime.js',
-    find: 'function constraintRejects(db, sql, params, expectPattern) {',
-    repl: 'function constraintRejects(db, sql, params, expectPattern) {\n  return true',
+    find: 'function constraintRejects(db, table, overrides, expectPattern) {',
+    repl: 'function constraintRejects(db, table, overrides, expectPattern) {\n  return true',
     judge: 'D3',
   },
   {
@@ -39,6 +39,27 @@ const MUTATIONS = [
     find: "confirm: 'block', deny: 'block'",
     repl: "confirm: 'raw', deny: 'block'",
     judge: 'D2',
+  },
+  {
+    id: 'M5-abort-on-timeout',
+    file: 'core/mindcore/provider.js',
+    find: '          try { controller?.abort() } catch { /* ignore */ }',
+    repl: '          /* mutation: abort removed */',
+    judge: 'D9',
+  },
+  {
+    id: 'M6-migration-message',
+    file: 'core/mindcore/runtime.js',
+    find: 'throw new Error(`迁移后结构不完整：${describeShape(shape)}`)',
+    repl: 'throw new Error(`迁移后结构不完整`)',
+    judge: 'D4',
+  },
+  {
+    id: 'M7-backup-close',
+    file: 'core/mindcore/runtime.js',
+    find: "        // 快照失败必须显式阻断，并且关掉连接，避免调用方无法清理临时库\n        db.close?.()",
+    repl: '        // mutation: close removed',
+    judge: 'D5',
   },
 ]
 
@@ -63,7 +84,9 @@ for (const m of MUTATIONS) {
   })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   const failLines = out.split('\n').filter((l) => l.trim().startsWith('❌')).map((l) => l.trim())
-  const caught = failLines.some((l) => l.includes(m.judge))
+  // 必须**精确**命中该判据名：'❌ F-01b' 不算 'F-01' 的捕获（防止前缀撞名造成假阳性）
+  const exact = new RegExp(`^❌\\s*${m.judge.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(\\s|$)`)
+  const caught = failLines.some((l) => exact.test(l))
   results.push({ id: m.id, injected: true, judge: m.judge, exit: r.status, caughtBy: failLines.map((l) => l.slice(0, 60)), ok: caught })
   fs.rmSync(work, { recursive: true, force: true })
 }

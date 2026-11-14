@@ -224,7 +224,7 @@ export function searchMemories(db, options = {}) {
  */
 const EGRESS_RULE = { allow: 'raw', redact: 'redact', confirm: 'block', deny: 'block' }
 
-function egressOf(sensitivity) {
+export function egressOf(sensitivity) {
   return EGRESS_RULE[deriveCloudPolicy(sensitivity) ?? 'deny'] ?? 'block'
 }
 

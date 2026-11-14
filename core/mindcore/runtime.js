@@ -148,22 +148,35 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
 }
 
 /**
- * 行为探针：试写一条非法数据，只有当**失败原因正是该约束**时才算约束存在。
- * 之前只判断"是否抛错"，一张多出 NOT NULL 列的等价表会因为"缺列"而抛错，被误读成约束存在（D3）。
+ * 行为探针：按表的真实列构造一条**其余列都合法**的插入，只让目标列违规。
+ * 这样既能识别"缺 CHECK"，也不会因为表里多出未知 NOT NULL 列而误判（D3 正反向都要成立）。
  */
-function constraintRejects(db, sql, params, expectPattern) {
+function constraintRejects(db, table, overrides, expectPattern) {
   const wasInTx = db.isTransaction === true
   const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
+  const cols = readWithRetry(() => db.prepare(`PRAGMA table_info(${table})`).all())
+  const values = []
+  const names = []
+  for (const c of cols) {
+    if (Object.prototype.hasOwnProperty.call(overrides, c.name)) continue   // 目标列由 overrides 提供
+    if (c.pk > 0 && c.type === 'INTEGER') continue                          // 自增主键交给 SQLite
+    names.push(c.name)
+    if (String(c.type).toUpperCase().includes('INT')) values.push(0)
+    else if (String(c.type).toUpperCase().includes('REAL')) values.push(0)
+    else values.push('__probe')
+  }
+  for (const [k, v] of Object.entries(overrides)) { names.push(k); values.push(v) }
+  const sql = `INSERT INTO ${table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`
+
   let matched = false
   for (let attempt = 1; attempt <= 6; attempt += 1) {
     db.exec('SAVEPOINT mc_probe')
     let busy = false
     try {
-      db.prepare(sql).run(...params)
+      db.prepare(sql).run(...values)
       matched = false
     } catch (e) {
       const msg = String(e && e.message)
-      // 并发下探针可能撞 BUSY：这既不代表"约束存在"也不代表"约束缺失"，必须重试
       if (/database is locked|SQLITE_BUSY/i.test(msg)) busy = true
       else matched = expectPattern.test(msg)
     } finally {
@@ -176,7 +189,6 @@ function constraintRejects(db, sql, params, expectPattern) {
     if (!busy) return matched
     sleep(Math.min(100, 5 * 2 ** (attempt - 1)))
   }
-  // 始终撞 BUSY：返回 null 表示"不确定"，调用方按竞争处理（不得当成约束缺失）
   return null
 }
 
@@ -223,13 +235,11 @@ export function validateSchema(db) {
       missingConstraints.push(`operation_keys 主键=${JSON.stringify(pk)}`)
     }
     // F-04：状态枚举 CHECK（应拒绝非法值）
-    const badStatusRejected = constraintRejects(db,
-      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at) VALUES ('__probe','x','y','BOGUS','t','t')`, [], /CHECK constraint failed/i)
+    const badStatusRejected = constraintRejects(db, 'operation_keys', { status: 'BOGUS' }, /CHECK constraint failed/i)
     if (badStatusRejected === null) probeBusy = true
     else if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
     // F-04：succeeded 必须带 result_ref
-    const succeededRejected = constraintRejects(db,
-      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,result_ref,created_at,updated_at) VALUES ('__probe','x','y','succeeded',NULL,'t','t')`, [], /CHECK constraint failed/i)
+    const succeededRejected = constraintRejects(db, 'operation_keys', { status: 'succeeded', result_ref: null }, /CHECK constraint failed|NOT NULL constraint failed/i)
     if (succeededRejected === null) probeBusy = true
     else if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：必要索引
