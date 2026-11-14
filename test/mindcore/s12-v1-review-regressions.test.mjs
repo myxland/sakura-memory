@@ -589,6 +589,19 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
+T('N-2b 注释剥离不得吞掉字符串字面量（-- 与块注释标记必须原样保留）', async () => {
+  const { stripSqlComments } = await import('../../core/mindcore/runtime.js')
+  const keepDash = stripSqlComments("CHECK (x <> '--')")
+  const keepBlock = stripSqlComments("CHECK (y <> '/* keep */')")
+  const dropLine = stripSqlComments('a -- real comment\nb')
+  const dropBlock = stripSqlComments('a /* real comment */ b')
+  return {
+    keepDash, keepBlock, dropLine, dropBlock,
+    ok: keepDash.includes("'--'") && keepBlock.includes('/* keep */')
+      && !dropLine.includes('real comment') && !dropBlock.includes('real comment'),
+  }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

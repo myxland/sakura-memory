@@ -80,10 +80,19 @@ const MUTATIONS = [
     judge: 'N-1',
   },
   {
-    id: 'M12-comment-strip',
+    // 让剥离器忽略"是否在字符串里"：字面量里的 -- 会被当注释吞掉
+    id: 'M13-strip-comments',
     file: 'core/mindcore/runtime.js',
-    find: "      .replace(/--[^\\n]*/g, ' ')",
-    repl: "      .replace(/$^/, ' ')",
+    find: '    if (inStr) {',
+    repl: '    if (false) {',
+    judge: 'N-2b',
+  },
+  {
+    // 完全关闭注释剥离：把 CHECK 写进注释即可骗过判定
+    id: 'M14-no-comment-strip',
+    file: 'core/mindcore/runtime.js',
+    find: '    const uncommented = stripSqlComments(ddl)',
+    repl: '    const uncommented = ddl',
     judge: 'N-2',
   },
 ]
@@ -145,7 +154,7 @@ const bad = results.filter((r) => !r.ok)
 const baseline = results.find((r) => r.id === 'baseline')
 const expectedCount = baseline?.total ? Number(baseline.total[0]) : null
 const truncated = expectedCount
-  ? results.filter((x) => x.injected && x.printedCount !== null && x.printedCount < expectedCount)
+  ? results.filter((x) => x.injected && (x.printedCount === null ? !x.timedOut : x.printedCount < expectedCount))
   : []
 if (truncated.length) {
   console.warn(`\n⚠️ 尾部判据未执行（${truncated.length} 个变异）：`

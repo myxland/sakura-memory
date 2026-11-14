@@ -99,8 +99,12 @@ export function applySchema(db, schemaPath = null) {
   // N-4：schema.sql 里的 `PRAGMA busy_timeout = 5000` 会在执行时生效（含迁移事务内部），
   // 因此**每次**执行 schema 之后都必须复位为 0，而不是只在 prepareDatabase 末尾复位一次。
   const applyAndReset = () => {
-    db.exec(fs.readFileSync(resolved, 'utf8'))
-    db.exec('PRAGMA busy_timeout = 0')
+    // try/finally：schema 执行**中途失败**时同样要把 busy_timeout 复位，否则连接留在 5000ms
+    try {
+      db.exec(fs.readFileSync(resolved, 'utf8'))
+    } finally {
+      try { db.exec('PRAGMA busy_timeout = 0') } catch { /* ignore */ }
+    }
   }
   if (!tableExists(db, 'memories')) {
     applyAndReset()
@@ -156,6 +160,41 @@ export function applySchema(db, schemaPath = null) {
   return { mode: 'upgrade', added }
 }
 
+/**
+ * 剥离 SQL 注释，但**不进入字符串字面量内部**：
+ * 正则式剥离会把 `CHECK (x <> '--')` 这类字面量也吃掉，导致误判（N-2 的同类风险）。
+ */
+export function stripSqlComments(sql) {
+  const s = String(sql ?? '')
+  let out = ''
+  let i = 0
+  let inStr = false
+  while (i < s.length) {
+    const ch = s[i]
+    if (inStr) {
+      out += ch
+      if (ch === "'") {
+        if (s[i + 1] === "'") { out += "'"; i += 2; continue }
+        inStr = false
+      }
+      i += 1
+      continue
+    }
+    if (ch === "'") { inStr = true; out += ch; i += 1; continue }
+    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i += 1; out += ' '; continue }
+    if (ch === '/' && s[i + 1] === '*') {
+      i += 2
+      while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i += 1
+      i += 2
+      out += ' '
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
 export function validateSchema(db) {
   const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
@@ -196,9 +235,7 @@ export function validateSchema(db) {
     // N-2：先剥掉 SQL 注释（否则把 CHECK 写进注释就能骗过判定 → fail-open）
     const ddl = String(readWithRetry(() => db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
-    const uncommented = ddl
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/--[^\n]*/g, ' ')
+    const uncommented = stripSqlComments(ddl)
     const flat = uncommented.replace(/\s+/g, ' ')
     // 枚举顺序无关：取 IN ( ... ) 里的取值集合做比较
     const enumMatch = flat.match(/status\s+IN\s*\(([^)]*)\)/i)
