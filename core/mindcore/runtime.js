@@ -159,28 +159,12 @@ export function applySchema(db, schemaPath = null) {
   }
   return { mode: 'upgrade', added }
 }
-
-/**
- * 剥离 SQL 注释，但**不进入字符串字面量内部**：
- * 正则式剥离会把 `CHECK (x <> '--')` 这类字面量也吃掉，导致误判（N-2 的同类风险）。
- */
-export function stripSqlComments(sql) {
+export function stripSqlNoiseKeepStrings(sql) {
   const s = String(sql ?? '')
   let out = ''
   let i = 0
-  let inStr = false
   while (i < s.length) {
     const ch = s[i]
-    if (inStr) {
-      out += ch
-      if (ch === "'") {
-        if (s[i + 1] === "'") { out += "'"; i += 2; continue }
-        inStr = false
-      }
-      i += 1
-      continue
-    }
-    if (ch === "'") { inStr = true; out += ch; i += 1; continue }
     if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i += 1; out += ' '; continue }
     if (ch === '/' && s[i + 1] === '*') {
       i += 2
@@ -189,10 +173,76 @@ export function stripSqlComments(sql) {
       out += ' '
       continue
     }
+    if (ch === "'") {                       // 字符串：整段保留
+      out += ch; i += 1
+      while (i < s.length) {
+        if (s[i] === "'") {
+          if (s[i + 1] === "'") { out += "''"; i += 2; continue }
+          out += "'"; i += 1; break
+        }
+        out += s[i]; i += 1
+      }
+      continue
+    }
+    if (ch === '"' || ch === '`' || ch === '[') {   // 标识符：内容抹掉
+      const close = ch === '[' ? ']' : ch
+      out += ch; i += 1
+      while (i < s.length) {
+        if (s[i] === close) { out += close; i += 1; break }
+        out += ' '; i += 1
+      }
+      continue
+    }
     out += ch
     i += 1
   }
   return out
+}
+
+/**
+ * 行为探针：按真实列构造一条"其余列都合法"的插入，只让目标列违规。
+ * 返回 'present'（约束确实拦住了目标列）/ 'missing'（没拦住）/ 'inconclusive'（对照插入也失败，
+ * 说明表里还有别的约束在拦，不能据此下结论——例如额外列自带 CHECK）。
+ */
+function probeConstraint(db, table, overrides, expectPattern) {
+  const cols = readWithRetry(() => db.prepare(`PRAGMA table_info(${table})`).all())
+  const build = (ov) => {
+    const names = []
+    const values = []
+    for (const c of cols) {
+      if (Object.prototype.hasOwnProperty.call(ov, c.name)) continue
+      if (c.pk > 0 && String(c.type).toUpperCase().includes('INT')) continue
+      names.push(c.name)
+      const t = String(c.type).toUpperCase()
+      values.push(t.includes('INT') || t.includes('REAL') ? 0 : '__probe')
+    }
+    for (const [k, v] of Object.entries(ov)) { names.push(k); values.push(v) }
+    return { sql: `INSERT INTO ${table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`, values }
+  }
+  const attempt = (ov) => {
+    const wasInTx = db.isTransaction === true
+    const { sql, values } = build(ov)
+    db.exec('SAVEPOINT mc_probe')
+    let outcome = 'ok'
+    try { db.prepare(sql).run(...values) } catch (e) {
+      const msg = String(e && e.message)
+      if (/database is locked|SQLITE_BUSY/i.test(msg)) outcome = 'busy'
+      else if (expectPattern.test(msg)) outcome = 'target'
+      else outcome = 'other'
+    } finally {
+      try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
+      try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
+      if (!wasInTx && db.isTransaction === true) { try { db.exec('ROLLBACK') } catch { /* ignore */ } }
+    }
+    return outcome
+  }
+  // 对照：把目标列改成合法值，其余不变
+  const control = attempt(overrides.control)
+  if (control === 'busy') return 'inconclusive'
+  if (control !== 'ok') return 'inconclusive'          // 别的约束在拦 → 无法判定
+  const probe = attempt(overrides.probe)
+  if (probe === 'busy') return 'inconclusive'
+  return probe === 'target' ? 'present' : 'missing'
 }
 
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
@@ -235,19 +285,27 @@ export function validateSchema(db) {
     // N-2：先剥掉 SQL 注释（否则把 CHECK 写进注释就能骗过判定 → fail-open）
     const ddl = String(readWithRetry(() => db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
-    const uncommented = stripSqlComments(ddl)
-    const flat = uncommented.replace(/\s+/g, ' ')
-    // 枚举顺序无关：取 IN ( ... ) 里的取值集合做比较
+    // 结构判定：抹掉注释与引号标识符（保留字符串里的枚举值），并对枚举按集合比较
+    const flat = stripSqlNoiseKeepStrings(ddl).replace(/\s+/g, ' ')
     const enumMatch = flat.match(/status\s+IN\s*\(([^)]*)\)/i)
     const enumValues = enumMatch
       ? enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, '')).sort()
       : []
     const expectedEnum = ['failed', 'pending', 'rejected', 'succeeded']
-    const hasStatusEnum = JSON.stringify(enumValues) === JSON.stringify(expectedEnum)
+    const structStatus = JSON.stringify(enumValues) === JSON.stringify(expectedEnum)
     // 允许两种等价写法：status <> 'succeeded' 或 NOT (status = 'succeeded')
-    const hasSucceededRef = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(flat)
+    const structSucceeded = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(flat)
       && /result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
       && /length\s*\(\s*result_ref\s*\)\s*>\s*0/i.test(flat)
+    // 行为判定：带对照探针，能识破"文本里有、实际没有"（如把 CHECK 写进字符串字面量）
+    const probeStatus = probeConstraint(db, 'operation_keys',
+      { control: { status: 'pending' }, probe: { status: 'BOGUS' } }, /CHECK constraint failed/i)
+    const probeSucceeded = probeConstraint(db, 'operation_keys',
+      { control: { status: 'pending', result_ref: null }, probe: { status: 'succeeded', result_ref: null } },
+      /CHECK constraint failed/i)
+    // 组合：探针能判定就以探针为准（它看的是真实行为），否则退回结构判定
+    const hasStatusEnum = probeStatus === 'inconclusive' ? structStatus : probeStatus === 'present'
+    const hasSucceededRef = probeSucceeded === 'inconclusive' ? structSucceeded : probeSucceeded === 'present'
     if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')
     if (!hasSucceededRef) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：主键（operation_keys 三列）

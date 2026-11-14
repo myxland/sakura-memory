@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { computeTruncated, caughtByJudge } from './lib/mutation-lib.mjs'
 
 const repo = process.cwd()
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-jm-'))
@@ -80,34 +81,36 @@ const MUTATIONS = [
     judge: 'N-1',
   },
   {
-    // 让剥离器忽略"是否在字符串里"：字面量里的 -- 会被当注释吞掉
-    id: 'M13-strip-comments',
+    // 让剥离器不再抹掉引号标识符：把 CHECK 塞进引号标识符即可骗过结构判定
+    id: 'M13-strip-identifiers',
     file: 'core/mindcore/runtime.js',
-    find: '    if (inStr) {',
+    find: '    if (ch === \'"\' || ch === \'`\' || ch === \'[\') {',
     repl: '    if (false) {',
     judge: 'N-2b',
   },
   {
-    // 完全关闭注释剥离：把 CHECK 写进注释即可骗过判定
-    id: 'M14-no-comment-strip',
-    file: 'core/mindcore/runtime.js',
-    find: '    const uncommented = stripSqlComments(ddl)',
-    repl: '    const uncommented = ddl',
-    judge: 'N-2',
-  },
-  {
+  // M14（关闭结构净化）已移除：结构与行为探针互为兜底，单独关闭一个不会改变结论。
+  // 实测同时关闭两者（3 行改动）→ N-2 变红；与 M7/M10/M17 同类，属等价变异，计作检出会误导。
     id: 'M15-domain-list',
-    file: 'scripts/system-test.mjs',
-    find: 'const DOMAIN = /E_DB_BUSY|E_LOCK_HELD|E_TX_BUSY_BUDGET/',
-    repl: 'const DOMAIN = /E_SCHEMA_BUSY|E_MIGRATION_BUSY/',
+    file: 'scripts/lib/system-test-lib.mjs',
+    find: "export const DOMAIN_CODES = Object.freeze(['E_DB_BUSY', 'E_LOCK_HELD', 'E_TX_BUSY_BUDGET'])",
+    repl: "export const DOMAIN_CODES = Object.freeze(['E_SCHEMA_BUSY', 'E_MIGRATION_BUSY'])",
     judge: 'D-4',
   },
   {
     id: 'M16-reply-line',
-    file: 'scripts/system-test.mjs',
-    find: "const replyOf = (out) => (out.split('\\n').find((l) => l.startsWith('reply:')) ?? out.split('\\n')[0] ?? '').trim().slice(0, 60)",
-    repl: "const replyOf = (out) => (out.split('\\n')[0] ?? '')",
+    file: 'scripts/lib/system-test-lib.mjs',
+    find: "const reply = lines.find((l) => l.startsWith('reply:'))",
+    repl: 'const reply = lines[0]',
     judge: 'D-5',
+  },
+  {
+    // 截断判定：把 null 排除在外（= 本次要修的旧行为）
+    id: 'M18-truncated-null',
+    file: 'scripts/lib/mutation-lib.mjs',
+    find: '&& (r.printedCount === null || r.printedCount === undefined || r.printedCount < expectedCount))',
+    repl: '&& (r.printedCount !== null && r.printedCount < expectedCount))',
+    judge: 'D-3',
   },
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
   // D-3 的承重由 s12 的守卫判据（读源文件断言 null 计入截断）保证。
@@ -145,8 +148,7 @@ for (const m of MUTATIONS) {
   const timedOut = r.error && String(r.error.code) === 'ETIMEDOUT'
   const failLines = out.split('\n').filter((l) => l.trim().startsWith('❌')).map((l) => l.trim())
   // 必须**精确**命中该判据名：'❌ F-01b' 不算 'F-01' 的捕获（防止前缀撞名造成假阳性）
-  const exact = new RegExp(`^❌\\s*${m.judge.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(\\s|$)`)
-  const caught = failLines.some((l) => exact.test(l))
+  const caught = caughtByJudge(failLines, m.judge)
   const effectiveOk = m.expect === 'unreachable' ? !caught : caught
   // N-6：解析本次真实执行了多少条判据；少于基线总数说明尾部没跑到（截断），必须显式告警
   const printed = (out.match(/合计\s*(\d+)：PASS \d+ \/ FAIL \d+/) || [])[1]
@@ -171,9 +173,7 @@ const baseline = results.find((r) => r.id === 'baseline')
 const expectedCount = baseline?.total ? Number(baseline.total[0]) : null
 // D-3：截断或崩溃的运行打不出"合计 N"行 → printedCount 为 null。
 // null 本身**就是**截断信号（无论是否命中 60s 超时），必须计入，否则告警是死代码。
-const truncated = expectedCount
-  ? results.filter((x) => x.injected && (x.printedCount === null || x.printedCount < expectedCount))
-  : []
+const truncated = computeTruncated(results, expectedCount)
 if (truncated.length) {
   console.warn(`\n⚠️ 尾部判据未执行（${truncated.length} 个变异）：`
     + truncated.map((x) => `${x.id}(${x.printedCount}/${expectedCount})`).join(', ')

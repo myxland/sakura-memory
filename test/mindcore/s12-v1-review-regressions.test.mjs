@@ -589,43 +589,57 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
-T('N-2b 注释剥离不得吞掉字符串字面量（-- 与块注释标记必须原样保留）', async () => {
-  const { stripSqlComments } = await import('../../core/mindcore/runtime.js')
-  const keepDash = stripSqlComments("CHECK (x <> '--')")
-  const keepBlock = stripSqlComments("CHECK (y <> '/* keep */')")
-  const dropLine = stripSqlComments('a -- real comment\nb')
-  const dropBlock = stripSqlComments('a /* real comment */ b')
+T('N-2b 结构判定文本：字符串保留、注释与引号标识符被抹掉（N-1/N-2 的根因）', async () => {
+  const { stripSqlNoiseKeepStrings } = await import('../../core/mindcore/runtime.js')
+  const keepStr = stripSqlNoiseKeepStrings("CHECK (status IN ('pending','succeeded'))")
+  const maskIdent = stripSqlNoiseKeepStrings('"CHECK (status IN (1,2))" TEXT')
+  const maskApostrophe = stripSqlNoiseKeepStrings('"it\'s" TEXT -- CHECK (x)\ny')
+  const dropLine = stripSqlNoiseKeepStrings('a -- real comment\nb')
+  const dropBlock = stripSqlNoiseKeepStrings('a /* real comment */ b')
   return {
-    keepDash, keepBlock, dropLine, dropBlock,
-    ok: keepDash.includes("'--'") && keepBlock.includes('/* keep */')
+    keepStr, maskIdent, maskApostrophe, dropLine, dropBlock,
+    ok: keepStr.includes("'pending'") && keepStr.includes("'succeeded'")
+      && !maskIdent.includes('CHECK') && !maskApostrophe.includes('CHECK')
       && !dropLine.includes('real comment') && !dropBlock.includes('real comment'),
   }
 })
 
-T('D-4 system-test 的域码名单必须与实现一致（不得含已删除/从未存在的码）', () => {
-  const lines = fs.readFileSync('scripts/system-test.mjs', 'utf8').split('\n')
-  // 只检查**定义名单的那几行**，注释里的历史说明不算
-  const decl = lines.filter((l) => /const (DOMAIN|contention) = /.test(l)).join(' ')
-  const hasDbBusy = decl.includes('E_DB_BUSY')
-  const staleSchema = decl.includes('E_SCHEMA_BUSY')
-  const staleMigration = decl.includes('E_MIGRATION_BUSY')
-  return { hasDbBusy, staleSchema, staleMigration, ok: hasDbBusy && !staleSchema && !staleMigration }
+T('D-4 system-test 的域码分类必须把 E_DB_BUSY 算作域码（测行为，不读源码文本）', async () => {
+  const { classifyContention } = await import('../../scripts/lib/system-test-lib.mjs')
+  const realDbBusy = '错误：[E_DB_BUSY] 数据库在重试预算内始终被锁：database is locked'
+  const realTxBudget = '错误：[E_TX_BUSY_BUDGET] 无法在预算内取得写锁：database is locked（attempts=194）'
+  const rawBusy = 'Error: database is locked'
+  const a = classifyContention(realDbBusy)
+  const b = classifyContention(realTxBudget)
+  const c = classifyContention(rawBusy)
+  return {
+    dbBusy: a, txBudget: b, raw: c,
+    ok: a.domainCoded && !a.rawBusy && b.domainCoded && !b.rawBusy && !c.domainCoded && c.rawBusy,
+  }
 })
 
-T('D-5 系统测试记录必须取到真实答复行（不得只留 Node 警告）', () => {
-  const src = fs.readFileSync('scripts/system-test.mjs', 'utf8')
-  const usesReplyLine = src.includes("startsWith('reply:')")
-  const naive = /chat1:\s*t1\.out\.split\('\\n'\)\[0\]/.test(src)
-  return { usesReplyLine, naive, ok: usesReplyLine && !naive }
+T('D-5 答复提取必须区分"真答复行"与"退回首行"', async () => {
+  const { replyOf } = await import('../../scripts/lib/system-test-lib.mjs')
+  const good = replyOf('reply: STUB:你好')
+  const warn = replyOf('(node:1) ExperimentalWarning: SQLite\nreply: STUB:你好')
+  const missing = replyOf('(node:1) ExperimentalWarning: SQLite')
+  return {
+    good, warn, missing,
+    ok: good.isReply && warn.isReply && warn.text.startsWith('reply:') && !missing.isReply,
+  }
 })
 
-T('D-3 judge-mutation 必须把 printedCount=null 也视为截断（不得按超时排除）', () => {
-  const src = fs.readFileSync('scripts/judge-mutation.mjs', 'utf8')
-  const line = src.split('\n').find((l) => l.includes('const truncated')) ?? ''
-  const next = src.split('\n').slice(src.split('\n').findIndex((l) => l.includes('const truncated')), src.split('\n').findIndex((l) => l.includes('const truncated')) + 3).join(' ')
-  const countsNull = next.includes('x.printedCount === null')
-  const excludesOnTimeout = next.includes('!x.timedOut')
-  return { line: line.trim().slice(0, 80), countsNull, excludesOnTimeout, ok: countsNull && !excludesOnTimeout }
+T('D-3 截断判定必须把 printedCount=null 算作截断（测行为，不读源码文本）', async () => {
+  const { computeTruncated } = await import('../../scripts/lib/mutation-lib.mjs')
+  const expected = 45
+  const crashed = computeTruncated([{ id: 'M1', injected: true, printedCount: null, timedOut: false }], expected)
+  const timedOut = computeTruncated([{ id: 'M1', injected: true, printedCount: null, timedOut: true }], expected)
+  const short = computeTruncated([{ id: 'M1', injected: true, printedCount: 40, timedOut: false }], expected)
+  const full = computeTruncated([{ id: 'M1', injected: true, printedCount: 45, timedOut: false }], expected)
+  return {
+    crashed: crashed.length, timedOut: timedOut.length, short: short.length, full: full.length,
+    ok: crashed.length === 1 && timedOut.length === 1 && short.length === 1 && full.length === 0,
+  }
 })
 
 let failed = 0

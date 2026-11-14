@@ -24,6 +24,27 @@
 > **本节的数字一律以 docs/mindcore-v1-验收证据.md 为准**（该文件由 scripts/collect-evidence.mjs 在同一次执行中原样记录命令、输出与退出码，并写明生成时刻的 SHA）。
 > 手工转写的结果容易与实测不符，因此本节不再内嵌硬编码的通过/失败数字。
 
+### 2.1 全仓回归的**真实**状态（必读，勿据 mindcore 套件全绿推断全仓绿）
+
+| 命令 | 实测结果 | 退出码 | 归因 |
+|---|---|---|---|
+| `node test/run-all.mjs` | 5812 通过 / 6 失败 / 5 套件未统计 | **1** | 见下 |
+| `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 45 通过 / 0 失败 | 0 | 本批改动 |
+
+失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
+
+- `core-contract`：`[防编造枚举] operation_keys.status 无【实现自设】标注`、`[静态哨兵] STRUCT-NO-DEAD-IMPORT claims.js:normalizeContract`
+- `batch4-traits` 230/1、`batch6-tristate` 113/2、`rule-layer-R1R3` 43/1
+- 未统计 5 个：`batch9-locks`（exit 0 但无标准结果行）、`cross-rule-K1K7` / `X1X8` / `X9X12`（exit 1、无标准结果行）、`mutation-check`（超时 >180s）
+
+这些套件对 `core/mindcore/**` 的引用数为 0，且 `git diff --stat` 显示本批只改动 mindcore 与其测试/工具。
+**结论：全仓回归仍为红，Mind Core 的 11 个套件为绿。** 交付时应以此口径陈述，不得写成"验证全绿"。
+
+### 2.2 更正记录
+
+- 提交 `070d68d` 的说明里写"旧过滤器把 null 在未超时的情况下排除"，**极性写反了**：旧代码 `(x.printedCount === null ? !x.timedOut : …)` 实际是"null 且未超时 → 计入"，漏掉的是**超时截断**那一支。代码行为结论不变（新版两态都计入），此处更正叙述。
+
 ## 3. L2 五项验收门槛
 
 | 门槛 | 状态 | 依据 |
