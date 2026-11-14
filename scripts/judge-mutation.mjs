@@ -191,9 +191,25 @@ const MUTATIONS = [
     // state_kv 不再逐字比对：多一列也放行
     id: 'M31-no-statekv-compare',
     file: 'core/mindcore/runtime.js',
-    find: "      if (norm(actualKv) !== norm(canonicalKv)) missingConstraints.push('state_kv 建表语句与规范不一致')",
-    repl: '      void norm; void actualKv; void canonicalKv',
+    find: "      missingConstraints.push('state_kv 建表语句与规范不一致')",
+    repl: "      void canonicalKv; void actualKv",
     judge: 'M-8',
+  },
+  {
+    // 重复定义守卫失效：诱饵定义会被当规范语句落库（fail-open）
+    id: 'M32-no-dup-guard',
+    file: 'core/mindcore/runtime.js',
+    find: "    const defRe = new RegExp(`create\\\\s+table\\\\s+(if\\\\s+not\\\\s+exists\\\\s+)?[\"\\`\\\\[]?${table}[\"\\`\\\\]]?\\\\s*\\\\(`, 'i')",
+    repl: "    const defRe = /never-matches/",
+    judge: 'M-9',
+  },
+  {
+    // state_kv 抽不出规范 DDL 时跳过比对（fail-open）
+    id: 'M33-statekv-skip-on-null',
+    file: 'core/mindcore/runtime.js',
+    find: "    if (!canonicalKv || norm(actualKv) !== norm(canonicalKv)) {",
+    repl: "    if (canonicalKv && norm(actualKv) !== norm(canonicalKv)) {",
+    judge: 'M-10',
   },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。

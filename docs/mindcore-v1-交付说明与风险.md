@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5826 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5828 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
@@ -28,9 +28,9 @@
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 仓库根 **5826** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
+| `node test/run-all.mjs` | 仓库根 **5828** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 57 通过 / 0 失败 | 0 | 本批改动 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 59 通过 / 0 失败 | 0 | 本批改动 |
 
 失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
 
@@ -57,6 +57,15 @@
 | 探针发现某个非法值真的能写入 | 拒绝（即使 DDL 一致） |
 
 **要迁移一个结构不同的库**：改写它的 DDL 使其与 `schema.sql` 完全一致，或用 `prepareDatabase` 的迁移路径重建。上表之外没有任何"等价写法白名单"。
+
+**同源判定的范围（如实）**：
+
+| 表 | 判定方式 | 说明 |
+|---|---|---|
+| `operation_keys` | 建表语句逐字比对 **+** 多哨兵行为探针 | 两者都通过才算存在 |
+| `state_kv` | 建表语句逐字比对（抽不出规范语句时同样 fail-closed） | 该表从不被 `ALTER`，所以可以严格比对；**若将来通过 `ALTER TABLE state_kv ADD COLUMN` 改结构，现存库会直接 `E_SCHEMA_INVALID`，必须先改 `schema.sql` 再提供迁移路径** |
+| `memories` | 仅列/非空存在性 | 旧库通过 `ALTER` 增列，无法逐字比对 |
+| `audit_logs` | 仅列/非空存在性 | 同上；**`AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 在 validator 层没有判据**（只有 `s1-7` 一条行为判据覆盖 detail 边界）。这是已知缺口，未声称已修复 |
 
 ### 2.3 门禁工具的实际约束力（如实）
 
@@ -104,7 +113,7 @@
 | 编号 | 等级 | 内容 | 影响 |
 |---|---|---|---|
 | F-5 | 中低 | chat 级治理拒绝不写 `operation_keys`，`writeMemory` 级写 `rejected` | 两条路径语义不一致，不影响数据正确性 |
-| F-6 | 中低 | `validateSchema` 只覆盖 4 张表 10 列，且自身无判据 | 删 `memory_fts` 等仍能启动 |
+| F-6 | 中低 | `validateSchema` 覆盖 4 张表共 30 列（memories 10 / operation_keys 8 / audit_logs 9 / state_kv 3），且自身无判据 | 删 `memory_fts` 等仍能启动 |
 | F-9 | 低 | DDL 默认 `sensitivity='personal'` vs 应用默认 `'normal'` | 直接用 SQL 插入时档位不同 |
 | F-10 | 低 | `index.js` 能力声明仍写 `migration`/`provider` 未实现（实际已实现） | 对外描述过期 |
 | — | 低 | `test/independent/**`（25 个 A 级文件）不在 `run-all` | 覆盖缺口 |

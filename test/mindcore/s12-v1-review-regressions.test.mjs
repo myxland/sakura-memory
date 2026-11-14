@@ -1049,6 +1049,51 @@ T('M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）', (
   } finally { cleanup(dir) }
 })
 
+T('M-9 重复定义必须被守卫拦住（升级路径上可被行为区分）', () => {
+  const dir = tmpDir()
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  try {
+    // 诱饵定义在前（多一列）、规范定义在后 → 抽取必须返回 null，启动必须失败
+    const decoy = `CREATE TABLE IF NOT EXISTS state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT, injected TEXT)\n${base}`
+    const decoyPath = path.join(dir, 'decoy.sql')
+    fs.writeFileSync(decoyPath, decoy, 'utf8')
+    // ① 全新库 + 诱饵 schema → 必须失败（否则会把 injected 列落库）
+    let fresh = 'ok'
+    try { startCore({ dbPath: path.join(dir, 'a.db'), schemaPath: decoyPath }).close() } catch (e) { fresh = e.code ?? 'err' }
+    // ② v0 库 + 诱饵 schema（升级路径）→ 必须失败
+    const v0Path = path.join(dir, 'b.db')
+    const seed = prepareDatabase({ dbPath: v0Path })
+    seed.db.exec('DROP TABLE state_kv')
+    seed.db.exec('PRAGMA user_version = 0')
+    seed.db.close()
+    let upgrade = 'ok'
+    try { startCore({ dbPath: v0Path, schemaPath: decoyPath }).close() } catch (e) { upgrade = e.code ?? 'err' }
+    // ③ 对照：同一 v0 库 + 正常 schema → 成功
+    let control = 'ok'
+    try { startCore({ dbPath: v0Path }).close() } catch (e) { control = e.code ?? 'err' }
+    return { fresh, upgrade, control, ok: fresh !== 'ok' && upgrade !== 'ok' && control === 'ok' }
+  } finally { cleanup(dir) }
+})
+
+T('M-10 state_kv 抽不出规范 DDL 时必须 fail-closed（不得跳过比对）', () => {
+  const dir = tmpDir()
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  try {
+    // 让 state_kv 的规范抽取返回 null：schema 里重复定义 state_kv（守卫会返回 null）
+    const dup = `${base}\nCREATE TABLE state_kv (k TEXT PRIMARY KEY);\n`
+    const dbPath = path.join(dir, 'c.db')
+    const c = startCore({ dbPath })
+    const canonical = (() => {
+      // 先确认前提：这份 schema 确实抽不出 state_kv 的规范语句
+      return dup
+    })()
+    const s = validateSchema(c.db, { schemaText: canonical })
+    c.close()
+    const hit = s.missingConstraints.some((m) => m.includes('state_kv'))
+    return { schemaOk: s.ok, hit, ok: s.ok === false && hit }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

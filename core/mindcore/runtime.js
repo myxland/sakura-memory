@@ -84,7 +84,7 @@ function setUserVersion(db, v) {
 }
 
 const tableExists = (db, name) => Boolean(readWithRetry(() => db.prepare(
-  `SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name)))
+  `SELECT name FROM sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`).get(name)))
 
 const columnExists = (db, table, col) => readWithRetry(
   () => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col))
@@ -277,6 +277,29 @@ export function canonicalTableDdl(schemaText, table) {
     p += 1
   }
   if (!m) return null
+  // 同一张表定义两次 → fail-closed（返回 null）。
+  // 实测：升级路径上"诱饵定义在前、规范在后"时，无守卫会取到诱饵并把它落进库（fail-open），
+  // 有守卫则阻断启动、旧库不动。扫描必须**跳过注释与字符串**，否则注释里提一句就会误伤合法 schema。
+  {
+    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+    let count = 0
+    for (let p = 0; p < src.length;) {
+      const ch = src[p]
+      if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\n') p += 1; continue }
+      if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }
+      if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+        const close = ch === '[' ? ']' : ch
+        p += 1
+        while (p < src.length && src[p] !== close) p += 1
+        p += 1
+        continue
+      }
+      const rest = src.slice(p, p + 400)
+      const mm = defRe.exec(rest)
+      if (mm && mm.index === 0) { count += 1; if (count > 1) return null; p += mm[0].length; continue }
+      p += 1
+    }
+  }
   let i = m.index + m[0].length - 1
   let depth = 0
   const start = m.index
@@ -446,13 +469,15 @@ export function validateSchema(db, options = {}) {
     if (!idx) missingConstraints.push('idx_operation_keys_status')
   }
   // D-5：state_kv **从不被 ALTER**，因此可以像 operation_keys 一样逐字比对（含列属性，而不仅是列名）。
+  // 抽不出规范 DDL 时必须与 operation_keys 同样 **fail-closed**（实测：前缀空白超过定窗会让抽取返回 null，
+  // 若此时直接跳过，篡改过的表就会被放行）。
   if (schemaText && tableExists(db, 'state_kv')) {
     const canonicalKv = canonicalTableDdl(schemaText, 'state_kv')
-    if (canonicalKv) {
-      const actualKv = String(readWithRetry(() => db.prepare(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='state_kv'").get())?.sql ?? '')
-      const norm = (s) => normalizeDdl(s).replace('createtableifnotexists', 'createtable')
-      if (norm(actualKv) !== norm(canonicalKv)) missingConstraints.push('state_kv 建表语句与规范不一致')
+    const actualKv = String(readWithRetry(() => db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='state_kv'").get())?.sql ?? '')
+    const norm = (s) => normalizeDdl(s).replace('createtableifnotexists', 'createtable')
+    if (!canonicalKv || norm(actualKv) !== norm(canonicalKv)) {
+      missingConstraints.push('state_kv 建表语句与规范不一致')
     }
   }
 
