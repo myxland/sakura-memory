@@ -1,7 +1,7 @@
 # Mind Core 首版 · 验收证据
 
-**候选 SHA**：`7197fe53ff27d1cc87a44819d11008bffd33ca6a`　**分支**：`mindcore-1a-impl-clean`
-**采集时间**：2026-11-14T01:54:49.387Z
+**候选 SHA**：`547b32c015cd45535fff6fe666ac3582ce897ed2`　**分支**：`mindcore-1a-impl-clean`
+**采集时间**：2026-11-14T02:03:01.538Z
 **采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。
 
 > 真实厂商模型调用：**未执行**（环境无 `MINDCORE_API_KEY`/`OPENAI_API_KEY`，且无外网）。在线 Provider 仅以本地 OpenAI 兼容端点与错误路径核验，属**外部阻断**。
@@ -21,7 +21,7 @@ guards     结果：86 通过 / 0 失败
 mindcore/s1-schema          合计 7：PASS 7 / FAIL 0
 mindcore/s10-provider-memory 合计 11：PASS 11 / FAIL 0
 mindcore/s11-cli            合计 8：PASS 8 / FAIL 0
-mindcore/s12-v1-review-regressions 合计 18：PASS 18 / FAIL 0
+mindcore/s12-v1-review-regressions 合计 19：PASS 19 / FAIL 0
 mindcore/s2-audit           合计 8：PASS 8 / FAIL 0
 mindcore/s3-dal             合计 9：PASS 9 / FAIL 0
 mindcore/s4-idempotency     合计 9：PASS 9 / FAIL 0
@@ -173,7 +173,7 @@ independent/rule-layer-R1R3        结果：43 通过 / 1 失败
 各套件：根 7 / mindcore 11 / independent(A 级) 25
 A 级小计：5139 通过 / 6 失败 ｜ 未统计 5
 
-合计（全部已执行套件）：5787 通过 / 6 失败 ｜ 未统计：batch9-locks.test.mjs(exit=0),cross-rule-K1K7.test.mjs(exit=1),cross-rule-X1X8.test.mjs(exit=1),cross-rule-X9X12.test.mjs(exit=1),mutation-check.test.mjs(exit=超时>180000ms) ｜ 崩溃：无
+合计（全部已执行套件）：5788 通过 / 6 失败 ｜ 未统计：batch9-locks.test.mjs(exit=0),cross-rule-K1K7.test.mjs(exit=1),cross-rule-X1X8.test.mjs(exit=1),cross-rule-X9X12.test.mjs(exit=1),mutation-check.test.mjs(exit=超时>180000ms) ｜ 崩溃：无
 [exit code: 1]
 ```
 
@@ -223,7 +223,7 @@ S10 首版：Provider / 记忆治理 / 检索 / 重启持久化
 ✅ G-1 治理：过短与含凭据的候选被拒
      short="too_short" cred="contains_credential" good=true
 ✅ M-1 写入成功：memories 行 + 审计行 + 幂等 succeeded
-     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-31903f11-979f-4314-a0f5-bd2f4d972606"
+     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-5650a62a-f482-415a-afa9-cfecdcdc8460"
 ✅ M-2 治理拒绝：不写 memories，幂等记 rejected
      status="rejected" reason="too_short" mem=0 opStatus="rejected" err="governance_too_short"
 ✅ M-3 同一 operationId 重复写入：只落一行
@@ -269,11 +269,11 @@ $ node test/mindcore/s12-v1-review-regressions.test.mjs
 S12 首版复核修复回归
 
 ✅ D1-1 personal 记忆落库为 redact，进入上下文时被脱敏
-     sensitivity="personal" policy="redact" ctx="1. ［已脱敏］"
+     sensitivity="personal" policy="redact" ctx="1. 我的［已脱敏］"
 ✅ D1-2 restricted 记忆不进上下文（直接落库，绕过治理）
      hits=0 ctx="（没有检索到相关记忆）"
 ✅ D1-2b recall 输出不得泄漏 personal 原文
-     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-69c1cf94-0e3a-4dd2-9860-2ae5ead36728\",\"g"
+     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-137acfba-fa3b-41ee-a291-892ca0a04070\",\"g"
 ✅ D1-3 未登记档位必须报错，不静默降级
      code="E_MEMORY_SENSITIVITY" mem=0
 ✅ D1-4 真实 chat 的 system 里不得出现 personal 原文
@@ -299,13 +299,15 @@ S12 首版复核修复回归
 ✅ D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）
      sameType=true noBiz=false
 ✅ N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）
-     first="mem-df3aaaa4-7d58-4f9d-a69e-5f9eb70594b3" second="mem-df3aaaa4-7d58-4f9d-a69e-5f9eb70594b3"
+     first="mem-08ef8cf5-492c-41f2-a6f1-62fae8c0ad7e" second="mem-08ef8cf5-492c-41f2-a6f1-62fae8c0ad7e"
 ✅ D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入
      results=[false,false,false,false,false]
 ✅ D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）
      status="succeeded" sensitivity="normal" policy="allow" pending=0
+✅ D-9 片段脱敏：住址片段被遮盖，其余事实保留（否则模型无从回答）
+     ctx="1. 我［已脱敏］，喜欢喝龙井茶" recallDetail="我［已脱敏］，喜欢喝龙井茶" redacted=true
 
-合计 18：PASS 18 / FAIL 0
+合计 19：PASS 19 / FAIL 0
 [exit code: 0]
 ```
 
@@ -851,21 +853,21 @@ $ node test/independent/core-contract.test.mjs
 ### 提交门禁
 ```
 $ node scripts/agent-guard.mjs
-agent-guard: PASS（无改动文件）
+agent-guard: PASS（4 个文件）
 [exit code: 0]
 ```
 
 ### CLI init
 ```
 $ node scripts/mindcore-cli.mjs init
-initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-2rf3QC\\core.db","schemaVersion":1,"identity":"1270145c-060e-4312-a814-05b5ae02ed11","backup":null}
+initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-nFYd38\\core.db","schemaVersion":1,"identity":"5293fd8b-3317-458c-aeef-281e00a46fb5","backup":null}
 [exit code: 0]
 ```
 
 ### CLI status
 ```
 $ node scripts/mindcore-cli.mjs status
-status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-2rf3QC\\core.db","schemaVersion":1,"identity":"1270145c-060e-4312-a814-05b5ae02ed11","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
+status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-nFYd38\\core.db","schemaVersion":1,"identity":"5293fd8b-3317-458c-aeef-281e00a46fb5","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.deepseek.com/v1","model":"deepseek-flash","timeoutMs":60000,"keyPresent":true,"keyLength":35}}
 [exit code: 0]
 ```
 
@@ -879,9 +881,9 @@ chat: 模型不可用 E_PROVIDER_NO_KEY 未配置在线模型密钥：请设置 
 ### 真实厂商调用尝试（占位密钥，预期失败）
 ```
 $ node scripts/mindcore-cli.mjs chat 我住在杭州
-(node:62000) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:27924) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-错误：[E_PROVIDER_TIMEOUT] 模型调用超时（8000ms）
+错误：[E_PROVIDER_HTTP] 模型服务返回 401
 [exit code: 1]
 ```
 
@@ -896,6 +898,29 @@ recall {"query":"杭州","hits":[]}
 ```
 $ node scripts/mindcore-cli.mjs quit
 bye
+[exit code: 0]
+```
+
+### 真实厂商 chat#1（写入记忆）
+```
+$ node scripts/mindcore-cli.mjs chat 我住在杭州，喜欢喝龙井茶
+reply: 好的，我记下了：你住在杭州，喜欢喝龙井茶。除此之外，目前没有检索到其他相关记忆。
+meta {"model":"deepseek-flash","memories":0,"stored":"succeeded","retrievalError":null,"storeError":null}
+[exit code: 0]
+```
+
+### 真实厂商 chat#2（新进程：检索并回答）
+```
+$ node scripts/mindcore-cli.mjs chat 我平时喜欢喝什么茶？
+reply: 你平时喜欢喝龙井茶。
+meta {"model":"deepseek-flash","memories":1,"stored":"skipped_question","retrievalError":null,"storeError":null}
+[exit code: 0]
+```
+
+### 真实厂商 recall（新进程）
+```
+$ node scripts/mindcore-cli.mjs recall 龙井
+recall {"query":"龙井","hits":[{"id":"mem-2f1b7c42-8336-49c4-a332-fa82eb91afaf","gist":"用户说：我［已脱敏］，喜欢喝龙井茶","detail":"用户说：我［已脱敏］，喜欢喝龙井茶","sensitivity":"personal","updatedAt":"2026-11-14T02:02:59.421Z","policy":"redact","redacted":true}]}
 [exit code: 0]
 ```
 
@@ -917,6 +942,9 @@ bye
 | `node scripts/mindcore-cli.mjs chat 我住在杭州` | 1 |
 | `node scripts/mindcore-cli.mjs recall 杭州` | 0 |
 | `node scripts/mindcore-cli.mjs quit` | 0 |
+| `node scripts/mindcore-cli.mjs chat 我住在杭州，喜欢喝龙井茶` | 0 |
+| `node scripts/mindcore-cli.mjs chat 我平时喜欢喝什么茶？` | 0 |
+| `node scripts/mindcore-cli.mjs recall 龙井` | 0 |
 
 ## 说明
 

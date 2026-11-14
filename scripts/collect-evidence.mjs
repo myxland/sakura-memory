@@ -39,7 +39,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-ev-'))
 const dbPath = path.join(dir, 'core.db')
 run('CLI init', 'scripts/mindcore-cli.mjs', ['init'], { MINDCORE_DB: dbPath })
 run('CLI status', 'scripts/mindcore-cli.mjs', ['status'], { MINDCORE_DB: dbPath })
-run('CLI chat（无密钥）', 'scripts/mindcore-cli.mjs', ['chat', '我住在杭州'], { MINDCORE_DB: dbPath })
+run('CLI chat（无密钥）', 'scripts/mindcore-cli.mjs', ['chat', '我住在杭州'], { MINDCORE_DB: dbPath, MINDCORE_API_KEY: '', OPENAI_API_KEY: '' })
 // 真实厂商调用尝试：本环境无凭据、无外网，此步用于留下"已尝试且失败"的原始记录
 run('真实厂商调用尝试（占位密钥，预期失败）', 'scripts/mindcore-cli.mjs', ['chat', '我住在杭州'], {
   MINDCORE_DB: dbPath, MINDCORE_API_KEY: 'sk-placeholder-not-a-real-key', MINDCORE_TIMEOUT_MS: '8000',
@@ -47,6 +47,27 @@ run('真实厂商调用尝试（占位密钥，预期失败）', 'scripts/mindco
 run('CLI recall', 'scripts/mindcore-cli.mjs', ['recall', '杭州'], { MINDCORE_DB: dbPath })
 run('CLI quit', 'scripts/mindcore-cli.mjs', ['quit'], { MINDCORE_DB: dbPath })
 fs.rmSync(dir, { recursive: true, force: true })
+
+// 真实厂商调用：仅当环境已配置密钥时执行；密钥不写入仓库、文档或本行输出
+{
+  const key = process.env.MINDCORE_API_KEY || process.env.OPENAI_API_KEY || ''
+  if (!key) {
+    steps.push({
+      label: '真实厂商闭环（未执行）',
+      cmd: 'node scripts/mindcore-cli.mjs chat …（需 MINDCORE_API_KEY）',
+      out: '未配置密钥，跳过；记为外部阻断，不计入通过',
+      code: null,
+    })
+  } else {
+    const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-live-'))
+    const liveDb = path.join(d2, 'core.db')
+    const env = { MINDCORE_DB: liveDb, MINDCORE_TIMEOUT_MS: process.env.MINDCORE_TIMEOUT_MS ?? '60000' }
+    run('真实厂商 chat#1（写入记忆）', 'scripts/mindcore-cli.mjs', ['chat', '我住在杭州，喜欢喝龙井茶'], env)
+    run('真实厂商 chat#2（新进程：检索并回答）', 'scripts/mindcore-cli.mjs', ['chat', '我平时喜欢喝什么茶？'], env)
+    run('真实厂商 recall（新进程）', 'scripts/mindcore-cli.mjs', ['recall', '龙井'], env)
+    fs.rmSync(d2, { recursive: true, force: true })
+  }
+}
 
 const lines = []
 lines.push('# Mind Core 首版 · 验收证据')

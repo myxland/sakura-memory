@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { startCore, prepareDatabase, businessResultProbe } from '../../core/mindcore/runtime.js'
 import { openDatabase } from '../../core/mindcore/dal.js'
-import { writeMemory, searchMemories, buildContext, governCandidate } from '../../core/mindcore/memory.js'
+import { writeMemory, searchMemories, buildContext, governCandidate, redactHits } from '../../core/mindcore/memory.js'
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
@@ -243,6 +243,15 @@ T('D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚
   const pending = db.prepare("SELECT COUNT(*) AS n FROM operation_keys WHERE status='pending'").get().n
   return { status, sensitivity: row?.sensitivity, policy: row?.cloud_policy, pending,
     ok: status === 'succeeded' && row.sensitivity === 'normal' && row.cloud_policy === 'allow' && pending === 0 }
+}))
+
+T('D-9 片段脱敏：住址片段被遮盖，其余事实保留（否则模型无从回答）', () => withDb((db) => {
+  writeMemory(db, { text: '我住在杭州，喜欢喝龙井茶', operationId: 'span-1' })
+  const hits = searchMemories(db, { query: '龙井' })
+  const ctx = buildContext(hits)
+  const recall = redactHits(hits)
+  return { ctx, recallDetail: recall[0]?.detail, redacted: recall[0]?.redacted,
+    ok: ctx.includes('龙井茶') && !ctx.includes('杭州') && ctx.includes('已脱敏') && recall[0]?.redacted === true }
 }))
 
 let failed = 0

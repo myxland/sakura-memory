@@ -213,10 +213,28 @@ export function buildContext(memories = []) {
   for (const [i, m] of memories.entries()) {
     const policy = deriveCloudPolicy(m.sensitivity) ?? 'deny'   // 未登记档位 fail-closed
     if (policy === 'deny') continue
-    const content = policy === 'allow' ? m.gist : REDACTED
+    const content = policy === 'allow' ? m.gist : redactText(m.gist)
     lines.push(`${i + 1}. ${content}`)
   }
   return lines.length ? lines.join('\n') : '（没有检索到相关记忆）'
+}
+
+/** 脱敏片段：只遮盖敏感片段，保留其余可用信息（否则整条记忆变成［已脱敏］，模型无从回答） */
+const REDACT_SPANS = [
+  /[0-9]{15,19}[0-9Xx]?/g,                                             // 证件/卡号
+  /(?:\+?86)?1[3-9][0-9]{9}/g,                                          // 手机
+  /[^\s@]{1,64}@[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/g, // 邮箱
+  /(?<![0-9])[0-9]{3}[-.\s]?[0-9]{2}[-.\s]?[0-9]{4}(?![0-9])/g,        // SSN
+  /\b[A-Z]{1,2}[0-9]{7,8}\b/g,                                          // 护照
+  /(京|津|沪|渝|冀|豫|云|辽|黑|湘|皖|鲁|新|苏|浙|赣|鄂|桂|甘|晋|蒙|陕|吉|闽|贵|粤|青|藏|川|宁|琼)[A-Z][A-Z0-9]{5}/g, // 车牌
+  /(住在|家住|家在|住址|地址)[^，。；;,.!?！？]{1,24}/g,                // 住址短语
+  /(省|市|区|县)[^，。；;]{0,12}(路|街|道|巷|号院)[^，。；;]{0,12}/g,   // 结构化地址
+]
+
+export function redactText(text) {
+  let s = String(text ?? '')
+  for (const re of REDACT_SPANS) s = s.replace(re, REDACTED)
+  return s
 }
 
 /** 按云策略脱敏任意检索结果（供 recall 等对外输出使用，避免只有 buildContext 一处生效） */
@@ -226,7 +244,7 @@ export function redactHits(memories = []) {
     .filter((m) => m.policy !== 'deny')
     .map((m) => (m.policy === 'allow'
       ? m
-      : { ...m, gist: REDACTED, detail: REDACTED, redacted: true }))
+      : { ...m, gist: redactText(m.gist), detail: redactText(m.detail), redacted: true }))
 }
 
 export { inspect }
