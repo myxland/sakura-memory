@@ -95,6 +95,22 @@ const MUTATIONS = [
     repl: '    const uncommented = ddl',
     judge: 'N-2',
   },
+  {
+    id: 'M15-domain-list',
+    file: 'scripts/system-test.mjs',
+    find: 'const DOMAIN = /E_DB_BUSY|E_LOCK_HELD|E_TX_BUSY_BUDGET/',
+    repl: 'const DOMAIN = /E_SCHEMA_BUSY|E_MIGRATION_BUSY/',
+    judge: 'D-4',
+  },
+  {
+    id: 'M16-reply-line',
+    file: 'scripts/system-test.mjs',
+    find: "const replyOf = (out) => (out.split('\\n').find((l) => l.startsWith('reply:')) ?? out.split('\\n')[0] ?? '').trim().slice(0, 60)",
+    repl: "const replyOf = (out) => (out.split('\\n')[0] ?? '')",
+    judge: 'D-5',
+  },
+  // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
+  // D-3 的承重由 s12 的守卫判据（读源文件断言 null 计入截断）保证。
 ]
 
 const copy = (src, dst) => {
@@ -153,8 +169,10 @@ const bad = results.filter((r) => !r.ok)
 // N-6：基准总数来自未变异基线；任何变异的 printedCount 小于它，说明尾部判据没跑到
 const baseline = results.find((r) => r.id === 'baseline')
 const expectedCount = baseline?.total ? Number(baseline.total[0]) : null
+// D-3：截断或崩溃的运行打不出"合计 N"行 → printedCount 为 null。
+// null 本身**就是**截断信号（无论是否命中 60s 超时），必须计入，否则告警是死代码。
 const truncated = expectedCount
-  ? results.filter((x) => x.injected && (x.printedCount === null ? !x.timedOut : x.printedCount < expectedCount))
+  ? results.filter((x) => x.injected && (x.printedCount === null || x.printedCount < expectedCount))
   : []
 if (truncated.length) {
   console.warn(`\n⚠️ 尾部判据未执行（${truncated.length} 个变异）：`

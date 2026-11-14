@@ -72,11 +72,13 @@ async function main() {
   const t1 = await cli(['chat', '我叫小林，养了一只叫团子的猫'], env)
   const t2 = await cli(['chat', '团子最喜欢吃什么？'], env)
   const t3 = await cli(['chat', '我平时喝龙井茶'], env)
+  // D-5：证据必须取到真正的答复行；stdout 首行可能是 Node 的 ExperimentalWarning
+  const replyOf = (out) => (out.split('\n').find((l) => l.startsWith('reply:')) ?? out.split('\n')[0] ?? '').trim().slice(0, 60)
   record('S1', '多轮对话：三次独立调用都能拿到答复且逐轮累积记忆', {
-    chat1: t1.out.split('\n')[0]?.slice(0, 60), chat1Exit: t1.code,
-    chat2: t2.out.split('\n')[0]?.slice(0, 60), chat2Exit: t2.code,
-    chat3: t3.out.split('\n')[0]?.slice(0, 60), chat3Exit: t3.code,
-  }, t1.code === 0 && t2.code === 0 && t3.code === 0)
+    chat1: replyOf(t1.out), chat1Exit: t1.code,
+    chat2: replyOf(t2.out), chat2Exit: t2.code,
+    chat3: replyOf(t3.out), chat3Exit: t3.code,
+  }, t1.code === 0 && t2.code === 0 && t3.code === 0 && [t1, t2, t3].every((x) => /^reply:/.test(replyOf(x.out))))
 
   // S2 重启后检索（新进程）
   const r1 = await cli(['recall', '团子'], env)
@@ -133,12 +135,15 @@ async function main() {
       p.on('close', (code) => resolve({ code, out }))
     }))
     const all = await Promise.all(children)
-    const contention = /E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY|database is locked/i
+    // D-4：域码名单必须与实现一致（E_DB_BUSY / E_LOCK_HELD / E_TX_BUSY_BUDGET）。
+    // E_SCHEMA_BUSY 已删除，E_MIGRATION_BUSY 从未存在——留着会把合法域码误判成裸 busy。
+    const DOMAIN = /E_DB_BUSY|E_LOCK_HELD|E_TX_BUSY_BUDGET/
+    const contention = /E_DB_BUSY|E_LOCK_HELD|E_TX_BUSY_BUDGET|database is locked/i
     console.log(JSON.stringify({
       codes: all.map((x) => x.code),
       succeeded: all.filter((x) => x.code === 0).length,
-      domainCoded: all.filter((x) => x.code !== 0 && /E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY/.test(x.out)).length,
-      rawBusy: all.filter((x) => x.code !== 0 && !/E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY/.test(x.out) && /database is locked/i.test(x.out)).length,
+      domainCoded: all.filter((x) => x.code !== 0 && DOMAIN.test(x.out)).length,
+      rawBusy: all.filter((x) => x.code !== 0 && !DOMAIN.test(x.out) && /database is locked/i.test(x.out)).length,
       unexplained: all.filter((x) => x.code !== 0 && !contention.test(x.out)).map((x) => (x.out.split('\\n').find((l) => l.includes('错误')) ?? '').slice(0, 90)),
     }))
   `], { encoding: 'utf8', timeout: 120000 })

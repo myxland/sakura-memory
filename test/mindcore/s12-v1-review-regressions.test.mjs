@@ -602,6 +602,32 @@ T('N-2b 注释剥离不得吞掉字符串字面量（-- 与块注释标记必须
   }
 })
 
+T('D-4 system-test 的域码名单必须与实现一致（不得含已删除/从未存在的码）', () => {
+  const lines = fs.readFileSync('scripts/system-test.mjs', 'utf8').split('\n')
+  // 只检查**定义名单的那几行**，注释里的历史说明不算
+  const decl = lines.filter((l) => /const (DOMAIN|contention) = /.test(l)).join(' ')
+  const hasDbBusy = decl.includes('E_DB_BUSY')
+  const staleSchema = decl.includes('E_SCHEMA_BUSY')
+  const staleMigration = decl.includes('E_MIGRATION_BUSY')
+  return { hasDbBusy, staleSchema, staleMigration, ok: hasDbBusy && !staleSchema && !staleMigration }
+})
+
+T('D-5 系统测试记录必须取到真实答复行（不得只留 Node 警告）', () => {
+  const src = fs.readFileSync('scripts/system-test.mjs', 'utf8')
+  const usesReplyLine = src.includes("startsWith('reply:')")
+  const naive = /chat1:\s*t1\.out\.split\('\\n'\)\[0\]/.test(src)
+  return { usesReplyLine, naive, ok: usesReplyLine && !naive }
+})
+
+T('D-3 judge-mutation 必须把 printedCount=null 也视为截断（不得按超时排除）', () => {
+  const src = fs.readFileSync('scripts/judge-mutation.mjs', 'utf8')
+  const line = src.split('\n').find((l) => l.includes('const truncated')) ?? ''
+  const next = src.split('\n').slice(src.split('\n').findIndex((l) => l.includes('const truncated')), src.split('\n').findIndex((l) => l.includes('const truncated')) + 3).join(' ')
+  const countsNull = next.includes('x.printedCount === null')
+  const excludesOnTimeout = next.includes('!x.timedOut')
+  return { line: line.trim().slice(0, 80), countsNull, excludesOnTimeout, ok: countsNull && !excludesOnTimeout }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {
