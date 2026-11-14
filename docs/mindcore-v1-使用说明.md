@@ -31,7 +31,7 @@
 ```powershell
 # 用当前目录下的文件；如需固定目录请先自行创建（例如 C:\data）
 $env:MINDCORE_DB = ".\mindcore.db"
-node bin\mindcore.mjs init
+node scripts\mindcore-cli.mjs init
 # initialised {"dbPath":".\\mindcore.db","schemaVersion":1,"identity":"<uuid>","backup":null}
 ```
 
@@ -43,7 +43,7 @@ node bin\mindcore.mjs init
 ## 4. 启动与状态
 
 ```powershell
-node bin\mindcore.mjs status
+node scripts\mindcore-cli.mjs status
 # status {"schemaVersion":1,"identity":"<uuid>","lock":{"acquired":true},
 #         "recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},
 #         "provider":{"keyPresent":false,...}}
@@ -59,14 +59,14 @@ node bin\mindcore.mjs status
 
 ```powershell
 $env:MINDCORE_API_KEY = "..."        # 自备
-node bin\mindcore.mjs chat 我住在杭州
+node scripts\mindcore-cli.mjs chat 我住在杭州
 # reply: <模型答复>
 # meta  {"model":"...","memories":1,"stored":"succeeded"}
 
-node bin\mindcore.mjs recall 杭州
+node scripts\mindcore-cli.mjs recall 杭州
 # recall {"query":"杭州","hits":[{"id":"mem-...","gist":"用户说：我住在杭州",...}]}
 
-node bin\mindcore.mjs quit
+node scripts\mindcore-cli.mjs quit
 # 无状态命令：CLI 每条命令执行完即释放锁，quit 只打印 bye 并退出
 ```
 

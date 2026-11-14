@@ -112,7 +112,7 @@ T('CLI-5 真实子进程：写入 → 进程退出 → 新进程检索到该记�
     `
     const seedOut = execFileSync(process.execPath, ['--input-type=module', '-e', seed], { encoding: 'utf8' })
     const recallOut = execFileSync(process.execPath, [
-      new URL('../../bin/mindcore.mjs', import.meta.url).pathname.replace(/^\//, ''),
+      new URL('../../scripts/mindcore-cli.mjs', import.meta.url).pathname.replace(/^\//, ''),
       'recall', '团子',
     ], { encoding: 'utf8', env: { ...process.env, MINDCORE_DB: dbPath } })
     const parsed = JSON.parse(recallOut.replace('recall ', ''))

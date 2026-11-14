@@ -15,7 +15,7 @@
 | ③ | 在线 Provider | `provider.js`：OpenAI 兼容协议、env 密钥、超时（`Promise.race` 兜底）、错误分型 `NO_KEY/TIMEOUT/NETWORK/HTTP/BAD_RESPONSE`；密钥不出现在任何输出 | `s10` 11 例 |
 | ④ | 治理与原子写入 | 本地治理（长度、零宽、凭据）；敏感度分级（`detectSensitivity`）→ 云策略；业务行 + 审计 + 终态同事务；拒绝不写业务行 | `s10`、`s12` D1/D-1/D-7/D-8 |
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
-| ⑥ | CLI 入口 | `bin/mindcore.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
+| ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
 | ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | `run-all` 648 例 |
 
@@ -46,10 +46,10 @@ agent-guard: FAIL —— 42 项违规（343 个文件）
 真实 CLI 实跑（`%TEMP%` 隔离库）：
 
 ```
-$ node bin\mindcore.mjs init      → initialised {...schemaVersion:1, identity:<uuid>}  [exit=0]
-$ node bin\mindcore.mjs status    → 同一 identity、lock.acquired=true、keyPresent=false  [exit=0]
-$ node bin\mindcore.mjs chat 在吗 → 模型不可用 E_PROVIDER_NO_KEY                    [exit=3]
-$ node bin\mindcore.mjs quit      → bye                                            [exit=0]
+$ node scripts\mindcore-cli.mjs init      → initialised {...schemaVersion:1, identity:<uuid>}  [exit=0]
+$ node scripts\mindcore-cli.mjs status    → 同一 identity、lock.acquired=true、keyPresent=false  [exit=0]
+$ node scripts\mindcore-cli.mjs chat 在吗 → 模型不可用 E_PROVIDER_NO_KEY                    [exit=3]
+$ node scripts\mindcore-cli.mjs quit      → bye                                            [exit=0]
 ```
 
 ## 3. L2 五项验收门槛

@@ -1,7 +1,7 @@
 # Mind Core 首版 · 验收证据
 
-**候选 SHA**：`728d370c819196fdc293889c0c4672a567aed2db`　**分支**：`mindcore-1a-impl-clean`
-**采集时间**：2026-11-14T00:34:31.484Z
+**候选 SHA**：`a174b36cc8634c3b7cfe64a8643e7c8d18f6cc6c`　**分支**：`mindcore-1a-impl-clean`
+**采集时间**：2026-11-14T01:10:39.161Z
 **采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。
 
 > 真实厂商模型调用：**未执行**（环境无 `MINDCORE_API_KEY`/`OPENAI_API_KEY`，且无外网）。在线 Provider 仅以本地 OpenAI 兼容端点与错误路径核验，属**外部阻断**。
@@ -29,9 +29,152 @@ mindcore/s5-lock-identity   合计 12：PASS 12 / FAIL 0
 mindcore/s7-review-regressions 合计 30：PASS 30 / FAIL 0
 mindcore/s8-recovery-judges 合计 21：PASS 21 / FAIL 0
 mindcore/s9-runtime         合计 9：PASS 9 / FAIL 0
+independent/batch2-recall          结果：181 通过 / 0 失败
+independent/batch2-strength        结果：156 通过 / 0 失败
+independent/batch3-channels        结果：119 通过 / 0 失败
+independent/batch3-pipeline        结果：282 通过 / 0 失败
+independent/batch4-relations       结果：278 通过 / 0 失败
+independent/batch4-traits          结果：230 通过 / 1 失败
+independent/batch5-assembly        结果：355 通过 / 0 失败
+independent/batch5-prefix          结果：161 通过 / 0 失败
+independent/batch6-api             结果：802 通过 / 0 失败
+independent/batch6-safety          结果：486 通过 / 0 失败
+independent/batch6-tristate        结果：113 通过 / 2 失败
+    ✗ [判据自检（文档锚/夹具标定）] 3S-0c 文档 §二 的原因码（**排除同表里的状态名行**）与 UNCERTAIN_REASON 的值集**双向相等**（少一个=实现缺码，多一个=文档外私设）  ← 文档原因码=["direction_missing","direction_conflict","scope_insufficient","mixed_evidence","unresolved_contradiction","source_uncertain","insufficient_evidence"] 文档里被当作状态名排除=["uncertain"] 实现=["direction_missing","direction_conflict","scope_insufficient","mixed_evidence","unresolved_contradiction","source_uncertain","insufficient_evidence","time_window_mismatch","content_incomplete"]
+    ✗ [要求清单未实现（§七 有要求，实现无对应分支）] 3S-4g E-8 第二句：方向关系**本身无法可靠判断**（"missing"：主张"我陪她"、证据"他陪她"，词面 0.8889 > hi）→ 必须 uncertain/direction_missing，**不得** valid（当前落到相似度区间判 valid = "高相似度掩盖方向不确定"）  ← verdict="missing" ratio=0.8889 实际="uncertain/direction_missing"
+    ✗ [判据自检（文档锚/夹具标定）] 3S-0c 文档 §二 的原因码（**排除同表里的状态名行**）与 UNCERTAIN_REASON 的值集**双向相等**（少一个=实现缺码，多一个=文档外私设）  ← 文档原因码=["direction_missing","direction_conflict","scope_insufficient","mixed_evidence","unresolved_contradiction","source_uncertain","insufficient_evidence"] 文档里被当作状态名排除=["uncertain"] 实现=["direction_missing","direction_conflict","scope_insufficient","mixed_evidence","unresolved_contradiction","source_uncertain","insufficient_evidence","time_window_mismatch","content_incomplete"]
+    ✗ [要求清单未实现（§七 有要求，实现无对应分支）] 3S-4g E-8 第二句：方向关系**本身无法可靠判断**（"missing"：主张"我陪她"、证据"他陪她"，词面 0.8889 > hi）→ 必须 uncertain/direction_missing，**不得** valid（当前落到相似度区间判 valid = "高相似度掩盖方向不确定"）  ← verdict="missing" ratio=0.8889 实际="uncertain/direction_missing"
+independent/batch7-metrics         结果：117 通过 / 0 失败
+independent/batch7-replay          结果：415 通过 / 0 失败（共 415 条断言）
+independent/batch8-compaction      结果：261 通过 / 0 失败   （共 261 条断言）
+independent/batch8-metrics         结果：276 通过 / 0 失败
+independent/batch9-cog-learn       结果：296 通过 / 0 失败
+independent/batch9-locks           (无标准结果行)
+independent/core-contract          结果：384 通过 / 2 失败
+    ✗ 防编造：枚举取值须在文档逐字出现，否则该列须带【实现自设】且登记在 ENUM_OWN
+    ✗ STRUCT-NO-DEAD-IMPORT：core/*.js 里不得有"只 import 不调用"的死符号
+independent/cross-rule-K1K7        (无标准结果行)
+    ✗ C4-K1K7-K2-01-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §12.3 表行 1（本周 = [本周一 00:00:00.000, 下周一 00:00:00.000)）+ §11.4（周一起始 + 必须绑 timezone/calendar_rule）+ §13.2（calendar_rule = gregorian；周区间按当地日历边界，不得固定 168h）+ §13.1（周表达展开后 precision = date，不新增 week precision）+ §10.1 末条 + §一 半开端点规则 + §8.1③（相对时间三件套）+ §9.1（unknown → windowsComparable = false，不得进入矛盾检查）+ §13.10 · I-01 末条（无边界级 daypart 构造规则 → 该窗不可可靠归一化）+ §13.10 · I-02（precision / normalized / interval_constructible 三层分离）+ §9.7（端点不可靠 → counted = false）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-K1K7-K2-02-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §12.3 表行 2（上周 = [上周一 00:00:00.000, 本周一 00:00:00.000)）+ §12.3 末条（不得复用本周区间）+ §11.4（周一起始 + timezone/calendar_rule 绑定）+ §13.2（gregorian；当地日历边界）+ §13.1（周窗 precision = date）+ §8.1③ + §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-K1K7-K2-06-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §13.2（新增 calendar_rule ∈ {gregorian, null}；本周/上周必须 gregorian；该字段是构造依据的记录）+ §11.4（必须绑定时区与日历规则）+ §12.3（周区间边界）+ §9.5（相对时间三件套；上个月暂不支持 → 不做『上个月』对撞）+ §13.1 + §13.3 + §8.1③ + §9.7；规范 v3 1.9.1 S2 / B-54
+    ✗ C4-K1K7-K3-02-expect:decision_state  期望="uncertain" 实际="irrelevant"  | design_ref=设计 §12.1 判定表第 5 行 + §12.1 末条（『区间本身不可构造 → relation 必 unknown』）+ §11.1 约束 5 + §13.1（精度标签不是区间）+ §13.2（无日历规则 → null）+ §9.1（unknown → false）+ §9.5（三件套）+ §8.1③ + §一 第 4 条；规范 v3 1.9.2 / 1.10.3（原因码须有来源，不得发明）
+    ✗ C4-K1K7-K3-02-expect:reason  期望=null 实际="direction_conflict"  | design_ref=设计 §12.1 判定表第 5 行 + §12.1 末条（『区间本身不可构造 → relation 必 unknown』）+ §11.1 约束 5 + §13.1（精度标签不是区间）+ §13.2（无日历规则 → null）+ §9.1（unknown → false）+ §9.5（三件套）+ §8.1③ + §一 第 4 条；规范 v3 1.9.2 / 1.10.3（原因码须有来源，不得发明）
+    ✗ C4-K1K7-K3-02-must_not:decision_state  禁止值命中：实际="irrelevant" 禁止=["valid","irrelevant"]  | design_ref=设计 §12.1 判定表第 5 行 + §12.1 末条（『区间本身不可构造 → relation 必 unknown』）+ §11.1 约束 5 + §13.1（精度标签不是区间）+ §13.2（无日历规则 → null）+ §9.1（unknown → false）+ §9.5（三件套）+ §8.1③ + §一 第 4 条；规范 v3 1.9.2 / 1.10.3（原因码须有来源，不得发明）
+    ✗ C4-K1K7-K4-01-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §13.1 表行 2（月窗 → date；跨度不决定精度）+ §8.1②（月份 = 该月完整区间；禁止人为缩小）+ §12.1 行 2（mixed）+ §13.3（left ↔ a、right ↔ b）+ §10.1（hour = 整小时半开区间）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / B-54 / 1.1.1；residual R-month
+    ✗ C4-K1K7-K4-02-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K4-02-expect:reason  期望=null 实际="scope_insufficient"  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K4-02-expect:counted  期望=true 实际=false  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K4-02-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K4-02-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K4-02-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 §11.1①（precision 枚举含 millisecond）+ §13.1 表行 5/6（秒级 / 毫秒级半开区间）+ §12.1 行 2（不同 → mixed）+ §13.3（left ↔ a、right ↔ b）+ §13.1（precision 不得改变已构造区间：毫秒窗不得被截成秒）+ §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+    ✗ C4-K1K7-K6-01-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K6-01-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K6-01-expect:counted  期望=true 实际=false  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K6-01-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K6-01-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K6-01-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 §9.1（windowsComparable 覆盖全部有交集关系，含 overlap）+ §8.1①（OVERLAP = 有交集但互不包含）+ §一 第 8 条（overlap 只触发检查，不得直接生成 unresolved_contradiction）+ §13.1 + §13.3 + §12.1 行 1 + §9.7；规范 v3 1.9.1 S2 / 1.10.4
+    ✗ C4-K1K7-K7-01-expect:reason  期望=null 实际="scope_insufficient"  | design_ref=设计 §9.5（『昨天』支持范围；relative_time_basis 三件套）+ §8.1③（缺任一项 → normalized: false，normalized_relative 不可用）+ §13.2（calendar_rule = gregorian；不得默认填常量）+ §13.1（整日窗 → date；『昨天』的单位不得复制成 precision）+ §13.3 + §12.1 行 2 + §9.1 + §9.7；规范 v3 1.9.1 S2 / 1.1.1
+independent/cross-rule-X1X8        (无标准结果行)
+    ✗ C4-X1X8-X4-01-expect:decision_state  期望="uncertain" 实际="valid"  | design_ref=设计 v1.1 §三 unknown 行 + 末段『不得塞进 source_uncertain』；8.3 四项证据能证/不能证表；规范 v3 1.4.4 / A-149；歧义 Q-06
+    ✗ C4-X1X8-X4-01-expect:reason  期望="content_integrity_unknown" 实际=null  | design_ref=设计 v1.1 §三 unknown 行 + 末段『不得塞进 source_uncertain』；8.3 四项证据能证/不能证表；规范 v3 1.4.4 / A-149；歧义 Q-06
+    ✗ C4-X1X8-X4-01-must_not:decision_state  禁止值命中：实际="valid" 禁止=["valid"]  | design_ref=设计 v1.1 §三 unknown 行 + 末段『不得塞进 source_uncertain』；8.3 四项证据能证/不能证表；规范 v3 1.4.4 / A-149；歧义 Q-06
+    ✗ C4-X1X8-X4-02-expect:decision_state  期望=null 实际="valid"  | design_ref=设计 v1.1 §三 表格第 2 行、§四 特别规定 4、8.3；规范 v3 A-76 / B-40 / 1.4.3 / A-149；三态 §十 三条禁令
+    ✗ C4-X1X8-X4-02-expect:reason  期望="content_incomplete" 实际=null  | design_ref=设计 v1.1 §三 表格第 2 行、§四 特别规定 4、8.3；规范 v3 A-76 / B-40 / 1.4.3 / A-149；三态 §十 三条禁令
+    ✗ C4-X1X8-X4-02-expect:evaluation_status  期望="not_evaluable" 实际="evaluable"  | design_ref=设计 v1.1 §三 表格第 2 行、§四 特别规定 4、8.3；规范 v3 A-76 / B-40 / 1.4.3 / A-149；三态 §十 三条禁令
+    ✗ C4-X1X8-X4-02-must_not:decision_state  禁止值命中：实际="valid" 禁止=["valid","irrelevant","uncertain"]  | design_ref=设计 v1.1 §三 表格第 2 行、§四 特别规定 4、8.3；规范 v3 A-76 / B-40 / 1.4.3 / A-149；三态 §十 三条禁令
+    ✗ C4-X1X8-X6-02-expect:decision_state  期望="irrelevant" 实际="uncertain"  | design_ref=设计 v1.1 §四 特别规定 2 与 3；规范 v3 1.1.1 / 1.4.3；三态 §九 9.1（记录状态不能代替正文可用性）
+    ✗ C4-X1X8-X6-02-expect:reason  期望=null 实际="scope_insufficient"  | design_ref=设计 v1.1 §四 特别规定 2 与 3；规范 v3 1.1.1 / 1.4.3；三态 §九 9.1（记录状态不能代替正文可用性）
+    ✗ C4-X1X8-X7-01-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=规范 v3 1.11.5 / A-150② / B-63；三态 §十一 11.1 / 11.2② / 11.3（并不缺乏…类）；设计 v1.1 §六 R2-12（整段合判）；歧义 Q-09（切句本身无定义，故只断言可观察结果）
+    ✗ C4-X1X8-X7-01-expect:reason  期望=null 实际="direction_missing"  | design_ref=规范 v3 1.11.5 / A-150② / B-63；三态 §十一 11.1 / 11.2② / 11.3（并不缺乏…类）；设计 v1.1 §六 R2-12（整段合判）；歧义 Q-09（切句本身无定义，故只断言可观察结果）
+    ✗ C4-X1X8-X7-01-expect:direction_state  期望="same" 实际="missing"  | design_ref=规范 v3 1.11.5 / A-150② / B-63；三态 §十一 11.1 / 11.2② / 11.3（并不缺乏…类）；设计 v1.1 §六 R2-12（整段合判）；歧义 Q-09（切句本身无定义，故只断言可观察结果）
+    ✗ C4-X1X8-X7-01-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["irrelevant","uncertain"]  | design_ref=规范 v3 1.11.5 / A-150② / B-63；三态 §十一 11.1 / 11.2② / 11.3（并不缺乏…类）；设计 v1.1 §六 R2-12（整段合判）；歧义 Q-09（切句本身无定义，故只断言可观察结果）
+    ✗ C4-X1X8-X7-02-expect:decision_state  期望="uncertain" 实际="irrelevant"  | design_ref=规范 v3 A-150① 与 ④、B-63、1.10.3 mixed_evidence、1.10.4；三态 §十一 11.2①④；歧义 Q-09
+    ✗ C4-X1X8-X7-02-expect:reason  期望="mixed_evidence" 实际="ADVERSE_ONLY"  | design_ref=规范 v3 A-150① 与 ④、B-63、1.10.3 mixed_evidence、1.10.4；三态 §十一 11.2①④；歧义 Q-09
+    ✗ C4-X1X8-X7-03-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X7-03-expect:reason  期望=null 实际="direction_missing"  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X7-03-expect:direction_state  期望="same" 实际="missing"  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X7-03-expect:reverse_fragment  期望=false 实际=true  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X7-03-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["irrelevant","uncertain"]  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X7-03-must_not:reverse_fragment  禁止值命中：实际=true 禁止=[true]  | design_ref=规范 v3 A-150 附表（程度/频率弱化类）、A-150②、B-63、1.11.5；三态 §十一 11.3；歧义 Q-09
+    ✗ C4-X1X8-X8-01-expect:decision_state  期望="uncertain" 实际="irrelevant"  | design_ref=设计 v1.1 §二 关键约束第 3 条、8.2；规范 v3 A-148① / A-150① / 1.9.1 S1 / 1.9.2；三态 §六-1；歧义 Q-10
+    ✗ C4-X1X8-X8-01-expect:reason  期望="direction_missing" 实际="ADVERSE_ONLY"  | design_ref=设计 v1.1 §二 关键约束第 3 条、8.2；规范 v3 A-148① / A-150① / 1.9.1 S1 / 1.9.2；三态 §六-1；歧义 Q-10
+    ✗ C4-X1X8-X8-01-expect:direction_state  期望="missing" 实际="same"  | design_ref=设计 v1.1 §二 关键约束第 3 条、8.2；规范 v3 A-148① / A-150① / 1.9.1 S1 / 1.9.2；三态 §六-1；歧义 Q-10
+    ✗ C4-X1X8-X8-01-must_not:decision_state  禁止值命中：实际="irrelevant" 禁止=["valid","irrelevant"]  | design_ref=设计 v1.1 §二 关键约束第 3 条、8.2；规范 v3 A-148① / A-150① / 1.9.1 S1 / 1.9.2；三态 §六-1；歧义 Q-10
+    ✗ C4-X1X8-X8-01-must_not:reverse_fragment  禁止值命中：实际=true 禁止=[true]  | design_ref=设计 v1.1 §二 关键约束第 3 条、8.2；规范 v3 A-148① / A-150① / 1.9.1 S1 / 1.9.2；三态 §六-1；歧义 Q-10
+    ✗ C4-X1X8-X8-02-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.1 §二 范围限定段 + 8.2；规范 v3 B-54 / 1.9.1 S2 / 1.9.2
+    ✗ C4-X1X8-X8-02-expect:reason  期望=null 实际="scope_insufficient"  | design_ref=设计 v1.1 §二 范围限定段 + 8.2；规范 v3 B-54 / 1.9.1 S2 / 1.9.2
+    ✗ C4-X1X8-X8-02-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["irrelevant","uncertain"]  | design_ref=设计 v1.1 §二 范围限定段 + 8.2；规范 v3 B-54 / 1.9.1 S2 / 1.9.2
+    ✗ C4-X1X8-X8-03-expect:reason  期望="direction_missing" 备选=[null] 实际="mixed_evidence"  | design_ref=设计 v1.1 §二、8.2（失败原因清单含『多个候选施事』、不得退回首个人称代词）；规范 v3 A-150① / A-148④ / B-54；三态 §十一 11.2①④；歧义 Q-14
+    ✗ C4-X1X8-X8-03-expect:direction_state  期望="missing" 实际="same"  | design_ref=设计 v1.1 §二、8.2（失败原因清单含『多个候选施事』、不得退回首个人称代词）；规范 v3 A-150① / A-148④ / B-54；三态 §十一 11.2①④；歧义 Q-14
+    ✗ C4-X1X8-X8-03-must_not:reason  禁止值命中：实际="mixed_evidence" 禁止=["mixed_evidence","direction_conflict"]  | design_ref=设计 v1.1 §二、8.2（失败原因清单含『多个候选施事』、不得退回首个人称代词）；规范 v3 A-150① / A-148④ / B-54；三态 §十一 11.2①④；歧义 Q-14
+independent/cross-rule-X9X12       (无标准结果行)
+    ✗ C4-X9X12-X9-03-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-expect:direction_state  期望="same" 实际="missing"  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-expect:counted  期望=true 实际=false  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-03-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 v1.5 §12.1（判定表：两端同为具体精度 X → aggregate 取该精度）；§11.1①（precision 三段契约，明写取代 §9.2 的单值写法）；§9.1（equal 可进入时间维判定）；§9.7（有效支持六条件全满足 → counted=true）；§8.1①；§9.2 仅作 basis 语义依据（precision『共同精度』口径已失效，不再引用）；规范 v3 1.9.1 S2 / 1.9.2 / B-54 / 1.1.1 / A-76 / A-78 / A-124
+    ✗ C4-X9X12-X9-04-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-expect:direction_state  期望="same" 实际="missing"  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-expect:counted  期望=true 实际=false  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-04-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 §13.8（C3 语义重审：precision = 边界时间的表达精度；跨度不改变精度；禁止用跨度推导 precision）+ §13.1（precision = 窗口自身精度；跨度不决定精度；整月窗是 date）+ §13.3（left ↔ a、right ↔ b，禁止交换）+ §12.1 行 1（两端同精度 → 该精度）+ §11.1①（三段契约）+ §9.1（contained_by 可进入时间维判定）+ §9.7（counted=true 的六条件）+ §8.1①；§9.2 仅作 basis 语义依据；规范 v3 1.9.1 S2 / B-54 / 1.1.1 / 1.8.1 B-52 / 1.11.3
+    ✗ C4-X9X12-X9-05-expect:decision_state  期望="uncertain" 实际="irrelevant"  | design_ref=设计 §13.1（主张窗为整日窗 → 自身精度 date）+ §13.3（left ↔ a，禁交换）+ §12.1 行 4（任意 | unknown → unknown）+ §12.1 末条（区分『精度未知但区间可构造』与『区间不可构造』；本条属后者，前者由 K1 覆盖）+ §13.2（无日历规则 → calendar_rule null）+ §9.1（unknown → false）+ §9.5（『前几天』→ unknown；三件套）+ §一 第 4 条；规范 v3 1.9.2 / 1.10.3
+    ✗ C4-X9X12-X9-05-expect:reason  期望=null 实际="direction_conflict"  | design_ref=设计 §13.1（主张窗为整日窗 → 自身精度 date）+ §13.3（left ↔ a，禁交换）+ §12.1 行 4（任意 | unknown → unknown）+ §12.1 末条（区分『精度未知但区间可构造』与『区间不可构造』；本条属后者，前者由 K1 覆盖）+ §13.2（无日历规则 → calendar_rule null）+ §9.1（unknown → false）+ §9.5（『前几天』→ unknown；三件套）+ §一 第 4 条；规范 v3 1.9.2 / 1.10.3
+    ✗ C4-X9X12-X9-05-must_not:decision_state  禁止值命中：实际="irrelevant" 禁止=["valid","irrelevant"]  | design_ref=设计 §13.1（主张窗为整日窗 → 自身精度 date）+ §13.3（left ↔ a，禁交换）+ §12.1 行 4（任意 | unknown → unknown）+ §12.1 末条（区分『精度未知但区间可构造』与『区间不可构造』；本条属后者，前者由 K1 覆盖）+ §13.2（无日历规则 → calendar_rule null）+ §9.1（unknown → false）+ §9.5（『前几天』→ unknown；三件套）+ §一 第 4 条；规范 v3 1.9.2 / 1.10.3
+    ✗ C4-X9X12-X10-03-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-expect:counted  期望=true 实际=false  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-must_not:reason  禁止值命中：实际="insufficient_evidence" 禁止=["scope_insufficient","insufficient_evidence"]  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-03-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 §13.3（a/b 绑定 + left/right 方向）+ §13.1（整日窗 date、整小时窗 hour）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日；禁止人为缩小/对齐造结果）+ §10.1（NX-01 已裁决：hour = 当地整小时半开区间，禁止扩展/截断/四舍五入）+ §9.1（contains 可进入判定）+ §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-expect:reason  期望=null 实际="insufficient_evidence"  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-expect:counted  期望=true 实际=false  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-must_not:reason  禁止值命中：实际="insufficient_evidence" 禁止=["scope_insufficient","insufficient_evidence"]  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X10-04-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 §13.3（a = 主张窗、b = 记忆窗；left ↔ a、right ↔ b；本条为**非对称窗 + 左右反向**锚）+ §13.1（整小时窗 hour、整日窗 date）+ §12.1 行 2（mixed）+ §11.1① + §8.1②（日期 = 当地完整自然日区间）+ §8.1①（CONTAINED_BY 定义）+ §10.1（NX-01 已裁决）+ §9.1 + §9.7（counted=true）；规范 v3 1.9.1 S2 / B-54 / 1.1.1
+    ✗ C4-X9X12-X11-01-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §9.4（三事分离；preserve_origin / preserve_original_status / ordinary_migration_must_not_claim_three_state；migration_id 幂等键）；§9.7（evaluation_origin == three_state 是新增条件；历史二态结果不得凭旧 valid 自动成为三态有效支持）；§四 迁移方案（status 只作兼容别名）；规范 v3 A-124（修订）/ A-125 / B-56 / A-76 / 1.10.2；三态 §五（旧 valid→valid）/ §十二 约束1、3、4；歧义 NX-02 / NX-03 / NX-04
+    ✗ C4-X9X12-X11-01-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（三事分离；preserve_origin / preserve_original_status / ordinary_migration_must_not_claim_three_state；migration_id 幂等键）；§9.7（evaluation_origin == three_state 是新增条件；历史二态结果不得凭旧 valid 自动成为三态有效支持）；§四 迁移方案（status 只作兼容别名）；规范 v3 A-124（修订）/ A-125 / B-56 / A-76 / 1.10.2；三态 §五（旧 valid→valid）/ §十二 约束1、3、4；歧义 NX-02 / NX-03 / NX-04
+    ✗ C4-X9X12-X11-01-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 v1.2 §9.4（三事分离；preserve_origin / preserve_original_status / ordinary_migration_must_not_claim_three_state；migration_id 幂等键）；§9.7（evaluation_origin == three_state 是新增条件；历史二态结果不得凭旧 valid 自动成为三态有效支持）；§四 迁移方案（status 只作兼容别名）；规范 v3 A-124（修订）/ A-125 / B-56 / A-76 / 1.10.2；三态 §五（旧 valid→valid）/ §十二 约束1、3、4；歧义 NX-02 / NX-03 / NX-04
+    ✗ C4-X9X12-X11-02-expect:decision_state  期望="valid" 备选=["irrelevant"] 实际="uncertain"  | design_ref=设计 v1.2 §9.4（三事分离；迁移成功 ≠ 重新评估成功；ordinary_migration_must_not_claim_three_state）；§9.7（counted=false）；规范 v3 1.10.2 / A-124（修订，粘性）/ A-151 / B-55 / B-56 / A-76；三态 §五（旧 valid→valid、不得自动改 uncertain）/ §十二 约束1-4；歧义 NX-02
+    ✗ C4-X9X12-X11-02-expect:reason  期望=null 备选=[null] 实际="scope_insufficient"  | design_ref=设计 v1.2 §9.4（三事分离；迁移成功 ≠ 重新评估成功；ordinary_migration_must_not_claim_three_state）；§9.7（counted=false）；规范 v3 1.10.2 / A-124（修订，粘性）/ A-151 / B-55 / B-56 / A-76；三态 §五（旧 valid→valid、不得自动改 uncertain）/ §十二 约束1-4；歧义 NX-02
+    ✗ C4-X9X12-X11-03-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-03-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-03-expect:counted  期望=true 实际=false  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-03-must:counted  实际=false ∉ 必须集 [true]  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-03-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-03-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant"]  | design_ref=设计 v1.2 §9.4（explicit_three_state_reevaluation 五个 true；create_new_evaluation_record）；§9.7（六条件 → counted=true）；规范 v3 A-124（修订）/ A-125 / A-151 / B-56 / 1.10.2；三态 §十二 约束2（重评四要件）/ 约束3 / §十四-4（ALGORITHM_VERSION 缺口）；歧义 NX-04
+    ✗ C4-X9X12-X11-04-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §9.4（字段补齐是三件事之一，按事实补写）；§9.7（content_integrity 须满足评估要求）；§三（unknown 不得假定完整；不得因缺元数据判不完整）；§8.3（四证据能证/不能证边界）；规范 v3 A-149 / 1.4.4 / A-76 / B-56；三态 §五
+    ✗ C4-X9X12-X11-04-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（字段补齐是三件事之一，按事实补写）；§9.7（content_integrity 须满足评估要求）；§三（unknown 不得假定完整；不得因缺元数据判不完整）；§8.3（四证据能证/不能证边界）；规范 v3 A-149 / 1.4.4 / A-76 / B-56；三态 §五
+    ✗ C4-X9X12-X12-01-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加 migration 历史）；§8.4-1（幂等：不得重复写历史、不得改变已有评估结论）；§9.7（counted=false）；规范 v3 A-123 / B-56 / A-124（修订）；三态 §十二 约束3（status_history 幂等）；歧义 NX-03
+    ✗ C4-X9X12-X12-01-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加 migration 历史）；§8.4-1（幂等：不得重复写历史、不得改变已有评估结论）；§9.7（counted=false）；规范 v3 A-123 / B-56 / A-124（修订）；三态 §十二 约束3（status_history 幂等）；歧义 NX-03
+    ✗ C4-X9X12-X12-01-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant",null]  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加 migration 历史）；§8.4-1（幂等：不得重复写历史、不得改变已有评估结论）；§9.7（counted=false）；规范 v3 A-123 / B-56 / A-124（修订）；三态 §十二 约束3（status_history 幂等）；歧义 NX-03
+    ✗ C4-X9X12-X12-02-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加历史；显式重评新建记录）；§8.4-1（不得改变已有评估结论）；§9.7（counted=true 的六条件）；规范 v3 A-123 / A-124（修订）/ A-125 / B-56 / 1.1.1；歧义 NX-03
+    ✗ C4-X9X12-X12-02-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加历史；显式重评新建记录）；§8.4-1（不得改变已有评估结论）；§9.7（counted=true 的六条件）；规范 v3 A-123 / A-124（修订）/ A-125 / B-56 / 1.1.1；歧义 NX-03
+    ✗ C4-X9X12-X12-02-expect:counted  期望=true 实际=false  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加历史；显式重评新建记录）；§8.4-1（不得改变已有评估结论）；§9.7（counted=true 的六条件）；规范 v3 A-123 / A-124（修订）/ A-125 / B-56 / 1.1.1；歧义 NX-03
+    ✗ C4-X9X12-X12-02-must_not:counted  禁止值命中：实际=false 禁止=[false]  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加历史；显式重评新建记录）；§8.4-1（不得改变已有评估结论）；§9.7（counted=true 的六条件）；规范 v3 A-123 / A-124（修订）/ A-125 / B-56 / 1.1.1；歧义 NX-03
+    ✗ C4-X9X12-X12-02-must_not:decision_state  禁止值命中：实际="uncertain" 禁止=["uncertain","irrelevant"]  | design_ref=设计 v1.2 §9.4（migration_id 幂等键；不得重复追加历史；显式重评新建记录）；§8.4-1（不得改变已有评估结论）；§9.7（counted=true 的六条件）；规范 v3 A-123 / A-124（修订）/ A-125 / B-56 / 1.1.1；歧义 NX-03
+    ✗ C4-X9X12-X12-03-expect:reason  期望="content_integrity_unknown" 实际="direction_missing"  | design_ref=设计 v1.2 §9.4（幂等键；不得重复追加历史；preserve_original_status）；§8.4-1（不得改变已有评估结论）；§9.7（counted=false）；§三（unknown 行；不得塞进 source_uncertain）；§8.3；规范 v3 1.1.1 / 1.4.4 / 1.10.3 / A-123 / A-149；三态 §十（not_evaluable 与 uncertain 不得互相顶替）
+    ✗ C4-X9X12-X12-04-expect:decision_state  期望="valid" 实际="uncertain"  | design_ref=设计 v1.2 §8.4（迁移只在受控写入或重评事务中完成；不得在普通读取时修改记录）；§9.4（三事分离；migration_id 幂等键）；§9.7（counted=false）；规范 v3 A-123 / 1.10.1
+    ✗ C4-X9X12-X12-04-expect:reason  期望=null 实际="direction_missing"  | design_ref=设计 v1.2 §8.4（迁移只在受控写入或重评事务中完成；不得在普通读取时修改记录）；§9.4（三事分离；migration_id 幂等键）；§9.7（counted=false）；规范 v3 A-123 / 1.10.1
+independent/mutation-check         (无标准结果行)
+independent/persona-contract       结果：110 通过 / 0 失败
+independent/reverse-evidence       结果：74 通过 / 0 失败
+independent/rule-layer-R1R3        结果：43 通过 / 1 失败
+    ✗ [R3/变异] R3-14｜decision_state｜实际="valid" 期望="uncertain"
+    ✗ [R3/变异] R3-14｜禁止 decision_state ∈ ["valid"]｜实际="valid" 原因码=null
 
-合计（含 mindcore）：648 通过 / 0 失败
-[exit code: 0]
+各套件：根 7 / mindcore 11 / independent(A 级) 25
+A 级小计：5139 通过 / 6 失败 ｜ 未统计 5
+
+合计（全部已执行套件）：5787 通过 / 6 失败 ｜ 未统计：batch9-locks.test.mjs(exit=0),cross-rule-K1K7.test.mjs(exit=1),cross-rule-X1X8.test.mjs(exit=1),cross-rule-X9X12.test.mjs(exit=1),mutation-check.test.mjs(exit=超时>180000ms) ｜ 崩溃：无
+[exit code: 1]
 ```
 
 ### S9 运行时/迁移/启动
@@ -80,7 +223,7 @@ S10 首版：Provider / 记忆治理 / 检索 / 重启持久化
 ✅ G-1 治理：过短与含凭据的候选被拒
      short="too_short" cred="contains_credential" good=true
 ✅ M-1 写入成功：memories 行 + 审计行 + 幂等 succeeded
-     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-b712c722-eac0-426f-8f4d-4a9b167c452b"
+     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-1f98b6aa-aee2-40ff-a2cd-562ff5327445"
 ✅ M-2 治理拒绝：不写 memories，幂等记 rejected
      status="rejected" reason="too_short" mem=0 opStatus="rejected" err="governance_too_short"
 ✅ M-3 同一 operationId 重复写入：只落一行
@@ -130,7 +273,7 @@ S12 首版复核修复回归
 ✅ D1-2 restricted 记忆不进上下文（直接落库，绕过治理）
      hits=0 ctx="（没有检索到相关记忆）"
 ✅ D1-2b recall 输出不得泄漏 personal 原文
-     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-7211c633-f7ca-4303-8b16-acd2808050f7\",\"g"
+     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-55050689-42e4-478d-96ad-e8a46ac35ac7\",\"g"
 ✅ D1-3 未登记档位必须报错，不静默降级
      code="E_MEMORY_SENSITIVITY" mem=0
 ✅ D1-4 真实 chat 的 system 里不得出现 personal 原文
@@ -156,7 +299,7 @@ S12 首版复核修复回归
 ✅ D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）
      sameType=true noBiz=false
 ✅ N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）
-     first="mem-eda03f44-9759-4806-9044-229a1240fb31" second="mem-eda03f44-9759-4806-9044-229a1240fb31"
+     first="mem-74642a46-6cbe-47a1-b869-18b3a74487a1" second="mem-74642a46-6cbe-47a1-b869-18b3a74487a1"
 ✅ D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入
      results=[false,false,false,false,false]
 ✅ D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）
@@ -708,35 +851,35 @@ $ node test/independent/core-contract.test.mjs
 ### 提交门禁
 ```
 $ node scripts/agent-guard.mjs
-agent-guard: PASS（无改动文件）
+agent-guard: PASS（7 个文件）
 [exit code: 0]
 ```
 
 ### CLI init
 ```
-$ node bin/mindcore.mjs init
-initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-KazvNo\\core.db","schemaVersion":1,"identity":"23918a3c-cd83-49b0-96cd-75cf7c34757c","backup":null}
+$ node scripts/mindcore-cli.mjs init
+initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-vN2mUA\\core.db","schemaVersion":1,"identity":"92d140b7-0cb9-4cc7-a745-8c953ab5d5f5","backup":null}
 [exit code: 0]
 ```
 
 ### CLI status
 ```
-$ node bin/mindcore.mjs status
-status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-KazvNo\\core.db","schemaVersion":1,"identity":"23918a3c-cd83-49b0-96cd-75cf7c34757c","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
+$ node scripts/mindcore-cli.mjs status
+status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-vN2mUA\\core.db","schemaVersion":1,"identity":"92d140b7-0cb9-4cc7-a745-8c953ab5d5f5","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
 [exit code: 0]
 ```
 
 ### CLI chat（无密钥）
 ```
-$ node bin/mindcore.mjs chat 我住在杭州
+$ node scripts/mindcore-cli.mjs chat 我住在杭州
 chat: 模型不可用 E_PROVIDER_NO_KEY 未配置在线模型密钥：请设置 MINDCORE_API_KEY 或 OPENAI_API_KEY
 [exit code: 3]
 ```
 
 ### 真实厂商调用尝试（占位密钥，预期失败）
 ```
-$ node bin/mindcore.mjs chat 我住在杭州
-(node:57476) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+$ node scripts/mindcore-cli.mjs chat 我住在杭州
+(node:19628) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 错误：[E_PROVIDER_TIMEOUT] 模型调用超时（8000ms）
 [exit code: 1]
@@ -744,14 +887,14 @@ $ node bin/mindcore.mjs chat 我住在杭州
 
 ### CLI recall
 ```
-$ node bin/mindcore.mjs recall 杭州
+$ node scripts/mindcore-cli.mjs recall 杭州
 recall {"query":"杭州","hits":[]}
 [exit code: 0]
 ```
 
 ### CLI quit
 ```
-$ node bin/mindcore.mjs quit
+$ node scripts/mindcore-cli.mjs quit
 bye
 [exit code: 0]
 ```
@@ -760,7 +903,7 @@ bye
 
 | 命令 | 退出码 |
 | --- | --- |
-| `node test/run-all.mjs` | 0 |
+| `node test/run-all.mjs` | 1 |
 | `node test/mindcore/s9-runtime.test.mjs` | 0 |
 | `node test/mindcore/s10-provider-memory.test.mjs` | 0 |
 | `node test/mindcore/s11-cli.test.mjs` | 0 |
@@ -768,12 +911,12 @@ bye
 | `node scripts/mindcore-selftest.mjs` | 0 |
 | `node test/independent/core-contract.test.mjs` | 1 |
 | `node scripts/agent-guard.mjs` | 0 |
-| `node bin/mindcore.mjs init` | 0 |
-| `node bin/mindcore.mjs status` | 0 |
-| `node bin/mindcore.mjs chat 我住在杭州` | 3 |
-| `node bin/mindcore.mjs chat 我住在杭州` | 1 |
-| `node bin/mindcore.mjs recall 杭州` | 0 |
-| `node bin/mindcore.mjs quit` | 0 |
+| `node scripts/mindcore-cli.mjs init` | 0 |
+| `node scripts/mindcore-cli.mjs status` | 0 |
+| `node scripts/mindcore-cli.mjs chat 我住在杭州` | 3 |
+| `node scripts/mindcore-cli.mjs chat 我住在杭州` | 1 |
+| `node scripts/mindcore-cli.mjs recall 杭州` | 0 |
+| `node scripts/mindcore-cli.mjs quit` | 0 |
 
 ## 说明
 

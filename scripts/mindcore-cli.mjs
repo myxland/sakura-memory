@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Mind Core 首版 CLI 入口：node bin/mindcore.mjs <init|status|recall|chat|quit> [...] */
+/** Mind Core 首版 CLI 入口：node scripts/mindcore-cli.mjs <init|status|recall|chat|quit> [...] */
 import { runCli } from '../core/mindcore/cli.js'
 
 const argv = process.argv.slice(2)
