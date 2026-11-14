@@ -211,7 +211,10 @@ export function normalizeDdl(sql) {
   }
   // D-3/D-4：只对字面量**之外**的部分折叠大小写与空白；空白全部移除，
   // 这样 `)))` 与 `)) )`、`not null/*c*/,` 与 `not null,` 都等价，也不会篡改字符串字面量的语义。
-  return stripLiterals(out).toLowerCase().replace(/\s+/g, '') + literalPayload(out)
+  // N-1：sqlite_master 会丢掉未加引号的 `main.` 前缀，因此规范化时统一剥掉库名限定，
+  //       否则"抽取时有前缀、比对时没有"会误判成不合规。
+  return (stripLiterals(out).toLowerCase().replace(/\s+/g, '') + literalPayload(out))
+    .replace(/^createtable(ifnotexists)?(\[main\]|"main"|`main`|main)\./, 'createtable$1')
 }
 
 /** 把字符串/引号标识符内容替换成占位，便于对"结构部分"做规范化比较 */
@@ -275,7 +278,7 @@ function literalPayload(sql) {
 export function canonicalTableDdl(schemaText, table) {
   const src = String(schemaText ?? '')
   // D-7：搜索必须跳过注释与字符串，否则 `-- create table operation_keys ( fake )` 会被当成规范语句
-  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?(main\\.)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?((["\`\\[]?main["\`\\]]?)\\s*\\.\\s*)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
   let m = null
   for (let p = 0; p < src.length;) {
     const ch = src[p]
@@ -300,7 +303,7 @@ export function canonicalTableDdl(schemaText, table) {
   // 实测：升级路径上"诱饵定义在前、规范在后"时，无守卫会取到诱饵并把它落进库（fail-open），
   // 有守卫则阻断启动、旧库不动。扫描必须**跳过注释与字符串**，否则注释里提一句就会误伤合法 schema。
   {
-    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?(main\\.)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?((["\`\\[]?main["\`\\]]?)\\s*\\.\\s*)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
     let count = 0
     for (let p = 0; p < src.length;) {
       const ch = src[p]

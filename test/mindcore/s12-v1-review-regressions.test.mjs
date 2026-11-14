@@ -1095,12 +1095,17 @@ T('M-9 四张表的重复定义都必须被拦住（fresh 与升级双路径，�
         } catch { return [] }
       }
       const residue = [...probeCols(freshDb), ...probeCols(upDb)].includes('injected')
-      out[table] = { decoyValid, fresh, upgrade, residue }
+      const msgOf = (fn) => { try { fn(); return '' } catch (e) { return String(e.message ?? '') } }
+      const freshMsg = msgOf(() => startCore({ dbPath: freshDb, schemaPath: decoyPath }).close())
+      out[table] = { decoyValid, fresh, upgrade, residue, guardMsg: /重复定义|规范建表语句/.test(freshMsg) }
     }
     const allRejected = Object.values(out).every((r) => r.skipped || (r.fresh !== 'ok' && r.upgrade !== 'ok'))
     const decoysValid = Object.values(out).every((r) => r.skipped || r.decoyValid === true)
     const noResidue = Object.values(out).every((r) => r.skipped || r.residue === false)
-    return { out, ok: allRejected && decoysValid && noResidue }
+    // state_kv/operation_keys 另有 validator 逐字比对兜底，删除守卫仍会失败（冗余防御），
+    // 因此这里只要求"没有逐字比对"的两张表其失败必须来自守卫本身。
+    const guardExplains = ['memories', 'audit_logs'].every((k) => !out[k] || out[k].skipped || out[k].guardMsg === true)
+    return { out, ok: allRejected && decoysValid && noResidue && guardExplains }
   } finally { cleanup(dir) }
 })
 
@@ -1147,8 +1152,8 @@ T('M-12 定义**之后**的注释/字符串提到同名建表，不得被当成�
       commentAfterOperationKeys: `${base}\n-- create table operation_keys ( fake TEXT )\n`,
       blockCommentAfter: `${base}\n/* create table audit_logs ( fake TEXT ) */\n`,
       stringAfter: `${base}\nINSERT INTO state_kv (k,v,updated_at) VALUES ('x','create table state_kv ( y )','t');\n`,
-      // D-4：双引号字面量里提到同名建表（列 DEFAULT 用双引号在 SQLite 里会被当作标识符，故用注释包裹的等价形态）
-      doubleQuotedIdentifier: `${base.replace('  detail       TEXT CHECK (detail IS NULL OR length(detail) <= 512)', '  detail       TEXT CHECK (detail IS NULL OR length(detail) <= 512),\n  "note create table audit_logs ( x )" TEXT')}\n`,
+      // D-4：双引号标识符里提到**被逐字比对的表**（state_kv）的建表语句；用引号标识符承载，SQLite 视作列名
+      doubleQuotedIdentifier: `${base.replace('  v TEXT,', '  v TEXT,\n  "note create table state_kv ( x )" TEXT,')}\n`,
       // D-3：库名前缀 main.
       mainQualified: base.replace('CREATE TABLE IF NOT EXISTS memories', 'CREATE TABLE IF NOT EXISTS main.memories'),
     }

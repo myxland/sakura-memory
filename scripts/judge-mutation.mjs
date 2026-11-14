@@ -199,7 +199,7 @@ const MUTATIONS = [
     // 重复定义守卫失效：诱饵定义会被当规范语句落库（fail-open）
     id: 'M32-no-dup-guard',
     file: 'core/mindcore/runtime.js',
-    find: "    const defRe = new RegExp(`create\\\\s+table\\\\s+(if\\\\s+not\\\\s+exists\\\\s+)?(main\\\\.)?[\"\\`\\\\[]?${table}[\"\\`\\\\]]?\\\\s*\\\\(`, 'i')",
+    find: "    const defRe = new RegExp(`create\\\\s+table\\\\s+(if\\\\s+not\\\\s+exists\\\\s+)?(([\"\\`\\\\[]?main[\"\\`\\\\]]?)\\\\s*\\\\.\\\\s*)?[\"\\`\\\\[]?${table}[\"\\`\\\\]]?\\\\s*\\\\(`, 'i')",
     repl: "    const defRe = /never-matches/",
     judge: 'M-9',
   },

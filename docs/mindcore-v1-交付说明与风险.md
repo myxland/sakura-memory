@@ -70,8 +70,11 @@
 **重复定义守卫的覆盖范围（如实）**：只覆盖**四张必备表**（memories / operation_keys / state_kv / audit_logs），其余表的重复定义不拦（validator 也只看这四张）；两条路径（fresh 与升级）都会执行这份自检：`canonicalTableDdl` 对"同一张表定义两次"返回 `null`，两处会因此阻断：
 ① `applySchema` 的 fresh 分支（对**四张表**逐一自检，见 `assertNoDuplicateDefinitions`）；
 ② 升级分支按表取规范语句时。
-两条路径都已由 **M-9**（四张表 × fresh/upgrade，且断言不留带诱饵列的残库）覆盖。
+两条路径都已由 **M-9**（四张表 × fresh/upgrade，且断言诱饵本身语法合法、不留带诱饵列的残库）覆盖。
+其中 `state_kv` 与 `operation_keys` 另有 validator 的逐字比对兜底，删除守卫仍会失败——这两张表上的守卫属**冗余防御**；`memories` 与 `audit_logs` 没有逐字比对，守卫是唯一防线（M-9 只对这两张表断言"失败必须来自守卫文案"）。
 守卫扫描会跳过注释与字符串，避免"注释里提到同名建表"被当成重复定义——由 **M-12** 覆盖。
+
+**库名限定**：`CREATE TABLE main.memories (...)`、`"main"."memories"`、`[main].[memories]`、`main . memories` 均被接受；规范化时会剥掉库名限定，因为 `sqlite_master` 会丢掉未加引号的 `main.`。
 
 **表名大小写**：`sqlite_master` 查询与 DDL 比对均为大小写敏感（BINARY）。表名/列名写成 `State_Kv`、`Gist` 这类大小写不同的形态会被判为不合规——这是**有意保持一致**的口径，避免"存在性不敏感、比对敏感"造成误导性错误信息。
 
