@@ -14,11 +14,41 @@ import * as audit from '../../core/mindcore/audit.js'
 import { chatOnce, runCli } from '../../core/mindcore/cli.js'
 
 const cases = []
+let currentCase = '(init)'
 const T = (n, fn) => cases.push({ n, fn })
 // N-8：路径相对本文件解析，摆脱 cwd 依赖
 const SCHEMA_SQL = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../core/schema.sql')
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mc-s12-'))
-const cleanup = (d) => { try { fs.rmSync(d, { recursive: true, force: true }) } catch { /* ignore */ } }
+// N-6：Windows 上偶发 rmSync 失败（句柄延迟释放），因此启动时先回收**陈旧**临时目录，
+// 避免跨运行累积；回收失败不视为错误。
+const reapStale = () => {
+  let reaped = 0
+  try {
+    const base = os.tmpdir()
+    const now = Date.now()
+    for (const name of fs.readdirSync(base)) {
+      if (!name.startsWith('mc-s12-')) continue
+      const full = path.join(base, name)
+      try {
+        const st = fs.statSync(full)
+        if (now - st.mtimeMs < 60000) continue
+        fs.rmSync(full, { recursive: true, force: true })
+        reaped += 1
+      } catch { /* 占用中，留待下次 */ }
+    }
+  } catch { /* ignore */ }
+  return reaped
+}
+const cleanup = (d) => {
+  // N-6：Windows 句柄可能尚未释放，重试若干次；仍失败则告警，不再静默吞掉（否则 %TEMP% 会累积）
+  for (let i = 0; i < 10; i += 1) {
+    try { fs.rmSync(d, { recursive: true, force: true }); return true } catch {
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100) } catch { /* ignore */ }
+    }
+  }
+  console.warn('清理临时目录失败:', currentCase, d)
+  return false
+}
 const withDb = (fn) => {
   const dir = tmpDir()
   const { db } = prepareDatabase({ dbPath: path.join(dir, 'c.db') })
@@ -591,18 +621,15 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
-T('N-2b 结构判定文本：字符串保留、注释与引号标识符被抹掉（N-1/N-2 的根因）', async () => {
-  const { stripSqlNoiseKeepStrings } = await import('../../core/mindcore/runtime.js')
-  const keepStr = stripSqlNoiseKeepStrings("CHECK (status IN ('pending','succeeded'))")
-  const maskIdent = stripSqlNoiseKeepStrings('"CHECK (status IN (1,2))" TEXT')
-  const maskApostrophe = stripSqlNoiseKeepStrings('"it\'s" TEXT -- CHECK (x)\ny')
-  const dropLine = stripSqlNoiseKeepStrings('a -- real comment\nb')
-  const dropBlock = stripSqlNoiseKeepStrings('a /* real comment */ b')
+T('N-2b 只认真正的 CHECK 子句（注释/标识符里的同名文本不算）', async () => {
+  const { extractCheckClauses } = await import('../../core/mindcore/runtime.js')
+  const real = extractCheckClauses("CREATE TABLE t (s TEXT CHECK (s IN ('a','b')), CHECK (length(s) > 0))")
+  const commented = extractCheckClauses("CREATE TABLE t (s TEXT -- CHECK (s IN ('a'))\n, x TEXT)")
+  const inIdentifier = extractCheckClauses('CREATE TABLE t ("CHECK (s IN (1))" TEXT, x TEXT)')
+  const inString = extractCheckClauses("CREATE TABLE t (x TEXT DEFAULT 'CHECK (s IN (1))')")
   return {
-    keepStr, maskIdent, maskApostrophe, dropLine, dropBlock,
-    ok: keepStr.includes("'pending'") && keepStr.includes("'succeeded'")
-      && !maskIdent.includes('CHECK') && !maskApostrophe.includes('CHECK')
-      && !dropLine.includes('real comment') && !dropBlock.includes('real comment'),
+    real, commented, inIdentifier, inString,
+    ok: real.length === 2 && commented.length === 0 && inIdentifier.length === 0 && inString.length === 0,
   }
 })
 
@@ -684,9 +711,86 @@ T('C1-C5 "约束存在但写错"必须被拒（不得被探针哨兵蒙混过去
   } finally { cleanup(dir) }
 })
 
+T('N-1/N-2 伪装文本不得满足约束判定（OR/CASE 放行、生成列+额外列）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
+    const base = (status, tableConstraint) => `CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL${status}, result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id)${tableConstraint || ''})`
+    const okRef = ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"
+    const cases = {
+      orSpelling: base(" CHECK (status IN ('pending','succeeded','rejected','failed') OR status='anything')", okRef),
+      caseSpelling: base(" CHECK (CASE WHEN status IN ('pending','succeeded','rejected','failed') THEN 1 WHEN status='anything' THEN 1 ELSE 0 END = 1)", okRef),
+      generatedColumn: `CREATE TABLE operation_keys (
+        scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        g INTEGER GENERATED ALWAYS AS (status IN ('pending','succeeded','rejected','failed')) VIRTUAL,
+        extra TEXT NOT NULL CHECK (extra = 'ok'),
+        result_ref TEXT, error_code TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (scope_type, scope_id, operation_id))`,
+    }
+    const results = {}
+    for (const [name, ddl] of Object.entries(cases)) {
+      db.exec('DROP TABLE IF EXISTS operation_keys')
+      db.exec(ddl)
+      db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+      const s = validateSchema(db)
+      let bogus = 'accepted'
+      try { db.prepare("INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at,extra) VALUES ('p','x','y','anything','t','t','ok')").run() } catch { bogus = 'blocked' }
+      results[name] = { accepted: s.ok, missing: s.missingConstraints, bogus }
+    }
+    db.close()
+    const allRejected = Object.values(results).every((r) => r.accepted === false
+      && r.missing.includes('operation_keys.status CHECK'))
+    return { results: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.accepted])), ok: allRejected }
+  } finally { cleanup(dir) }
+})
+
+T('N-3 语义等价的 CHECK 写法必须被接受（不得 fail-closed 误拒）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
+    const mk = (status, table) => `CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL${status}, result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id)${table})`
+    const cases = {
+      lengthGeOne: mk(" CHECK (status IN ('pending','succeeded','rejected','failed'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) >= 1))"),
+      quotedIdentifier: mk(" CHECK (\"status\" IN ('pending','succeeded','rejected','failed'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+      shuffledAndNot: mk(" CHECK (status IN ('failed','rejected','pending','succeeded'))",
+        ", CHECK (NOT (status = 'succeeded') OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+    }
+    const results = {}
+    for (const [name, ddl] of Object.entries(cases)) {
+      db.exec('DROP TABLE IF EXISTS operation_keys')
+      db.exec(ddl)
+      db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+      const s = validateSchema(db)
+      results[name] = { accepted: s.ok, missing: s.missingConstraints }
+    }
+    db.close()
+    const allAccepted = Object.values(results).every((r) => r.accepted === true)
+    return { results: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.accepted])), ok: allAccepted }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
+const reaped = reapStale()
+if (reaped > 0) console.log(`（已回收 ${reaped} 个陈旧临时目录）`)
 for (const c of cases) {
+  currentCase = c.n
   let r
   try { r = await c.fn() } catch (e) { r = { ok: false, crash: String(e.message).slice(0, 140) } }
   const ok = r.ok === true

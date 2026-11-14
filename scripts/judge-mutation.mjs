@@ -82,11 +82,11 @@ const MUTATIONS = [
     judge: 'N-1',
   },
   {
-    // 让剥离器不再抹掉引号标识符：把 CHECK 塞进引号标识符即可骗过结构判定
-    id: 'M13-strip-identifiers',
+    // 让子句抽取把注释也当成代码：把 CHECK 写进注释即可骗过判定
+    id: 'M13-comment-as-code',
     file: 'core/mindcore/runtime.js',
-    find: '    if (ch === \'"\' || ch === \'`\' || ch === \'[\') {',
-    repl: '    if (false) {',
+    find: "    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\\n') i += 1; continue }",
+    repl: "    if (false) { /* mutation */ }",
     judge: 'N-2b',
   },
   {
@@ -120,6 +120,30 @@ const MUTATIONS = [
     find: 'const hasStatusEnum = structStatus && probeStatus !== \'missing\'',
     repl: "const hasStatusEnum = probeStatus === 'inconclusive' ? structStatus : probeStatus === 'present'",
     judge: 'C1-C5',
+  },
+  {
+    // 退回单哨兵探针：`status IN (...) OR status='anything'` 会被放行
+    id: 'M20-single-sentinel',
+    file: 'core/mindcore/runtime.js',
+    find: "const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']",
+    repl: "const junkStatuses = ['BOGUS']",
+    judge: 'N-1/N-2',
+  },
+  {
+    // 退回全文搜索（不做 CHECK 子句锚定）：生成列/标识符里的文本会满足判定
+    id: 'M21-no-clause-anchor',
+    file: 'core/mindcore/runtime.js',
+    find: "const clauseText = extractCheckClauses(ddl).join(' \\n ').replace(/\\s+/g, ' ')",
+    repl: 'const clauseText = stripSqlNoiseKeepStrings(ddl).replace(/\\s+/g, \' \')',
+    judge: 'N-1/N-2',
+  },
+  {
+    // 收回 length(...) >= 1 / <> '' 的等价容忍：合法写法被误拒
+    id: 'M22-strict-length',
+    file: 'core/mindcore/runtime.js',
+    find: "      && /(length\\s*\\(\\s*result_ref\\s*\\)\\s*(>\\s*0|>=\\s*1)|result_ref\\s*<>\\s*'')/i.test(clauseText)",
+    repl: "      && /length\\s*\\(\\s*result_ref\\s*\\)\\s*>\\s*0/i.test(clauseText)",
+    judge: 'N-3',
   },
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
   // D-3 的承重由 s12 的行为判据（直接调 computeTruncated）保证。

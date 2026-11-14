@@ -159,45 +159,70 @@ export function applySchema(db, schemaPath = null) {
   }
   return { mode: 'upgrade', added }
 }
-export function stripSqlNoiseKeepStrings(sql) {
+/**
+ * 抽出建表 SQL 里每个 CHECK(...) 的**子句体**（括号配平；跳过注释、字符串、引号标识符）。
+ * N-1/N-2：整表全文搜索会被生成列、标识符里的同名文本满足；这里只认真正的 CHECK 子句。
+ * 子句内的引号标识符去引号保留内容（"status" → status），字符串字面量原样保留（枚举值在里面）。
+ */
+export function extractCheckClauses(sql) {
   const s = String(sql ?? '')
-  let out = ''
+  const clauses = []
   let i = 0
+  const skipString = (at) => {
+    let j = at + 1
+    while (j < s.length) {
+      if (s[j] === "'") { if (s[j + 1] === "'") { j += 2; continue } return j + 1 }
+      j += 1
+    }
+    return j
+  }
+  const skipQuoted = (at) => {
+    const close = s[at] === '[' ? ']' : s[at]
+    let j = at + 1
+    while (j < s.length && s[j] !== close) j += 1
+    return j + 1
+  }
   while (i < s.length) {
     const ch = s[i]
-    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i += 1; out += ' '; continue }
+    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i += 1; continue }
     if (ch === '/' && s[i + 1] === '*') {
       i += 2
       while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i += 1
       i += 2
-      out += ' '
       continue
     }
-    if (ch === "'") {                       // 字符串：整段保留
-      out += ch; i += 1
-      while (i < s.length) {
-        if (s[i] === "'") {
-          if (s[i + 1] === "'") { out += "''"; i += 2; continue }
-          out += "'"; i += 1; break
+    if (ch === "'") { i = skipString(i); continue }
+    if (ch === '"' || ch === '`' || ch === '[') { i = skipQuoted(i); continue }
+    if ((ch === 'C' || ch === 'c') && s.slice(i, i + 5).toUpperCase() === 'CHECK') {
+      let j = i + 5
+      while (j < s.length && /\s/.test(s[j])) j += 1
+      if (s[j] !== '(') { i = j; continue }
+      let depth = 0
+      let body = ''
+      let k = j
+      while (k < s.length) {
+        const c = s[k]
+        if (c === "'") { const end = skipString(k); body += s.slice(k, end); k = end; continue }
+        if (c === '"' || c === '`' || c === '[') {
+          const end = skipQuoted(k)
+          body += s.slice(k + 1, end - 1)
+          k = end
+          continue
         }
-        out += s[i]; i += 1
+        if (c === '(') { depth += 1; if (depth > 1) body += c; k += 1; continue }
+        if (c === ')') { depth -= 1; if (depth === 0) { k += 1; break } body += c; k += 1; continue }
+        body += c
+        k += 1
       }
+      clauses.push(body.trim())
+      i = k
       continue
     }
-    if (ch === '"' || ch === '`' || ch === '[') {   // 标识符：内容抹掉
-      const close = ch === '[' ? ']' : ch
-      out += ch; i += 1
-      while (i < s.length) {
-        if (s[i] === close) { out += close; i += 1; break }
-        out += ' '; i += 1
-      }
-      continue
-    }
-    out += ch
     i += 1
   }
-  return out
+  return clauses
 }
+
 
 /**
  * 行为探针：按真实列构造一条"其余列都合法"的插入，只让目标列违规。
@@ -285,22 +310,29 @@ export function validateSchema(db) {
     // N-2：先剥掉 SQL 注释（否则把 CHECK 写进注释就能骗过判定 → fail-open）
     const ddl = String(readWithRetry(() => db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
-    // 结构判定：抹掉注释与引号标识符（保留字符串里的枚举值），并对枚举按集合比较
-    const flat = stripSqlNoiseKeepStrings(ddl).replace(/\s+/g, ' ')
+    // 结构判定：只在**真正的 CHECK 子句**里找（N-1/N-2：生成列/标识符里的同名文本不算），
+    // 子句内引号标识符已去引号，字符串字面量保留（枚举值在里面）。
+    const clauseText = extractCheckClauses(ddl).join(' \n ').replace(/\s+/g, ' ')
     // \b 边界：避免 prev_status IN (...) 满足 status IN (
-    const enumMatch = flat.match(/\bstatus\s+IN\s*\(([^)]*)\)/i)
+    const enumMatch = clauseText.match(/\bstatus\s+IN\s*\(([^)]*)\)/i)
     const enumValues = enumMatch
       ? enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, '')).sort()
       : []
     const expectedEnum = ['failed', 'pending', 'rejected', 'succeeded']
     const structStatus = JSON.stringify(enumValues) === JSON.stringify(expectedEnum)
-    // 允许两种等价写法：status <> 'succeeded' 或 NOT (status = 'succeeded')
-    const structSucceeded = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(flat)
-      && /result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
-      && /length\s*\(\s*result_ref\s*\)\s*>\s*0/i.test(flat)
+    // 允许的等价写法：status <> 'succeeded' 或 NOT (status = 'succeeded')
+    const structSucceeded = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(clauseText)
+      && /result_ref\s+IS\s+NOT\s+NULL/i.test(clauseText)
+      // length(...) > 0 / >= 1 / <> '' 都算"非空"（N-3：等价写法不应被误拒）
+      && /(length\s*\(\s*result_ref\s*\)\s*(>\s*0|>=\s*1)|result_ref\s*<>\s*'')/i.test(clauseText)
     // 行为判定（带对照）：control 先证"合法行能进"，再用违规行看是否被拦
-    const probeStatus = probeConstraint(db, 'operation_keys',
-      { control: { status: 'pending' }, probe: { status: 'BOGUS' } }, /CHECK constraint failed/i)
+    // 行为判定（带对照）：单哨兵会被 "status IN(...) OR status='anything'" 骗过（N-1），
+    // 因此用**多个不同的非法值**，任一被接受即视为没拦住。
+    const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']
+    const statusProbes = junkStatuses.map((v) => probeConstraint(db, 'operation_keys',
+      { control: { status: 'pending' }, probe: { status: v } }, /CHECK constraint failed/i))
+    const probeStatus = statusProbes.includes('missing') ? 'missing'
+      : statusProbes.every((r) => r === 'inconclusive') ? 'inconclusive' : 'present'
     // 违规行用**空串**而不是 NULL：这样"只判 NOT NULL、漏了 length>0"的表会被识破
     const probeSucceeded = probeConstraint(db, 'operation_keys',
       { control: { status: 'pending', result_ref: 'ref-1' }, probe: { status: 'succeeded', result_ref: '' } },

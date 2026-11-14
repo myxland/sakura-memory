@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为 5812 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为 5813 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
@@ -28,9 +28,9 @@
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 5812 通过 / 6 失败 / 5 套件未统计 | **1** | 见下 |
+| `node test/run-all.mjs` | 5813 通过 / 6 失败 / 5 套件未统计 | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 45 通过 / 0 失败 | 0 | 本批改动 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 48 通过 / 0 失败 | 0 | 本批改动 |
 
 失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
 
@@ -41,7 +41,26 @@
 这些套件对 `core/mindcore/**` 的引用数为 0，且 `git diff --stat` 显示本批只改动 mindcore 与其测试/工具。
 **结论：全仓回归仍为红，Mind Core 的 11 个套件为绿。** 交付时应以此口径陈述，不得写成"验证全绿"。
 
-### 2.2 更正记录
+### 2.2 结构校验的**契约**（哪些写法会被接受）
+
+`prepareDatabase` 对 `operation_keys` 的关键约束采用「结构（只解析真正的 CHECK 子句）+ 行为（多哨兵探针，带对照）」双重判定，**两者都通过才算存在**。
+因此下面这些写法是**被明确接受**的等价形式：
+
+| 约束 | 接受的写法 |
+|---|---|
+| status 枚举 | `CHECK (status IN ('pending','succeeded','rejected','failed'))`，**顺序任意**；列名可写 `"status"`（引号标识符） |
+| succeeded 必须有结果引用 | `status <> 'succeeded'` 或 `NOT (status = 'succeeded')`；`result_ref IS NOT NULL` 且 `length(result_ref) > 0` / `>= 1` / `result_ref <> ''` |
+
+**不被接受**（会阻断启动并点名缺失项）：枚举缺值或多值、只有 `result_ref IS NOT NULL` 而没有非空长度判断、`CHECK (status <> 'BOGUS')` 这类"只挡个别值"的写法、
+`status IN (...) OR status='anything'` 与 `CASE WHEN ... THEN 1 ... END` 这类放行写法、以及把 CHECK 文本藏在注释/标识符/生成列/字符串字面量里。
+若你的库用了上表之外的**语义等价**写法，会因为无法识别而**误拒**——这是有意的 fail-closed 选择，需要改写成上表形式。
+
+### 2.3 门禁工具的实际约束力（如实）
+
+`node scripts/agent-guard.mjs` 在**干净工作树**上只输出“无改动文件”并 PASS——它校验的是“本次改动是否越界”，不是全仓合规。`--all` 模式会报出 42 条历史违规（与本批改动无关）。
+因此：**不要把它当成“仓库合规”的证明**，它只能证明“这批改动没越界”。`run-all` 与 `core-contract` 的红见 §2.1，两者都是既有基线。
+
+### 2.4 更正记录
 
 - 提交 `070d68d` 的说明里写"旧过滤器把 null 在未超时的情况下排除"，**极性写反了**：旧代码 `(x.printedCount === null ? !x.timedOut : …)` 实际是"null 且未超时 → 计入"，漏掉的是**超时截断**那一支。代码行为结论不变（新版两态都计入），此处更正叙述。
 
