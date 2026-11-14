@@ -138,17 +138,32 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
  * 之前只判断"是否抛错"，一张多出 NOT NULL 列的等价表会因为"缺列"而抛错，被误读成约束存在（D3）。
  */
 function constraintRejects(db, sql, params, expectPattern) {
-  db.exec('SAVEPOINT mc_probe')
+  const wasInTx = db.isTransaction === true
+  const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
   let matched = false
-  try {
-    db.prepare(sql).run(...params)
-  } catch (e) {
-    matched = expectPattern.test(String(e && e.message))
-  } finally {
-    try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
-    try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
+  for (let attempt = 1; attempt <= 6; attempt += 1) {
+    db.exec('SAVEPOINT mc_probe')
+    let busy = false
+    try {
+      db.prepare(sql).run(...params)
+      matched = false
+    } catch (e) {
+      const msg = String(e && e.message)
+      // 并发下探针可能撞 BUSY：这既不代表"约束存在"也不代表"约束缺失"，必须重试
+      if (/database is locked|SQLITE_BUSY/i.test(msg)) busy = true
+      else matched = expectPattern.test(msg)
+    } finally {
+      try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
+      try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
+      if (!wasInTx && db.isTransaction === true) {
+        try { db.exec('ROLLBACK') } catch { /* ignore */ }
+      }
+    }
+    if (!busy) return matched
+    sleep(Math.min(100, 5 * 2 ** (attempt - 1)))
   }
-  return matched
+  // 始终撞 BUSY：返回 null 表示"不确定"，调用方按竞争处理（不得当成约束缺失）
+  return null
 }
 
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
@@ -172,6 +187,7 @@ export function validateSchema(db) {
   const missingCols = []
   const missingNotNull = []
   const missingConstraints = []
+  let probeBusy = false
 
   for (const [table, cols] of Object.entries(requiredCols)) {
     if (!tableExists(db, table)) continue
@@ -195,19 +211,22 @@ export function validateSchema(db) {
     // F-04：状态枚举 CHECK（应拒绝非法值）
     const badStatusRejected = constraintRejects(db,
       `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at) VALUES ('__probe','x','y','BOGUS','t','t')`, [], /CHECK constraint failed/i)
-    if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
+    if (badStatusRejected === null) probeBusy = true
+    else if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
     // F-04：succeeded 必须带 result_ref
     const succeededRejected = constraintRejects(db,
       `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,result_ref,created_at,updated_at) VALUES ('__probe','x','y','succeeded',NULL,'t','t')`, [], /CHECK constraint failed/i)
-    if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
+    if (succeededRejected === null) probeBusy = true
+    else if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：必要索引
     const idx = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get()
     if (!idx) missingConstraints.push('idx_operation_keys_status')
   }
 
   return {
-    missingTables, missingCols, missingNotNull, missingConstraints,
-    ok: missingTables.length === 0 && missingCols.length === 0 && missingNotNull.length === 0 && missingConstraints.length === 0,
+    missingTables, missingCols, missingNotNull, missingConstraints, probeBusy,
+    ok: missingTables.length === 0 && missingCols.length === 0 && missingNotNull.length === 0
+      && missingConstraints.length === 0 && probeBusy === false,
   }
 }
 
@@ -315,8 +334,12 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     const shape = validateSchema(db)
     if (!shape.ok) {
       db.close?.()
-      throw new RuntimeError('E_SCHEMA_INVALID',
-        `数据库结构不完整（${describeShape(shape)}），已阻断启动`)
+      // 探针撞 BUSY 时是"竞争"而非"缺约束"：必须给可判别的竞争码，不能误报结构不完整
+      const code = shape.probeBusy ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
+      const why = shape.probeBusy
+        ? '结构校验因并发写锁未完成（竞争），请重试'
+        : `数据库结构不完整（${describeShape(shape)}）`
+      throw new RuntimeError(code, `${why}，已阻断启动`)
     }
   }
   return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }

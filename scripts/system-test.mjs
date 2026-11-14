@@ -130,12 +130,12 @@ async function main() {
       p.on('close', (code) => resolve({ code, out }))
     }))
     const all = await Promise.all(children)
-    const contention = /E_LOCK_HELD|E_MIGRATION_BUSY|database is locked/i
+    const contention = /E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY|database is locked/i
     console.log(JSON.stringify({
       codes: all.map((x) => x.code),
       succeeded: all.filter((x) => x.code === 0).length,
-      domainCoded: all.filter((x) => x.code !== 0 && /E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out)).length,
-      rawBusy: all.filter((x) => x.code !== 0 && !/E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out) && /database is locked/i.test(x.out)).length,
+      domainCoded: all.filter((x) => x.code !== 0 && /E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY/.test(x.out)).length,
+      rawBusy: all.filter((x) => x.code !== 0 && !/E_LOCK_HELD|E_MIGRATION_BUSY|E_SCHEMA_BUSY/.test(x.out) && /database is locked/i.test(x.out)).length,
       unexplained: all.filter((x) => x.code !== 0 && !contention.test(x.out)).map((x) => (x.out.split('\\n').find((l) => l.includes('错误')) ?? '').slice(0, 90)),
     }))
   `], { encoding: 'utf8', timeout: 120000 })
