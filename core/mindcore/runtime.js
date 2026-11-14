@@ -183,143 +183,79 @@ export function applySchema(db, schemaPath = null) {
  * **与 schema.sql 的规范建表语句逐字比对**（忽略注释/大小写/空白）。任何偏离都视为不合规。
  */
 export function normalizeDdl(sql) {
-  const src = String(sql ?? '')
+  // 归一化规则（只用于"与规范 DDL 比对"）：
+  //   注释整段丢弃；单引号字符串**原样保留**（含大小写与空白，承载枚举值等语义）；
+  //   引号标识符去掉引号保留内容（SQLite 里加不加引号是同一标识符）；
+  //   结构部分统一小写、移除空白；剥掉 main./temp./aux. 库名限定（sqlite_master 会丢掉它）。
+  const src = maskSqlComments(String(sql ?? ''))
   let out = ''
-  let i = 0
-  const skipString = (at) => {
-    let j = at + 1
-    while (j < src.length) {
-      if (src[j] === "'") { if (src[j + 1] === "'") { j += 2; continue } return j + 1 }
-      j += 1
+  for (let i = 0; i < src.length;) {
+    const ch = src[i]
+    if (ch === "'") {
+      const begin = i
+      i += 1
+      while (i < src.length) {
+        if (src[i] === "'") { if (src[i + 1] === "'") { i += 2; continue } i += 1; break }
+        i += 1
+      }
+      out += src.slice(begin, i)   // 字面量原样保留
+      continue
     }
-    return j
-  }
-  const skipQuoted = (at) => {
-    const close = src[at] === '[' ? ']' : src[at]
-    let j = at + 1
-    while (j < src.length && src[j] !== close) j += 1
-    return j + 1
-  }
-  while (i < src.length) {
-    const ch = src[i]
-    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
-    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
-    if (ch === "'") { const end = skipString(i); out += src.slice(i, end); i = end; continue }   // 字面量原样保留（不改大小写）
-    if (ch === '"' || ch === '`' || ch === '[') { const end = skipQuoted(i); out += src.slice(i, end); i = end; continue }
-    out += ch
-    i += 1
-  }
-  // D-3/D-4：只对字面量**之外**的部分折叠大小写与空白；空白全部移除，
-  // 这样 `)))` 与 `)) )`、`not null/*c*/,` 与 `not null,` 都等价，也不会篡改字符串字面量的语义。
-  // N-1：sqlite_master 会丢掉未加引号的 `main.` 前缀，因此规范化时统一剥掉库名限定，
-  //       否则"抽取时有前缀、比对时没有"会误判成不合规。
-  return (stripLiterals(out).toLowerCase().replace(/\s+/g, '') + literalPayload(out))
-    .replace(/^createtable(ifnotexists)?(\[main\]|"main"|`main`|main)\./, 'createtable$1')
-}
-
-/** 把字符串/引号标识符内容替换成占位，便于对"结构部分"做规范化比较 */
-function stripLiterals(sql) {
-  const src = String(sql ?? '')
-  let out = ''
-  let i = 0
-  while (i < src.length) {
-    const ch = src[i]
-    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+    if (ch === '"' || ch === '`' || ch === '[') {
       const close = ch === '[' ? ']' : ch
-      let j = i + 1
-      let body = ''
-      while (j < src.length) {
-        if (src[j] === close) {
-          if (close === "'" && src[j + 1] === "'") { body += "''"; j += 2; continue }
-          j += 1
-          break
-        }
-        body += src[j]
-        j += 1
-      }
-      out += ch + '#' + ch           // 占位：保证括号配平不被字面量干扰
-      i = j
+      i += 1
+      while (i < src.length && src[i] !== close) { if (!/\s/.test(src[i])) out += src[i].toLowerCase(); i += 1 }
+      i += 1
       continue
     }
-    out += ch
+    if (!/\s/.test(ch)) out += ch.toLowerCase()
     i += 1
   }
-  return out
+  return out.replace(/^createtable(ifnotexists)?(main|temp|aux)\./, 'createtable$1')
 }
-
-/** 取出所有字符串字面量内容（按出现顺序拼接），用于在比较时保留字面量的原始语义 */
-function literalPayload(sql) {
-  const src = String(sql ?? '')
-  const parts = []
-  let i = 0
-  while (i < src.length) {
-    if (src[i] === "'") {
-      let j = i + 1
-      let body = ''
-      while (j < src.length) {
-        if (src[j] === "'") {
-          if (src[j + 1] === "'") { body += "''"; j += 2; continue }
-          j += 1
-          break
-        }
-        body += src[j]
-        j += 1
-      }
-      parts.push(body)
-      i = j
-      continue
-    }
-    i += 1
-  }
-  return parts.length ? `|L:${parts.join('\u0001')}` : ''
-}
-
-/** 从 schema.sql 文本里取出某张表的 CREATE TABLE 语句（到匹配的右括号为止） */
 export function canonicalTableDdl(schemaText, table) {
-  const src = String(schemaText ?? '')
-  // D-7：搜索必须跳过注释与字符串，否则 `-- create table operation_keys ( fake )` 会被当成规范语句
-  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?((["\`\\[]?main["\`\\]]?)\\s*\\.\\s*)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+  const raw = String(schemaText ?? '')
+  // 注释掩码：把 -- 与 /* */ 等长替换成空格，索引不变、词法不被注释打断
+  const src = maskSqlComments(raw)
+  const q = '["\`\\[\']?'
+  const qEnd = '["\`\\]\']?'
+  const qual = `((["\`\\[]?(main|temp|aux)["\`\\]]?)\\s*\\.\\s*)?`
+  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?${qual}${q}${table}${qEnd}\\s*\\(`, 'i')
   let m = null
-  for (let p = 0; p < src.length;) {
-    const ch = src[p]
-    if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\n') p += 1; continue }
-    if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }
+  for (let p2 = 0; p2 < src.length;) {
+    const ch = src[p2]
     if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
       const close = ch === '[' ? ']' : ch
-      p += 1
-      while (p < src.length) {
-        if (src[p] === close) { if (close === "'" && src[p + 1] === "'") { p += 2; continue } p += 1; break }
-        p += 1
+      p2 += 1
+      while (p2 < src.length) {
+        if (src[p2] === close) { if (close === "'" && src[p2 + 1] === "'") { p2 += 2; continue } p2 += 1; break }
+        p2 += 1
       }
       continue
     }
-    const rest = src.slice(p, p + 200)
-    const mm = re.exec(rest)
-    if (mm && mm.index === 0) { m = { index: p, 0: mm[0] }; break }
-    p += 1
+    const mm = re.exec(src.slice(p2, p2 + 300))
+    if (mm && mm.index === 0) { m = { index: p2, 0: mm[0] }; break }
+    p2 += 1
   }
   if (!m) return null
-  // 同一张表定义两次 → fail-closed（返回 null）。
-  // 实测：升级路径上"诱饵定义在前、规范在后"时，无守卫会取到诱饵并把它落进库（fail-open），
-  // 有守卫则阻断启动、旧库不动。扫描必须**跳过注释与字符串**，否则注释里提一句就会误伤合法 schema。
+  // 同一张表定义两次 → fail-closed（返回 null）。计数同样在掩码文本上做。
   {
-    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?((["\`\\[]?main["\`\\]]?)\\s*\\.\\s*)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+    const defRe = re
     let count = 0
-    for (let p = 0; p < src.length;) {
-      const ch = src[p]
-      if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\n') p += 1; continue }
-      if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }
+    for (let p2 = 0; p2 < src.length;) {
+      const ch = src[p2]
       if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
         const close = ch === '[' ? ']' : ch
-        p += 1
-        while (p < src.length && src[p] !== close) p += 1
-        p += 1
+        p2 += 1
+        while (p2 < src.length) {
+          if (src[p2] === close) { if (close === "'" && src[p2 + 1] === "'") { p2 += 2; continue } p2 += 1; break }
+          p2 += 1
+        }
         continue
       }
-      const rest = src.slice(p, p + 400)
-      const mm = defRe.exec(rest)
-      if (mm && mm.index === 0) { count += 1; if (count > 1) return null; p += mm[0].length; continue }
-      p += 1
+      const mm = defRe.exec(src.slice(p2, p2 + 300))
+      if (mm && mm.index === 0) { count += 1; if (count > 1) return null; p2 += mm[0].length; continue }
+      p2 += 1
     }
   }
   let i = m.index + m[0].length - 1
@@ -327,19 +263,13 @@ export function canonicalTableDdl(schemaText, table) {
   const start = m.index
   while (i < src.length) {
     const ch = src[i]
-    // N-2：注释里的括号不得参与配平（否则表体注释写个 `)` 就会截断 DDL，进而让迁移建表失败）
-    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
-    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
-    if (ch === "'") {
-      i += 1
-      while (i < src.length) { if (src[i] === "'") { if (src[i + 1] === "'") { i += 2; continue } i += 1; break } i += 1 }
-      continue
-    }
-    if (ch === '"' || ch === '`' || ch === '[') {
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
       const close = ch === '[' ? ']' : ch
       i += 1
-      while (i < src.length && src[i] !== close) i += 1
-      i += 1
+      while (i < src.length) {
+        if (src[i] === close) { if (close === "'" && src[i + 1] === "'") { i += 2; continue } i += 1; break }
+        i += 1
+      }
       continue
     }
     if (ch === '(') depth += 1
@@ -348,6 +278,44 @@ export function canonicalTableDdl(schemaText, table) {
   }
   return null
 }
+
+/** 把 SQL 注释等长替换成空格（索引不变），字符串与引号标识符原样保留 */
+export function maskSqlComments(sql) {
+  const s2 = String(sql ?? '')
+  let out = ''
+  for (let i = 0; i < s2.length;) {
+    const ch = s2[i]
+    if (ch === '-' && s2[i + 1] === '-') {
+      const begin = i
+      while (i < s2.length && s2[i] !== '\n') i += 1
+      out += ' '.repeat(i - begin)
+      continue
+    }
+    if (ch === '/' && s2[i + 1] === '*') {
+      const begin = i
+      i += 2
+      while (i < s2.length && !(s2[i] === '*' && s2[i + 1] === '/')) i += 1
+      i += 2
+      out += ' '.repeat(Math.min(i, s2.length) - begin)
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      const close = ch === '[' ? ']' : ch
+      const begin = i
+      i += 1
+      while (i < s2.length) {
+        if (s2[i] === close) { if (close === "'" && s2[i + 1] === "'") { i += 2; continue } i += 1; break }
+        i += 1
+      }
+      out += s2.slice(begin, i)
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
 
 
 

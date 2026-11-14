@@ -625,12 +625,16 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
-T('N-2b 规范化只抹注释、不动字符串字面量（规范比对的前提）', async () => {
+T('N-2b 规范化语义：去注释、保留字符串字面量、去引号标识符、剥库名限定', async () => {
   const { normalizeDdl, canonicalTableDdl } = await import('../../core/mindcore/runtime.js')
   const withComment = normalizeDdl("CREATE TABLE t (s TEXT) -- CHECK (s IN ('a'))\n")
   const withString = normalizeDdl("CREATE TABLE t (s TEXT DEFAULT 'a--b')")
   const upperLiteral = normalizeDdl("CREATE TABLE t (CHECK (s IN ('PENDING')))")
   const lowerLiteral = normalizeDdl("CREATE TABLE t (CHECK (s IN ('pending')))")
+  // 引号标识符与不引号等价；库名限定被剥掉（sqlite_master 会丢掉它）
+  const quotedIdent = normalizeDdl('CREATE TABLE t ("s" TEXT)')
+  const plainIdent = normalizeDdl('CREATE TABLE t (s TEXT)')
+  const qualified = normalizeDdl('CREATE TABLE "main"."t" (s TEXT)')
   const canonical = canonicalTableDdl(
     "create table if not exists t (a TEXT, b TEXT CHECK (b IN ('x')));\ncreate table u (c TEXT);", 't',
   )
@@ -638,7 +642,9 @@ T('N-2b 规范化只抹注释、不动字符串字面量（规范比对的前提
     withComment, withString, canonical,
     ok: !withComment.includes('check') && withString.includes('a--b')
       && upperLiteral !== lowerLiteral                      // 字面量大小写必须保留（D-3）
-      && canonical !== null && canonical.startsWith('create table') && canonical.endsWith(')'),
+      && quotedIdent === plainIdent                          // 引号标识符与裸标识符等价
+      && qualified === plainIdent                            // 库名限定被剥掉
+      && canonical !== null && canonical.toLowerCase().startsWith('create table') && canonical.trimEnd().endsWith(')'),
   }
 })
 
@@ -773,12 +779,16 @@ T('N-3 只认与 schema.sql 一致的建表语句：等价改写必须被拒、�
       status TEXT NOT NULL${status}, result_ref TEXT, error_code TEXT,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       PRIMARY KEY (scope_type, scope_id, operation_id)${table})`
-    // 语义等价但**字面不同** → 按契约应被拒（fail-closed，文档 §2.2 已声明）
+    // 语义等价但**字面不同**的写法分两类：
+    //   - 引号标识符（"status"）在 SQLite 里与裸标识符是同一列 → 规范化后等价 → **接受**
+    //   - 其余改写（枚举顺序、length>=1 等）→ **拒绝**（fail-closed，文档 §2.2）
+    const equivalentAccepted = {
+      quotedIdentifier: mk(" CHECK (\"status\" IN ('pending','succeeded','rejected','failed'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+    }
     const nonCanonical = {
       lengthGeOne: mk(" CHECK (status IN ('pending','succeeded','rejected','failed'))",
         ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) >= 1))"),
-      quotedIdentifier: mk(" CHECK (\"status\" IN ('pending','succeeded','rejected','failed'))",
-        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
       shuffledEnum: mk(" CHECK (status IN ('failed','rejected','pending','succeeded'))",
         ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
     }
@@ -789,6 +799,13 @@ T('N-3 只认与 schema.sql 一致的建表语句：等价改写必须被拒、�
       db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
       rejected[name] = validateSchema(db).ok === false
     }
+    const acceptedEquivalents = {}
+    for (const [name, ddl] of Object.entries(equivalentAccepted)) {
+      db.exec('DROP TABLE IF EXISTS operation_keys')
+      db.exec(ddl)
+      db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+      acceptedEquivalents[name] = validateSchema(db).ok === true
+    }
     // 规范语句（原样重建）必须被接受
     db.exec('DROP TABLE IF EXISTS operation_keys')
     const canonicalDdl = schemaText.slice(
@@ -798,7 +815,10 @@ T('N-3 只认与 schema.sql 一致的建表语句：等价改写必须被拒、�
     db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
     const canonicalAccepted = validateSchema(db).ok === true
     db.close()
-    return { rejected, canonicalAccepted, ok: Object.values(rejected).every(Boolean) && canonicalAccepted }
+    return {
+      rejected, acceptedEquivalents, canonicalAccepted,
+      ok: Object.values(rejected).every(Boolean) && Object.values(acceptedEquivalents).every(Boolean) && canonicalAccepted,
+    }
   } finally { cleanup(dir) }
 })
 

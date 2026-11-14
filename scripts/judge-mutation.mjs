@@ -85,8 +85,8 @@ const MUTATIONS = [
     // 规范化时不再剥注释：规范比对会把注释里的文本当成语句的一部分
     id: 'M13-normalize-keeps-comments',
     file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }\n    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }\n    if (ch === \"'\") { const end = skipString(i); out += src.slice(i, end); i = end; continue }",
-    repl: "    if (false) { /* mutation */ }",
+    find: "  const src = maskSqlComments(String(sql ?? ''))",
+    repl: "  const src = String(sql ?? '')",
     judge: 'N-2b',
   },
   {
@@ -149,8 +149,8 @@ const MUTATIONS = [
     // 括号配平不跳过注释：表体注释里的 `)` 会截断 DDL，建表失败
     id: 'M25-paren-skips-comments',
     file: 'core/mindcore/runtime.js',
-    find: "  const start = m.index\n  while (i < src.length) {\n    const ch = src[i]\n    // N-2：注释里的括号不得参与配平（否则表体注释写个 `)` 就会截断 DDL，进而让迁移建表失败）\n    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }\n    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }",
-    repl: "  const start = m.index\n  while (i < src.length) {\n    const ch = src[i]",
+    find: "  const src = maskSqlComments(raw)",
+    repl: "  const src = raw",
     judge: 'M-3',
   },
   {
@@ -160,22 +160,6 @@ const MUTATIONS = [
     find: '    try { db.exec(canonicalOperationKeys) } catch (e) {',
     repl: '    try { db.exec(canonicalOperationKeys) } catch (e) { if (true) throw e',
     judge: 'M-2',
-  },
-  {
-    // 删掉预扫描的注释跳过：注释里的假建表语句会被当成规范语句
-    id: 'M27-no-prescan',
-    file: 'core/mindcore/runtime.js',
-    find: "    const rest = src.slice(p, p + 200)\n    const mm = re.exec(rest)",
-    repl: "    const rest = ''\n    const mm = null",
-    judge: 'M-4',
-  },
-  {
-    // 删掉配平里的引号标识符跳过：标识符里的括号会打乱配平
-    id: 'M28-no-quoted-skip',
-    file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '\"' || ch === '`' || ch === '[') {\n      const close = ch === '[' ? ']' : ch\n      i += 1\n      while (i < src.length && src[i] !== close) i += 1",
-    repl: "    if (false) {",
-    judge: 'M-5',
   },
   {
     // schemaPath 读不到时退回探针（= 上一版只写在纸面上的 fail-closed）
@@ -199,7 +183,7 @@ const MUTATIONS = [
     // 重复定义守卫失效：诱饵定义会被当规范语句落库（fail-open）
     id: 'M32-no-dup-guard',
     file: 'core/mindcore/runtime.js',
-    find: "    const defRe = new RegExp(`create\\\\s+table\\\\s+(if\\\\s+not\\\\s+exists\\\\s+)?(([\"\\`\\\\[]?main[\"\\`\\\\]]?)\\\\s*\\\\.\\\\s*)?[\"\\`\\\\[]?${table}[\"\\`\\\\]]?\\\\s*\\\\(`, 'i')",
+    find: "    const defRe = re",
     repl: "    const defRe = /never-matches/",
     judge: 'M-9',
   },
@@ -228,18 +212,10 @@ const MUTATIONS = [
     judge: 'M-11',
   },
   {
-    // 守卫不再跳过注释/字符串：定义之后的注释会被当成重复定义
-    id: 'M36-guard-no-skip',
-    file: 'core/mindcore/runtime.js',
-    find: "      if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\\n') p += 1; continue }\n      if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }",
-    repl: "    if (false) { /* mutation */ }",
-    judge: 'M-12',
-  },
-  {
     // fresh 分支不再做重复定义自检：诱饵形状会被落库
     id: 'M37-fresh-no-dup-check',
     file: 'core/mindcore/runtime.js',
-    find: '    assertNoDuplicateDefinitions(fs.readFileSync(resolved, \'utf8\'))',
+    find: "    assertNoDuplicateDefinitions(fs.readFileSync(resolved, 'utf8'))",
     repl: "    void assertNoDuplicateDefinitions;",
     judge: 'M-9',
   },
