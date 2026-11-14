@@ -1,0 +1,51 @@
+# Mind Core 首版 · 系统级测试记录
+
+**模式**：真实厂商 deepseek-flash
+**执行时间**：2026-11-14T02:32:46.845Z
+
+**结果**：4 / 5 通过
+
+## S1 多轮对话：三次独立调用都能拿到答复且逐轮累积记忆 → 通过
+
+- `chat1` = `"reply: 好的，小林，我记住了：你养了一只叫团子的猫。以后有需要我可以随时帮你记着这些信息。"`
+- `chat1Exit` = `0`
+- `chat2` = `"reply: 我不知道呀，你之前只跟我说过你养了一只叫团子的猫，还没说过它喜欢吃什么。你可以告诉我～"`
+- `chat2Exit` = `0`
+- `chat3` = `"reply: 好的，我记下了：你平时喝龙井茶。"`
+- `chat3Exit` = `0`
+
+## S2 重启后检索：新进程能检索到此前写入的记忆 → 通过
+
+- `recallCat` = `true`
+- `recallTea` = `true`
+- `exit1` = `0`
+- `exit2` = `0`
+
+## S3 敏感信息：凭据类不落库/不外泄；住址片段被遮盖而事实保留 → 通过
+
+- `credentialChatExit` = `0`
+- `addressChatExit` = `0`
+- `recallHasSecret` = `false`
+- `recallHasRedacted` = `true`
+- `recallKeepsFact` = `true`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-e65701a0-e801-4382-b8ff-95286e3ac431\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T02:32:44.652Z\",\"pol"`
+
+## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
+
+- `statusExit` = `0`
+- `opRow` = `"{\"status\":\"failed\",\"error_code\":\"crash_recovery\"}"`
+
+## S5 并发启动：5 进程同时 init，失败必须由锁/迁移竞争解释 → 未通过
+
+- `succeeded` = `3`
+- `explained` = `0`
+- `unexplained` = `["错误：[E_TX_COMMIT] COMMIT 失败：database is locked","错误：[E_TX_COMMIT] COMMIT 失败：database is locked"]`
+- `codes` = `[1,0,1,0,0]`
+
+## 覆盖边界（未覆盖项）
+
+- S5 覆盖的是并发启动/迁移（`init`），不是长期并发写入者；长事务与写压力未测。
+- 未覆盖：写事务执行中强杀（WAL 回滚行为）、审计链历史/断链兼容、非 Windows 平台 boot id、`core/` 既有 2A+ 代码。
+- 脱敏是片段规则匹配：未命中已知格式的隐私内容仍可能未被遮盖，不能据此认定任意隐私内容均可识别。
+- 敏感度识别是启发式：可能漏判（未遮盖）或过度脱敏（把普通内容判为 personal）。
+- F-5（chat 级拒绝不写幂等行）、F-6（`validateSchema` 覆盖窄）为已知遗留，本次未修。
