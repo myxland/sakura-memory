@@ -110,10 +110,29 @@ export function applySchema(db, schemaPath = null) {
   // 诱饵定义（在前）会先建表、真定义撞 already-exists 被吞掉，诱饵形状就落库了（fail-open）。
   const REQUIRED_TABLES = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
   const assertNoDuplicateDefinitions = (schemaText) => {
+    const masked = maskSqlComments(String(schemaText ?? ''))
     for (const t of REQUIRED_TABLES) {
-      if (canonicalTableDdl(schemaText, t) === null) {
+      if (canonicalTableDdl(masked, t) === null) {
         throw new RuntimeError('E_SCHEMA_MISSING',
           `schema 里 ${t} 的规范建表语句缺失或重复定义，已阻断（避免把诱饵形状落库）`)
+      }
+      // ALTER TABLE 会绕过"单一定义"守卫（没有第二个 CREATE），实测可给必备表加列而不被发现。
+      // 只允许 schema.sql 里既有的三条历史迁移（memories 补 extraction_status/evaluation_status/operation_id），
+      // 其它任何 ALTER 一律阻断。
+      const alterRe = new RegExp(`alter\\s+table\\s+["'\`\\[]?${t}["'\`\\]]?\\s+([^;]*)`, 'gi')
+      let am = alterRe.exec(masked)
+      while (am) {
+        const body = am[1].toLowerCase().replace(/\s+/g, ' ').trim()
+        const allowed = t === 'memories' && (
+          body.startsWith('add column extraction_status')
+          || body.startsWith('add column evaluation_status')
+          || body.startsWith('add column operation_id')
+        )
+        if (!allowed) {
+          throw new RuntimeError('E_SCHEMA_UNSUPPORTED_ALTER',
+            `schema 里含未授权的 ALTER TABLE ${t}（${body.slice(0, 40)}）：必备表结构变更必须改 schema.sql 本体，已阻断`)
+        }
+        am = alterRe.exec(masked)
       }
     }
   }
@@ -211,7 +230,12 @@ export function normalizeDdl(sql) {
     if (!/\s/.test(ch)) out += ch.toLowerCase()
     i += 1
   }
-  return out.replace(/^createtable(ifnotexists)?(main|temp|aux)\./, 'createtable$1')
+  // 库名限定可能带引号（`'main'.` / `"main".` / `[main].` / `` `main`. ``）：单引号在限定位置是标识符而非字符串，
+  // 因此剥离正则必须覆盖四种引号，否则 `'main'.'t'` 会与 `t` 判成不等价（误拒 + 绕过守卫同源）。
+  // 表名同样可能用单引号包裹（SQLite 视作标识符），这里一并去掉引号，使两侧可比。
+  return out
+    .replace(/^createtable(ifnotexists)?["'`\[]?(main|temp|aux)["'`\]]?\./, 'createtable$1')
+    .replace(/^createtable(ifnotexists)?'([A-Za-z_][A-Za-z0-9_]*)'/, 'createtable$1$2')
 }
 export function canonicalTableDdl(schemaText, table) {
   const raw = String(schemaText ?? '')
@@ -219,7 +243,8 @@ export function canonicalTableDdl(schemaText, table) {
   const src = maskSqlComments(raw)
   const q = '["\`\\[\']?'
   const qEnd = '["\`\\]\']?'
-  const qual = `((["\`\\[]?(main|temp|aux)["\`\\]]?)\\s*\\.\\s*)?`
+  // 库名/表名的引号类必须**一致**：上一版库名类漏了单引号，`'main'.'memories'` 因此绕过守卫
+  const qual = `((["\`\\[\']?(main|temp|aux)["\`\\]\']?)\\s*\\.\\s*)?`
   const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?${qual}${q}${table}${qEnd}\\s*\\(`, 'i')
   let m = null
   for (let p2 = 0; p2 < src.length;) {

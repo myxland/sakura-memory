@@ -60,10 +60,10 @@
 当前实测（HEAD `30425b9`）：
 
 ```
-s3 9/9 ｜ s9 9/9 ｜ s10 11/11 ｜ s11 8/8 ｜ s12 62/62 ｜ system-test 8/8
-run-all 5831 通过 / 6 失败 / 5 未统计（exit 1，既有基线）
+s3 9/9 ｜ s9 9/9 ｜ s10 11/11 ｜ s11 8/8 ｜ s12 64/64 ｜ system-test 8/8
+run-all 5833 通过 / 6 失败 / 5 未统计（exit 1，既有基线）
 core-contract 384 通过 / 2 失败（既有基线）
-judge-mutation 26 个变异全部捕获
+judge-mutation 28 个变异全部捕获
 ```
 
 ## 4. 未修复 / 未验证（如实）
@@ -71,8 +71,8 @@ judge-mutation 26 个变异全部捕获
 | 项 | 状态 |
 |---|---|
 | `audit_logs` 旧库的 `AUTOINCREMENT` 与 `detail` 512 CHECK | **无判据**；旧库通过 `ALTER` 增列，逐字比对会误拒 |
-| schema.sql 其余约 46 张表的重复定义 | 守卫只覆盖四张必备表 |
-| `system-test` S5 并发抖动 | 18 轮中出现过 1 次 7/8，之后连跑 8/8；**未定位** |
+| schema.sql 其余 45 张表的重复定义 | 守卫只覆盖四张必备表 |
+| `system-test` S5 并发抖动 | **已定位并修复**：并发首次迁移时后到者的 `VACUUM INTO` 撞上写锁，被包成 `E_BACKUP_FAILED`；它不在 `classifyContention` 的域码名单里，于是被判成"裸 busy"。第 19 轮把 `E_BACKUP_FAILED` 加入名单，连跑 4 次均 8/8 |
 | `mutation-check` 超时 >180s | 未统计，未追因 |
 | `cross-rule-K1K7/X1X8/X9X12` | exit 1 且无标准结果行，未追因（判为既有） |
 | 真实厂商模型 | 未测（无密钥）；仅本地桩 |

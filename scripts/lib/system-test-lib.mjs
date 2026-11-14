@@ -1,7 +1,7 @@
 /** system-test 的分类逻辑抽成纯函数，供判据直接测行为（而不是读源码文本）。 */
 
 /** 域码名单：必须与实现一致（E_DB_BUSY / E_LOCK_HELD / E_TX_BUSY_BUDGET） */
-export const DOMAIN_CODES = Object.freeze(['E_DB_BUSY', 'E_LOCK_HELD', 'E_TX_BUSY_BUDGET'])
+export const DOMAIN_CODES = Object.freeze(['E_DB_BUSY', 'E_LOCK_HELD', 'E_TX_BUSY_BUDGET', 'E_BACKUP_FAILED'])
 
 const DOMAIN_RE = new RegExp(DOMAIN_CODES.join('|'))
 const CONTENTION_RE = new RegExp(`${DOMAIN_CODES.join('|')}|database is locked`, 'i')

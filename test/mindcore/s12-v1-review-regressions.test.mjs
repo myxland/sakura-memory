@@ -556,7 +556,7 @@ T('D-3/D-6 持锁争用下 startCore 必须给域码（不得漏出裸 ERR_SQLIT
       holder.close()
     }
     // N-5：E_SCHEMA_BUSY 已移除（不再有"探针撞锁"这条路），不再列入可接受码
-    const domain = code === 'E_DB_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET'
+    const domain = code === 'E_DB_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET' || code === 'E_BACKUP_FAILED'
     return { code, msg: msg.slice(0, 80), ok: domain === true && code !== 'ERR_SQLITE_ERROR' }
   } finally { cleanup(dir) }
 })
@@ -1206,6 +1206,72 @@ T('M-13 AUTOINCREMENT 必须有行为判据（删行后 rowid 不得复用）', 
     }
     c.close()
     return { hasAutoincrement: /autoincrement/i.test(sql), rowidReused: reuse, ok: reuse === false }
+  } finally { cleanup(dir) }
+})
+
+T('M-14 单引号库名限定：诱饵必须被拦、合法写法必须能启动', () => {
+  const dir = tmpDir()
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  try {
+    const canonical = canonicalTableDdl(base, 'memories')
+    const idx = canonical.indexOf('(')
+    const decoyBody = `${canonical.slice(0, idx + 1)}\n  injected TEXT,${canonical.slice(idx + 1)}`
+    const headers = {
+      sqQualSqName: "CREATE TABLE IF NOT EXISTS 'main'.'memories'",
+      sqQualDqName: 'CREATE TABLE IF NOT EXISTS \'main\'."memories"',
+      sqQualBracketName: "CREATE TABLE IF NOT EXISTS 'main'.[memories]",
+      sqQualBareName: "CREATE TABLE IF NOT EXISTS 'main'.memories",
+    }
+    const blocked = {}
+    for (const [name, header] of Object.entries(headers)) {
+      const p = path.join(dir, `${name}.sql`)
+      fs.writeFileSync(p, `${header} ${decoyBody};\n${base}`, 'utf8')
+      let code = 'ok'
+      try { startCore({ dbPath: path.join(dir, `${name}.db`), schemaPath: p }).close() } catch (e) { code = e.code ?? 'err' }
+      blocked[name] = code !== 'ok'
+    }
+    // 合法单引号限定（无诱饵）必须能启动
+    const legalPath = path.join(dir, 'legal.sql')
+    fs.writeFileSync(legalPath, base.replace(
+      'CREATE TABLE IF NOT EXISTS memories',
+      "CREATE TABLE IF NOT EXISTS 'main'.'memories'",
+    ), 'utf8')
+    let legal = 'ok'
+    try { startCore({ dbPath: path.join(dir, 'legal.db'), schemaPath: legalPath }).close() } catch (e) { legal = e.code ?? 'err' }
+    return { blocked, legal, ok: Object.values(blocked).every(Boolean) && legal === 'ok' }
+  } finally { cleanup(dir) }
+})
+
+T('M-15 必备表上的未授权 ALTER TABLE 必须被拒（否则绕过单一定义守卫）', () => {
+  const dir = tmpDir()
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  try {
+    const cases = {
+      alterMemories: `${base}\nALTER TABLE memories ADD COLUMN injected TEXT;\n`,
+      alterAudit: `${base}\nALTER TABLE audit_logs ADD COLUMN injected TEXT;\n`,
+      alterQuoted: `${base}\nALTER TABLE "memories" ADD COLUMN injected TEXT;\n`,
+    }
+    const out = {}
+    for (const [name, text] of Object.entries(cases)) {
+      const p = path.join(dir, `${name}.sql`)
+      fs.writeFileSync(p, text, 'utf8')
+      let code = 'ok'
+      let injected = false
+      try {
+        const c = startCore({ dbPath: path.join(dir, `${name}.db`), schemaPath: p })
+        const table = name === 'alterAudit' ? 'audit_logs' : 'memories'
+        injected = c.db.prepare(`PRAGMA table_info(${table})`).all().some((x) => x.name === 'injected')
+        c.close()
+      } catch (e) { code = e.code ?? 'err' }
+      out[name] = { code, injected }
+    }
+    // 仓库自带 schema.sql 里的三条历史 ALTER 必须仍然被接受
+    let baseline = 'ok'
+    try { startCore({ dbPath: path.join(dir, 'base.db') }).close() } catch (e) { baseline = e.code ?? 'err' }
+    return {
+      out, baseline,
+      ok: Object.values(out).every((r) => r.code !== 'ok' && r.injected === false) && baseline === 'ok',
+    }
   } finally { cleanup(dir) }
 })
 

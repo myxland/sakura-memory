@@ -94,7 +94,7 @@ const MUTATIONS = [
   // 实测同时关闭两者（3 行改动）→ N-2 变红；与 M7/M10/M17 同类，属等价变异，计作检出会误导。
     id: 'M15-domain-list',
     file: 'scripts/lib/system-test-lib.mjs',
-    find: "export const DOMAIN_CODES = Object.freeze(['E_DB_BUSY', 'E_LOCK_HELD', 'E_TX_BUSY_BUDGET'])",
+    find: "export const DOMAIN_CODES = Object.freeze(['E_DB_BUSY', 'E_LOCK_HELD', 'E_TX_BUSY_BUDGET', 'E_BACKUP_FAILED'])",
     repl: "export const DOMAIN_CODES = Object.freeze(['E_SCHEMA_BUSY', 'E_MIGRATION_BUSY'])",
     judge: 'D-4',
   },
@@ -218,6 +218,22 @@ const MUTATIONS = [
     find: "    assertNoDuplicateDefinitions(fs.readFileSync(resolved, 'utf8'))",
     repl: "    void assertNoDuplicateDefinitions;",
     judge: 'M-9',
+  },
+  {
+    // 库名限定引号类漏单引号（= 上一版 bypass）
+    id: 'M38-sq-qualifier',
+    file: 'core/mindcore/runtime.js',
+    find: "  const qual = `(([\"\\`\\\\[\\']?(main|temp|aux)[\"\\`\\\\]\\']?)\\\\s*\\\\.\\\\s*)?`",
+    repl: "  const qual = `(([\"\\`\\\\[]?(main|temp|aux)[\"\\`\\\\]]?)\\\\s*\\\\.\\\\s*)?`",
+    judge: 'M-14',
+  },
+  {
+    // 关闭 ALTER 白名单：必备表可被 ALTER 加列
+    id: 'M39-alter-open',
+    file: 'core/mindcore/runtime.js',
+    find: "      const alterRe = new RegExp(`alter\\\\s+table\\\\s+[\"'\\`\\\\[]?${t}[\"'\\`\\\\]]?\\\\s+([^;]*)`, 'gi')",
+    repl: "    const alterRe = null;",
+    judge: 'M-15',
   },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
