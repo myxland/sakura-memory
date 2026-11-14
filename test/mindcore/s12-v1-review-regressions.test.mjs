@@ -24,6 +24,36 @@ const withDb = (fn) => {
 }
 const stubProvider = (reply = 'ok') => ({ calls: [], async chat({ messages }) { this.calls.push(messages); return { text: reply, model: 'stub' } } })
 
+T('B-1 Mind Core 连接必须 busy_timeout=0（schema.sql 里的 5000 不得带过来）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const core = startCore({ dbPath })
+    const bt = core.db.prepare('PRAGMA busy_timeout').get().timeout
+    core.close()
+    return { busyTimeout: bt, ok: Number(bt) === 0 }
+  } finally { cleanup(dir) }
+})
+
+T('B-2 持锁时单次 BEGIN 必须立刻返回 BUSY（不得阻塞数百毫秒以上）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const core = startCore({ dbPath })
+    const holder = openDatabase(dbPath)
+    holder.exec('BEGIN IMMEDIATE')
+    const t0 = Date.now()
+    let msg = 'ok'
+    try { core.db.exec('BEGIN IMMEDIATE') } catch (e) { msg = String(e.message).slice(0, 40) }
+    const ms = Date.now() - t0
+    try { core.db.exec('ROLLBACK') } catch { /* ignore */ }
+    try { holder.exec('ROLLBACK') } catch { /* ignore */ }
+    holder.close()
+    core.close()
+    return { ms, msg, ok: /locked/i.test(msg) && ms < 200 }
+  } finally { cleanup(dir) }
+})
+
 T('D1-1 personal 记忆落库为 redact，进入上下文时被脱敏', () => withDb((db) => {
   writeMemory(db, { text: '我的住址是某某路5号', tags: { sensitivity: 'personal' }, operationId: 'p1' })
   const hits = searchMemories(db, { query: '住址' })
@@ -515,6 +545,7 @@ T('D-4 注入冻结时钟 + 真实竞争时，withTx 必须靠尝试次数上限
     return { code, attempts, ok: code === 'E_TX_BUSY_BUDGET' && attempts === 50 }
   } finally { cleanup(dir) }
 })
+
 
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')

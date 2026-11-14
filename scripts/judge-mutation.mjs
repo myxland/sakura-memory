@@ -70,6 +70,13 @@ const MUTATIONS = [
     repl: '[A-Za-z0-9._%+-]{1,64}\\s*[@＠]',
     judge: 'F-01b',
   },
+  {
+    id: 'M10-busy-timeout',
+    file: 'core/mindcore/runtime.js',
+    find: "const btAfter = readWithRetry(() => db.prepare('PRAGMA busy_timeout').get().timeout)",
+    repl: 'const btAfter = 0',
+    judge: 'B-1',
+  },
 ]
 
 const copy = (src, dst) => {
