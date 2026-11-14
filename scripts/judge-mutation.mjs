@@ -125,9 +125,17 @@ const MUTATIONS = [
     // 关掉"与规范 DDL 比对"（改成恒真）：伪造/改写的建表语句会被放行
     id: 'M21-no-canonical-compare',
     file: 'core/mindcore/runtime.js',
-    find: '      ddlMatchesCanonical = normalizeDdl(ddl) === canonNorm',
-    repl: '      ddlMatchesCanonical = true',
+    find: '      const actual = normalizeDdl(ddl)',
+    repl: '      const actual = canonNorm',
     judge: 'N-1/N-2',
+  },
+  {
+    // 升级分支退回手写 DDL（= 上一版造成 v0 升级失败的写法）
+    id: 'M23-handwritten-upgrade-ddl',
+    file: 'core/mindcore/runtime.js',
+    find: '    db.exec(canonicalOperationKeys)',
+    repl: "    db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL, status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (scope_type, scope_id, operation_id))`)",
+    judge: 'M-1',
   },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。

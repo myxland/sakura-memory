@@ -398,7 +398,17 @@ export function validateSchema(db, options = {}) {
       const canonNorm = normalizeDdl(canonicalTable)
         .replace('createtableifnotexists', 'createtable')
         .replace('createindexifnotexists', 'createindex')
-      ddlMatchesCanonical = normalizeDdl(ddl) === canonNorm
+      // 兼容白名单：早期候选版本（6a1dd59…d38fe7d）的升级分支写出过一份"紧凑版"DDL，
+      // 语义与规范完全一致（同样有两条 CHECK）。已落地的库不该因为文本不同而打不开。
+      const legacyUpgradeNorm = normalizeDdl(`CREATE TABLE IF NOT EXISTS operation_keys (
+        scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
+        result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (scope_type, scope_id, operation_id),
+        CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
+        .replace('createtableifnotexists', 'createtable')
+      const actual = normalizeDdl(ddl)
+      ddlMatchesCanonical = actual === canonNorm || actual === legacyUpgradeNorm
     }
     // 行为判定作为**补充证据**：即使 DDL 一致，也要确认约束真的在拦截（触发器/编译选项等可能让它失效）。
     const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']

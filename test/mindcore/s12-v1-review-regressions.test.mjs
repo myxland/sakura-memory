@@ -828,6 +828,84 @@ T('N-1b 读不到规范 DDL 时，多哨兵探针必须独立守住（不得退�
   } finally { cleanup(dir) }
 })
 
+T('M-1 升级矩阵：v0→v1、旧候选版建出的库、重复打开都必须成功', () => {
+  const dir = tmpDir()
+  const schemaText = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  const mk = (name) => path.join(dir, name)
+  const out = {}
+  try {
+    // ① 全新库
+    const freshPath = mk('fresh.db')
+    const c1 = startCore({ dbPath: freshPath })
+    out.fresh = { version: c1.db.prepare('PRAGMA user_version').get().user_version }
+    c1.close()
+
+    // ② 真实 v0：删掉 1A 三张表 + 回退版本
+    const v0Path = mk('v0.db')
+    const v0 = openDatabase(v0Path)
+    v0.exec(schemaText)
+    v0.exec('DROP TABLE operation_keys')
+    v0.exec('DROP TABLE state_kv')
+    v0.exec('DROP TABLE audit_logs')
+    v0.exec('PRAGMA user_version = 0')
+    v0.close()
+    let v0Err = null
+    let v0Version = null
+    try {
+      const c2 = startCore({ dbPath: v0Path })
+      v0Version = c2.db.prepare('PRAGMA user_version').get().user_version
+      c2.close()
+    } catch (e) { v0Err = e.code ?? String(e.message).slice(0, 60) }
+    out.v0Upgrade = { version: v0Version, err: v0Err }
+
+    // ③ 旧候选版升级分支写出的"紧凑版"DDL（已落地库不得因此打不开）
+    const legacyPath = mk('legacy.db')
+    const legacy = openDatabase(legacyPath)
+    legacy.exec(schemaText)
+    legacy.exec('DROP TABLE operation_keys')
+    legacy.exec(`CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
+      result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id),
+      CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
+    legacy.exec('CREATE INDEX idx_operation_keys_status ON operation_keys(status, updated_at)')
+    legacy.exec('PRAGMA user_version = 1')
+    legacy.close()
+    let legacyErr = null
+    try { startCore({ dbPath: legacyPath }).close() } catch (e) { legacyErr = e.code ?? String(e.message).slice(0, 60) }
+    out.legacyVariant = { err: legacyErr }
+
+    // ④ 重复打开
+    let reopenErr = null
+    try { startCore({ dbPath: freshPath }).close() } catch (e) { reopenErr = e.code ?? String(e.message).slice(0, 60) }
+    out.reopen = { err: reopenErr }
+
+    // ⑤ 篡改过的（少一条 CHECK）必须仍被拒
+    const badPath = mk('bad.db')
+    const bad = openDatabase(badPath)
+    bad.exec(schemaText)
+    bad.exec('DROP TABLE operation_keys')
+    bad.exec(`CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL, result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id))`)
+    bad.exec('CREATE INDEX idx_operation_keys_status ON operation_keys(status, updated_at)')
+    bad.exec('PRAGMA user_version = 1')
+    bad.close()
+    let badErr = null
+    try { startCore({ dbPath: badPath }) } catch (e) { badErr = e.code }
+    out.tampered = { err: badErr }
+
+    return {
+      out,
+      ok: out.fresh.version === 1 && out.v0Upgrade.version === 1 && out.v0Upgrade.err === null
+        && out.legacyVariant.err === null && out.reopen.err === null && out.tampered.err === 'E_SCHEMA_INVALID',
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()
