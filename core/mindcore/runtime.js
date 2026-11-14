@@ -93,9 +93,17 @@ const columnExists = (db, table, col) => readWithRetry(
  * 应用 schema。schema.sql 只在**空库**上整份执行；
  * 已有库走"逐项补齐"，因为 SQLite 的 ALTER TABLE ADD COLUMN 不支持 IF NOT EXISTS。
  */
-export function applySchema(db, schemaPath = 'core/schema.sql') {
+export function applySchema(db, schemaPath = null) {
+  // N-7：默认路径改为相对本文件解析，避免依赖 cwd
+  const resolved = schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url))
+  // N-4：schema.sql 里的 `PRAGMA busy_timeout = 5000` 会在执行时生效（含迁移事务内部），
+  // 因此**每次**执行 schema 之后都必须复位为 0，而不是只在 prepareDatabase 末尾复位一次。
+  const applyAndReset = () => {
+    db.exec(fs.readFileSync(resolved, 'utf8'))
+    db.exec('PRAGMA busy_timeout = 0')
+  }
   if (!tableExists(db, 'memories')) {
-    db.exec(fs.readFileSync(schemaPath, 'utf8'))
+    applyAndReset()
     return { mode: 'fresh' }
   }
   const added = []
@@ -186,12 +194,24 @@ export function validateSchema(db) {
 
   if (shapeOk) {
     // F-04/D-1：CHECK 约束改用**静态解析建表 SQL** 判定。
-    // 行为探针无法区分"目标约束拦下"与"额外列上的约束拦下"（额外列 CHECK 会让两次探针都失败 → 误判约束存在）。
+    // N-2：先剥掉 SQL 注释（否则把 CHECK 写进注释就能骗过判定 → fail-open）
     const ddl = String(readWithRetry(() => db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
-    const flat = ddl.replace(/\s+/g, ' ')
-    const hasStatusEnum = /CHECK\s*\(\s*status\s+IN\s*\(\s*'pending'\s*,\s*'succeeded'\s*,\s*'rejected'\s*,\s*'failed'\s*\)\s*\)/i.test(flat)
-    const hasSucceededRef = /CHECK\s*\(\s*status\s*<>\s*'succeeded'\s+OR\s*\(\s*result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
+    const uncommented = ddl
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/--[^\n]*/g, ' ')
+    const flat = uncommented.replace(/\s+/g, ' ')
+    // 枚举顺序无关：取 IN ( ... ) 里的取值集合做比较
+    const enumMatch = flat.match(/status\s+IN\s*\(([^)]*)\)/i)
+    const enumValues = enumMatch
+      ? enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, '')).sort()
+      : []
+    const expectedEnum = ['failed', 'pending', 'rejected', 'succeeded']
+    const hasStatusEnum = JSON.stringify(enumValues) === JSON.stringify(expectedEnum)
+    // 允许两种等价写法：status <> 'succeeded' 或 NOT (status = 'succeeded')
+    const hasSucceededRef = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(flat)
+      && /result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
+      && /length\s*\(\s*result_ref\s*\)\s*>\s*0/i.test(flat)
     if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')
     if (!hasSucceededRef) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：主键（operation_keys 三列）
@@ -232,7 +252,14 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     throw new RuntimeError('E_SCHEMA_MISSING', `找不到 schema 文件：${resolvedSchema}`)
   }
   const existedBefore = fs.existsSync(dbPath)
-  const db = openDatabase(dbPath)
+  // N-3：打开失败必须给域码（无写权限、父目录不存在等），不要漏出裸 ERR_SQLITE_ERROR
+  let db
+  try {
+    db = openDatabase(dbPath)
+  } catch (e) {
+    throw new RuntimeError('E_DB_OPEN_FAILED',
+      `无法打开数据库：${String(e.message).slice(0, 160)}`, { cause: e, dbPath })
+  }
   try {
     // D-2：schema.sql 里的 journal_mode=WAL 位于迁移事务内，SQLite 会**静默忽略**（不报错但模式不变）。
     // 必须在 BEGIN 之前显式设置并校验返回值，否则库一直是 rollback journal，读者持读锁时写者 COMMIT 会失败。

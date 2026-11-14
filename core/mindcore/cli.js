@@ -105,7 +105,7 @@ export async function runCli(argv = [], deps = {}) {
     if (!query) { stdout('recall: 缺少检索词'); return { code: 2 } }
     const core = startCore({ dbPath, now })
     let hits = []
-    try { hits = redactHits(searchMemories(core.db, { query, limit: Number(env.MINDCORE_LIMIT ?? 5) })) } finally { core.close() }
+    try { hits = redactHits(searchMemories(core.db, { query, limit: Number(env.MINDCORE_LIMIT ?? 5), excludeBlocked: true })) } finally { core.close() }
     stdout(`recall ${JSON.stringify({ query, hits })}`)
     return { code: 0, hits }
   }

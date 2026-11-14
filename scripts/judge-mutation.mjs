@@ -70,12 +70,21 @@ const MUTATIONS = [
     repl: '[A-Za-z0-9._%+-]{1,64}\\s*[@＠]',
     judge: 'F-01b',
   },
+  // M10（busy_timeout 复位）已移除：复位是**双保险**（applySchema 内 + prepareDatabase 末尾），
+  // 单行变异必然等价。实测同时删除两处 → B-1/B-2 双红（见提交说明），故改由双行变异证明。
   {
-    id: 'M10-busy-timeout',
+    id: 'M11-recall-exclude',
+    file: 'core/mindcore/cli.js',
+    find: "limit: Number(env.MINDCORE_LIMIT ?? 5), excludeBlocked: true",
+    repl: 'limit: Number(env.MINDCORE_LIMIT ?? 5)',
+    judge: 'N-1',
+  },
+  {
+    id: 'M12-comment-strip',
     file: 'core/mindcore/runtime.js',
-    find: "const btAfter = readWithRetry(() => db.prepare('PRAGMA busy_timeout').get().timeout)",
-    repl: 'const btAfter = 0',
-    judge: 'B-1',
+    find: "      .replace(/--[^\\n]*/g, ' ')",
+    repl: "      .replace(/$^/, ' ')",
+    judge: 'N-2',
   },
 ]
 

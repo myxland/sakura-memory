@@ -547,6 +547,47 @@ T('D-4 注入冻结时钟 + 真实竞争时，withTx 必须靠尝试次数上限
 })
 
 
+T('N-1 recall 也必须排除被拦截档（不得静默返回空）', async () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const core = startCore({ dbPath })
+    for (let i = 0; i < 2; i += 1) {
+      writeMemory(core.db, { text: `我确诊了糖尿病第${i}次乌龙茶记录`, tags: { sensitivity: 'sensitive' }, operationId: `n1s${i}`, now: 1700000000000 + i * 1000 })
+    }
+    writeMemory(core.db, { text: '我喜欢喝乌龙茶', operationId: 'n1n', now: 1600000000000 })
+    core.close()
+    const lines = []
+    const r = await runCli(['recall', '乌龙茶'], { env: { MINDCORE_DB: dbPath, MINDCORE_LIMIT: '2' }, stdout: (l) => lines.push(l) })
+    const parsed = JSON.parse(lines.join('').replace('recall ', ''))
+    const hasNormal = parsed.hits.some((h) => String(h.gist).includes('乌龙茶'))
+    const leaks = parsed.hits.some((h) => String(h.detail).includes('糖尿病'))
+    return { hitCount: parsed.hits.length, hasNormal, leaks, ok: r.code === 0 && hasNormal && !leaks }
+  } finally { cleanup(dir) }
+})
+
+T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'bad.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    db.exec(`CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL, result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      -- CHECK (status IN ('pending','succeeded','rejected','failed'))
+      /* CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)) */
+      PRIMARY KEY (scope_type, scope_id, operation_id))`)
+    db.exec('CREATE INDEX idx_operation_keys_status ON operation_keys(status, updated_at)')
+    const s = validateSchema(db)
+    db.close()
+    return { schemaAccepted: s.ok, missing: s.missingConstraints,
+      ok: s.ok === false && s.missingConstraints.includes('operation_keys.status CHECK') }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {
