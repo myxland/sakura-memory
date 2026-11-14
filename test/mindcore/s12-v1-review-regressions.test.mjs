@@ -327,6 +327,14 @@ T('F-06/F-08 检索按命中分词数优先（旧但更相关者在前），注�
     ok: hits.length === 2 && hits[0].hits === 2 && hits[1].hits === 1 && hits[0].gist.includes('龙井') }
 }))
 
+T('F-07 审计按字段关联目标与操作者（不再只能靠 payload 字符串）', () => withDb((db) => {
+  const w = writeMemory(db, { text: '审计字段关联测试', operationId: 'f07-1' })
+  const row = db.prepare('SELECT action, target_type, target_id, actor FROM audit_logs ORDER BY id DESC LIMIT 1').get()
+  const v = audit.verify(db)
+  return { action: row?.action, targetType: row?.target_type, targetId: row?.target_id, actor: row?.actor, chainOk: v.ok,
+    ok: row?.target_type === 'memory' && row?.target_id === w.memoryId && row?.actor === 'mindcore' && v.ok === true }
+}))
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

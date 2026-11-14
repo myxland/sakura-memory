@@ -151,6 +151,10 @@ export function writeMemory(db, options = {}) {
     operationId, now, audit: auditModule, at: new Date(now).toISOString(),
     action: 'mc:memory_write',
     payload: `memory=${memoryId}`,
+    // F-07：审计按字段关联目标对象与操作者，而不是只能靠 payload 字符串匹配
+    targetType: 'memory',
+    targetId: memoryId,
+    actor: 'mindcore',
     resultRef: resultRef ?? `memory:${memoryId}`,
   }, (tx) => {
     tx.run(

@@ -163,7 +163,11 @@ export function runIdempotent(db, opts = {}, work) {
     if (result && typeof result.then === 'function') {
       throw new IdempotencyError('E_IDEMPOTENCY_ASYNC_WORK', 'work 不得返回 thenable')
     }
-    const entry = audit.append(tx, { action: opts.action ?? `mc:${opts.operationId}`, payload: opts.payload ?? '', at: opts.at ?? new Date().toISOString() })
+    const entry = audit.append(tx, {
+      action: opts.action ?? `mc:${opts.operationId}`, payload: opts.payload ?? '', at: opts.at ?? new Date().toISOString(),
+      // F-07：把审计目标与操作者透传给审计层
+      targetType: opts.targetType ?? null, targetId: opts.targetId ?? null, actor: opts.actor ?? null,
+    })
     const row = completeOperation(tx, {
       scopeType: opts.scopeType, scopeId: opts.scopeId, operationId: opts.operationId,
       status: 'succeeded', resultRef: opts.resultRef ?? `audit:${entry.id}`, at: opts.at,

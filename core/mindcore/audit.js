@@ -63,7 +63,7 @@ const conn = (h) => (h && typeof h.prepare === 'function'
   : h)
 
 /** 追加一条链式审计行；detail 超限即抛错（不截断） */
-export function append(db, { action, payload = '', at } = {}) {
+export function append(db, { action, payload = '', at, targetType = null, targetId = null, actor = null } = {}) {
   if (!action || typeof action !== 'string') throw new Error('E_AUDIT_ACTION: action 必填')
   const c = conn(db)
   // 链尾判定与 classify 用同一真相：json_extract(detail,'$.mc_chain') = 1（N7）
@@ -93,10 +93,10 @@ export function append(db, { action, payload = '', at } = {}) {
   const when = at ?? new Date(0).toISOString()
   const hash = selfHashV2(prevHash, action, when, detail)
   const info = c.run(
-    `INSERT INTO audit_logs (at, action, detail, prev_hash, hash) VALUES (?,?,?,?,?)`,
-    when, action, detail, prevHash, hash,
+    `INSERT INTO audit_logs (at, action, target_type, target_id, actor, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?,?)`,
+    when, action, targetType, targetId, actor, detail, prevHash, hash,
   )
-  return { id: Number(info.lastInsertRowid), detail, prevHash, hash, hashVersion: 2, at: when }
+  return { id: Number(info.lastInsertRowid), detail, prevHash, hash, hashVersion: 2, at: when, targetType, targetId, actor }
 }
 
 /**
