@@ -40,6 +40,10 @@ const dbPath = path.join(dir, 'core.db')
 run('CLI init', 'bin/mindcore.mjs', ['init'], { MINDCORE_DB: dbPath })
 run('CLI status', 'bin/mindcore.mjs', ['status'], { MINDCORE_DB: dbPath })
 run('CLI chat（无密钥）', 'bin/mindcore.mjs', ['chat', '我住在杭州'], { MINDCORE_DB: dbPath })
+// 真实厂商调用尝试：本环境无凭据、无外网，此步用于留下"已尝试且失败"的原始记录
+run('真实厂商调用尝试（占位密钥，预期失败）', 'bin/mindcore.mjs', ['chat', '我住在杭州'], {
+  MINDCORE_DB: dbPath, MINDCORE_API_KEY: 'sk-placeholder-not-a-real-key', MINDCORE_TIMEOUT_MS: '8000',
+})
 run('CLI recall', 'bin/mindcore.mjs', ['recall', '杭州'], { MINDCORE_DB: dbPath })
 run('CLI quit', 'bin/mindcore.mjs', ['quit'], { MINDCORE_DB: dbPath })
 fs.rmSync(dir, { recursive: true, force: true })
