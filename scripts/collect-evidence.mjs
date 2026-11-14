@@ -72,11 +72,17 @@ fs.rmSync(dir, { recursive: true, force: true })
 const lines = []
 lines.push('# Mind Core 首版 · 验收证据')
 lines.push('')
-lines.push(`**候选 SHA**：\`${head}\`　**分支**：\`${branch}\``)
+lines.push(`**本证据对应的候选 SHA**：\`${head}\`　**分支**：\`${branch}\``)
 lines.push(`**采集时间**：${new Date().toISOString()}`)
 lines.push('**采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。')
 lines.push('')
-lines.push('> 真实厂商模型调用：**未执行**（环境无 `MINDCORE_API_KEY`/`OPENAI_API_KEY`，且无外网）。在线 Provider 仅以本地 OpenAI 兼容端点与错误路径核验，属**外部阻断**。')
+const liveSteps = steps.filter((s) => s.label.startsWith('真实厂商') && s.code === 0)
+const liveSkipped = steps.some((s) => s.label.includes('未执行'))
+lines.push(liveSteps.length
+  ? `**真实厂商调用**：**已执行** ${liveSteps.length} 次（模型 \`${process.env.MINDCORE_MODEL ?? 'deepseek-flash'}\`，端点 \`${process.env.MINDCORE_BASE_URL ?? 'https://api.deepseek.com/v1'}\`），原始输出见下列对应小节。密钥仅经环境变量传入，未写入本文件。`
+  : (liveSkipped
+    ? '**真实厂商调用**：**未执行**（环境未配置密钥）→ 记为外部阻断，不计入通过。'
+    : '**真实厂商调用**：本次未包含。'))
 lines.push('')
 lines.push('## 命令与原始输出')
 for (const s of steps) {
