@@ -1,7 +1,7 @@
 # Mind Core 首版 · 验收证据
 
-**候选 SHA**：`2aea692055cd05d364bf504dfffedea793489bea`　**分支**：`mindcore-1a-impl-clean`
-**采集时间**：2026-11-14T01:30:00.801Z
+**候选 SHA**：`7197fe53ff27d1cc87a44819d11008bffd33ca6a`　**分支**：`mindcore-1a-impl-clean`
+**采集时间**：2026-11-14T01:54:49.387Z
 **采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。
 
 > 真实厂商模型调用：**未执行**（环境无 `MINDCORE_API_KEY`/`OPENAI_API_KEY`，且无外网）。在线 Provider 仅以本地 OpenAI 兼容端点与错误路径核验，属**外部阻断**。
@@ -223,7 +223,7 @@ S10 首版：Provider / 记忆治理 / 检索 / 重启持久化
 ✅ G-1 治理：过短与含凭据的候选被拒
      short="too_short" cred="contains_credential" good=true
 ✅ M-1 写入成功：memories 行 + 审计行 + 幂等 succeeded
-     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-e9ef3f42-3f87-4c96-8048-6fd5a5463555"
+     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-31903f11-979f-4314-a0f5-bd2f4d972606"
 ✅ M-2 治理拒绝：不写 memories，幂等记 rejected
      status="rejected" reason="too_short" mem=0 opStatus="rejected" err="governance_too_short"
 ✅ M-3 同一 operationId 重复写入：只落一行
@@ -273,7 +273,7 @@ S12 首版复核修复回归
 ✅ D1-2 restricted 记忆不进上下文（直接落库，绕过治理）
      hits=0 ctx="（没有检索到相关记忆）"
 ✅ D1-2b recall 输出不得泄漏 personal 原文
-     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-6504262c-0508-4c10-8015-3d21fa03f018\",\"g"
+     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-69c1cf94-0e3a-4dd2-9860-2ae5ead36728\",\"g"
 ✅ D1-3 未登记档位必须报错，不静默降级
      code="E_MEMORY_SENSITIVITY" mem=0
 ✅ D1-4 真实 chat 的 system 里不得出现 personal 原文
@@ -299,7 +299,7 @@ S12 首版复核修复回归
 ✅ D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）
      sameType=true noBiz=false
 ✅ N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）
-     first="mem-13447424-7d31-46b5-8e0e-64658e1590b5" second="mem-13447424-7d31-46b5-8e0e-64658e1590b5"
+     first="mem-df3aaaa4-7d58-4f9d-a69e-5f9eb70594b3" second="mem-df3aaaa4-7d58-4f9d-a69e-5f9eb70594b3"
 ✅ D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入
      results=[false,false,false,false,false]
 ✅ D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）
@@ -858,14 +858,14 @@ agent-guard: PASS（无改动文件）
 ### CLI init
 ```
 $ node scripts/mindcore-cli.mjs init
-initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-WMATBw\\core.db","schemaVersion":1,"identity":"bac3e03d-2baa-4282-b287-6d54310c355f","backup":null}
+initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-2rf3QC\\core.db","schemaVersion":1,"identity":"1270145c-060e-4312-a814-05b5ae02ed11","backup":null}
 [exit code: 0]
 ```
 
 ### CLI status
 ```
 $ node scripts/mindcore-cli.mjs status
-status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-WMATBw\\core.db","schemaVersion":1,"identity":"bac3e03d-2baa-4282-b287-6d54310c355f","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
+status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-2rf3QC\\core.db","schemaVersion":1,"identity":"1270145c-060e-4312-a814-05b5ae02ed11","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
 [exit code: 0]
 ```
 
@@ -879,7 +879,7 @@ chat: 模型不可用 E_PROVIDER_NO_KEY 未配置在线模型密钥：请设置 
 ### 真实厂商调用尝试（占位密钥，预期失败）
 ```
 $ node scripts/mindcore-cli.mjs chat 我住在杭州
-(node:39088) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:62000) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 错误：[E_PROVIDER_TIMEOUT] 模型调用超时（8000ms）
 [exit code: 1]
