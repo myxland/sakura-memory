@@ -335,6 +335,19 @@ T('F-07 审计按字段关联目标与操作者（不再只能靠 payload 字符
     ok: row?.target_type === 'memory' && row?.target_id === w.memoryId && row?.actor === 'mindcore' && v.ok === true }
 }))
 
+T('F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const core = startCore({ dbPath })
+    const row = core.db.prepare("SELECT v FROM state_kv WHERE k='mc:lock:writer'").get()
+    const v = row ? JSON.parse(row.v) : null
+    core.close()
+    return { keys: v ? Object.keys(v).sort() : null,
+      ok: Boolean(v && v.bootedAt && v.schemaVersion === 1 && v.hostBootId && v.pid && v.instanceId) }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

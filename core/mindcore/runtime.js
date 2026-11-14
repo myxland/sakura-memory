@@ -354,11 +354,13 @@ export function startCore(options = {}) {
   assertIdentity(db, identity.instanceId)
 
   // 独占锁：普通申请失败后，仅在能证明旧实例已退出时接管
-  let lock = acquire(db, { instanceId: me, pid, now, ttlMs, hostBootId: boot })
+  const bootedAt = new Date(now() - os.uptime() * 1000).toISOString()
+  // F-05：补全锁元数据（bootedAt / schemaVersion），供诊断与接管判定
+  let lock = acquire(db, { instanceId: me, pid, now, ttlMs, hostBootId: boot, bootedAt, schemaVersion: prepared.schemaVersion })
   let takeover = null
   if (!lock.acquired) {
     takeover = takeoverIfExpired(db, {
-      instanceId: me, pid, now, ttlMs, hostBootId: boot,
+      instanceId: me, pid, now, ttlMs, hostBootId: boot, bootedAt, schemaVersion: prepared.schemaVersion,
       isPidAlive: (p) => pidAlive(p),
     })
     if (!takeover.acquired) {
