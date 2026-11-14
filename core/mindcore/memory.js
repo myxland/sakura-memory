@@ -198,7 +198,7 @@ export function tokenize(query) {
  * 说明：这是关键词命中数排序，**不是** v4.1 的 FTS5 BM25 relevance；该简化需在交付文档中声明。
  */
 export function searchMemories(db, options = {}) {
-  const { query = '', limit = 5 } = options
+  const { query = '', limit = 5, excludeBlocked = false } = options
   const q = String(query).trim()
   if (!q) throw new MemoryError('E_MEMORY_EMPTY_QUERY', '检索词不能为空')
   if (!Number.isInteger(limit) || limit <= 0) throw new MemoryError('E_MEMORY_BAD_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
@@ -209,9 +209,13 @@ export function searchMemories(db, options = {}) {
   const params = tokens.flatMap((t) => [like(t), like(t)])
   const score = tokens.map(() => `(CASE WHEN gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END)`).join(' + ')
   const scoreParams = tokens.flatMap((t) => [like(t), like(t)])
+  // D-5：被 egress 拦截的档位在**SQL 层**排除，避免它们先占满 LIMIT 再把可用事实挤空
+  const blockedClause = excludeBlocked
+    ? " AND COALESCE(cloud_policy,'allow') NOT IN ('confirm','deny')"
+    : ''
   return db.prepare(
     `SELECT id, gist, detail, sensitivity, updated_at, (${score}) AS hits FROM memories
-      WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny' AND (${clause})
+      WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny'${blockedClause} AND (${clause})
       ORDER BY hits DESC, updated_at DESC, id ASC LIMIT ?`,
   ).all(...scoreParams, ...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at, hits: r.hits }))
 }

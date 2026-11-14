@@ -60,7 +60,7 @@ function sleepSync(ms) {
  * @param {(tx: {run:Function,get:Function,all:Function}) => any} fn
  */
 export function withTx(db, fn, options = {}) {
-  const { budgetMs = BUSY_BUDGET_MS, now = () => Date.now(), onRetry = null, backoff = true } = options
+  const { budgetMs = BUSY_BUDGET_MS, now = () => Date.now(), onRetry = null, backoff = true, maxAttempts = 20000 } = options
 
   if (typeof fn !== 'function') throw new DalError('E_TX_NOT_FUNCTION', 'withTx 需要同步回调')
   if (UNUSABLE.has(db)) {
@@ -94,6 +94,12 @@ export function withTx(db, fn, options = {}) {
       if (elapsedMs >= budgetMs) {
         throw new DalError('E_TX_BUSY_BUDGET',
           `无法在预算内取得写锁：${String(e.message)}（attempts=${attempts}, elapsedMs=${Math.round(elapsedMs)}）`,
+          { attempts, elapsedMs })
+      }
+      // D-4：调用方注入的 now 可能永不前进（冻结时钟），此时时间预算失效，必须有尝试次数上限兜底
+      if (attempts >= maxAttempts) {
+        throw new DalError('E_TX_BUSY_BUDGET',
+          `无法在预算内取得写锁：${String(e.message)}（attempts=${attempts} 达上限，elapsedMs=${Math.round(elapsedMs)}）`,
           { attempts, elapsedMs })
       }
       if (typeof onRetry === 'function') onRetry({ attempts, elapsedMs })

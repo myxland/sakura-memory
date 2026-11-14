@@ -30,10 +30,8 @@ export async function chatOnce(core, provider, options = {}) {
   let memories = []
   let retrievalError = null
   try {
-    // 先多取再过滤：被 egress 拦截的敏感行不得挤占 top-N（否则普通事实会被挤出 prompt）
-    memories = searchMemories(core.db, { query: String(text).trim(), limit: limit * 4 })
-      .filter((m) => egressOf(m.sensitivity) !== 'block')
-      .slice(0, limit)
+    // D-5：在 SQL 层排除被拦截档位，避免它们先占满 LIMIT 把可用事实挤空
+    memories = searchMemories(core.db, { query: String(text).trim(), limit, excludeBlocked: true })
   } catch (e) {
     retrievalError = e.code ?? 'E_MEMORY_SEARCH'
   }

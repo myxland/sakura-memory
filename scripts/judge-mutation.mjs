@@ -61,9 +61,31 @@ const MUTATIONS = [
     repl: '        // mutation: close removed',
     judge: 'D5',
   },
+  {
+    id: 'M8-ssn-separator',
+    file: 'core/mindcore/memory.js',
+    find: 'const isSsn = hasSep && /^[0-9]{9}$/.test(d)',
+    repl: 'const isSsn = /^[0-9]{9}$/.test(d)',
+    judge: 'D6',
+  },
+  {
+    id: 'M9-email-local-part',
+    file: 'core/mindcore/memory.js',
+    find: '[^\\s@＠]{1,64}\\s*[@＠]',
+    repl: '[A-Za-z0-9._%+-]{1,64}\\s*[@＠]',
+    judge: 'F-01b',
+  },
 ]
 
-const copy = (src, dst) => fs.cpSync(src, dst, { recursive: true })
+const copy = (src, dst) => {
+  // 只复制判据运行所需的部分：整树复制会把 docs/ 与历史产物也搬一遍，慢且无意义
+  fs.mkdirSync(dst, { recursive: true })
+  for (const entry of ['core', 'test', 'scripts', 'package.json']) {
+    const from = path.join(src, entry)
+    if (!fs.existsSync(from)) continue
+    fs.cpSync(from, path.join(dst, entry), { recursive: true })
+  }
+}
 const results = []
 
 for (const m of MUTATIONS) {

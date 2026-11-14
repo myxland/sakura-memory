@@ -6,6 +6,7 @@ import path from 'node:path'
 import { startCore, prepareDatabase, businessResultProbe, validateSchema } from '../../core/mindcore/runtime.js'
 import { openDatabase } from '../../core/mindcore/dal.js'
 import * as dalMod from '../../core/mindcore/dal.js'
+import { withTx } from '../../core/mindcore/dal.js'
 import { writeMemory, searchMemories, buildContext, governCandidate, redactHits, redactText } from '../../core/mindcore/memory.js'
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
@@ -353,14 +354,14 @@ T('F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid
 
 T('F-01b 邮箱（含空格/全角@）、括号手机与英文地址都必须脱敏', () => withDb(() => {
   // 括号手机只能由 maskDigitRuns（归一化后分类）遮盖，REDACT_SPANS 的连字符形态不覆盖
-  const samples = ['alice @example.com', 'alice＠example.com', 'I live at 42 Baker Street', '电话（138）0013 8000']
+  const samples = ['alice @example.com', 'alice＠example.com', 'I live at 42 Baker Street', '电话（138）0013 8000', '张三@example.com', '李四＠例子.中国']
   const leaked = samples.filter((x) => buildContext([{ gist: x, sensitivity: 'personal' }]).includes(x))
   const masked = samples.map((x) => redactText(x))
   return { leaked, masked, ok: leaked.length === 0 && masked.every((m) => m.includes('已脱敏')) }
 }))
 
-T('D6 长数字不得过度脱敏（时间戳/订单号/构建号保持原样）', () => withDb(() => {
-  const keep = ['订单号 20241113001', '时间戳 1700000000000', '构建 2024111300112233']
+T('D6 长数字不得过度脱敏（时间戳/订单号/构建号/9 位工号保持原样）', () => withDb(() => {
+  const keep = ['订单号 20241113001', '时间戳 1700000000000', '构建 2024111300112233', '工号 123456789', '批次 987654321']
   const masked = keep.filter((x) => redactText(x).includes('已脱敏'))
   return { masked, ok: masked.length === 0 }
 }))
@@ -490,6 +491,28 @@ T('D-3/D-6 持锁争用下 startCore 必须给域码（不得漏出裸 ERR_SQLIT
     }
     const domain = code === 'E_DB_BUSY' || code === 'E_SCHEMA_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET'
     return { code, msg: msg.slice(0, 80), ok: domain === true && code !== 'ERR_SQLITE_ERROR' }
+  } finally { cleanup(dir) }
+})
+
+T('D-4 注入冻结时钟 + 真实竞争时，withTx 必须靠尝试次数上限收敛', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const prep = prepareDatabase({ dbPath })
+    prep.db.exec('CREATE TABLE t_frozen (x INTEGER)')
+    const holder = openDatabase(dbPath)
+    holder.exec('BEGIN IMMEDIATE')
+    holder.prepare('INSERT INTO t_frozen (x) VALUES (1)').run()
+    let code = null
+    let attempts = null
+    try {
+      withTx(prep.db, () => 1, { now: () => 0, maxAttempts: 50, backoff: false })
+      code = 'NO_ERROR'
+    } catch (e) { code = e.code ?? null; attempts = e.attempts ?? null }
+    try { holder.exec('ROLLBACK') } catch { /* ignore */ }
+    holder.close()
+    prep.db.close()
+    return { code, attempts, ok: code === 'E_TX_BUSY_BUDGET' && attempts === 50 }
   } finally { cleanup(dir) }
 })
 
