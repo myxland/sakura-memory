@@ -301,6 +301,32 @@ T('F-03 迁移前备份必须是含数据的真快照（不是空库/裸复制�
   } finally { cleanup(dir) }
 })
 
+T('F-04 同名但缺关键约束的库必须阻断（非空/主键/CHECK/索引）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'bad.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    db.exec(`CREATE TABLE operation_keys (scope_type TEXT, scope_id TEXT, operation_id TEXT, status TEXT,
+      result_ref TEXT, error_code TEXT, created_at TEXT, updated_at TEXT)`)
+    db.exec('PRAGMA user_version = 1')
+    db.close()
+    let code = null
+    let msg = ''
+    try { startCore({ dbPath }) } catch (e) { code = e.code; msg = String(e.message) }
+    return { code, listsGap: /缺关键约束|缺非空约束/.test(msg), ok: code === 'E_SCHEMA_INVALID' && /缺关键约束/.test(msg) }
+  } finally { cleanup(dir) }
+})
+
+T('F-06/F-08 检索按命中分词数优先（旧但更相关者在前），注释与实现一致', () => withDb((db) => {
+  writeMemory(db, { text: '我喜欢喝龙井茶也喜欢杭州', operationId: 'rel-a', now: 1700000000000 })
+  writeMemory(db, { text: '我住在杭州', operationId: 'rel-b', now: 1700000600000 })
+  const hits = searchMemories(db, { query: '杭州 龙井' })
+  return { order: hits.map((h) => h.gist.slice(0, 10)), hitCounts: hits.map((h) => h.hits),
+    ok: hits.length === 2 && hits[0].hits === 2 && hits[1].hits === 1 && hits[0].gist.includes('龙井') }
+}))
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

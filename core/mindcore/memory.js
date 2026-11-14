@@ -188,7 +188,11 @@ export function tokenize(query) {
   return [...new Set([...ascii, ...grams])]
 }
 
-/** 确定性检索：分词后 OR 匹配 gist/detail，按命中分词数与更新时间排序 */
+/**
+ * 确定性检索（F-06/F-08）：分词后 OR 匹配 gist/detail；
+ * 排序 = 命中分词数 DESC（相关度代理）→ updated_at DESC → id ASC（保证平局可重复）。
+ * 说明：这是关键词命中数排序，**不是** v4.1 的 FTS5 BM25 relevance；该简化需在交付文档中声明。
+ */
 export function searchMemories(db, options = {}) {
   const { query = '', limit = 5 } = options
   const q = String(query).trim()
@@ -199,11 +203,13 @@ export function searchMemories(db, options = {}) {
   const like = (t) => `%${t.replace(/[%_\\]/g, (m) => `\\${m}`)}%`
   const clause = tokens.map(() => `(gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')`).join(' OR ')
   const params = tokens.flatMap((t) => [like(t), like(t)])
+  const score = tokens.map(() => `(CASE WHEN gist LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END)`).join(' + ')
+  const scoreParams = tokens.flatMap((t) => [like(t), like(t)])
   return db.prepare(
-    `SELECT id, gist, detail, sensitivity, updated_at FROM memories
+    `SELECT id, gist, detail, sensitivity, updated_at, (${score}) AS hits FROM memories
       WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny' AND (${clause})
-      ORDER BY updated_at DESC LIMIT ?`,
-  ).all(...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at }))
+      ORDER BY hits DESC, updated_at DESC, id ASC LIMIT ?`,
+  ).all(...scoreParams, ...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at, hits: r.hits }))
 }
 
 /** 把检索结果拼成上下文（供回复使用）；D1：按云策略脱敏/剔除 */

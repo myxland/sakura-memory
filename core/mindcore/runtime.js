@@ -133,7 +133,22 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
   return { mode: 'upgrade', added }
 }
 
-/** 校验结构形状；返回缺失项清单（不抛错，调用方决定如何处置） */
+/** 行为探针：试写一条非法数据，若被接受则说明对应约束缺失 */
+function constraintRejects(db, sql, params) {
+  db.exec('SAVEPOINT mc_probe')
+  let rejected = false
+  try {
+    db.prepare(sql).run(...params)
+  } catch {
+    rejected = true
+  } finally {
+    try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
+    try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
+  }
+  return rejected
+}
+
+/** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
 export function validateSchema(db) {
   const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
   const requiredCols = {
@@ -143,13 +158,64 @@ export function validateSchema(db) {
     audit_logs: ['id', 'at', 'action', 'target_type', 'target_id', 'actor', 'detail', 'prev_hash', 'hash'],
     state_kv: ['k', 'v', 'updated_at'],
   }
+  const notNullCols = {
+    // 与 core/schema.sql 一致：detail/quote 按设计可为空（"永不删除/不改写"，不要求非空）
+    memories: ['id', 'memory_type', 'gist', 'epistemic_status', 'origin', 'status', 'sensitivity'],
+    operation_keys: ['scope_type', 'scope_id', 'operation_id', 'status', 'created_at', 'updated_at'],
+    audit_logs: ['id', 'at', 'action'],
+    state_kv: ['k'],
+  }
   const missingTables = requiredTables.filter((t) => !tableExists(db, t))
   const missingCols = []
+  const missingNotNull = []
+  const missingConstraints = []
+
   for (const [table, cols] of Object.entries(requiredCols)) {
     if (!tableExists(db, table)) continue
     for (const col of cols) if (!columnExists(db, table, col)) missingCols.push(`${table}.${col}`)
   }
-  return { missingTables, missingCols, ok: missingTables.length === 0 && missingCols.length === 0 }
+  // F-04：非空约束
+  for (const [table, cols] of Object.entries(notNullCols)) {
+    if (!tableExists(db, table)) continue
+    const info = db.prepare(`PRAGMA table_info(${table})`).all()
+    const nn = new Set(info.filter((c) => c.notnull === 1 || c.pk > 0).map((c) => c.name))
+    for (const col of cols) if (!nn.has(col)) missingNotNull.push(`${table}.${col}`)
+  }
+  const shapeOk = missingTables.length === 0 && missingCols.length === 0
+
+  if (shapeOk) {
+    // F-04：主键（operation_keys 三列）
+    const pk = db.prepare('PRAGMA table_info(operation_keys)').all().filter((c) => c.pk > 0).map((c) => c.name).sort()
+    if (JSON.stringify(pk) !== JSON.stringify(['operation_id', 'scope_id', 'scope_type'])) {
+      missingConstraints.push(`operation_keys 主键=${JSON.stringify(pk)}`)
+    }
+    // F-04：状态枚举 CHECK（应拒绝非法值）
+    const badStatusRejected = constraintRejects(db,
+      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at) VALUES ('__probe','x','y','BOGUS','t','t')`, [])
+    if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
+    // F-04：succeeded 必须带 result_ref
+    const succeededRejected = constraintRejects(db,
+      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,result_ref,created_at,updated_at) VALUES ('__probe','x','y','succeeded',NULL,'t','t')`, [])
+    if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
+    // F-04：必要索引
+    const idx = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get()
+    if (!idx) missingConstraints.push('idx_operation_keys_status')
+  }
+
+  return {
+    missingTables, missingCols, missingNotNull, missingConstraints,
+    ok: missingTables.length === 0 && missingCols.length === 0 && missingNotNull.length === 0 && missingConstraints.length === 0,
+  }
+}
+
+/** 把校验结果拼成可读消息 */
+function describeShape(shape) {
+  const parts = []
+  if (shape.missingTables.length) parts.push(`缺表 [${shape.missingTables.join(',')}]`)
+  if (shape.missingCols.length) parts.push(`缺列 [${shape.missingCols.slice(0, 8).join(',')}]`)
+  if (shape.missingNotNull?.length) parts.push(`缺非空约束 [${shape.missingNotNull.slice(0, 8).join(',')}]`)
+  if (shape.missingConstraints?.length) parts.push(`缺关键约束 [${shape.missingConstraints.slice(0, 6).join('; ')}]`)
+  return parts.join('；')
 }
 
 /**
@@ -238,7 +304,7 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     if (!shape.ok) {
       db.close?.()
       throw new RuntimeError('E_SCHEMA_INVALID',
-        `数据库结构不完整（缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]），已阻断启动`)
+        `数据库结构不完整（${describeShape(shape)}），已阻断启动`)
     }
   }
   return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }
