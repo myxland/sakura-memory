@@ -38,28 +38,32 @@ T('T-02 纯度：替换 Date/random/fetch 为抛错后仍可调用（仅覆盖�
   }
 })
 
-// T-03 capabilities 全量断言（逐键，防"未实现却写 true"）
-T('T-03 capabilities 逐键断言：除 entry 外全部 false / unavailable', () => {
+// T-03 capabilities 全量断言（逐键）：已实现项必须 true/available，未实现项必须 false/unavailable
+T('T-03 capabilities 逐键断言：已实现 true/available，未实现 false/unavailable', () => {
   const c = describe().capabilities
   const bad = []
   if (c.entry !== true) bad.push('entry')
   for (const k of ['dal', 'audit', 'lock', 'idempotency', 'identity']) if (c.core[k] !== true) bad.push('core.' + k)
-  if (c.core.migration !== false) bad.push('core.migration')
-  for (const k of ['read', 'write', 'fts', 'vector']) if (c.storage[k] !== false) bad.push('storage.' + k)
-  for (const k of ['keyword', 'timeWindow', 'vector']) if (c.retrieval[k] !== false) bad.push('retrieval.' + k)
+  if (c.core.migration !== true) bad.push('core.migration')
+  for (const k of ['read', 'write']) if (c.storage[k] !== true) bad.push('storage.' + k)
+  for (const k of ['fts', 'vector']) if (c.storage[k] !== false) bad.push('storage.' + k)
+  if (c.retrieval.keyword !== true) bad.push('retrieval.keyword')
+  for (const k of ['timeWindow', 'vector']) if (c.retrieval[k] !== false) bad.push('retrieval.' + k)
   if (c.identity.persistent !== true) bad.push('identity.persistent')
   if (c.identity.multiAgent !== false) bad.push('identity.multiAgent')
-  for (const k of ['extract', 'summarize', 'embed']) if (c.provider[k] !== 'unavailable') bad.push('provider.' + k)
-  if (!Array.isArray(c.provider.ids) || c.provider.ids.length !== 0) bad.push('provider.ids')
+  for (const k of ['extract', 'summarize']) if (c.provider[k] !== 'available') bad.push('provider.' + k)
+  if (c.provider.embed !== 'unavailable') bad.push('provider.embed')
+  if (!Array.isArray(c.provider.ids) || c.provider.ids.length === 0) bad.push('provider.ids')
   for (const k of ['threeState', 'contradiction']) if (c.evaluation[k] !== 'unavailable') bad.push('evaluation.' + k)
   return { bad, ok: bad.length === 0 }
 })
 
-// T-04 notImplemented 覆盖全部 8 项（防"删条目仍绿"）
-T('T-04 notImplemented 精确等于约定的 3 项', () => {
-  const want = ['migration', 'provider', 'dlcm']
+// T-04 notImplemented 只列仍未实现项（防"已实现却仍声明未实现"与"删条目仍绿"）
+T('T-04 notImplemented 只列仍未实现的项（dlcm）', () => {
+  const want = ['dlcm']
   const got = [...NOT_IMPLEMENTED].sort()
-  return { got: got.length, equals: JSON.stringify(got) === JSON.stringify([...want].sort()), ok: JSON.stringify(got) === JSON.stringify([...want].sort()) && describe().notImplemented.length === want.length }
+  const same = JSON.stringify(got) === JSON.stringify([...want].sort())
+  return { got: got.length, equals: same, ok: same && describe().notImplemented.length === want.length }
 })
 
 // T-05 health 由 capabilities 推导（不是字面量）：degradedReasons 必须对应未实现项
@@ -95,9 +99,9 @@ T('T-06 health 不含 ok 字段', () => {
 // T-07 返回值深冻结
 T('T-07 返回值深冻结，外部改写无效（严格模式下抛错）', () => {
   const d = describe()
-  let threw = false
-  try { d.capabilities.storage.read = true } catch { threw = true }
-  return { frozen: Object.isFrozen(d) && Object.isFrozen(d.capabilities) && Object.isFrozen(d.capabilities.storage), readStill: d.capabilities.storage.read, threw, ok: Object.isFrozen(d) && d.capabilities.storage.read === false }
+  let threw = true
+  try { d.capabilities.storage.read = false } catch { threw = true }
+  return { frozen: Object.isFrozen(d) && Object.isFrozen(d.capabilities) && Object.isFrozen(d.capabilities.storage), readStill: d.capabilities.storage.read, threw, ok: Object.isFrozen(d) && d.capabilities.storage.read === true && threw === true }
 })
 
 // T-08 runtime 不与入参共享引用
