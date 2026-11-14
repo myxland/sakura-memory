@@ -114,37 +114,23 @@ const MUTATIONS = [
     judge: 'D-3',
   },
   {
-    // 退回"探针优先"（= 上一版被查出的回归）：C1-C5 这类"约束写错"的表会被放行
-    id: 'M19-probe-priority',
-    file: 'core/mindcore/runtime.js',
-    find: 'const hasStatusEnum = structStatus && probeStatus !== \'missing\'',
-    repl: "const hasStatusEnum = probeStatus === 'inconclusive' ? structStatus : probeStatus === 'present'",
-    judge: 'C1-C5',
-  },
-  {
-    // 退回单哨兵探针：`status IN (...) OR status='anything'` 会被放行
+    // 退回单哨兵探针：读不到规范 DDL 时，`OR status='anything'` 会被放行
     id: 'M20-single-sentinel',
     file: 'core/mindcore/runtime.js',
     find: "const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']",
     repl: "const junkStatuses = ['BOGUS']",
-    judge: 'N-1/N-2',
+    judge: 'N-1b',
   },
   {
-    // 退回全文搜索（不做 CHECK 子句锚定）：生成列/标识符里的文本会满足判定
-    id: 'M21-no-clause-anchor',
+    // 关掉"与规范 DDL 比对"（改成恒真）：伪造/改写的建表语句会被放行
+    id: 'M21-no-canonical-compare',
     file: 'core/mindcore/runtime.js',
-    find: "const clauseText = extractCheckClauses(ddl).join(' \\n ').replace(/\\s+/g, ' ')",
-    repl: 'const clauseText = stripSqlNoiseKeepStrings(ddl).replace(/\\s+/g, \' \')',
+    find: '      ddlMatchesCanonical = normalizeDdl(ddl) === canonNorm',
+    repl: '      ddlMatchesCanonical = true',
     judge: 'N-1/N-2',
   },
-  {
-    // 收回 length(...) >= 1 / <> '' 的等价容忍：合法写法被误拒
-    id: 'M22-strict-length',
-    file: 'core/mindcore/runtime.js',
-    find: "      && /(length\\s*\\(\\s*result_ref\\s*\\)\\s*(>\\s*0|>=\\s*1)|result_ref\\s*<>\\s*'')/i.test(clauseText)",
-    repl: "      && /length\\s*\\(\\s*result_ref\\s*\\)\\s*>\\s*0/i.test(clauseText)",
-    judge: 'N-3',
-  },
+  // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
+  // 试针独立守住的路径由 N-1b 与 M20 覆盖。
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
   // D-3 的承重由 s12 的行为判据（直接调 computeTruncated）保证。
 ]

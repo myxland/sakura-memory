@@ -1,7 +1,7 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：本地 OpenAI 兼容桩
-**执行时间**：2026-11-14T10:18:08.180Z
+**执行时间**：2026-11-14T10:41:23.632Z
 
 **结果**：8 / 8 通过
 
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-876f35da-b763-4f02-a101-74851855e87a\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T10:18:07.135Z\",\"hit"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-a08870d4-9afc-4abb-bc3c-1073d81f1eb9\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T10:41:22.609Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 

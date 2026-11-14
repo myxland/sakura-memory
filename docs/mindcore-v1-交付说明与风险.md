@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为 5813 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5817 通过 / 6 失败（克隆 5815），含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
@@ -28,7 +28,7 @@
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 5813 通过 / 6 失败 / 5 套件未统计 | **1** | 见下 |
+| `node test/run-all.mjs` | 仓库根 **5817** 通过 / 6 失败 / 5 未统计；同 SHA 克隆 **5815**（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
 | `node test/mindcore/s12-v1-review-regressions.test.mjs` | 48 通过 / 0 失败 | 0 | 本批改动 |
 
@@ -41,19 +41,22 @@
 这些套件对 `core/mindcore/**` 的引用数为 0，且 `git diff --stat` 显示本批只改动 mindcore 与其测试/工具。
 **结论：全仓回归仍为红，Mind Core 的 11 个套件为绿。** 交付时应以此口径陈述，不得写成"验证全绿"。
 
-### 2.2 结构校验的**契约**（哪些写法会被接受）
+### 2.2 结构校验的**契约**（唯一的接受判据）
 
-`prepareDatabase` 对 `operation_keys` 的关键约束采用「结构（只解析真正的 CHECK 子句）+ 行为（多哨兵探针，带对照）」双重判定，**两者都通过才算存在**。
-因此下面这些写法是**被明确接受**的等价形式：
+`operation_keys` 的关键约束**不再用文本正则判断**——正则总能被"等价但不同"的写法绕开（把 CHECK 写进注释/标识符/生成列/字符串、或用 `OR`/`CASE` 放行）。
 
-| 约束 | 接受的写法 |
+现行判据是**与 `core/schema.sql` 的规范建表语句逐字比对**（`normalizeDdl` 只做三件事：去注释、统一小写、折叠空白），**并且**用多哨兵探针确认约束真的在拦截。
+因此：
+
+| 情形 | 结果 |
 |---|---|
-| status 枚举 | `CHECK (status IN ('pending','succeeded','rejected','failed'))`，**顺序任意**；列名可写 `"status"`（引号标识符） |
-| succeeded 必须有结果引用 | `status <> 'succeeded'` 或 `NOT (status = 'succeeded')`；`result_ref IS NOT NULL` 且 `length(result_ref) > 0` / `>= 1` / `result_ref <> ''` |
+| 建表语句与 `schema.sql` 一致（注释/大小写/空白差异不算） | 接受 |
+| 枚举顺序不同、`length(...) >= 1`、`"status"` 加引号、`NOT (status = 'succeeded')` 等**等价改写** | **拒绝**（fail-closed，这是有意的严格） |
+| 把 CHECK 藏进注释 / 引号标识符 / 生成列 / 字符串字面量 | 拒绝 |
+| 用 `OR ...`、`CASE WHEN`、`length(status) >= 0` 等放宽条件 | 拒绝 |
+| 探针发现某个非法值真的能写入 | 拒绝（即使 DDL 一致） |
 
-**不被接受**（会阻断启动并点名缺失项）：枚举缺值或多值、只有 `result_ref IS NOT NULL` 而没有非空长度判断、`CHECK (status <> 'BOGUS')` 这类"只挡个别值"的写法、
-`status IN (...) OR status='anything'` 与 `CASE WHEN ... THEN 1 ... END` 这类放行写法、以及把 CHECK 文本藏在注释/标识符/生成列/字符串字面量里。
-若你的库用了上表之外的**语义等价**写法，会因为无法识别而**误拒**——这是有意的 fail-closed 选择，需要改写成上表形式。
+**要迁移一个结构不同的库**：改写它的 DDL 使其与 `schema.sql` 完全一致，或用 `prepareDatabase` 的迁移路径重建。上表之外没有任何"等价写法白名单"。
 
 ### 2.3 门禁工具的实际约束力（如实）
 

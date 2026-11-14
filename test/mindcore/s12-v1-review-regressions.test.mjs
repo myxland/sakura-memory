@@ -49,10 +49,11 @@ const cleanup = (d) => {
   console.warn('清理临时目录失败:', currentCase, d)
   return false
 }
-const withDb = (fn) => {
+const withDb = async (fn) => {
   const dir = tmpDir()
   const { db } = prepareDatabase({ dbPath: path.join(dir, 'c.db') })
-  try { return fn(db, dir) } finally { db.close?.(); cleanup(dir) }
+  // F-7：async 用例必须 await 后再清理，否则内层连接还在、rmSync 失败
+  try { return await fn(db, dir) } finally { db.close?.(); cleanup(dir) }
 }
 const stubProvider = (reply = 'ok') => ({ calls: [], async chat({ messages }) { this.calls.push(messages); return { text: reply, model: 'stub' } } })
 
@@ -752,36 +753,70 @@ T('N-1/N-2 伪装文本不得满足约束判定（OR/CASE 放行、生成列+额
   } finally { cleanup(dir) }
 })
 
-T('N-3 语义等价的 CHECK 写法必须被接受（不得 fail-closed 误拒）', () => {
+T('N-3 只认与 schema.sql 一致的建表语句：等价改写必须被拒、规范语句必须被接受', () => {
   const dir = tmpDir()
   const dbPath = path.join(dir, 'c.db')
   try {
     const db = openDatabase(dbPath)
-    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
+    const schemaText = fs.readFileSync(SCHEMA_SQL, 'utf8')
+    db.exec(schemaText)
     const mk = (status, table) => `CREATE TABLE operation_keys (
       scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
       status TEXT NOT NULL${status}, result_ref TEXT, error_code TEXT,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       PRIMARY KEY (scope_type, scope_id, operation_id)${table})`
-    const cases = {
+    // 语义等价但**字面不同** → 按契约应被拒（fail-closed，文档 §2.2 已声明）
+    const nonCanonical = {
       lengthGeOne: mk(" CHECK (status IN ('pending','succeeded','rejected','failed'))",
         ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) >= 1))"),
       quotedIdentifier: mk(" CHECK (\"status\" IN ('pending','succeeded','rejected','failed'))",
         ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
-      shuffledAndNot: mk(" CHECK (status IN ('failed','rejected','pending','succeeded'))",
-        ", CHECK (NOT (status = 'succeeded') OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+      shuffledEnum: mk(" CHECK (status IN ('failed','rejected','pending','succeeded'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
     }
-    const results = {}
-    for (const [name, ddl] of Object.entries(cases)) {
+    const rejected = {}
+    for (const [name, ddl] of Object.entries(nonCanonical)) {
       db.exec('DROP TABLE IF EXISTS operation_keys')
       db.exec(ddl)
       db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
-      const s = validateSchema(db)
-      results[name] = { accepted: s.ok, missing: s.missingConstraints }
+      rejected[name] = validateSchema(db).ok === false
     }
+    // 规范语句（原样重建）必须被接受
+    db.exec('DROP TABLE IF EXISTS operation_keys')
+    const canonicalDdl = schemaText.slice(
+      schemaText.search(/CREATE TABLE IF NOT EXISTS operation_keys/i),
+    ).slice(0, schemaText.slice(schemaText.search(/CREATE TABLE IF NOT EXISTS operation_keys/i)).indexOf(');') + 2)
+    db.exec(canonicalDdl)
+    db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+    const canonicalAccepted = validateSchema(db).ok === true
     db.close()
-    const allAccepted = Object.values(results).every((r) => r.accepted === true)
-    return { results: Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.accepted])), ok: allAccepted }
+    return { rejected, canonicalAccepted, ok: Object.values(rejected).every(Boolean) && canonicalAccepted }
+  } finally { cleanup(dir) }
+})
+
+T('N-1b 读不到规范 DDL 时，多哨兵探针必须独立守住（不得退回单哨兵）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    db.exec(`CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed') OR status='anything'),
+      result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id),
+      CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
+    db.exec('CREATE INDEX idx_operation_keys_status ON operation_keys(status, updated_at)')
+    // schemaText: null → 跳过规范比对，只能靠探针
+    const s = validateSchema(db, { schemaText: null })
+    db.close()
+    return {
+      accepted: s.ok,
+      missing: s.missingConstraints,
+      ok: s.ok === false && s.missingConstraints.includes('operation_keys.status CHECK'),
+    }
   } finally { cleanup(dir) }
 })
 

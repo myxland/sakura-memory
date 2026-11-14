@@ -160,6 +160,64 @@ export function applySchema(db, schemaPath = null) {
   return { mode: 'upgrade', added }
 }
 /**
+ * 规范化建表语句：去掉注释、统一小写、折叠空白。
+ * F-1/F-2：文本正则永远可以被"等价但不同"的写法绕开，因此约束判定改为
+ * **与 schema.sql 的规范建表语句逐字比对**（忽略注释/大小写/空白）。任何偏离都视为不合规。
+ */
+export function normalizeDdl(sql) {
+  const src = String(sql ?? '')
+  let out = ''
+  let i = 0
+  const skipString = (at) => {
+    let j = at + 1
+    while (j < src.length) {
+      if (src[j] === "'") { if (src[j + 1] === "'") { j += 2; continue } return j + 1 }
+      j += 1
+    }
+    return j
+  }
+  const skipQuoted = (at) => {
+    const close = src[at] === '[' ? ']' : src[at]
+    let j = at + 1
+    while (j < src.length && src[j] !== close) j += 1
+    return j + 1
+  }
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; out += ' '; continue }
+    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; out += ' '; continue }
+    if (ch === "'") { const end = skipString(i); out += src.slice(i, end); i = end; continue }
+    if (ch === '"' || ch === '`' || ch === '[') { const end = skipQuoted(i); out += src.slice(i, end); i = end; continue }
+    out += ch
+    i += 1
+  }
+  return out.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+/** 从 schema.sql 文本里取出某张表的 CREATE TABLE 语句（到匹配的右括号为止） */
+export function canonicalTableDdl(schemaText, table) {
+  const src = String(schemaText ?? '')
+  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?${table}\\s*\\(`, 'i')
+  const m = re.exec(src)
+  if (!m) return null
+  let i = m.index + m[0].length - 1
+  let depth = 0
+  const start = m.index
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === "'") {
+      i += 1
+      while (i < src.length) { if (src[i] === "'") { if (src[i + 1] === "'") { i += 2; continue } i += 1; break } i += 1 }
+      continue
+    }
+    if (ch === '(') depth += 1
+    if (ch === ')') { depth -= 1; if (depth === 0) return src.slice(start, i + 1) }
+    i += 1
+  }
+  return null
+}
+
+/**
  * 抽出建表 SQL 里每个 CHECK(...) 的**子句体**（括号配平；跳过注释、字符串、引号标识符）。
  * N-1/N-2：整表全文搜索会被生成列、标识符里的同名文本满足；这里只认真正的 CHECK 子句。
  * 子句内的引号标识符去引号保留内容（"status" → status），字符串字面量原样保留（枚举值在里面）。
@@ -271,7 +329,12 @@ function probeConstraint(db, table, overrides, expectPattern) {
 }
 
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
-export function validateSchema(db) {
+export function validateSchema(db, options = {}) {
+  // schemaText 用于"规范 DDL 比对"；调用方可传入，默认读仓库内的 core/schema.sql
+  let schemaText = options.schemaText
+  if (schemaText === undefined) {
+    try { schemaText = fs.readFileSync(options.schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8') } catch { schemaText = null }
+  }
   const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
   const requiredCols = {
     memories: ['id', 'memory_type', 'gist', 'detail', 'status', 'sensitivity', 'cloud_policy',
@@ -310,38 +373,30 @@ export function validateSchema(db) {
     // N-2：先剥掉 SQL 注释（否则把 CHECK 写进注释就能骗过判定 → fail-open）
     const ddl = String(readWithRetry(() => db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
-    // 结构判定：只在**真正的 CHECK 子句**里找（N-1/N-2：生成列/标识符里的同名文本不算），
-    // 子句内引号标识符已去引号，字符串字面量保留（枚举值在里面）。
-    const clauseText = extractCheckClauses(ddl).join(' \n ').replace(/\s+/g, ' ')
-    // \b 边界：避免 prev_status IN (...) 满足 status IN (
-    const enumMatch = clauseText.match(/\bstatus\s+IN\s*\(([^)]*)\)/i)
-    const enumValues = enumMatch
-      ? enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, '')).sort()
-      : []
-    const expectedEnum = ['failed', 'pending', 'rejected', 'succeeded']
-    const structStatus = JSON.stringify(enumValues) === JSON.stringify(expectedEnum)
-    // 允许的等价写法：status <> 'succeeded' 或 NOT (status = 'succeeded')
-    const structSucceeded = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(clauseText)
-      && /result_ref\s+IS\s+NOT\s+NULL/i.test(clauseText)
-      // length(...) > 0 / >= 1 / <> '' 都算"非空"（N-3：等价写法不应被误拒）
-      && /(length\s*\(\s*result_ref\s*\)\s*(>\s*0|>=\s*1)|result_ref\s*<>\s*'')/i.test(clauseText)
-    // 行为判定（带对照）：control 先证"合法行能进"，再用违规行看是否被拦
-    // 行为判定（带对照）：单哨兵会被 "status IN(...) OR status='anything'" 骗过（N-1），
-    // 因此用**多个不同的非法值**，任一被接受即视为没拦住。
+    // F-1/F-2：文本正则总能用"等价但不同"的写法绕开，因此改判**建表语句是否与 schema.sql 规范一致**
+    // （忽略注释、大小写、空白）。任何偏离都视为不合规——包括把 CHECK 藏进注释/标识符/生成列，
+    // 以及改写枚举顺序、换一种非空写法等。规范化后逐字比较，不给"看起来像"留空间。
+    const canonicalTable = canonicalTableDdl(schemaText, 'operation_keys')
+    let ddlMatchesCanonical = null
+    if (canonicalTable) {
+      // sqlite_master 会丢掉 "IF NOT EXISTS"，规范文本这边同样去掉再比
+      const canonNorm = normalizeDdl(canonicalTable).replace('create table if not exists ', 'create table ')
+      ddlMatchesCanonical = normalizeDdl(ddl) === canonNorm
+    }
+    // 行为判定作为**补充证据**：即使 DDL 一致，也要确认约束真的在拦截（触发器/编译选项等可能让它失效）。
     const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']
     const statusProbes = junkStatuses.map((v) => probeConstraint(db, 'operation_keys',
-      { control: { status: 'pending' }, probe: { status: v } }, /CHECK constraint failed/i))
+      { control: { status: 'pending' }, probe: { status: v } }, /CHECK constraint failed|constraint failed/i))
     const probeStatus = statusProbes.includes('missing') ? 'missing'
       : statusProbes.every((r) => r === 'inconclusive') ? 'inconclusive' : 'present'
-    // 违规行用**空串**而不是 NULL：这样"只判 NOT NULL、漏了 length>0"的表会被识破
     const probeSucceeded = probeConstraint(db, 'operation_keys',
       { control: { status: 'pending', result_ref: 'ref-1' }, probe: { status: 'succeeded', result_ref: '' } },
-      /CHECK constraint failed/i)
-    // 组合规则（AND，fail-closed）：
-    //   探针说"没拦住" → 缺；结构说不匹配 → 缺（这是 C1–C5 那类"约束存在但是错的"）；
-    //   结构无法解析、而探针确认拦住 → 收（探针 inconclusive 时也只信结构，宁可误拒不可误收）。
-    const hasStatusEnum = structStatus && probeStatus !== 'missing'
-    const hasSucceededRef = structSucceeded && probeSucceeded !== 'missing'
+      /CHECK constraint failed|constraint failed/i)
+    // 判定：DDL 必须与规范一致（无法比对时才退回探针）；探针观察到"没拦住"一律算缺。
+    const hasStatusEnum = (ddlMatchesCanonical === null ? probeStatus !== 'missing' : ddlMatchesCanonical)
+      && probeStatus !== 'missing'
+    const hasSucceededRef = (ddlMatchesCanonical === null ? probeSucceeded !== 'missing' : ddlMatchesCanonical)
+      && probeSucceeded !== 'missing'
     if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')
     if (!hasSucceededRef) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：主键（operation_keys 三列）
@@ -548,6 +603,9 @@ export function startCore(options = {}) {
 
   const prepared = prepareDatabase({ dbPath, schemaPath, now: now() })
   const { db } = prepared
+  // F-3：prepareDatabase 之后到"成功返回"之间的任何异常都必须关闭连接，
+  // 否则 Windows 上库文件句柄泄漏：目录不可删、库文件不可替换（实测 E_TX_BUSY_BUDGET 路径即泄漏）。
+  try {
   const bootInfo = bootIdentity(now())
   const boot = bootInfo.id
 
@@ -608,6 +666,10 @@ export function startCore(options = {}) {
       try { db.close?.() } catch { /* 忽略关闭错误 */ }
       return { released }
     },
+  }
+  } catch (e) {
+    try { db.close?.() } catch { /* ignore */ }
+    throw e
   }
 }
 
