@@ -27,10 +27,10 @@ const MUTATIONS = [
     judge: 'F-02b',
   },
   {
-    id: 'M3-probe-always-true',
+    id: 'M3-check-detection',
     file: 'core/mindcore/runtime.js',
-    find: 'function constraintRejects(db, table, overrides, expectPattern) {',
-    repl: 'function constraintRejects(db, table, overrides, expectPattern) {\n  return true',
+    find: "    if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')",
+    repl: '    /* mutation: status CHECK detection removed */',
     judge: 'D3',
   },
   {

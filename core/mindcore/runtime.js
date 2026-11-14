@@ -71,7 +71,8 @@ function readWithRetry(fn, attempts = 10) {
       try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(80, 2 ** (i - 1))) } catch { /* ignore */ }
     }
   }
-  throw last
+  // D-3：重试耗尽后给**域码**，不要把裸 ERR_SQLITE_ERROR 抛给调用方
+  throw new RuntimeError('E_DB_BUSY', `数据库在重试预算内始终被锁：${String(last && last.message)}`, { cause: last })
 }
 
 function readUserVersion(db) {
@@ -147,51 +148,6 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
   return { mode: 'upgrade', added }
 }
 
-/**
- * 行为探针：按表的真实列构造一条**其余列都合法**的插入，只让目标列违规。
- * 这样既能识别"缺 CHECK"，也不会因为表里多出未知 NOT NULL 列而误判（D3 正反向都要成立）。
- */
-function constraintRejects(db, table, overrides, expectPattern) {
-  const wasInTx = db.isTransaction === true
-  const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
-  const cols = readWithRetry(() => db.prepare(`PRAGMA table_info(${table})`).all())
-  const values = []
-  const names = []
-  for (const c of cols) {
-    if (Object.prototype.hasOwnProperty.call(overrides, c.name)) continue   // 目标列由 overrides 提供
-    if (c.pk > 0 && c.type === 'INTEGER') continue                          // 自增主键交给 SQLite
-    names.push(c.name)
-    if (String(c.type).toUpperCase().includes('INT')) values.push(0)
-    else if (String(c.type).toUpperCase().includes('REAL')) values.push(0)
-    else values.push('__probe')
-  }
-  for (const [k, v] of Object.entries(overrides)) { names.push(k); values.push(v) }
-  const sql = `INSERT INTO ${table} (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`
-
-  let matched = false
-  for (let attempt = 1; attempt <= 6; attempt += 1) {
-    db.exec('SAVEPOINT mc_probe')
-    let busy = false
-    try {
-      db.prepare(sql).run(...values)
-      matched = false
-    } catch (e) {
-      const msg = String(e && e.message)
-      if (/database is locked|SQLITE_BUSY/i.test(msg)) busy = true
-      else matched = expectPattern.test(msg)
-    } finally {
-      try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
-      try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
-      if (!wasInTx && db.isTransaction === true) {
-        try { db.exec('ROLLBACK') } catch { /* ignore */ }
-      }
-    }
-    if (!busy) return matched
-    sleep(Math.min(100, 5 * 2 ** (attempt - 1)))
-  }
-  return null
-}
-
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
 export function validateSchema(db) {
   const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
@@ -213,7 +169,7 @@ export function validateSchema(db) {
   const missingCols = []
   const missingNotNull = []
   const missingConstraints = []
-  let probeBusy = false
+  const probeBusy = false
 
   for (const [table, cols] of Object.entries(requiredCols)) {
     if (!tableExists(db, table)) continue
@@ -229,20 +185,21 @@ export function validateSchema(db) {
   const shapeOk = missingTables.length === 0 && missingCols.length === 0
 
   if (shapeOk) {
+    // F-04/D-1：CHECK 约束改用**静态解析建表 SQL** 判定。
+    // 行为探针无法区分"目标约束拦下"与"额外列上的约束拦下"（额外列 CHECK 会让两次探针都失败 → 误判约束存在）。
+    const ddl = String(readWithRetry(() => db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
+    const flat = ddl.replace(/\s+/g, ' ')
+    const hasStatusEnum = /CHECK\s*\(\s*status\s+IN\s*\(\s*'pending'\s*,\s*'succeeded'\s*,\s*'rejected'\s*,\s*'failed'\s*\)\s*\)/i.test(flat)
+    const hasSucceededRef = /CHECK\s*\(\s*status\s*<>\s*'succeeded'\s+OR\s*\(\s*result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
+    if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')
+    if (!hasSucceededRef) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：主键（operation_keys 三列）
     const pk = readWithRetry(() => db.prepare('PRAGMA table_info(operation_keys)').all()).filter((c) => c.pk > 0).map((c) => c.name).sort()
     if (JSON.stringify(pk) !== JSON.stringify(['operation_id', 'scope_id', 'scope_type'])) {
       missingConstraints.push(`operation_keys 主键=${JSON.stringify(pk)}`)
     }
     // F-04：状态枚举 CHECK（应拒绝非法值）
-    const badStatusRejected = constraintRejects(db, 'operation_keys', { status: 'BOGUS' }, /CHECK constraint failed/i)
-    if (badStatusRejected === null) probeBusy = true
-    else if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
-    // F-04：succeeded 必须带 result_ref
-    const succeededRejected = constraintRejects(db, 'operation_keys', { status: 'succeeded', result_ref: null }, /CHECK constraint failed|NOT NULL constraint failed/i)
-    if (succeededRejected === null) probeBusy = true
-    else if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
-    // F-04：必要索引
     const idx = readWithRetry(() => db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get())
     if (!idx) missingConstraints.push('idx_operation_keys_status')
   }
@@ -276,6 +233,19 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
   }
   const existedBefore = fs.existsSync(dbPath)
   const db = openDatabase(dbPath)
+  // D-2：schema.sql 里的 journal_mode=WAL 位于迁移事务内，SQLite 会**静默忽略**（不报错但模式不变）。
+  // 必须在 BEGIN 之前显式设置并校验返回值，否则库一直是 rollback journal，读者持读锁时写者 COMMIT 会失败。
+  try {
+    const mode = readWithRetry(() => db.prepare('PRAGMA journal_mode = WAL').get().journal_mode)
+    if (String(mode).toLowerCase() !== 'wal') {
+      db.close?.()
+      throw new RuntimeError('E_WAL_UNAVAILABLE', `无法启用 WAL（实际模式：${String(mode)}），已阻断启动`)
+    }
+  } catch (e) {
+    if (e instanceof RuntimeError) throw e
+    db.close?.()
+    throw new RuntimeError('E_WAL_UNAVAILABLE', `启用 WAL 失败：${String(e.message)}`, { cause: e })
+  }
   const current = readUserVersion(db)
 
   if (current > SCHEMA_VERSION) {

@@ -394,7 +394,7 @@ T('D3 探针不得被"缺列"失败欺骗（等价表缺 CHECK 必须被拒）',
     const s = validateSchema(db)
     db.close()
     return { schemaAccepted: s.ok, missing: s.missingConstraints,
-      ok: s.ok === false && s.missingConstraints.some((m) => m.includes('CHECK')) }
+      ok: s.ok === false && s.missingConstraints.includes('operation_keys.status CHECK') }
   } finally { cleanup(dir) }
 })
 
@@ -469,6 +469,27 @@ T('D4 迁移失败消息必须指出具体缺口（不能只说缺表/缺列皆�
     let msg = ''
     try { prepareDatabase({ dbPath }) } catch (e) { msg = String(e.message) }
     return { msg: msg.slice(0, 140), ok: /缺关键约束/.test(msg) }
+  } finally { cleanup(dir) }
+})
+
+T('D-3/D-6 持锁争用下 startCore 必须给域码（不得漏出裸 ERR_SQLITE_ERROR）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const seed = prepareDatabase({ dbPath })
+    seed.db.close()
+    const holder = openDatabase(dbPath)
+    let code = null
+    let msg = ''
+    try {
+      holder.exec('BEGIN EXCLUSIVE')
+      try { startCore({ dbPath }) } catch (e) { code = e.code ?? null; msg = String(e.message) }
+    } finally {
+      try { holder.exec('ROLLBACK') } catch { /* ignore */ }
+      holder.close()
+    }
+    const domain = code === 'E_DB_BUSY' || code === 'E_SCHEMA_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET'
+    return { code, msg: msg.slice(0, 80), ok: domain === true && code !== 'ERR_SQLITE_ERROR' }
   } finally { cleanup(dir) }
 })
 
