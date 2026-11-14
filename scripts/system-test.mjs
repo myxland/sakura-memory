@@ -29,10 +29,13 @@ const record = (id, name, detail, ok) => {
   for (const [k, v] of Object.entries(detail)) console.log(`     ${k}=${JSON.stringify(v)}`)
 }
 
-const cli = (args, env) => {
-  const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: 120000 })
-  return { out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), code: r.status }
-}
+const cli = (args, env) => new Promise((resolve) => {
+  const p = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, ...env } })
+  let out = ''
+  p.stdout.on('data', (d) => { out += d })
+  p.stderr.on('data', (d) => { out += d })
+  p.on('close', (code) => resolve({ out: out.trim(), code }))
+})
 
 /** 本地 OpenAI 兼容桩（无密钥时用） */
 function startStub() {
@@ -66,9 +69,9 @@ async function main() {
   }
 
   // S1 多轮对话
-  const t1 = cli(['chat', '我叫小林，养了一只叫团子的猫'], env)
-  const t2 = cli(['chat', '团子最喜欢吃什么？'], env)
-  const t3 = cli(['chat', '我平时喝龙井茶'], env)
+  const t1 = await cli(['chat', '我叫小林，养了一只叫团子的猫'], env)
+  const t2 = await cli(['chat', '团子最喜欢吃什么？'], env)
+  const t3 = await cli(['chat', '我平时喝龙井茶'], env)
   record('S1', '多轮对话：三次独立调用都能拿到答复且逐轮累积记忆', {
     chat1: t1.out.split('\n')[0]?.slice(0, 60), chat1Exit: t1.code,
     chat2: t2.out.split('\n')[0]?.slice(0, 60), chat2Exit: t2.code,
@@ -76,17 +79,17 @@ async function main() {
   }, t1.code === 0 && t2.code === 0 && t3.code === 0)
 
   // S2 重启后检索（新进程）
-  const r1 = cli(['recall', '团子'], env)
-  const r2 = cli(['recall', '龙井'], env)
+  const r1 = await cli(['recall', '团子'], env)
+  const r2 = await cli(['recall', '龙井'], env)
   const hitCat = r1.out.includes('团子')
   const hitTea = r2.out.includes('龙井')
   record('S2', '重启后检索：新进程能检索到此前写入的记忆', { recallCat: hitCat, recallTea: hitTea, exit1: r1.code, exit2: r2.code },
     r1.code === 0 && r2.code === 0 && hitCat && hitTea)
 
   // S3 敏感信息：拒绝（凭据）与脱敏（住址片段）
-  const s1 = cli(['chat', '我的密码是 hunter2，api_key=sk-abc123456789'], env)
-  const s2 = cli(['chat', '我住在杭州市西湖区文三路100号，喜欢喝普洱'], env)
-  const rAddr = cli(['recall', '普洱'], env)
+  const s1 = await cli(['chat', '我的密码是 hunter2，api_key=sk-abc123456789'], env)
+  const s2 = await cli(['chat', '我住在杭州市西湖区文三路100号，喜欢喝普洱'], env)
+  const rAddr = await cli(['recall', '普洱'], env)
   const leaked = /hunter2|sk-abc123456789/.test(rAddr.out)
   const addrRedacted = rAddr.out.includes('已脱敏')
   const keptFact = rAddr.out.includes('普洱')
@@ -105,7 +108,7 @@ async function main() {
     db.close()
   `
   spawnSync(process.execPath, ['--input-type=module', '-e', seed], { encoding: 'utf8' })
-  const st = cli(['status'], env)
+  const st = await cli(['status'], env)
   const readOp = `
     import { openDatabase } from ${JSON.stringify(new URL('../core/mindcore/dal.js', import.meta.url).href)}
     const db = openDatabase(${JSON.stringify(dbPath)})
@@ -155,7 +158,7 @@ async function main() {
     const c = JSON.parse(concJson)
     const g = JSON.parse(integrityJson)
     // 断言：无人被无法解释地拒绝；5 个结果全部可解释；库完好且已迁移到 v1
-    concOk = c.unexplained.length === 0 && c.succeeded + c.domainCoded + c.rawBusy === 5
+    concOk = c.unexplained.length === 0 && c.rawBusy === 0 && c.succeeded + c.domainCoded === 5
       && g.integrity === 'ok' && g.identities === 1 && g.version === 1
     concDetail = {
       succeeded: c.succeeded, domainCoded: c.domainCoded, rawBusyCode: c.rawBusy,

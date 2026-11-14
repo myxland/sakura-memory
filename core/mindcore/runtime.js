@@ -61,18 +61,32 @@ export function pidAlive(pid) {
   }
 }
 
+/** 只读查询的 BUSY 重试：busy_timeout=0 下，别人 COMMIT 期间的 EXCLUSIVE 锁会让读立即失败 */
+function readWithRetry(fn, attempts = 10) {
+  let last = null
+  for (let i = 1; i <= attempts; i += 1) {
+    try { return fn() } catch (e) {
+      last = e
+      if (!/database is locked|SQLITE_BUSY/i.test(String(e && e.message))) throw e
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(80, 2 ** (i - 1))) } catch { /* ignore */ }
+    }
+  }
+  throw last
+}
+
 function readUserVersion(db) {
-  return db.prepare('PRAGMA user_version').get().user_version
+  return readWithRetry(() => db.prepare('PRAGMA user_version').get().user_version)
 }
 
 function setUserVersion(db, v) {
   db.exec(`PRAGMA user_version = ${Number(v)}`)
 }
 
-const tableExists = (db, name) => Boolean(db.prepare(
-  `SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name))
+const tableExists = (db, name) => Boolean(readWithRetry(() => db.prepare(
+  `SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name)))
 
-const columnExists = (db, table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)
+const columnExists = (db, table, col) => readWithRetry(
+  () => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col))
 
 /**
  * 应用 schema。schema.sql 只在**空库**上整份执行；
@@ -196,7 +210,7 @@ export function validateSchema(db) {
   // F-04：非空约束
   for (const [table, cols] of Object.entries(notNullCols)) {
     if (!tableExists(db, table)) continue
-    const info = db.prepare(`PRAGMA table_info(${table})`).all()
+    const info = readWithRetry(() => db.prepare(`PRAGMA table_info(${table})`).all())
     const nn = new Set(info.filter((c) => c.notnull === 1 || c.pk > 0).map((c) => c.name))
     for (const col of cols) if (!nn.has(col)) missingNotNull.push(`${table}.${col}`)
   }
@@ -204,7 +218,7 @@ export function validateSchema(db) {
 
   if (shapeOk) {
     // F-04：主键（operation_keys 三列）
-    const pk = db.prepare('PRAGMA table_info(operation_keys)').all().filter((c) => c.pk > 0).map((c) => c.name).sort()
+    const pk = readWithRetry(() => db.prepare('PRAGMA table_info(operation_keys)').all()).filter((c) => c.pk > 0).map((c) => c.name).sort()
     if (JSON.stringify(pk) !== JSON.stringify(['operation_id', 'scope_id', 'scope_type'])) {
       missingConstraints.push(`operation_keys 主键=${JSON.stringify(pk)}`)
     }
@@ -219,7 +233,7 @@ export function validateSchema(db) {
     if (succeededRejected === null) probeBusy = true
     else if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：必要索引
-    const idx = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get()
+    const idx = readWithRetry(() => db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get())
     if (!idx) missingConstraints.push('idx_operation_keys_status')
   }
 
@@ -295,7 +309,7 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
       }
       try {
         // 另一实例可能已完成迁移：进入事务后重新读取版本
-        const verNow = db.prepare('PRAGMA user_version').get().user_version
+        const verNow = readWithRetry(() => db.prepare('PRAGMA user_version').get().user_version)
         if (verNow >= SCHEMA_VERSION) {
           db.exec('COMMIT')
           done = true
@@ -334,9 +348,10 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     const shape = validateSchema(db)
     if (!shape.ok) {
       db.close?.()
-      // 探针撞 BUSY 时是"竞争"而非"缺约束"：必须给可判别的竞争码，不能误报结构不完整
-      const code = shape.probeBusy ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
-      const why = shape.probeBusy
+      // 静态检查（缺表/缺列/缺非空）是**确定性的**，不得被"探针撞锁"掩盖成可重试的竞争
+      const staticBroken = shape.missingTables.length > 0 || shape.missingCols.length > 0 || shape.missingNotNull.length > 0
+      const code = (shape.probeBusy && !staticBroken) ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
+      const why = (shape.probeBusy && !staticBroken)
         ? '结构校验因并发写锁未完成（竞争），请重试'
         : `数据库结构不完整（${describeShape(shape)}）`
       throw new RuntimeError(code, `${why}，已阻断启动`)
