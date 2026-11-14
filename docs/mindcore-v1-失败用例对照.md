@@ -1,22 +1,38 @@
 # Mind Core 首版 · 失败用例标识对照
 
 **基线**：`e15ffe8`（独立 worktree，与本候选同批文件逐条对比）
-**采集**：`scripts/failure-diff.mjs`，2026-11-14T01:26:05.635Z
+**采集**：`scripts/failure-diff.mjs`，2026-11-14T01:51:05.641Z
 
 > 本文件记录**失败用例标识**而非仅数量。裁决要求：不得以"失败数量相同"代替"同一组失败"。
 
 ## 一、按套件汇总
 
-| 套件 | 当前失败用例数 | 基线失败用例数 | 标识完全一致 |
-| --- | --- | --- | --- |
-| `batch6-tristate.test.mjs` | 2 | 2 | 是 |
-| `core-contract.test.mjs` | 2 | 4 | 否（见下） |
-| `cross-rule-K1K7.test.mjs` | 20 | 20 | 是 |
-| `cross-rule-X1X8.test.mjs` | 32 | 32 | 是 |
-| `cross-rule-X9X12.test.mjs` | 55 | 55 | 是 |
-| `rule-layer-R1R3.test.mjs` | 1 | 1 | 是 |
+| 套件 | 当前失败用例数 | 基线失败用例数 | 标识完全一致 | 当前退出码 | 是否超时 |
+| --- | --- | --- | --- | --- | --- |
+| `batch6-tristate.test.mjs` | 2 | 2 | 是 | 1 | 否 |
+| `core-contract.test.mjs` | 2 | 4 | 否（见下） | 1 | 否 |
+| `cross-rule-K1K7.test.mjs` | 20 | 20 | 是 | 1 | 否 |
+| `cross-rule-X1X8.test.mjs` | 32 | 32 | 是 | 1 | 否 |
+| `cross-rule-X9X12.test.mjs` | 55 | 55 | 是 | 1 | 否 |
+| `rule-layer-R1R3.test.mjs` | 1 | 1 | 是 | 1 | 否 |
 
-**当前失败用例合计**：112 条（分布在 6 个套件）
+**按已解析标识统计的当前失败用例**：112 条（分布在 6 个套件）
+
+## 一之二、无法仅凭标识判断的文件
+
+下列文件出现**非零退出、超时或无标准结果行**。本文件对它们的结论**只限于已解析到的 `✗` 标识**，不能据此断定"无其它异常"。
+
+| 文件 | 当前退出码 | 当前超时 | 基线退出码 | 基线超时 |
+| --- | --- | --- | --- | --- |
+| `batch4-traits.test.mjs` | 1 | 否 | 1 | 否 |
+| `batch6-tristate.test.mjs` | 1 | 否 | 1 | 否 |
+| `batch9-locks.test.mjs` | 0 | 否 | 0 | 否 |
+| `core-contract.test.mjs` | 1 | 否 | 1 | 否 |
+| `cross-rule-K1K7.test.mjs` | 1 | 否 | 1 | 否 |
+| `cross-rule-X1X8.test.mjs` | 1 | 否 | 1 | 否 |
+| `cross-rule-X9X12.test.mjs` | 1 | 否 | 1 | 否 |
+| `mutation-check.test.mjs` | null | 是 | null | 是 |
+| `rule-layer-R1R3.test.mjs` | 1 | 否 | 1 | 否 |
 
 ## 二、逐套件失败用例标识
 
@@ -169,8 +185,9 @@
 - 仅当前有失败的套件：无
 - 仅基线有失败的套件：batch5-assembly.test.mjs、batch6-safety.test.mjs
 
-## 四、口径说明
+## 四、口径说明（证据边界）
 
+- 本文件只解析子进程输出里的 `✗` **失败标识**，并另记退出码与超时状态；它**不能**证明"整个测试体系无任何新增异常"。
+- 因此准确表述是：**"按已解析的失败标识对照，当前报告的失败与基线同组，或为基线的真子集"**，不扩大为"已独立证明全量无新增失败"。
+- `mutation-check.test.mjs` 为长时变异任务，超出 240 秒单文件预算，记为**超时/未完成**，不计入通过，也不纳入标识对照。
 - 上表仅覆盖 `test/independent/**`。根目录 7 个套件与 `test/mindcore/**` 11 个套件在同一候选上退出码均为 0。
-- `cross-rule-*.test.mjs` 不输出标准"结果："行，因此在 `run-all` 汇总里被记为**未统计**；本文件把它们的失败用例逐条列出，**不计入通过**。
-- `mutation-check.test.mjs` 为长时变异任务，单文件超过 180 秒预算，记为未统计，同样不计入通过。
