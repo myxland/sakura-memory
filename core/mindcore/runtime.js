@@ -176,6 +176,16 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
   if (current < SCHEMA_VERSION) {
     // 并发 init 时 BEGIN/COMMIT 都可能撞 BUSY：有界重试，不能把竞争暴露成 E_TX_COMMIT。
     const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
+    // F-03：快照必须在**事务外**生成（SQLite 禁止事务内 VACUUM），且失败即阻断，不得静默降级为裸复制
+    if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
+      backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
+      db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+      const sized = fs.existsSync(backupPath) ? fs.statSync(backupPath).size : 0
+      if (sized <= 0) {
+        db.close?.()
+        throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败（文件为空）：${backupPath}`)
+      }
+    }
     let lastError = null
     let done = false
     for (let attempt = 1; attempt <= 6 && !done; attempt += 1) {
@@ -187,14 +197,6 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
         continue
       }
       try {
-        if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
-          backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-          try {
-            db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
-          } catch {
-            fs.copyFileSync(dbPath, backupPath)
-          }
-        }
         // 另一实例可能已完成迁移：进入事务后重新读取版本
         const verNow = db.prepare('PRAGMA user_version').get().user_version
         if (verNow >= SCHEMA_VERSION) {

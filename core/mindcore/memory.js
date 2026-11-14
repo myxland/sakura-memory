@@ -219,22 +219,47 @@ export function buildContext(memories = []) {
   return lines.length ? lines.join('\n') : '（没有检索到相关记忆）'
 }
 
+/**
+ * F-01：检测与脱敏必须共享同一归一化。
+ * 做法：找出"由数字与分隔符组成的长串"，归一化后按位数分类，命中即整段遮盖。
+ */
+const DIGIT_RUN = /[0-9０-９][0-9０-９\s\-－·．.（）()]{6,}[0-9０-９]/g
+
+function toHalfWidthDigits(s) {
+  return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+}
+
+/** 归一化后的纯数字串（去掉分隔符与全角） */
+const digitsOf = (s) => toHalfWidthDigits(s).replace(/[\s\-－·．.（）()]/g, '')
+
+function maskDigitRuns(text) {
+  return String(text ?? '').replace(DIGIT_RUN, (run) => {
+    const d = digitsOf(run)
+    const isPhone = /^(?:\+?86)?1[3-9][0-9]{9}$/.test(d)
+    const isId = /^[0-9]{17}[0-9Xx]$/.test(d) || /^[0-9]{15}$/.test(d)
+    const isCard = /^[0-9]{16,19}$/.test(d)
+    const isSsn = /^[0-9]{9}$/.test(d) && /[\s\-]/.test(run)
+    return (isPhone || isId || isCard || isSsn) ? REDACTED : run
+  })
+}
+
 /** 脱敏片段：只遮盖敏感片段，保留其余可用信息（否则整条记忆变成［已脱敏］，模型无从回答） */
 const REDACT_SPANS = [
-  /[0-9]{15,19}[0-9Xx]?/g,                                             // 证件/卡号
-  /(?:\+?86)?1[3-9][0-9]{9}/g,                                          // 手机
-  /[^\s@]{1,64}@[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/g, // 邮箱
-  /(?<![0-9])[0-9]{3}[-.\s]?[0-9]{2}[-.\s]?[0-9]{4}(?![0-9])/g,        // SSN
-  /\b[A-Z]{1,2}[0-9]{7,8}\b/g,                                          // 护照
+  /(?:\+?86)?[\s\-－]?1[3-9][0-9][\s\-－]?[0-9]{4}[\s\-－]?[0-9]{4}/g,          // 手机（含分隔符）
+  /[0-9]{15,19}[0-9Xx]?/g,                                                       // 证件/卡号（连续）
+  /[^\s@]{1,64}@[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/g,     // 邮箱
+  /(?<![0-9])[0-9]{3}[-.\s]?[0-9]{2}[-.\s]?[0-9]{4}(?![0-9])/g,                  // SSN
+  /\b[A-Z]{1,2}[0-9]{7,8}\b/g,                                                    // 护照
   /(京|津|沪|渝|冀|豫|云|辽|黑|湘|皖|鲁|新|苏|浙|赣|鄂|桂|甘|晋|蒙|陕|吉|闽|贵|粤|青|藏|川|宁|琼)[A-Z][A-Z0-9]{5}/g, // 车牌
-  /(住在|家住|家在|住址|地址)[^，。；;,.!?！？]{1,24}/g,                // 住址短语
-  /(省|市|区|县)[^，。；;]{0,12}(路|街|道|巷|号院)[^，。；;]{0,12}/g,   // 结构化地址
+  /(住在|家住|家在|住址|地址)[^，。；;,.!?！？]{1,24}/g,                          // 住址短语
+  /(省|市|区|县)[^，。；;]{0,12}(路|街|道|巷|号院)[^，。；;]{0,12}/g,             // 结构化地址
 ]
 
 export function redactText(text) {
   let s = String(text ?? '')
   for (const re of REDACT_SPANS) s = s.replace(re, REDACTED)
-  return s
+  // 归一化后再兜一遍：分隔书写、全角数字等形态
+  return maskDigitRuns(s)
 }
 
 /** 按云策略脱敏任意检索结果（供 recall 等对外输出使用，避免只有 buildContext 一处生效） */

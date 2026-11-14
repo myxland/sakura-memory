@@ -254,6 +254,53 @@ T('D-9 片段脱敏：住址片段被遮盖，其余事实保留（否则模型�
     ok: ctx.includes('龙井茶') && !ctx.includes('杭州') && ctx.includes('已脱敏') && recall[0]?.redacted === true }
 }))
 
+T('F-01 分隔格式号码：检测与所有出站出口必须一致（context / redactHits 均遮盖）', () => withDb((db) => {
+  const samples = ['联系电话 138 0013 8000', '手机 138-0013-8000', '＋８６ 138 0013 8000']
+  const leaked = []
+  const notRedacted = []
+  for (const x of samples) {
+    const hits = redactHits([{ gist: x, detail: x, sensitivity: 'personal' }])
+    const ctx = buildContext([{ gist: x, sensitivity: 'personal' }])
+    if (/\d[\s\-－]?\d{3}[\s\-－]?\d{4}/.test(ctx.replace('［已脱敏］', ''))) leaked.push(ctx)
+    if (!ctx.includes('已脱敏') || !String(hits[0]?.detail).includes('已脱敏')) notRedacted.push(x)
+  }
+  return { leaked, notRedacted, ok: leaked.length === 0 && notRedacted.length === 0 }
+}))
+
+T('F-02 响应体挂起也必须按超时失败（不能只包 fetch）', async () => {
+  const { createProvider } = await import('../../core/mindcore/provider.js')
+  const start = Date.now()
+  const p = createProvider({ apiKey: 'synthetic', timeoutMs: 30, fetchImpl: async () => ({ ok: true, json: () => new Promise(() => {}) }) })
+  let code = null
+  try { await p.chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { code = e.code }
+  const elapsed = Date.now() - start
+  return { code, elapsed, ok: code === 'E_PROVIDER_TIMEOUT' && elapsed < 500 }
+})
+
+T('F-03 迁移前备份必须是含数据的真快照（不是空库/裸复制）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'old.db')
+  try {
+    const seed = prepareDatabase({ dbPath })
+    seed.db.exec(`INSERT INTO memories (id,memory_type,gist,detail,quote,epistemic_status,origin,confidence,importance,
+        s_strength,memory_strength,r_strength,status,sensitivity,cloud_policy,scope_type,occurred_at,created_at,updated_at)
+      VALUES ('m1','semantic','旧数据','旧数据','q','observed','heard',0.8,0.6,1,0.8,0.8,'active','normal','allow','global','t','t','t')`)
+    for (const col of ['operation_id', 'extraction_status', 'evaluation_status']) {
+      try { seed.db.exec(`ALTER TABLE memories DROP COLUMN ${col}`) } catch { /* ignore */ }
+    }
+    seed.db.exec('PRAGMA user_version = 0')
+    seed.db.close()
+
+    const r = prepareDatabase({ dbPath })
+    r.db.close()
+    const bak = openDatabase(r.backupPath)
+    const rows = bak.prepare('SELECT COUNT(*) AS n FROM memories').get().n
+    const ver = bak.prepare('PRAGMA user_version').get().user_version
+    bak.close()
+    return { bytes: fs.statSync(r.backupPath).size, rows, ver, ok: rows === 1 && ver === 0 }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 for (const c of cases) {

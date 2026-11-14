@@ -55,42 +55,45 @@ export function createProvider(options = {}) {
     if (!Array.isArray(messages) || messages.length === 0) {
       throw new ProviderError('E_PROVIDER_BAD_INPUT', 'messages 不能为空')
     }
+    const deadline = Date.now() + timeoutMs
+    const remaining = () => Math.max(0, deadline - Date.now())
+    // F-02：超时必须覆盖"请求 + 响应体读取 + 解析"全过程，不能只包住 fetch
+    const withDeadline = (promise, label) => {
+      const ms = remaining()
+      if (ms <= 0) return Promise.reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms，阶段：${label}）`))
+      let timer = null
+      const guard = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms，阶段：${label}）`)), ms)
+      })
+      return Promise.race([promise, guard]).finally(() => { if (timer) clearTimeout(timer) })
+    }
     const controller = typeof AbortController === 'function' ? new AbortController() : null
-    let timer = null
-    // 超时用 Promise.race 兜底：即使底层 fetch 不响应 abort 信号也一定能超时
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        try { controller?.abort() } catch { /* ignore */ }
-        reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms）`))
-      }, timeoutMs)
-    })
     let res
     try {
-      res = await Promise.race([
+      res = await withDeadline(
         fetchImpl(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
           body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens }),
           signal: controller?.signal,
         }),
-        timeout,
-      ])
+        'request',
+      )
     } catch (e) {
       if (e instanceof ProviderError) throw e
       const aborted = e && (e.name === 'AbortError' || String(e.message).includes('abort'))
       throw new ProviderError(aborted ? 'E_PROVIDER_TIMEOUT' : 'E_PROVIDER_NETWORK',
         aborted ? `模型调用超时（${timeoutMs}ms）` : `模型调用网络失败：${String(e.message)}`, { cause: e })
-    } finally {
-      if (timer) clearTimeout(timer)
     }
 
     if (!res.ok) {
       let body = ''
-      try { body = (await res.text()).slice(0, 300) } catch { /* ignore */ }
+      try { body = String(await withDeadline(res.text(), 'error-body')).slice(0, 300) } catch { /* 忽略读错误体的失败 */ }
       throw new ProviderError('E_PROVIDER_HTTP', `模型服务返回 ${res.status}`, { status: res.status, body })
     }
     let json
-    try { json = await res.json() } catch (e) {
+    try { json = await withDeadline(res.json(), 'body') } catch (e) {
+      if (e instanceof ProviderError) throw e
       throw new ProviderError('E_PROVIDER_BAD_RESPONSE', '响应不是合法 JSON', { cause: e })
     }
     const text = json?.choices?.[0]?.message?.content
