@@ -1,17 +1,17 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：真实厂商 deepseek-flash
-**执行时间**：2026-11-14T02:35:47.117Z
+**执行时间**：2026-11-14T02:50:53.703Z
 
 **结果**：5 / 5 通过
 
 ## S1 多轮对话：三次独立调用都能拿到答复且逐轮累积记忆 → 通过
 
-- `chat1` = `"reply: 好的，小林，我记住了：你养了一只叫“团子”的猫。以后聊到宠物相关的事，我会记得团子。"`
+- `chat1` = `"reply: 好的，小林，我记住了：你叫小林，养了一只叫团子的猫。以后聊到团子或养猫相关的事，我会记得这些信息。"`
 - `chat1Exit` = `0`
-- `chat2` = `"reply: 抱歉，这个我不知道。我的记忆里只记着你叫小林、养了一只叫团子的猫，但没有关于团子饮食偏好的信息。如果你告诉"`
+- `chat2` = `"reply: 记忆里没有提到团子最喜欢吃什么，只知道它是你养的猫。你可以告诉我，我帮你记住。"`
 - `chat2Exit` = `0`
-- `chat3` = `"reply: 好的，我记下了：你平时喝龙井茶。目前没有其他相关记忆或偏好记录。需要的话，你可以再告诉我口味偏好（浓淡、冷"`
+- `chat3` = `"reply: 好的，记住了：你平时喝龙井茶。以后聊到茶饮、待客或相关话题时，我会记得这个偏好。"`
 - `chat3Exit` = `0`
 
 ## S2 重启后检索：新进程能检索到此前写入的记忆 → 通过
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-f8a02714-4926-4eec-abd8-f54e73927131\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T02:35:44.957Z\",\"pol"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-37cb4493-917c-4415-b19f-a4c30d90fab3\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T02:50:51.477Z\",\"pol"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 
@@ -37,11 +37,11 @@
 
 ## S5 并发启动：5 进程同时 init，不得损坏数据，失败必须归因于锁竞争 → 通过
 
-- `succeeded` = `4`
+- `succeeded` = `5`
 - `domainCoded` = `0`
-- `rawBusyCode` = `1`
+- `rawBusyCode` = `0`
 - `unexplained` = `[]`
-- `codes` = `[0,1,0,0,0]`
+- `codes` = `[0,0,0,0,0]`
 - `integrity` = `"ok"`
 - `identities` = `1`
 

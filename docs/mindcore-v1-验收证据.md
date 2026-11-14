@@ -1,7 +1,7 @@
 # Mind Core 首版 · 验收证据
 
-**本证据对应的候选 SHA**：`78de40f08e866d41e4134753654eff71fb3e4f46`　**分支**：`mindcore-1a-impl-clean`
-**采集时间**：2026-11-14T02:31:42.987Z
+**本证据对应的候选 SHA**：`d124e33b89bbfc32269abaf6dfdf9bda9483233f`　**分支**：`mindcore-1a-impl-clean`
+**采集时间**：2026-11-14T02:50:44.984Z
 **采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。
 
 **真实厂商调用**：**已执行** 3 次（模型 `deepseek-flash`，端点 `https://api.deepseek.com/v1`），原始输出见下列对应小节。密钥仅经环境变量传入，未写入本文件。
@@ -223,7 +223,7 @@ S10 首版：Provider / 记忆治理 / 检索 / 重启持久化
 ✅ G-1 治理：过短与含凭据的候选被拒
      short="too_short" cred="contains_credential" good=true
 ✅ M-1 写入成功：memories 行 + 审计行 + 幂等 succeeded
-     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-94810b6e-0d43-4636-98da-f29a7b1f0011"
+     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-06c844cb-c90b-4d1c-9ab8-0f35f7a1c274"
 ✅ M-2 治理拒绝：不写 memories，幂等记 rejected
      status="rejected" reason="too_short" mem=0 opStatus="rejected" err="governance_too_short"
 ✅ M-3 同一 operationId 重复写入：只落一行
@@ -273,7 +273,7 @@ S12 首版复核修复回归
 ✅ D1-2 restricted 记忆不进上下文（直接落库，绕过治理）
      hits=0 ctx="（没有检索到相关记忆）"
 ✅ D1-2b recall 输出不得泄漏 personal 原文
-     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-f34e35ce-4c79-431d-bf2f-6f4eece041df\",\"g"
+     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-65e4e8bf-708b-4119-b816-ff3d052aa2ea\",\"g"
 ✅ D1-3 未登记档位必须报错，不静默降级
      code="E_MEMORY_SENSITIVITY" mem=0
 ✅ D1-4 真实 chat 的 system 里不得出现 personal 原文
@@ -299,7 +299,7 @@ S12 首版复核修复回归
 ✅ D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）
      sameType=true noBiz=false
 ✅ N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）
-     first="mem-6ffcdb1c-5bd4-43cc-91ab-d717dcbf62ca" second="mem-6ffcdb1c-5bd4-43cc-91ab-d717dcbf62ca"
+     first="mem-f236e8f4-7943-45d2-9d9d-a0bd73814673" second="mem-f236e8f4-7943-45d2-9d9d-a0bd73814673"
 ✅ D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入
      results=[false,false,false,false,false]
 ✅ D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）
@@ -853,21 +853,21 @@ $ node test/independent/core-contract.test.mjs
 ### 提交门禁
 ```
 $ node scripts/agent-guard.mjs
-agent-guard: PASS（1 个文件）
+agent-guard: PASS（无改动文件）
 [exit code: 0]
 ```
 
 ### CLI init
 ```
 $ node scripts/mindcore-cli.mjs init
-initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-bnwCTQ\\core.db","schemaVersion":1,"identity":"5ea2518d-97f4-48df-b76d-63510c64b34a","backup":null}
+initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-QtyGLg\\core.db","schemaVersion":1,"identity":"a92dd288-609b-44ee-8c3c-c423fa5924fa","backup":null}
 [exit code: 0]
 ```
 
 ### CLI status
 ```
 $ node scripts/mindcore-cli.mjs status
-status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-bnwCTQ\\core.db","schemaVersion":1,"identity":"5ea2518d-97f4-48df-b76d-63510c64b34a","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.deepseek.com/v1","model":"deepseek-flash","timeoutMs":60000,"keyPresent":true,"keyLength":35}}
+status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-QtyGLg\\core.db","schemaVersion":1,"identity":"a92dd288-609b-44ee-8c3c-c423fa5924fa","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.deepseek.com/v1","model":"deepseek-flash","timeoutMs":60000,"keyPresent":true,"keyLength":35}}
 [exit code: 0]
 ```
 
@@ -881,7 +881,7 @@ chat: 模型不可用 E_PROVIDER_NO_KEY 未配置在线模型密钥：请设置 
 ### 真实厂商调用尝试（占位密钥，预期失败）
 ```
 $ node scripts/mindcore-cli.mjs chat 我住在杭州
-(node:6860) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18444) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 错误：[E_PROVIDER_HTTP] 模型服务返回 401
 [exit code: 1]
@@ -904,7 +904,7 @@ bye
 ### 真实厂商 chat#1（写入记忆）
 ```
 $ node scripts/mindcore-cli.mjs chat 我住在杭州，喜欢喝龙井茶
-reply: 好的，我记下了：你住在杭州，喜欢喝龙井茶。杭州是龙井茶的产地，这个搭配很合适。以后如果需要我结合这些信息帮你做点什么，随时告诉我。
+reply: 记住了：你住在杭州，喜欢喝龙井茶。
 meta {"model":"deepseek-flash","memories":0,"stored":"succeeded","retrievalError":null,"storeError":null}
 [exit code: 0]
 ```
@@ -920,7 +920,7 @@ meta {"model":"deepseek-flash","memories":1,"stored":"skipped_question","retriev
 ### 真实厂商 recall（新进程）
 ```
 $ node scripts/mindcore-cli.mjs recall 龙井
-recall {"query":"龙井","hits":[{"id":"mem-369976da-9340-4b05-bc86-974e413eb993","gist":"用户说：我［已脱敏］，喜欢喝龙井茶","detail":"用户说：我［已脱敏］，喜欢喝龙井茶","sensitivity":"personal","updatedAt":"2026-11-14T02:31:40.234Z","policy":"redact","redacted":true}]}
+recall {"query":"龙井","hits":[{"id":"mem-c1573642-8254-4557-97ff-8b32f70358a9","gist":"用户说：我［已脱敏］，喜欢喝龙井茶","detail":"用户说：我［已脱敏］，喜欢喝龙井茶","sensitivity":"personal","updatedAt":"2026-11-14T02:50:42.387Z","policy":"redact","redacted":true}]}
 [exit code: 0]
 ```
 
