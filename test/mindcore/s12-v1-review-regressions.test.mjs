@@ -1010,46 +1010,24 @@ T('M-6 schemaPath 读不到时必须 fail-closed（D-4）', () => {
   } finally { cleanup(dir) }
 })
 
-T('M-7 单一定义契约：schema.sql 每张表只定义一次（计数需跳过注释与字符串）', () => {
+T('M-7 单一定义契约：schema.sql 每张表只定义一次（用生产函数判定，不复制实现）', () => {
   const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
-  // 词法扫描式计数：跳过注释与字符串/引号标识符，避免"字符串里的 --" 截断行、
-  // 或"合法数据行里出现 create table" 被误计（上一版正则实现两种错都犯过）
-  const countDefs = (text, table) => {
-    const src = String(text)
-    let count = 0
-    for (let i = 0; i < src.length;) {
-      const ch = src[i]
-      if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
-      if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
-      if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
-        const close = ch === '[' ? ']' : ch
-        i += 1
-        while (i < src.length && src[i] !== close) i += 1
-        i += 1
-        continue
-      }
-      const rest = src.slice(i, i + 200)
-      const m = /^create\s+table\s+(if\s+not\s+exists\s+)?["`\[]?([A-Za-z_][A-Za-z0-9_]*)["`\]]?\s*\(/i.exec(rest)
-      if (m) {
-        if (m[2].toLowerCase() === table.toLowerCase()) count += 1
-        i += m[0].length
-        continue
-      }
-      i += 1
-    }
-    return count
-  }
-  const defs = Object.fromEntries(['memories', 'operation_keys', 'state_kv', 'audit_logs']
-    .map((t) => [t, countDefs(base, t)]))
-  const allSingle = Object.values(defs).every((n) => n === 1)
-  // 判据自身必须能识破"字符串里的 -- + 其后真重复定义"，也不能被合法数据行误伤
+  // 直接用生产函数：抽不出规范语句 = 重复定义/缺失
+  const extractable = Object.fromEntries(['memories', 'operation_keys', 'state_kv', 'audit_logs']
+    .map((t) => [t, canonicalTableDdl(base, t) !== null]))
+  const allExtractable = Object.values(extractable).every(Boolean)
+  // 生产函数必须识破"字符串里的 -- + 同一行有真重复定义"
   const tricky = `${base}\nSELECT 'a -- b'; CREATE TABLE audit_logs (x TEXT);\n`
-  const trickyCounts = { audit_logs: countDefs(tricky, 'audit_logs') }
+  const trickyDetected = canonicalTableDdl(tricky, 'audit_logs') === null
+  // 合法数据行提到建表，不得影响抽取
   const dataRow = `${base}\nSELECT 'create table memories ( x )';\n`
-  const dataRowCounts = { memories: countDefs(dataRow, 'memories') }
+  const dataRowOk = canonicalTableDdl(dataRow, 'memories') !== null
+  // 定义之后的注释提到同名建表，也不得影响抽取
+  const commentAfter = `${base}\n-- create table state_kv ( fake TEXT )\n`
+  const commentOk = canonicalTableDdl(commentAfter, 'state_kv') !== null
   return {
-    defs, trickyCounts, dataRowCounts,
-    ok: allSingle && trickyCounts.audit_logs === 2 && dataRowCounts.memories === 1,
+    extractable, trickyDetected, dataRowOk, commentOk,
+    ok: allExtractable && trickyDetected && dataRowOk && commentOk,
   }
 })
 
@@ -1097,14 +1075,21 @@ T('M-9 四张表的重复定义都必须被拦住（fresh 与 upgrade 双路径�
       seed.db.close()
       let upgrade = 'ok'
       try { startCore({ dbPath: upDb, schemaPath: decoyPath }).close() } catch (e) { upgrade = e.code ?? 'err' }
-      // 失败时不得留下带 injected 的库
+      // 失败时不得留下带 injected 的库（fresh 与 upgrade 两个库都要查）
       let residue = 'none'
       try {
-        const db = openDatabase(table === tables[0] ? freshDb : freshDb)
-        const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
-        residue = cols.includes('injected') ? 'injected-present' : 'clean'
-        db.close()
-      } catch { residue = 'open-failed' }
+        const probe = (dbFile) => {
+          try {
+            const db = openDatabase(dbFile)
+            const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
+            db.close()
+            return cols.includes('injected') ? 'injected-present' : 'clean'
+          } catch { return 'absent' }
+        }
+        const r1 = probe(freshDb)
+        const r2 = probe(upDb)
+        residue = r1 === 'injected-present' || r2 === 'injected-present' ? 'injected-present' : (r1 === 'clean' ? 'clean' : r2)
+      } catch { residue = 'probe-failed' }
       out[table] = { fresh, upgrade, residue }
     }
     const allRejected = Object.values(out).every((r) => r.skipped || (r.fresh !== 'ok' && r.upgrade !== 'ok'))
