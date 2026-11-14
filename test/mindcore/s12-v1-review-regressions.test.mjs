@@ -3,9 +3,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { startCore, prepareDatabase, businessResultProbe } from '../../core/mindcore/runtime.js'
+import { startCore, prepareDatabase, businessResultProbe, validateSchema } from '../../core/mindcore/runtime.js'
 import { openDatabase } from '../../core/mindcore/dal.js'
-import { writeMemory, searchMemories, buildContext, governCandidate, redactHits } from '../../core/mindcore/memory.js'
+import * as dalMod from '../../core/mindcore/dal.js'
+import { writeMemory, searchMemories, buildContext, governCandidate, redactHits, redactText } from '../../core/mindcore/memory.js'
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
@@ -345,6 +346,51 @@ T('F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid
     core.close()
     return { keys: v ? Object.keys(v).sort() : null,
       ok: Boolean(v && v.bootedAt && v.schemaVersion === 1 && v.hostBootId && v.pid && v.instanceId) }
+  } finally { cleanup(dir) }
+})
+
+T('F-01b 邮箱（含空格/全角@）与英文地址也必须脱敏', () => withDb(() => {
+  const samples = ['alice @example.com', 'alice＠example.com', 'I live at 42 Baker Street']
+  const leaked = samples.filter((x) => buildContext([{ gist: x, sensitivity: 'personal' }]).includes(x))
+  return { leaked, ok: leaked.length === 0 }
+}))
+
+T('D6 长数字不得过度脱敏（时间戳/订单号/构建号保持原样）', () => withDb(() => {
+  const keep = ['订单号 20241113001', '时间戳 1700000000000', '构建 2024111300112233']
+  const masked = keep.filter((x) => redactText(x).includes('已脱敏'))
+  return { masked, ok: masked.length === 0 }
+}))
+
+T('D1 嵌套 withTx 必须安全拒绝，不得回滚外层或部分提交', () => withDb((db) => {
+  const { withTx } = dalMod
+  db.exec('CREATE TABLE IF NOT EXISTS t_nested (k TEXT PRIMARY KEY)')
+  let nestedCode = null
+  let outerCode = null
+  try {
+    withTx(db, (tx) => {
+      tx.run('INSERT INTO t_nested (k) VALUES (?)', 'A')
+      try { withTx(db, (t2) => { t2.run('INSERT INTO t_nested (k) VALUES (?)', 'B') }) } catch (e) { nestedCode = e.code }
+      tx.run('INSERT INTO t_nested (k) VALUES (?)', 'C')
+    })
+  } catch (e) { outerCode = e.code }
+  const rows = db.prepare('SELECT k FROM t_nested ORDER BY k').all().map((r) => r.k)
+  return { nestedCode, outerCode, rows, ok: nestedCode === 'E_TX_NESTED' && outerCode === null && JSON.stringify(rows) === JSON.stringify(['A', 'C']) }
+}))
+
+T('D3 探针不得被"缺列"失败欺骗（等价表缺 CHECK 必须被拒）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'eq.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    db.exec(`CREATE TABLE operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      extra_note TEXT NOT NULL, PRIMARY KEY (scope_type,scope_id,operation_id))`)
+    const s = validateSchema(db)
+    db.close()
+    return { schemaAccepted: s.ok, missing: s.missingConstraints,
+      ok: s.ok === false && s.missingConstraints.some((m) => m.includes('CHECK')) }
   } finally { cleanup(dir) }
 })
 

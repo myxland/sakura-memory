@@ -133,19 +133,22 @@ export function applySchema(db, schemaPath = 'core/schema.sql') {
   return { mode: 'upgrade', added }
 }
 
-/** 行为探针：试写一条非法数据，若被接受则说明对应约束缺失 */
-function constraintRejects(db, sql, params) {
+/**
+ * 行为探针：试写一条非法数据，只有当**失败原因正是该约束**时才算约束存在。
+ * 之前只判断"是否抛错"，一张多出 NOT NULL 列的等价表会因为"缺列"而抛错，被误读成约束存在（D3）。
+ */
+function constraintRejects(db, sql, params, expectPattern) {
   db.exec('SAVEPOINT mc_probe')
-  let rejected = false
+  let matched = false
   try {
     db.prepare(sql).run(...params)
-  } catch {
-    rejected = true
+  } catch (e) {
+    matched = expectPattern.test(String(e && e.message))
   } finally {
     try { db.exec('ROLLBACK TO mc_probe') } catch { /* ignore */ }
     try { db.exec('RELEASE mc_probe') } catch { /* ignore */ }
   }
-  return rejected
+  return matched
 }
 
 /** 校验结构形状与**关键约束**；返回缺失项清单（不抛错，调用方决定如何处置） */
@@ -191,11 +194,11 @@ export function validateSchema(db) {
     }
     // F-04：状态枚举 CHECK（应拒绝非法值）
     const badStatusRejected = constraintRejects(db,
-      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at) VALUES ('__probe','x','y','BOGUS','t','t')`, [])
+      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,created_at,updated_at) VALUES ('__probe','x','y','BOGUS','t','t')`, [], /CHECK constraint failed/i)
     if (!badStatusRejected) missingConstraints.push('operation_keys.status CHECK')
     // F-04：succeeded 必须带 result_ref
     const succeededRejected = constraintRejects(db,
-      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,result_ref,created_at,updated_at) VALUES ('__probe','x','y','succeeded',NULL,'t','t')`, [])
+      `INSERT INTO operation_keys (scope_type,scope_id,operation_id,status,result_ref,created_at,updated_at) VALUES ('__probe','x','y','succeeded',NULL,'t','t')`, [], /CHECK constraint failed/i)
     if (!succeededRejected) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：必要索引
     const idx = db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get()
@@ -245,7 +248,13 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     // F-03：快照必须在**事务外**生成（SQLite 禁止事务内 VACUUM），且失败即阻断，不得静默降级为裸复制
     if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
       backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-      db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+      try {
+        db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+      } catch (e) {
+        // 快照失败必须显式阻断，并且关掉连接，避免调用方无法清理临时库
+        db.close?.()
+        throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败：${String(e.message).slice(0, 160)}`, { cause: e, backupPath })
+      }
       const sized = fs.existsSync(backupPath) ? fs.statSync(backupPath).size : 0
       if (sized <= 0) {
         db.close?.()
@@ -276,7 +285,7 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
         applySchema(db, resolvedSchema)
         const shape = validateSchema(db)
         if (!shape.ok) {
-          throw new Error(`迁移后结构不完整：缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]`)
+          throw new Error(`迁移后结构不完整：${describeShape(shape)}`)
         }
         setUserVersion(db, SCHEMA_VERSION)
         db.exec('COMMIT')

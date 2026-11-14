@@ -216,14 +216,26 @@ export function searchMemories(db, options = {}) {
   ).all(...scoreParams, ...params, limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at, hits: r.hits }))
 }
 
-/** 把检索结果拼成上下文（供回复使用）；D1：按云策略脱敏/剔除 */
+/**
+ * 云策略 → 外发处理：
+ *   allow  → 原文
+ *   redact → 片段脱敏
+ *   confirm/deny → **一律不外发**（首版没有审批闸；D2：sensitive 档不得原文进 prompt）
+ */
+const EGRESS_RULE = { allow: 'raw', redact: 'redact', confirm: 'block', deny: 'block' }
+
+function egressOf(sensitivity) {
+  return EGRESS_RULE[deriveCloudPolicy(sensitivity) ?? 'deny'] ?? 'block'
+}
+
+/** 把检索结果拼成上下文（供回复使用）；按云策略脱敏/剔除 */
 export function buildContext(memories = []) {
   if (!memories.length) return '（没有检索到相关记忆）'
   const lines = []
   for (const [i, m] of memories.entries()) {
-    const policy = deriveCloudPolicy(m.sensitivity) ?? 'deny'   // 未登记档位 fail-closed
-    if (policy === 'deny') continue
-    const content = policy === 'allow' ? m.gist : redactText(m.gist)
+    const rule = egressOf(m.sensitivity)
+    if (rule === 'block') continue
+    const content = rule === 'raw' ? m.gist : redactText(m.gist)
     lines.push(`${i + 1}. ${content}`)
   }
   return lines.length ? lines.join('\n') : '（没有检索到相关记忆）'
@@ -245,24 +257,35 @@ const digitsOf = (s) => toHalfWidthDigits(s).replace(/[\s\-－·．.（）()]/g,
 function maskDigitRuns(text) {
   return String(text ?? '').replace(DIGIT_RUN, (run) => {
     const d = digitsOf(run)
+    const hasSep = /[\s\-－·．.（）()]/.test(run.trim())
     const isPhone = /^(?:\+?86)?1[3-9][0-9]{9}$/.test(d)
-    const isId = /^[0-9]{17}[0-9Xx]$/.test(d) || /^[0-9]{15}$/.test(d)
-    const isCard = /^[0-9]{16,19}$/.test(d)
-    const isSsn = /^[0-9]{9}$/.test(d) && /[\s\-]/.test(run)
-    return (isPhone || isId || isCard || isSsn) ? REDACTED : run
+    // 身份证：18 位且第 7–10 位是合理出生年（19xx/20xx）；15 位同理取第 7–8 位
+    const idYear18 = Number(d.slice(6, 10))
+    const idYear15 = Number(`19${d.slice(6, 8)}`)
+    const isId18 = /^[0-9]{17}[0-9Xx]$/.test(d) && idYear18 >= 1900 && idYear18 <= 2099
+    const isId15 = /^[0-9]{15}$/.test(d) && idYear15 >= 1900 && idYear15 <= 2099
+    // 卡号：16–19 位且以常见 BIN 开头（3/4/5/6），避免把 18 位订单号当卡号
+    const isCard = /^[0-9]{16,19}$/.test(d) && /^[3456]/.test(d)
+    // SSN：必须带分隔符（否则 13 位时间戳会被切）
+    const isSsn = hasSep && /^[0-9]{9}$/.test(d)
+    return (isPhone || isId18 || isId15 || isCard || isSsn) ? REDACTED : run
   })
 }
 
 /** 脱敏片段：只遮盖敏感片段，保留其余可用信息（否则整条记忆变成［已脱敏］，模型无从回答） */
 const REDACT_SPANS = [
-  /(?:\+?86)?[\s\-－]?1[3-9][0-9][\s\-－]?[0-9]{4}[\s\-－]?[0-9]{4}/g,          // 手机（含分隔符）
-  /[0-9]{15,19}[0-9Xx]?/g,                                                       // 证件/卡号（连续）
-  /[^\s@]{1,64}@[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/g,     // 邮箱
-  /(?<![0-9])[0-9]{3}[-.\s]?[0-9]{2}[-.\s]?[0-9]{4}(?![0-9])/g,                  // SSN
+  // 手机（含分隔符）：必须**独占**数字串，否则会从 13 位时间戳里切出 11 位
+  /(?<![0-9])(?:\+?86[\s\-－]?)?1[3-9][0-9](?:[\s\-－]?[0-9]{4}){2}(?![0-9])/g,
+  // 邮箱：允许 @ 前后有空格，允许全角 ＠
+  /[^\s@＠]{1,64}\s*[@＠]\s*[A-Za-z0-9\u00A1-\uFFFF-]+(\.[A-Za-z0-9\u00A1-\uFFFF-]+)+/g,
+  /(?<![0-9])[0-9]{3}[-.\s][0-9]{2}[-.\s][0-9]{4}(?![0-9])/g,                    // SSN（必须带分隔符）
   /\b[A-Z]{1,2}[0-9]{7,8}\b/g,                                                    // 护照
   /(京|津|沪|渝|冀|豫|云|辽|黑|湘|皖|鲁|新|苏|浙|赣|鄂|桂|甘|晋|蒙|陕|吉|闽|贵|粤|青|藏|川|宁|琼)[A-Z][A-Z0-9]{5}/g, // 车牌
   /(住在|家住|家在|住址|地址)[^，。；;,.!?！？]{1,24}/g,                          // 住址短语
   /(省|市|区|县)[^，。；;]{0,12}(路|街|道|巷|号院)[^，。；;]{0,12}/g,             // 结构化地址
+  // 英文地址：42 Baker Street / at 10 Downing St / Apt 5
+  /\b\d{1,5}\s+[A-Za-z][A-Za-z\s]{2,24}\b(street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|place|pl|way)\b/gi,
+  /\b(apt|apartment|suite|unit|floor|fl)\s*\.?\s*\d+[A-Za-z]?\b/gi,
 ]
 
 export function redactText(text) {
@@ -274,10 +297,11 @@ export function redactText(text) {
 
 /** 按云策略脱敏任意检索结果（供 recall 等对外输出使用，避免只有 buildContext 一处生效） */
 export function redactHits(memories = []) {
+  // D2：confirm 与 deny 一律不外发（首版无审批闸）；allow 原文；redact 片段遮盖
   return memories
-    .map((m) => ({ ...m, policy: deriveCloudPolicy(m.sensitivity) ?? 'deny' }))
-    .filter((m) => m.policy !== 'deny')
-    .map((m) => (m.policy === 'allow'
+    .map((m) => ({ ...m, policy: deriveCloudPolicy(m.sensitivity) ?? 'deny', rule: egressOf(m.sensitivity) }))
+    .filter((m) => m.rule !== 'block')
+    .map((m) => (m.rule === 'raw'
       ? m
       : { ...m, gist: redactText(m.gist), detail: redactText(m.detail), redacted: true }))
 }

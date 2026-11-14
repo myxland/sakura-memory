@@ -75,23 +75,17 @@ export function withTx(db, fn, options = {}) {
   let attempts = 0
   for (;;) {
     attempts += 1
+    // 嵌套调用：连接上已有事务时**不替调用方回滚**，直接以明确错误拒绝（外层事务保持原状）
+    if (db && db.isTransaction === true) {
+      throw new DalError('E_TX_NESTED', '检测到嵌套事务：该连接已有未结束的事务，拒绝再次开启（外层事务保持原状）', { attempts })
+    }
     try {
       db.exec('BEGIN IMMEDIATE')
       break
     } catch (e) {
       const elapsedMs = now() - startedAt
-      // 连接上残留悬挂事务时 BEGIN 会报 "cannot start a transaction within a transaction"：
-      // 先清理再重试一次，不能把它当成普通 BUSY 或直接判死
       if (/within a transaction/i.test(String(e.message))) {
-        try { db.exec('ROLLBACK') } catch { /* 无悬挂事务 */ }
-        try {
-          db.exec('BEGIN IMMEDIATE')
-          break
-        } catch (e2) {
-          if (!isBusy(e2)) {
-            throw new DalError('E_TX_BEGIN_FAILED', `BEGIN 失败：${String(e2.message)}`, { cause: e2, attempts })
-          }
-        }
+        throw new DalError('E_TX_NESTED', '检测到嵌套事务：该连接已有未结束的事务，拒绝再次开启（外层事务保持原状）', { cause: e, attempts })
       }
       if (!isBusy(e)) {
         // D-8：非 BUSY 的 BEGIN 失败不得报成"取不到写锁"（掩盖参数类型错等）

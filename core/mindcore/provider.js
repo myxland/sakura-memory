@@ -63,7 +63,11 @@ export function createProvider(options = {}) {
       if (ms <= 0) return Promise.reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms，阶段：${label}）`))
       let timer = null
       const guard = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms，阶段：${label}）`)), ms)
+        timer = setTimeout(() => {
+          // D9：超时后中止底层请求，避免 socket 悬留
+          try { controller?.abort() } catch { /* ignore */ }
+          reject(new ProviderError('E_PROVIDER_TIMEOUT', `模型调用超时（${timeoutMs}ms，阶段：${label}）`))
+        }, ms)
       })
       return Promise.race([promise, guard]).finally(() => { if (timer) clearTimeout(timer) })
     }

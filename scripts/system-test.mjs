@@ -117,10 +117,11 @@ async function main() {
   record('S4', '失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery)', { statusExit: st.code, opRow },
     st.code === 0 && opRow.includes('crash_recovery'))
 
-  // S5 并发启动：5 进程同时 init；允许锁竞争失败，但不得有无法归因的失败，也不得损坏数据
+  // S5 并发启动：用**全新库**（触发并发迁移），并区分"互斥生效"与"都成功"
+  const concDb = path.join(tmp, 'conc.db')
   const conc = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { spawn } from 'node:child_process'
-    const env = { ...process.env, MINDCORE_DB: ${JSON.stringify(dbPath)} }
+    const env = { ...process.env, MINDCORE_DB: ${JSON.stringify(concDb)} }
     const children = Array.from({ length: 5 }, () => new Promise((resolve) => {
       const p = spawn(process.execPath, [${JSON.stringify(CLI)}, 'init'], { env })
       let out = ''
@@ -133,18 +134,18 @@ async function main() {
     console.log(JSON.stringify({
       codes: all.map((x) => x.code),
       succeeded: all.filter((x) => x.code === 0).length,
-      explainedByDomain: all.filter((x) => x.code !== 0 && /E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out)).length,
-      explainedByRawBusy: all.filter((x) => x.code !== 0 && !/E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out) && /database is locked/i.test(x.out)).length,
+      domainCoded: all.filter((x) => x.code !== 0 && /E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out)).length,
+      rawBusy: all.filter((x) => x.code !== 0 && !/E_LOCK_HELD|E_MIGRATION_BUSY/.test(x.out) && /database is locked/i.test(x.out)).length,
       unexplained: all.filter((x) => x.code !== 0 && !contention.test(x.out)).map((x) => (x.out.split('\\n').find((l) => l.includes('错误')) ?? '').slice(0, 90)),
     }))
   `], { encoding: 'utf8', timeout: 120000 })
   const concJson = (conc.stdout || '').trim().split('\n').pop()
-  // 并发之后校验数据完整性：竞争不允许留下损坏
   const integrity = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import { openDatabase } from ${JSON.stringify(new URL('../core/mindcore/dal.js', import.meta.url).href)}
-    const db = openDatabase(${JSON.stringify(dbPath)})
+    const db = openDatabase(${JSON.stringify(concDb)})
     console.log(JSON.stringify({ integrity: db.prepare('PRAGMA integrity_check').get().integrity_check,
-      identities: db.prepare("SELECT COUNT(*) AS n FROM state_kv WHERE k='mc:identity'").get().n }))
+      identities: db.prepare("SELECT COUNT(*) AS n FROM state_kv WHERE k='mc:identity'").get().n,
+      version: db.prepare('PRAGMA user_version').get().user_version }))
     db.close()
   `], { encoding: 'utf8' })
   const integrityJson = (integrity.stdout || '').trim() || '{}'
@@ -153,10 +154,15 @@ async function main() {
   try {
     const c = JSON.parse(concJson)
     const g = JSON.parse(integrityJson)
-    concOk = c.succeeded >= 1 && c.unexplained.length === 0 && g.integrity === 'ok' && g.identities === 1
-    concDetail = { succeeded: c.succeeded, domainCoded: c.explainedByDomain, rawBusyCode: c.explainedByRawBusy, unexplained: c.unexplained, codes: c.codes, integrity: g.integrity, identities: g.identities }
+    // 断言：无人被无法解释地拒绝；5 个结果全部可解释；库完好且已迁移到 v1
+    concOk = c.unexplained.length === 0 && c.succeeded + c.domainCoded + c.rawBusy === 5
+      && g.integrity === 'ok' && g.identities === 1 && g.version === 1
+    concDetail = {
+      succeeded: c.succeeded, domainCoded: c.domainCoded, rawBusyCode: c.rawBusy,
+      unexplained: c.unexplained, codes: c.codes, integrity: g.integrity, identities: g.identities, version: g.version,
+    }
   } catch { concDetail = { raw: concJson, integrity: integrityJson } }
-  record('S5', '并发启动：5 进程同时 init，不得损坏数据，失败必须归因于锁竞争', concDetail, concOk)
+  record('S5', '并发启动（全新库触发并发迁移）：无无法解释的失败，库完好且迁移到 v1', concDetail, concOk)
 
   if (stub) stub.close()
 

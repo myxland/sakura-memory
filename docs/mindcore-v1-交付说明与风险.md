@@ -21,36 +21,8 @@
 
 ## 2. 可复跑的验证命令与结果
 
-```
-$ node test\run-all.mjs
-合计（含 mindcore）：648 通过 / 0 失败
-[exit=0]
-
-$ node test\mindcore\s12-v1-review-regressions.test.mjs
-合计 18：PASS 18 / FAIL 0
-[exit=0]
-
-$ node test\independent\core-contract.test.mjs
-结果：384 通过 / 2 失败
-[exit=1]        ← 2 条为既有问题，见 §4
-
-$ node scripts\agent-guard.mjs
-agent-guard: PASS（无改动文件）
-[exit=0]
-
-$ node scripts\agent-guard.mjs --all
-agent-guard: FAIL —— 42 项违规（343 个文件）
-[exit=1]        ← 41 条历史 docs + 1 条 --all 结构性触发，非本批引入
-```
-
-真实 CLI 实跑（`%TEMP%` 隔离库）：
-
-```
-$ node scripts\mindcore-cli.mjs init      → initialised {...schemaVersion:1, identity:<uuid>}  [exit=0]
-$ node scripts\mindcore-cli.mjs status    → 同一 identity、lock.acquired=true、keyPresent=false  [exit=0]
-$ node scripts\mindcore-cli.mjs chat 在吗 → 模型不可用 E_PROVIDER_NO_KEY                    [exit=3]
-$ node scripts\mindcore-cli.mjs quit      → bye                                            [exit=0]
-```
+> **本节的数字一律以 docs/mindcore-v1-验收证据.md 为准**（该文件由 scripts/collect-evidence.mjs 在同一次执行中原样记录命令、输出与退出码，并写明生成时刻的 SHA）。
+> 手工转写的结果容易与实测不符，因此本节不再内嵌硬编码的通过/失败数字。
 
 ## 3. L2 五项验收门槛
 
@@ -71,10 +43,11 @@ $ node scripts\mindcore-cli.mjs quit      → bye                               
 | 锁 key 名（v4.2 `core:writer_lock`） | `mc:lock:writer` | **命名差异**：语义相同，键名不同 |
 | OS 级 PID 复用探测 | 用 `process.kill(pid,0)` + boot id；PID 存活但实例不匹配时**保守拒绝** | **简化**：不做 PID 复用判别，只做保守拒绝 |
 | 非 Linux boot id | `os.uptime()` 反推、10 分钟分桶 | **近似**：非内核原生 boot_id |
+| 敏感档审批闸（v4.1 `confirm` 需审批） | **首版无审批闸**：`sensitive`（→`confirm`）与 `restricted`（→`deny`）一律**不外发**（不进 prompt、不进 recall 输出） | **简化**：以"不外发"替代"待审批"，宁可不用也不外泄 |
 
 
 
-> **统一入口不放全绿**：`node test\run-all.mjs` 当前为 **5787 通过 / 6 失败 / 5 套件未统计**，退出码 1。
+> **统一入口不放全绿**：`node test\run-all.mjs` 的具体数字以 `docs/mindcore-v1-验收证据.md` 当次记录为准（实测形态：6 条失败、5 个套件无标准结果行，退出码 1）。
 > 失败**用例**标识与基线逐条对照见 [mindcore-v1-失败用例对照.md](mindcore-v1-失败用例对照.md)。
 >
 > **正确口径（已按证据边界收窄）**：按**已解析的失败标识**对照，当前报告的 112 条失败与基线 `e15ffe8` **同组**，`core-contract` 的两条为基线的**真子集**。
