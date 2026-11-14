@@ -24,5 +24,5 @@ export function replyOf(out, limit = 60) {
   const lines = String(out ?? '').split('\n')
   const reply = lines.find((l) => l.startsWith('reply:'))
   const chosen = reply ?? lines[0] ?? ''
-  return { text: chosen.trim().slice(0, limit), isReply: Boolean(reply) }
+  return { text: chosen.trim().slice(0, limit), isReply: chosen.startsWith('reply:') }
 }

@@ -16,12 +16,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { classifyContention, replyOf } from './lib/system-test-lib.mjs'
 
-const repo = process.cwd()
+const repo = fileURLToPath(new URL('..', import.meta.url))
 const CLI = path.join(repo, 'scripts', 'mindcore-cli.mjs')
 const results = []
 const record = (id, name, detail, ok) => {

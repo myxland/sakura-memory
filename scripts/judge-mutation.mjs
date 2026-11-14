@@ -6,10 +6,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { computeTruncated, caughtByJudge } from './lib/mutation-lib.mjs'
 
-const repo = process.cwd()
+const repo = fileURLToPath(new URL('..', import.meta.url))
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-jm-'))
 
 const MUTATIONS = [
@@ -112,8 +113,16 @@ const MUTATIONS = [
     repl: '&& (r.printedCount !== null && r.printedCount < expectedCount))',
     judge: 'D-3',
   },
+  {
+    // 退回"探针优先"（= 上一版被查出的回归）：C1-C5 这类"约束写错"的表会被放行
+    id: 'M19-probe-priority',
+    file: 'core/mindcore/runtime.js',
+    find: 'const hasStatusEnum = structStatus && probeStatus !== \'missing\'',
+    repl: "const hasStatusEnum = probeStatus === 'inconclusive' ? structStatus : probeStatus === 'present'",
+    judge: 'C1-C5',
+  },
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
-  // D-3 的承重由 s12 的守卫判据（读源文件断言 null 计入截断）保证。
+  // D-3 的承重由 s12 的行为判据（直接调 computeTruncated）保证。
 ]
 
 const copy = (src, dst) => {
@@ -165,6 +174,9 @@ for (const m of MUTATIONS) {
   const total = (out.match(/合计\s*(\d+)：PASS (\d+) \/ FAIL (\d+)/) || []).slice(1)
   results.push({ id: 'baseline', exit: r.status, total, ok: r.status === 0 })
 }
+
+// N-8：异常/中断路径也要清理临时目录（进程退出时兜底）
+process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }) } catch { /* ignore */ } })
 
 console.log(JSON.stringify(results, null, 1))
 const bad = results.filter((r) => !r.ok)

@@ -287,7 +287,8 @@ export function validateSchema(db) {
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='operation_keys'").get())?.sql ?? '')
     // 结构判定：抹掉注释与引号标识符（保留字符串里的枚举值），并对枚举按集合比较
     const flat = stripSqlNoiseKeepStrings(ddl).replace(/\s+/g, ' ')
-    const enumMatch = flat.match(/status\s+IN\s*\(([^)]*)\)/i)
+    // \b 边界：避免 prev_status IN (...) 满足 status IN (
+    const enumMatch = flat.match(/\bstatus\s+IN\s*\(([^)]*)\)/i)
     const enumValues = enumMatch
       ? enumMatch[1].split(',').map((v) => v.trim().replace(/^'|'$/g, '')).sort()
       : []
@@ -297,15 +298,18 @@ export function validateSchema(db) {
     const structSucceeded = /(status\s*<>\s*'succeeded'|NOT\s*\(\s*status\s*=\s*'succeeded'\s*\))/i.test(flat)
       && /result_ref\s+IS\s+NOT\s+NULL/i.test(flat)
       && /length\s*\(\s*result_ref\s*\)\s*>\s*0/i.test(flat)
-    // 行为判定：带对照探针，能识破"文本里有、实际没有"（如把 CHECK 写进字符串字面量）
+    // 行为判定（带对照）：control 先证"合法行能进"，再用违规行看是否被拦
     const probeStatus = probeConstraint(db, 'operation_keys',
       { control: { status: 'pending' }, probe: { status: 'BOGUS' } }, /CHECK constraint failed/i)
+    // 违规行用**空串**而不是 NULL：这样"只判 NOT NULL、漏了 length>0"的表会被识破
     const probeSucceeded = probeConstraint(db, 'operation_keys',
-      { control: { status: 'pending', result_ref: null }, probe: { status: 'succeeded', result_ref: null } },
+      { control: { status: 'pending', result_ref: 'ref-1' }, probe: { status: 'succeeded', result_ref: '' } },
       /CHECK constraint failed/i)
-    // 组合：探针能判定就以探针为准（它看的是真实行为），否则退回结构判定
-    const hasStatusEnum = probeStatus === 'inconclusive' ? structStatus : probeStatus === 'present'
-    const hasSucceededRef = probeSucceeded === 'inconclusive' ? structSucceeded : probeSucceeded === 'present'
+    // 组合规则（AND，fail-closed）：
+    //   探针说"没拦住" → 缺；结构说不匹配 → 缺（这是 C1–C5 那类"约束存在但是错的"）；
+    //   结构无法解析、而探针确认拦住 → 收（探针 inconclusive 时也只信结构，宁可误拒不可误收）。
+    const hasStatusEnum = structStatus && probeStatus !== 'missing'
+    const hasSucceededRef = structSucceeded && probeSucceeded !== 'missing'
     if (!hasStatusEnum) missingConstraints.push('operation_keys.status CHECK')
     if (!hasSucceededRef) missingConstraints.push('operation_keys succeeded⇒result_ref')
     // F-04：主键（operation_keys 三列）

@@ -1,6 +1,6 @@
 # Mind Core 首版 · 交付说明与风险清单
 
-**候选**：分支 `mindcore-1a-impl-clean`，HEAD `e2ca51b5d03cfbd95a9b62e0a81e6cc5ab355af6`
+**候选**：分支 `mindcore-1a-impl-clean`，HEAD 见 `git rev-parse HEAD`（本文不写死 SHA，避免与后续提交不一致；核验时以报告里写明的 SHA 为准）
 **`main`**：`341ad4b`，未合并、未改动
 **性质**：本文件只陈述"实现了什么、怎么验的、还有什么没验"，不宣称验收通过。
 
@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | `run-all` 648 例 |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为 5812 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 

@@ -15,6 +15,8 @@ import { chatOnce, runCli } from '../../core/mindcore/cli.js'
 
 const cases = []
 const T = (n, fn) => cases.push({ n, fn })
+// N-8：路径相对本文件解析，摆脱 cwd 依赖
+const SCHEMA_SQL = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../../core/schema.sql')
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mc-s12-'))
 const cleanup = (d) => { try { fs.rmSync(d, { recursive: true, force: true }) } catch { /* ignore */ } }
 const withDb = (fn) => {
@@ -340,7 +342,7 @@ T('F-04 同名但缺关键约束的库必须阻断（非空/主键/CHECK/索引�
   const dbPath = path.join(dir, 'bad.db')
   try {
     const db = openDatabase(dbPath)
-    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
     db.exec('DROP TABLE operation_keys')
     db.exec(`CREATE TABLE operation_keys (scope_type TEXT, scope_id TEXT, operation_id TEXT, status TEXT,
       result_ref TEXT, error_code TEXT, created_at TEXT, updated_at TEXT)`)
@@ -417,7 +419,7 @@ T('D3 探针不得被"缺列"失败欺骗（等价表缺 CHECK 必须被拒）',
   const dbPath = path.join(dir, 'eq.db')
   try {
     const db = openDatabase(dbPath)
-    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
     db.exec('DROP TABLE operation_keys')
     db.exec(`CREATE TABLE operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
       status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -490,7 +492,7 @@ T('D4 迁移失败消息必须指出具体缺口（不能只说缺表/缺列皆�
   const dbPath = path.join(dir, 'bad.db')
   try {
     const db = openDatabase(dbPath)
-    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
     db.exec('DROP TABLE operation_keys')
     db.exec(`CREATE TABLE operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
       status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -572,7 +574,7 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   const dbPath = path.join(dir, 'bad.db')
   try {
     const db = openDatabase(dbPath)
-    db.exec(fs.readFileSync('core/schema.sql', 'utf8'))
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
     db.exec('DROP TABLE operation_keys')
     db.exec(`CREATE TABLE operation_keys (
       scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
@@ -640,6 +642,46 @@ T('D-3 截断判定必须把 printedCount=null 算作截断（测行为，不读
     crashed: crashed.length, timedOut: timedOut.length, short: short.length, full: full.length,
     ok: crashed.length === 1 && timedOut.length === 1 && short.length === 1 && full.length === 0,
   }
+})
+
+T('C1-C5 "约束存在但写错"必须被拒（不得被探针哨兵蒙混过去）', () => {
+  const dir = tmpDir()
+  const dbPath = path.join(dir, 'c.db')
+  try {
+    const db = openDatabase(dbPath)
+    db.exec(fs.readFileSync(SCHEMA_SQL, 'utf8'))
+    db.exec('DROP TABLE operation_keys')
+    const base = (status, table) => `CREATE TABLE operation_keys (
+      scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+      status TEXT NOT NULL${status}, result_ref TEXT, error_code TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (scope_type, scope_id, operation_id)${table})`
+    const cases = {
+      c1: base(" CHECK (status <> 'BOGUS')", ''),
+      c2: base(" CHECK (status <> 'succeeded')", ''),
+      c3: base(" CHECK (status IN ('pending','succeeded','rejected','failed'))",
+        ", CHECK (status <> 'succeeded' OR result_ref IS NOT NULL)"),
+      c4: base(" CHECK (status IN ('pending','succeeded','rejected'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+      c5: base(" CHECK (status IN ('pending','succeeded','rejected','failed','extra'))",
+        ", CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0))"),
+    }
+    const results = {}
+    for (const [name, ddl] of Object.entries(cases)) {
+      db.exec('DROP TABLE IF EXISTS operation_keys')
+      db.exec(ddl)
+      // 补齐索引，避免"缺索引"把 s.ok 一律压成 false、掩盖约束判定的真实结论
+      db.exec('CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)')
+      const s = validateSchema(db)
+      results[name] = { accepted: s.ok, missing: s.missingConstraints }
+    }
+    db.close()
+    const wantStatus = ['c1', 'c2', 'c4', 'c5']
+    const okStatus = wantStatus.every((k) => results[k].missing.includes('operation_keys.status CHECK'))
+    const okSucceeded = ['c2', 'c3'].every((k) => results[k].missing.includes('operation_keys succeeded⇒result_ref'))
+    const noneAccepted = Object.values(results).every((r) => r.accepted === false)
+    return { results, ok: okStatus && okSucceeded && noneAccepted }
+  } finally { cleanup(dir) }
 })
 
 let failed = 0
