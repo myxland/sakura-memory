@@ -1,17 +1,17 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：本地 OpenAI 兼容桩
-**执行时间**：2026-11-14T05:42:49.936Z
+**执行时间**：2026-11-14T08:05:34.166Z
 
 **结果**：8 / 8 通过
 
 ## S1 多轮对话：三次独立调用都能拿到答复且逐轮累积记忆 → 通过
 
-- `chat1` = `"(node:39100) ExperimentalWarning: SQLite is an experimental "`
+- `chat1` = `"(node:27328) ExperimentalWarning: SQLite is an experimental "`
 - `chat1Exit` = `0`
-- `chat2` = `"(node:41660) ExperimentalWarning: SQLite is an experimental "`
+- `chat2` = `"(node:38808) ExperimentalWarning: SQLite is an experimental "`
 - `chat2Exit` = `0`
-- `chat3` = `"(node:54628) ExperimentalWarning: SQLite is an experimental "`
+- `chat3` = `"(node:46828) ExperimentalWarning: SQLite is an experimental "`
 - `chat3Exit` = `0`
 
 ## S2 重启后检索：新进程能检索到此前写入的记忆 → 通过
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-2986ef5b-a659-4698-91a7-a9b8166d2f5e\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T05:42:48.976Z\",\"hit"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-bfed4490-82e0-435e-aaa4-b59df3de43ab\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T08:05:33.114Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 
