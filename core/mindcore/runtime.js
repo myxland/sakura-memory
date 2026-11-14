@@ -128,7 +128,10 @@ export function applySchema(db, schemaPath = null) {
   const canonicalSchema = fs.readFileSync(schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8')
   const canonicalOperationKeys = canonicalTableDdl(canonicalSchema, 'operation_keys')
   if (canonicalOperationKeys) {
-    db.exec(canonicalOperationKeys)
+    // N-6：自定义 schema 可能没有 IF NOT EXISTS；表已存在时按幂等处理（后续形状校验仍会判合规性）
+    try { db.exec(canonicalOperationKeys) } catch (e) {
+      if (!/already exists/i.test(String(e.message))) throw e
+    }
   } else {
     // 规范文本缺失属程序缺陷：宁可显式失败，也不要静默建一张不合规的表
     throw new RuntimeError('E_SCHEMA_MISSING', 'schema.sql 里找不到 operation_keys 的规范建表语句')
@@ -283,9 +286,19 @@ export function canonicalTableDdl(schemaText, table) {
   const start = m.index
   while (i < src.length) {
     const ch = src[i]
+    // N-2：注释里的括号不得参与配平（否则表体注释写个 `)` 就会截断 DDL，进而让迁移建表失败）
+    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
+    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
     if (ch === "'") {
       i += 1
       while (i < src.length) { if (src[i] === "'") { if (src[i + 1] === "'") { i += 2; continue } i += 1; break } i += 1 }
+      continue
+    }
+    if (ch === '"' || ch === '`' || ch === '[') {
+      const close = ch === '[' ? ']' : ch
+      i += 1
+      while (i < src.length && src[i] !== close) i += 1
+      i += 1
       continue
     }
     if (ch === '(') depth += 1
@@ -398,17 +411,14 @@ export function validateSchema(db, options = {}) {
       const canonNorm = normalizeDdl(canonicalTable)
         .replace('createtableifnotexists', 'createtable')
         .replace('createindexifnotexists', 'createindex')
-      // 兼容白名单：早期候选版本（6a1dd59…d38fe7d）的升级分支写出过一份"紧凑版"DDL，
-      // 语义与规范完全一致（同样有两条 CHECK）。已落地的库不该因为文本不同而打不开。
-      const legacyUpgradeNorm = normalizeDdl(`CREATE TABLE IF NOT EXISTS operation_keys (
-        scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
-        result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-        PRIMARY KEY (scope_type, scope_id, operation_id),
-        CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
-        .replace('createtableifnotexists', 'createtable')
+      // 注：早期候选版升级分支写出的"紧凑版"DDL 与本规范 DDL **规范化后完全相同**
+      // （空白全部移除后逐字一致），因此不需要额外白名单——那会是一段永不生效的死代码。
       const actual = normalizeDdl(ddl)
-      ddlMatchesCanonical = actual === canonNorm || actual === legacyUpgradeNorm
+      ddlMatchesCanonical = actual === canonNorm
+    } else if (schemaText !== null && schemaText !== undefined) {
+      // N-5：调用方**显式**给了 schema 文本却取不出规范建表语句 → 视为无法核验约束（fail-closed），
+      // 不能静默退回探针并返回 ok。
+      ddlMatchesCanonical = false
     }
     // 行为判定作为**补充证据**：即使 DDL 一致，也要确认约束真的在拦截（触发器/编译选项等可能让它失效）。
     const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']
@@ -578,7 +588,7 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     }
     // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
     if (current === SCHEMA_VERSION) {
-      const shape = validateSchema(db)
+      const shape = validateSchema(db, { schemaPath: resolvedSchema })
       if (!shape.ok) {
         db.close?.()
         // 契约校验完全依赖静态解析（确定性），不再有"探针撞锁"这条路：

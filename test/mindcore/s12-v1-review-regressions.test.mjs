@@ -906,6 +906,46 @@ T('M-1 升级矩阵：v0→v1、旧候选版建出的库、重复打开都必须
   } finally { cleanup(dir) }
 })
 
+T('M-2 自定义 schema：schemaPath 必须全程生效（含已是最新版本分支）', () => {
+  const dir = tmpDir()
+  try {
+    // 自定义 schema：枚举顺序不同、且不带 IF NOT EXISTS（N-6）
+    const customPath = path.join(dir, 'custom.sql')
+    const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+    fs.writeFileSync(customPath, base.replace(
+      "CHECK (status IN ('pending','succeeded','rejected','failed'))",
+      "CHECK (status IN ('failed','rejected','pending','succeeded'))",
+    ), 'utf8')
+    const dbPath = path.join(dir, 'c.db')
+    let first = null
+    let second = null
+    try { startCore({ dbPath, schemaPath: customPath }).close(); first = 'ok' } catch (e) { first = e.code }
+    try { startCore({ dbPath, schemaPath: customPath }).close(); second = 'ok' } catch (e) { second = e.code }
+    // 显式给空 schema 文本 → 无法核验 → 必须 fail-closed
+    const c = startCore({ dbPath: path.join(dir, 'd.db') })
+    const emptySchema = validateSchema(c.db, { schemaText: '' })
+    c.close()
+    return { first, second, emptySchemaOk: emptySchema.ok, ok: first === 'ok' && second === 'ok' && emptySchema.ok === false }
+  } finally { cleanup(dir) }
+})
+
+T('M-3 规范语句里的表体注释含括号时，抽取与建表都必须正常（N-2）', () => {
+  const dir = tmpDir()
+  try {
+    const customPath = path.join(dir, 'parens.sql')
+    const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+    // 在 operation_keys 表体里塞一个带 `)` 和 `(` 的注释
+    fs.writeFileSync(customPath, base.replace(
+      '  PRIMARY KEY (scope_type, scope_id, operation_id),',
+      '  -- 注释里有括号 ) ( 不得影响配平\n  PRIMARY KEY (scope_type, scope_id, operation_id),',
+    ), 'utf8')
+    const dbPath = path.join(dir, 'c.db')
+    let code = 'ok'
+    try { startCore({ dbPath, schemaPath: customPath }).close() } catch (e) { code = e.code ?? String(e.message).slice(0, 40) }
+    return { code, ok: code === 'ok' }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

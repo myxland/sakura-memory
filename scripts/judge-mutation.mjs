@@ -85,7 +85,7 @@ const MUTATIONS = [
     // 规范化时不再剥注释：规范比对会把注释里的文本当成语句的一部分
     id: 'M13-normalize-keeps-comments',
     file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }",
+    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }\n    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }\n    if (ch === \"'\") { const end = skipString(i); out += src.slice(i, end); i = end; continue }",
     repl: "    if (false) { /* mutation */ }",
     judge: 'N-2b',
   },
@@ -133,9 +133,25 @@ const MUTATIONS = [
     // 升级分支退回手写 DDL（= 上一版造成 v0 升级失败的写法）
     id: 'M23-handwritten-upgrade-ddl',
     file: 'core/mindcore/runtime.js',
-    find: '    db.exec(canonicalOperationKeys)',
-    repl: "    db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL, status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (scope_type, scope_id, operation_id))`)",
+    find: '    try { db.exec(canonicalOperationKeys) } catch (e) {',
+    repl: "    try { db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL, status TEXT NOT NULL, result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (scope_type, scope_id, operation_id))`) } catch (e) {",
     judge: 'M-1',
+  },
+  {
+    // schemaPath 只在迁移分支生效（= 上一版只修一半的形态）
+    id: 'M24-schema-path-half',
+    file: 'core/mindcore/runtime.js',
+    find: '    if (current === SCHEMA_VERSION) {\n      const shape = validateSchema(db, { schemaPath: resolvedSchema })',
+    repl: '    if (current === SCHEMA_VERSION) {\n      const shape = validateSchema(db)',
+    judge: 'M-2',
+  },
+  {
+    // 括号配平不跳过注释：表体注释里的 `)` 会截断 DDL，建表失败
+    id: 'M25-paren-skips-comments',
+    file: 'core/mindcore/runtime.js',
+    find: "  const start = m.index\n  while (i < src.length) {\n    const ch = src[i]\n    // N-2：注释里的括号不得参与配平（否则表体注释写个 `)` 就会截断 DDL，进而让迁移建表失败）\n    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }\n    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }",
+    repl: "  const start = m.index\n  while (i < src.length) {\n    const ch = src[i]",
+    judge: 'M-3',
   },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
