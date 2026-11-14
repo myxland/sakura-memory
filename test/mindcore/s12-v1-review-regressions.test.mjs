@@ -272,8 +272,10 @@ T('F-02 响应体挂起也必须按超时失败（不能只包 fetch）', async 
   const { createProvider } = await import('../../core/mindcore/provider.js')
   const start = Date.now()
   const p = createProvider({ apiKey: 'synthetic', timeoutMs: 30, fetchImpl: async () => ({ ok: true, json: () => new Promise(() => {}) }) })
-  let code = null
-  try { await p.chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { code = e.code }
+  const call = p.chat({ messages: [{ role: 'user', content: 'x' }] }).then(() => 'resolved', (e) => e.code ?? 'error')
+  // 看门狗：即使被变异成"永不结束"，判据也必须给出结论而不是把套件挂死
+  const watchdog = new Promise((r) => setTimeout(() => r('WATCHDOG_TIMEOUT'), 1500))
+  const code = await Promise.race([call, watchdog])
   const elapsed = Date.now() - start
   return { code, elapsed, ok: code === 'E_PROVIDER_TIMEOUT' && elapsed < 500 }
 })
@@ -349,10 +351,12 @@ T('F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid
   } finally { cleanup(dir) }
 })
 
-T('F-01b 邮箱（含空格/全角@）与英文地址也必须脱敏', () => withDb(() => {
-  const samples = ['alice @example.com', 'alice＠example.com', 'I live at 42 Baker Street']
+T('F-01b 邮箱（含空格/全角@）、括号手机与英文地址都必须脱敏', () => withDb(() => {
+  // 括号手机只能由 maskDigitRuns（归一化后分类）遮盖，REDACT_SPANS 的连字符形态不覆盖
+  const samples = ['alice @example.com', 'alice＠example.com', 'I live at 42 Baker Street', '电话（138）0013 8000']
   const leaked = samples.filter((x) => buildContext([{ gist: x, sensitivity: 'personal' }]).includes(x))
-  return { leaked, ok: leaked.length === 0 }
+  const masked = samples.map((x) => redactText(x))
+  return { leaked, masked, ok: leaked.length === 0 && masked.every((m) => m.includes('已脱敏')) }
 }))
 
 T('D6 长数字不得过度脱敏（时间戳/订单号/构建号保持原样）', () => withDb(() => {
@@ -393,6 +397,26 @@ T('D3 探针不得被"缺列"失败欺骗（等价表缺 CHECK 必须被拒）',
       ok: s.ok === false && s.missingConstraints.some((m) => m.includes('CHECK')) }
   } finally { cleanup(dir) }
 })
+
+T('F-02b 响应体挂起必须在超时内失败（带看门狗，防止套件挂死）', async () => {
+  const { createProvider } = await import('../../core/mindcore/provider.js')
+  const p = createProvider({ apiKey: 'synthetic', timeoutMs: 40, fetchImpl: async () => ({ ok: true, json: () => new Promise(() => {}) }) })
+  const call = p.chat({ messages: [{ role: 'user', content: 'x' }] }).then(() => 'resolved', (e) => e.code ?? 'error')
+  const watchdog = new Promise((r) => setTimeout(() => r('WATCHDOG_TIMEOUT'), 1500))
+  const outcome = await Promise.race([call, watchdog])
+  return { outcome, ok: outcome === 'E_PROVIDER_TIMEOUT' }
+})
+
+T('D2 confirm/deny 档一律不外发（context 与 redactHits 都不得出现）', () => withDb((db) => {
+  const rows = [
+    { gist: '我确诊了糖尿病，正在服用二甲双胍', sensitivity: 'sensitive' },
+    { gist: '我喜欢喝乌龙茶', sensitivity: 'normal' },
+    { gist: '机密内容不应外发', sensitivity: 'restricted' },
+  ]
+  const ctx = buildContext(rows)
+  const hits = redactHits(rows).map((h) => h.gist).join('|')
+  return { ctx, hits, ok: !ctx.includes('糖尿病') && !ctx.includes('机密') && !hits.includes('糖尿病') && !hits.includes('机密') && ctx.includes('乌龙茶') }
+}))
 
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
