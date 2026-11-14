@@ -324,6 +324,19 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
       }
       // 迁移后形状校验已在事务内完成
     }
+
+    // 裁决：全局 PRAGMA 不改，但 Mind Core 连接必须 busy_timeout=0（由应用统一控制重试预算）。
+    // schema.sql 里有 `PRAGMA busy_timeout = 5000`，执行 schema 会把它带到本连接上——
+    // 实测这会让锁竞争时单次 BEGIN 阻塞 5.5s，使 §3.2 的时间预算失效。
+    const btAfter = readWithRetry(() => db.prepare('PRAGMA busy_timeout').get().timeout)
+    if (Number(btAfter) !== 0) {
+      db.exec('PRAGMA busy_timeout = 0')
+      const btNow = readWithRetry(() => db.prepare('PRAGMA busy_timeout').get().timeout)
+      if (Number(btNow) !== 0) {
+        throw new RuntimeError('E_BUSY_TIMEOUT_NOT_ZERO',
+          `Mind Core 连接要求 busy_timeout=0，实际为 ${String(btNow)}`, { busyTimeout: btNow })
+      }
+    }
     // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
     if (current === SCHEMA_VERSION) {
       const shape = validateSchema(db)
