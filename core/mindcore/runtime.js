@@ -177,7 +177,6 @@ export function validateSchema(db) {
   const missingCols = []
   const missingNotNull = []
   const missingConstraints = []
-  const probeBusy = false
 
   for (const [table, cols] of Object.entries(requiredCols)) {
     if (!tableExists(db, table)) continue
@@ -225,9 +224,9 @@ export function validateSchema(db) {
   }
 
   return {
-    missingTables, missingCols, missingNotNull, missingConstraints, probeBusy,
+    missingTables, missingCols, missingNotNull, missingConstraints,
     ok: missingTables.length === 0 && missingCols.length === 0 && missingNotNull.length === 0
-      && missingConstraints.length === 0 && probeBusy === false,
+      && missingConstraints.length === 0,
   }
 }
 
@@ -369,13 +368,10 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
       const shape = validateSchema(db)
       if (!shape.ok) {
         db.close?.()
-        // 静态检查（缺表/缺列/缺非空）是**确定性的**，不得被"探针撞锁"掩盖成可重试的竞争
-        const staticBroken = shape.missingTables.length > 0 || shape.missingCols.length > 0 || shape.missingNotNull.length > 0
-        const code = (shape.probeBusy && !staticBroken) ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
-        const why = (shape.probeBusy && !staticBroken)
-          ? '结构校验因并发写锁未完成（竞争），请重试'
-          : `数据库结构不完整（${describeShape(shape)}）`
-        throw new RuntimeError(code, `${why}，已阻断启动`)
+        // 契约校验完全依赖静态解析（确定性），不再有"探针撞锁"这条路：
+        // 因此这里只报 E_SCHEMA_INVALID；E_SCHEMA_BUSY 已移除（N-5：不可达码不再保留）
+        throw new RuntimeError('E_SCHEMA_INVALID',
+          `数据库结构不完整（${describeShape(shape)}），已阻断启动`)
       }
     }
   return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }

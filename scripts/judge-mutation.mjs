@@ -123,8 +123,11 @@ for (const m of MUTATIONS) {
   const exact = new RegExp(`^❌\\s*${m.judge.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(\\s|$)`)
   const caught = failLines.some((l) => exact.test(l))
   const effectiveOk = m.expect === 'unreachable' ? !caught : caught
-  results.push({ id: m.id, injected: true, judge: m.judge, exit: r.status, timedOut: Boolean(timedOut), caughtBy: failLines.map((l) => l.slice(0, 60)), ok: effectiveOk, expectedUnreachable: m.expect === 'unreachable' })
-  console.error(`[done] ${m.id} ok=${effectiveOk} exit=${r.status}${timedOut ? ' (截断：套件未自行退出，按已产出红行判定)' : ''}`)
+  // N-6：解析本次真实执行了多少条判据；少于基线总数说明尾部没跑到（截断），必须显式告警
+  const printed = (out.match(/合计\s*(\d+)：PASS \d+ \/ FAIL \d+/) || [])[1]
+  const printedCount = printed ? Number(printed) : null
+  results.push({ id: m.id, injected: true, judge: m.judge, exit: r.status, timedOut: Boolean(timedOut), caughtBy: failLines.map((l) => l.slice(0, 60)), ok: effectiveOk, expectedUnreachable: m.expect === 'unreachable', printedCount })
+  console.error(`[done] ${m.id} ok=${effectiveOk} exit=${r.status} printed=${printedCount}${timedOut ? ' (截断：套件未自行退出，按已产出红行判定)' : ''}`)
   fs.rmSync(work, { recursive: true, force: true })
 }
 
@@ -138,6 +141,17 @@ for (const m of MUTATIONS) {
 
 console.log(JSON.stringify(results, null, 1))
 const bad = results.filter((r) => !r.ok)
+// N-6：基准总数来自未变异基线；任何变异的 printedCount 小于它，说明尾部判据没跑到
+const baseline = results.find((r) => r.id === 'baseline')
+const expectedCount = baseline?.total ? Number(baseline.total[0]) : null
+const truncated = expectedCount
+  ? results.filter((x) => x.injected && x.printedCount !== null && x.printedCount < expectedCount)
+  : []
+if (truncated.length) {
+  console.warn(`\n⚠️ 尾部判据未执行（${truncated.length} 个变异）：`
+    + truncated.map((x) => `${x.id}(${x.printedCount}/${expectedCount})`).join(', ')
+    + ' —— 这些变异里若还有其它真实失败，本工具看不到')
+}
 console.log(bad.length ? `\n未通过 ${bad.length} 项：${bad.map((b) => b.id).join(',')}` : '\n全部变异都被对应判据捕获')
 fs.rmSync(TMP, { recursive: true, force: true })
-process.exit(bad.length ? 1 : 0)
+process.exit(bad.length || truncated.length ? 1 : 0)

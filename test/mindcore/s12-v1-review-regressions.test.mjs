@@ -519,7 +519,8 @@ T('D-3/D-6 持锁争用下 startCore 必须给域码（不得漏出裸 ERR_SQLIT
       try { holder.exec('ROLLBACK') } catch { /* ignore */ }
       holder.close()
     }
-    const domain = code === 'E_DB_BUSY' || code === 'E_SCHEMA_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET'
+    // N-5：E_SCHEMA_BUSY 已移除（不再有"探针撞锁"这条路），不再列入可接受码
+    const domain = code === 'E_DB_BUSY' || code === 'E_LOCK_HELD' || code === 'E_TX_BUSY_BUDGET'
     return { code, msg: msg.slice(0, 80), ok: domain === true && code !== 'ERR_SQLITE_ERROR' }
   } finally { cleanup(dir) }
 })
