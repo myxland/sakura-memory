@@ -1250,6 +1250,11 @@ T('M-15 必备表上的未授权 ALTER TABLE 必须被拒（否则绕过单一�
       alterMemories: `${base}\nALTER TABLE memories ADD COLUMN injected TEXT;\n`,
       alterAudit: `${base}\nALTER TABLE audit_logs ADD COLUMN injected TEXT;\n`,
       alterQuoted: `${base}\nALTER TABLE "memories" ADD COLUMN injected TEXT;\n`,
+      alterQualified: `${base}\nALTER TABLE main.memories ADD COLUMN injected TEXT;\n`,
+      alterQualifiedQuoted: `${base}\nALTER TABLE "main"."memories" ADD COLUMN injected TEXT;\n`,
+      alterQualifiedSingle: `${base}\nALTER TABLE 'main'.'memories' ADD COLUMN injected TEXT;\n`,
+      alterPrefixExtraction: `${base}\nALTER TABLE memories ADD COLUMN extraction_status_x TEXT;\n`,
+      alterPrefixOperationId: `${base}\nALTER TABLE memories ADD COLUMN operation_id_backup TEXT;\n`,
     }
     const out = {}
     for (const [name, text] of Object.entries(cases)) {
@@ -1260,7 +1265,8 @@ T('M-15 必备表上的未授权 ALTER TABLE 必须被拒（否则绕过单一�
       try {
         const c = startCore({ dbPath: path.join(dir, `${name}.db`), schemaPath: p })
         const table = name === 'alterAudit' ? 'audit_logs' : 'memories'
-        injected = c.db.prepare(`PRAGMA table_info(${table})`).all().some((x) => x.name === 'injected')
+        const names = c.db.prepare(`PRAGMA table_info(${table})`).all().map((x) => x.name)
+        injected = ['injected', 'extraction_status_x', 'operation_id_backup'].some((n) => names.includes(n))
         c.close()
       } catch (e) { code = e.code ?? 'err' }
       out[name] = { code, injected }

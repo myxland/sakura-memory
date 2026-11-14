@@ -116,21 +116,25 @@ export function applySchema(db, schemaPath = null) {
         throw new RuntimeError('E_SCHEMA_MISSING',
           `schema 里 ${t} 的规范建表语句缺失或重复定义，已阻断（避免把诱饵形状落库）`)
       }
-      // ALTER TABLE 会绕过"单一定义"守卫（没有第二个 CREATE），实测可给必备表加列而不被发现。
-      // 只允许 schema.sql 里既有的三条历史迁移（memories 补 extraction_status/evaluation_status/operation_id），
-      // 其它任何 ALTER 一律阻断。
-      const alterRe = new RegExp(`alter\\s+table\\s+["'\`\\[]?${t}["'\`\\]]?\\s+([^;]*)`, 'gi')
+      // ALTER 同样可能带库名限定（main./"main"./'main'./[main].），匹配器必须与 CREATE 用同一套限定规则，
+      // 否则 `ALTER TABLE main.memories ADD COLUMN ...` 会整条漏过（实测可加列并落库）。
+      const qualAlt = `((["'\`\\[]?(main|temp|aux)["'\`\\]]?)\\s*\\.\\s*)?`
+      const alterRe = new RegExp(
+        `alter\\s+table\\s+${qualAlt}["'\`\\[]?${t}["'\`\\]]?\\s+([^;]*)`, 'gi',
+      )
+      // 授权体必须是 schema.sql 里**实际存在**的那两条 ALTER 的规范化逐字匹配（不接受前缀）。
+      const allowedAlterBodies = new Set([
+        'add column extraction_status text not null default \'unknown\'',
+        'add column evaluation_status text not null default \'unknown\'',
+      ])
       let am = alterRe.exec(masked)
       while (am) {
-        const body = am[1].toLowerCase().replace(/\s+/g, ' ').trim()
-        const allowed = t === 'memories' && (
-          body.startsWith('add column extraction_status')
-          || body.startsWith('add column evaluation_status')
-          || body.startsWith('add column operation_id')
-        )
+        // 捕获组因加了限定前缀而整体后移：ALTER 体永远是最后一组
+        const body = String(am[am.length - 1]).toLowerCase().replace(/\s+/g, ' ').trim()
+        const allowed = t === 'memories' && allowedAlterBodies.has(body)
         if (!allowed) {
           throw new RuntimeError('E_SCHEMA_UNSUPPORTED_ALTER',
-            `schema 里含未授权的 ALTER TABLE ${t}（${body.slice(0, 40)}）：必备表结构变更必须改 schema.sql 本体，已阻断`)
+            `schema 里含未授权的 ALTER TABLE ${t}（${body.slice(0, 48)}）：必备表结构变更必须改 schema.sql 本体，已阻断`)
         }
         am = alterRe.exec(masked)
       }

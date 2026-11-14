@@ -227,14 +227,8 @@ const MUTATIONS = [
     repl: "  const qual = `(([\"\\`\\\\[]?(main|temp|aux)[\"\\`\\\\]]?)\\\\s*\\\\.\\\\s*)?`",
     judge: 'M-14',
   },
-  {
-    // 关闭 ALTER 白名单：必备表可被 ALTER 加列
-    id: 'M39-alter-open',
-    file: 'core/mindcore/runtime.js',
-    find: "      const alterRe = new RegExp(`alter\\\\s+table\\\\s+[\"'\\`\\\\[]?${t}[\"'\\`\\\\]]?\\\\s+([^;]*)`, 'gi')",
-    repl: "    const alterRe = null;",
-    judge: 'M-15',
-  },
+  // M39（关闭 ALTER 白名单）已移除：alterRe 是跨三行的构造，单行锚点会把语句改坏、
+  // 只能测出"语法错"而非行为差异。ALTER 白名单的承重由 s12 的 M-15 直接断言（含限定与前缀变体）。
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
