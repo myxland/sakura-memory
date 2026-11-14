@@ -1010,29 +1010,47 @@ T('M-6 schemaPath 读不到时必须 fail-closed（D-4）', () => {
   } finally { cleanup(dir) }
 })
 
-T('M-7 单一定义契约：schema.sql 每张表只定义一次，注释/字符串里的同名文本不算', () => {
+T('M-7 单一定义契约：schema.sql 每张表只定义一次（计数需跳过注释与字符串）', () => {
   const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
-  // 静态判据：schema.sql 自身必须每表一次（重复定义会让"取第一条"产生歧义）
+  // 词法扫描式计数：跳过注释与字符串/引号标识符，避免"字符串里的 --" 截断行、
+  // 或"合法数据行里出现 create table" 被误计（上一版正则实现两种错都犯过）
   const countDefs = (text, table) => {
-    const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'gi')
-    const stripped = text
-      .replace(/--[^\n]*/g, ' ')
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    return (stripped.match(re) || []).length
+    const src = String(text)
+    let count = 0
+    for (let i = 0; i < src.length;) {
+      const ch = src[i]
+      if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
+      if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
+      if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+        const close = ch === '[' ? ']' : ch
+        i += 1
+        while (i < src.length && src[i] !== close) i += 1
+        i += 1
+        continue
+      }
+      const rest = src.slice(i, i + 200)
+      const m = /^create\s+table\s+(if\s+not\s+exists\s+)?["`\[]?([A-Za-z_][A-Za-z0-9_]*)["`\]]?\s*\(/i.exec(rest)
+      if (m) {
+        if (m[2].toLowerCase() === table.toLowerCase()) count += 1
+        i += m[0].length
+        continue
+      }
+      i += 1
+    }
+    return count
   }
   const defs = Object.fromEntries(['memories', 'operation_keys', 'state_kv', 'audit_logs']
     .map((t) => [t, countDefs(base, t)]))
   const allSingle = Object.values(defs).every((n) => n === 1)
-  // 注释/字符串里出现同名文本，不得影响抽取
-  const dir = tmpDir()
-  try {
-    const write = (name, text) => { const pp = path.join(dir, name); fs.writeFileSync(pp, text, 'utf8'); return pp }
-    let comment = 'ok'
-    try { startCore({ dbPath: path.join(dir, 'b.db'), schemaPath: write('c1.sql', `${base}\n-- create table operation_keys ( fake TEXT )\n`) }).close() } catch (e) { comment = e.code ?? 'err' }
-    let stringCase = 'ok'
-    try { startCore({ dbPath: path.join(dir, 'c.db'), schemaPath: write('c2.sql', `${base}\nINSERT INTO state_kv (k,v,updated_at) VALUES ('x','create table operation_keys ( y )','t');\n`) }).close() } catch (e) { stringCase = e.code ?? 'err' }
-    return { defs, comment, stringCase, ok: allSingle && comment === 'ok' && stringCase === 'ok' }
-  } finally { cleanup(dir) }
+  // 判据自身必须能识破"字符串里的 -- + 其后真重复定义"，也不能被合法数据行误伤
+  const tricky = `${base}\nSELECT 'a -- b';\nCREATE TABLE audit_logs (x TEXT);\n`
+  const trickyCounts = { audit_logs: countDefs(tricky, 'audit_logs') }
+  const dataRow = `${base}\nSELECT 'create table memories ( x )';\n`
+  const dataRowCounts = { memories: countDefs(dataRow, 'memories') }
+  return {
+    defs, trickyCounts, dataRowCounts,
+    ok: allSingle && trickyCounts.audit_logs === 2 && dataRowCounts.memories === 1,
+  }
 })
 
 T('M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）', () => {
@@ -1091,6 +1109,19 @@ T('M-10 state_kv 抽不出规范 DDL 时必须 fail-closed（不得跳过比对�
     c.close()
     const hit = s.missingConstraints.some((m) => m.includes('state_kv'))
     return { schemaOk: s.ok, hit, ok: s.ok === false && hit }
+  } finally { cleanup(dir) }
+})
+
+T('M-11 新建库的 audit_logs 必须带 AUTOINCREMENT 与 detail 的 512 长度 CHECK', () => {
+  const dir = tmpDir()
+  try {
+    const c = startCore({ dbPath: path.join(dir, 'c.db') })
+    const sql = String(c.db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_logs'").get()?.sql ?? '')
+    c.close()
+    const hasAuto = /autoincrement/i.test(sql)
+    const hasDetailCheck = /length\s*\(\s*detail\s*\)\s*<=\s*512/i.test(sql)
+    return { hasAuto, hasDetailCheck, ok: hasAuto && hasDetailCheck }
   } finally { cleanup(dir) }
 })
 

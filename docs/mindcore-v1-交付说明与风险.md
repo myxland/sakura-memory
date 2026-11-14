@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5828 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5829 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
@@ -28,9 +28,9 @@
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 仓库根 **5828** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
+| `node test/run-all.mjs` | 仓库根 **5829** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 59 通过 / 0 失败 | 0 | 本批改动 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 60 通过 / 0 失败 | 0 | 本批改动 |
 
 失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
 
@@ -43,10 +43,10 @@
 
 ### 2.2 结构校验的**契约**（唯一的接受判据）
 
-`operation_keys` 的关键约束**不再用文本正则判断**——正则总能被"等价但不同"的写法绕开（把 CHECK 写进注释/标识符/生成列/字符串、或用 `OR`/`CASE` 放行）。
+**威胁模型（先定义，再谈强度）**：本校验**只防"程序自己写错/迁移写歪"**，不承诺防"有人手工改写 `sqlite_master` 或提供恶意 DDL 的攻击者"。
+在此模型内，`operation_keys` 的关键约束**不再用文本正则判断**——正则总能被"等价但不同"的写法绕开（把 CHECK 写进注释/标识符/生成列/字符串、或用 `OR`/`CASE` 放行）。
 
-现行判据是**与 `core/schema.sql` 的规范建表语句逐字比对**（`normalizeDdl` 只做三件事：去注释、统一小写、折叠空白），**并且**用多哨兵探针确认约束真的在拦截。
-因此：
+现行判据是**与 `core/schema.sql` 的规范建表语句逐字比对**（`normalizeDdl` 去注释、仅对字面量之外折叠大小写、移除全部空白），**并且**用多哨兵探针确认约束真的在拦截。因此：
 
 | 情形 | 结果 |
 |---|---|
@@ -65,7 +65,16 @@
 | `operation_keys` | 建表语句逐字比对 **+** 多哨兵行为探针 | 两者都通过才算存在 |
 | `state_kv` | 建表语句逐字比对（抽不出规范语句时同样 fail-closed） | 该表从不被 `ALTER`，所以可以严格比对；**若将来通过 `ALTER TABLE state_kv ADD COLUMN` 改结构，现存库会直接 `E_SCHEMA_INVALID`，必须先改 `schema.sql` 再提供迁移路径** |
 | `memories` | 仅列/非空存在性 | 旧库通过 `ALTER` 增列，无法逐字比对 |
-| `audit_logs` | 仅列/非空存在性 | 同上；**`AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 在 validator 层没有判据**（只有 `s1-7` 一条行为判据覆盖 detail 边界）。这是已知缺口，未声称已修复 |
+| `audit_logs` | 仅列/非空存在性（validator 层） | 同上。**新建库**的 `AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 由判据 M-11 覆盖；**旧库**这两项属性没有判据（只有 `s1-7` 一条行为判据覆盖 detail 边界）。这是已知缺口，未声称已修复 |
+
+### 2.2.1 验收口径（本项目实际使用的判定规则）
+
+一条能力算"已验收"，必须同时满足：
+
+1. **有命令、有原始输出、有退出码**（R1）；
+2. **删掉该实现后，至少一条判据变红**——否则它要么不可观测（必须删除或写进"已知限制"），要么缺判据；
+3. **判据本身不许只看源码文本**：文本断言必须配行为断言，否则会被注释/字符串/改名绕过；
+4. **文档里写下的数字必须是当场实测**，且注明环境差异（仓库根 vs 克隆）。
 
 ### 2.3 门禁工具的实际约束力（如实）
 

@@ -211,6 +211,22 @@ const MUTATIONS = [
     repl: "    if (canonicalKv && norm(actualKv) !== norm(canonicalKv)) {",
     judge: 'M-10',
   },
+  {
+    // 新建库的 audit_logs 丢掉 AUTOINCREMENT（M-11 覆盖）
+    id: 'M34-audit-no-autoincrement',
+    file: 'core/schema.sql',
+    find: "CREATE TABLE IF NOT EXISTS audit_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,",
+    repl: "CREATE TABLE IF NOT EXISTS audit_logs (\n  id INTEGER PRIMARY KEY,",
+    judge: 'M-11',
+  },
+  {
+    // 丢掉 detail 的 512 长度 CHECK（M-11 覆盖）
+    id: 'M35-audit-no-detail-check',
+    file: 'core/schema.sql',
+    find: 'CHECK (detail IS NULL OR length(detail) <= 512)',
+    repl: 'CHECK (detail IS NULL OR 1=1)',
+    judge: 'M-11',
+  },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。
