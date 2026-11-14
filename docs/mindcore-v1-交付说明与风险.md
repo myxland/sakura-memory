@@ -17,7 +17,7 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5829 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5831 通过 / 6 失败，含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
@@ -28,9 +28,9 @@
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 仓库根 **5829** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
+| `node test/run-all.mjs` | 仓库根 **5831** 通过 / 6 失败 / 5 未统计；同 SHA 克隆约少 2（batch5-assembly 需 models/）（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 60 通过 / 0 失败 | 0 | 本批改动 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 62 通过 / 0 失败 | 0 | 本批改动 |
 
 失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
 
@@ -63,9 +63,17 @@
 | 表 | 判定方式 | 说明 |
 |---|---|---|
 | `operation_keys` | 建表语句逐字比对 **+** 多哨兵行为探针 | 两者都通过才算存在 |
-| `state_kv` | 建表语句逐字比对（抽不出规范语句时同样 fail-closed） | 该表从不被 `ALTER`，所以可以严格比对；**若将来通过 `ALTER TABLE state_kv ADD COLUMN` 改结构，现存库会直接 `E_SCHEMA_INVALID`，必须先改 `schema.sql` 再提供迁移路径** |
+| `state_kv` | 建表语句逐字比对（抽不出规范语句时同样 fail-closed） | 该表从不被 `ALTER`，所以可以严格比对；**若将来通过 `ALTER TABLE state_kv ADD COLUMN` 改结构，现存 v1 库会直接 `E_SCHEMA_INVALID`，v0 升级路径给的是 `E_MIGRATION_FAILED`（两者都已实测），必须先改 `schema.sql` 再提供迁移路径** |
 | `memories` | 仅列/非空存在性 | 旧库通过 `ALTER` 增列，无法逐字比对 |
-| `audit_logs` | 仅列/非空存在性（validator 层） | 同上。**新建库**的 `AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 由判据 M-11 覆盖；**旧库**这两项属性没有判据（只有 `s1-7` 一条行为判据覆盖 detail 边界）。这是已知缺口，未声称已修复 |
+| `audit_logs` | 仅列/非空存在性（validator 层） | 同上。**新建库**的 `AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 由判据 M-11（文本）与 M-13（行为：删行后 rowid 不复用）覆盖；**旧库**这两项属性没有判据。这是已知缺口，未声称已修复 |
+
+**重复定义守卫的覆盖范围（如实）**：`canonicalTableDdl` 对"同一张表定义两次"返回 `null`，两处会因此阻断：
+① `applySchema` 的 fresh 分支（对**四张表**逐一自检，见 `assertNoDuplicateDefinitions`）；
+② 升级分支按表取规范语句时。
+两条路径都已由 **M-9**（四张表 × fresh/upgrade，且断言不留带诱饵列的残库）覆盖。
+守卫扫描会跳过注释与字符串，避免"注释里提到同名建表"被当成重复定义——由 **M-12** 覆盖。
+
+**表名大小写**：`sqlite_master` 查询与 DDL 比对均为大小写敏感（BINARY）。表名/列名写成 `State_Kv`、`Gist` 这类大小写不同的形态会被判为不合规——这是**有意保持一致**的口径，避免"存在性不敏感、比对敏感"造成误导性错误信息。
 
 ### 2.2.1 验收口径（本项目实际使用的判定规则）
 

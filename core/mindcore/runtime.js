@@ -84,7 +84,7 @@ function setUserVersion(db, v) {
 }
 
 const tableExists = (db, name) => Boolean(readWithRetry(() => db.prepare(
-  `SELECT name FROM sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`).get(name)))
+  `SELECT name FROM sqlite_master WHERE type='table' AND name=?`).get(name)))
 
 const columnExists = (db, table, col) => readWithRetry(
   () => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col))
@@ -106,7 +106,19 @@ export function applySchema(db, schemaPath = null) {
       try { db.exec('PRAGMA busy_timeout = 0') } catch { /* ignore */ }
     }
   }
+  // 重复定义守卫必须覆盖**所有**必备表与**所有**路径：fresh 分支若直接 exec 整份 schema，
+  // 诱饵定义（在前）会先建表、真定义撞 already-exists 被吞掉，诱饵形状就落库了（fail-open）。
+  const REQUIRED_TABLES = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
+  const assertNoDuplicateDefinitions = (schemaText) => {
+    for (const t of REQUIRED_TABLES) {
+      if (canonicalTableDdl(schemaText, t) === null) {
+        throw new RuntimeError('E_SCHEMA_MISSING',
+          `schema 里 ${t} 的规范建表语句缺失或重复定义，已阻断（避免把诱饵形状落库）`)
+      }
+    }
+  }
   if (!tableExists(db, 'memories')) {
+    assertNoDuplicateDefinitions(fs.readFileSync(resolved, 'utf8'))
     applyAndReset()
     return { mode: 'fresh' }
   }

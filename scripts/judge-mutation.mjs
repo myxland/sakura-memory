@@ -227,6 +227,22 @@ const MUTATIONS = [
     repl: 'CHECK (detail IS NULL OR 1=1)',
     judge: 'M-11',
   },
+  {
+    // 守卫不再跳过注释/字符串：定义之后的注释会被当成重复定义
+    id: 'M36-guard-no-skip',
+    file: 'core/mindcore/runtime.js',
+    find: "      if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\\n') p += 1; continue }\n      if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }",
+    repl: "    if (false) { /* mutation */ }",
+    judge: 'M-12',
+  },
+  {
+    // fresh 分支不再做重复定义自检：诱饵形状会被落库
+    id: 'M37-fresh-no-dup-check',
+    file: 'core/mindcore/runtime.js',
+    find: '    assertNoDuplicateDefinitions(fs.readFileSync(resolved, \'utf8\'))',
+    repl: "    void assertNoDuplicateDefinitions;",
+    judge: 'M-9',
+  },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。

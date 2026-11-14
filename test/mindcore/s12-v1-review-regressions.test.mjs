@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { startCore, prepareDatabase, businessResultProbe, validateSchema } from '../../core/mindcore/runtime.js'
+import { startCore, prepareDatabase, businessResultProbe, validateSchema, canonicalTableDdl } from '../../core/mindcore/runtime.js'
 import { openDatabase } from '../../core/mindcore/dal.js'
 import * as dalMod from '../../core/mindcore/dal.js'
 import { withTx } from '../../core/mindcore/dal.js'
@@ -1043,7 +1043,7 @@ T('M-7 单一定义契约：schema.sql 每张表只定义一次（计数需跳�
     .map((t) => [t, countDefs(base, t)]))
   const allSingle = Object.values(defs).every((n) => n === 1)
   // 判据自身必须能识破"字符串里的 -- + 其后真重复定义"，也不能被合法数据行误伤
-  const tricky = `${base}\nSELECT 'a -- b';\nCREATE TABLE audit_logs (x TEXT);\n`
+  const tricky = `${base}\nSELECT 'a -- b'; CREATE TABLE audit_logs (x TEXT);\n`
   const trickyCounts = { audit_logs: countDefs(tricky, 'audit_logs') }
   const dataRow = `${base}\nSELECT 'create table memories ( x )';\n`
   const dataRowCounts = { memories: countDefs(dataRow, 'memories') }
@@ -1067,31 +1067,52 @@ T('M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）', (
   } finally { cleanup(dir) }
 })
 
-T('M-9 重复定义必须被守卫拦住（升级路径上可被行为区分）', () => {
+T('M-9 四张表的重复定义都必须被拦住（fresh 与 upgrade 双路径）', () => {
   const dir = tmpDir()
   const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  const tables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
+  // 为每张表构造"诱饵在前 + 规范在后"的 schema：诱饵 = 规范 DDL 之后追加一列
+  const decoyFor = (table) => {
+    const canonical = canonicalTableDdl(base, table)
+    if (!canonical) return null
+    const decoy = canonical.replace(/\)\s*$/, ', injected TEXT)')
+    return `${decoy};\n${base}`
+  }
+  const out = {}
   try {
-    // 诱饵定义在前（多一列）、规范定义在后 → 抽取必须返回 null，启动必须失败
-    const decoy = `CREATE TABLE IF NOT EXISTS state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT, injected TEXT)\n${base}`
-    const decoyPath = path.join(dir, 'decoy.sql')
-    fs.writeFileSync(decoyPath, decoy, 'utf8')
-    // ① 全新库 + 诱饵 schema → 必须失败（否则会把 injected 列落库）
-    let fresh = 'ok'
-    try { startCore({ dbPath: path.join(dir, 'a.db'), schemaPath: decoyPath }).close() } catch (e) { fresh = e.code ?? 'err' }
-    // ② v0 库 + 诱饵 schema（升级路径）→ 必须失败
-    const v0Path = path.join(dir, 'b.db')
-    const seed = prepareDatabase({ dbPath: v0Path })
-    seed.db.exec('DROP TABLE state_kv')
-    seed.db.exec('PRAGMA user_version = 0')
-    seed.db.close()
-    let upgrade = 'ok'
-    try { startCore({ dbPath: v0Path, schemaPath: decoyPath }).close() } catch (e) { upgrade = e.code ?? 'err' }
-    // ③ 对照：同一 v0 库 + 正常 schema → 成功
-    let control = 'ok'
-    try { startCore({ dbPath: v0Path }).close() } catch (e) { control = e.code ?? 'err' }
-    return { fresh, upgrade, control, ok: fresh !== 'ok' && upgrade !== 'ok' && control === 'ok' }
+    for (const table of tables) {
+      const decoy = decoyFor(table)
+      if (!decoy) { out[table] = { skipped: true }; continue }
+      const decoyPath = path.join(dir, `${table}-decoy.sql`)
+      fs.writeFileSync(decoyPath, decoy, 'utf8')
+      // fresh
+      let fresh = 'ok'
+      const freshDb = path.join(dir, `${table}-fresh.db`)
+      try { startCore({ dbPath: freshDb, schemaPath: decoyPath }).close() } catch (e) { fresh = e.code ?? 'err' }
+      // upgrade（把该表删掉、版本回退）
+      const upDb = path.join(dir, `${table}-up.db`)
+      const seed = prepareDatabase({ dbPath: upDb })
+      seed.db.exec(`DROP TABLE ${table}`)
+      seed.db.exec('PRAGMA user_version = 0')
+      seed.db.close()
+      let upgrade = 'ok'
+      try { startCore({ dbPath: upDb, schemaPath: decoyPath }).close() } catch (e) { upgrade = e.code ?? 'err' }
+      // 失败时不得留下带 injected 的库
+      let residue = 'none'
+      try {
+        const db = openDatabase(table === tables[0] ? freshDb : freshDb)
+        const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
+        residue = cols.includes('injected') ? 'injected-present' : 'clean'
+        db.close()
+      } catch { residue = 'open-failed' }
+      out[table] = { fresh, upgrade, residue }
+    }
+    const allRejected = Object.values(out).every((r) => r.skipped || (r.fresh !== 'ok' && r.upgrade !== 'ok'))
+    const noResidue = Object.values(out).every((r) => r.skipped || r.residue !== 'injected-present')
+    return { out, ok: allRejected && noResidue }
   } finally { cleanup(dir) }
 })
+
 
 T('M-10 state_kv 抽不出规范 DDL 时必须 fail-closed（不得跳过比对）', () => {
   const dir = tmpDir()
@@ -1122,6 +1143,48 @@ T('M-11 新建库的 audit_logs 必须带 AUTOINCREMENT 与 detail 的 512 长�
     const hasAuto = /autoincrement/i.test(sql)
     const hasDetailCheck = /length\s*\(\s*detail\s*\)\s*<=\s*512/i.test(sql)
     return { hasAuto, hasDetailCheck, ok: hasAuto && hasDetailCheck }
+  } finally { cleanup(dir) }
+})
+
+T('M-12 定义**之后**的注释/字符串提到同名建表，不得被当成重复定义（守卫必须跳词法）', () => {
+  const dir = tmpDir()
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  try {
+    const cases = {
+      commentAfterStateKv: `${base}\n-- create table state_kv ( fake TEXT )\n`,
+      commentAfterOperationKeys: `${base}\n-- create table operation_keys ( fake TEXT )\n`,
+      blockCommentAfter: `${base}\n/* create table audit_logs ( fake TEXT ) */\n`,
+      stringAfter: `${base}\nINSERT INTO state_kv (k,v,updated_at) VALUES ('x','create table state_kv ( y )','t');\n`,
+    }
+    const out = {}
+    for (const [name, text] of Object.entries(cases)) {
+      const pp = path.join(dir, `${name}.sql`)
+      fs.writeFileSync(pp, text, 'utf8')
+      let code = 'ok'
+      try { startCore({ dbPath: path.join(dir, `${name}.db`), schemaPath: pp }).close() } catch (e) { code = e.code ?? 'err' }
+      out[name] = code
+    }
+    return { out, ok: Object.values(out).every((c) => c === 'ok') }
+  } finally { cleanup(dir) }
+})
+
+T('M-13 AUTOINCREMENT 必须有行为判据（删行后 rowid 不得复用）', () => {
+  const dir = tmpDir()
+  try {
+    const c = startCore({ dbPath: path.join(dir, 'c.db') })
+    const sql = String(c.db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_logs'").get()?.sql ?? '')
+    let reuse = null
+    if (/autoincrement/i.test(sql)) {
+      c.db.exec("INSERT INTO audit_logs (at, action) VALUES ('t1','a1')")
+      const first = c.db.prepare('SELECT id FROM audit_logs').get().id
+      c.db.exec('DELETE FROM audit_logs')
+      c.db.exec("INSERT INTO audit_logs (at, action) VALUES ('t2','a2')")
+      const second = c.db.prepare('SELECT id FROM audit_logs').get().id
+      reuse = second === first
+    }
+    c.close()
+    return { hasAutoincrement: /autoincrement/i.test(sql), rowidReused: reuse, ok: reuse === false }
   } finally { cleanup(dir) }
 })
 
