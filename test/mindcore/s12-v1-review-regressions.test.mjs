@@ -622,15 +622,17 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
-T('N-2b 只认真正的 CHECK 子句（注释/标识符里的同名文本不算）', async () => {
-  const { extractCheckClauses } = await import('../../core/mindcore/runtime.js')
-  const real = extractCheckClauses("CREATE TABLE t (s TEXT CHECK (s IN ('a','b')), CHECK (length(s) > 0))")
-  const commented = extractCheckClauses("CREATE TABLE t (s TEXT -- CHECK (s IN ('a'))\n, x TEXT)")
-  const inIdentifier = extractCheckClauses('CREATE TABLE t ("CHECK (s IN (1))" TEXT, x TEXT)')
-  const inString = extractCheckClauses("CREATE TABLE t (x TEXT DEFAULT 'CHECK (s IN (1))')")
+T('N-2b 规范化只抹注释、不动字符串与引号标识符（规范比对的前提）', async () => {
+  const { normalizeDdl, canonicalTableDdl } = await import('../../core/mindcore/runtime.js')
+  const withComment = normalizeDdl("CREATE TABLE t (s TEXT) -- CHECK (s IN ('a'))\n")
+  const withString = normalizeDdl("CREATE TABLE t (s TEXT DEFAULT 'a--b')")
+  const canonical = canonicalTableDdl(
+    "create table if not exists t (a TEXT, b TEXT CHECK (b IN ('x')));\ncreate table u (c TEXT);", 't',
+  )
   return {
-    real, commented, inIdentifier, inString,
-    ok: real.length === 2 && commented.length === 0 && inIdentifier.length === 0 && inString.length === 0,
+    withComment, withString, canonical,
+    ok: !withComment.includes('check') && withString.includes("'a--b'")
+      && canonical !== null && canonical.startsWith('create table') && canonical.endsWith(')'),
   }
 })
 

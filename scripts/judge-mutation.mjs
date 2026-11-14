@@ -82,10 +82,10 @@ const MUTATIONS = [
     judge: 'N-1',
   },
   {
-    // 让子句抽取把注释也当成代码：把 CHECK 写进注释即可骗过判定
-    id: 'M13-comment-as-code',
+    // 规范化时不再剥注释：规范比对会把注释里的文本当成语句的一部分
+    id: 'M13-normalize-keeps-comments',
     file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\\n') i += 1; continue }",
+    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; out += ' '; continue }",
     repl: "    if (false) { /* mutation */ }",
     judge: 'N-2b',
   },

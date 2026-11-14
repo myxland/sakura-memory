@@ -217,69 +217,6 @@ export function canonicalTableDdl(schemaText, table) {
   return null
 }
 
-/**
- * 抽出建表 SQL 里每个 CHECK(...) 的**子句体**（括号配平；跳过注释、字符串、引号标识符）。
- * N-1/N-2：整表全文搜索会被生成列、标识符里的同名文本满足；这里只认真正的 CHECK 子句。
- * 子句内的引号标识符去引号保留内容（"status" → status），字符串字面量原样保留（枚举值在里面）。
- */
-export function extractCheckClauses(sql) {
-  const s = String(sql ?? '')
-  const clauses = []
-  let i = 0
-  const skipString = (at) => {
-    let j = at + 1
-    while (j < s.length) {
-      if (s[j] === "'") { if (s[j + 1] === "'") { j += 2; continue } return j + 1 }
-      j += 1
-    }
-    return j
-  }
-  const skipQuoted = (at) => {
-    const close = s[at] === '[' ? ']' : s[at]
-    let j = at + 1
-    while (j < s.length && s[j] !== close) j += 1
-    return j + 1
-  }
-  while (i < s.length) {
-    const ch = s[i]
-    if (ch === '-' && s[i + 1] === '-') { while (i < s.length && s[i] !== '\n') i += 1; continue }
-    if (ch === '/' && s[i + 1] === '*') {
-      i += 2
-      while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i += 1
-      i += 2
-      continue
-    }
-    if (ch === "'") { i = skipString(i); continue }
-    if (ch === '"' || ch === '`' || ch === '[') { i = skipQuoted(i); continue }
-    if ((ch === 'C' || ch === 'c') && s.slice(i, i + 5).toUpperCase() === 'CHECK') {
-      let j = i + 5
-      while (j < s.length && /\s/.test(s[j])) j += 1
-      if (s[j] !== '(') { i = j; continue }
-      let depth = 0
-      let body = ''
-      let k = j
-      while (k < s.length) {
-        const c = s[k]
-        if (c === "'") { const end = skipString(k); body += s.slice(k, end); k = end; continue }
-        if (c === '"' || c === '`' || c === '[') {
-          const end = skipQuoted(k)
-          body += s.slice(k + 1, end - 1)
-          k = end
-          continue
-        }
-        if (c === '(') { depth += 1; if (depth > 1) body += c; k += 1; continue }
-        if (c === ')') { depth -= 1; if (depth === 0) { k += 1; break } body += c; k += 1; continue }
-        body += c
-        k += 1
-      }
-      clauses.push(body.trim())
-      i = k
-      continue
-    }
-    i += 1
-  }
-  return clauses
-}
 
 
 /**
