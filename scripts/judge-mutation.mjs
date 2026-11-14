@@ -54,13 +54,8 @@ const MUTATIONS = [
     repl: 'throw new Error(`迁移后结构不完整`)',
     judge: 'D4',
   },
-  {
-    id: 'M7-backup-close',
-    file: 'core/mindcore/runtime.js',
-    find: "        // 快照失败必须显式阻断，并且关掉连接，避免调用方无法清理临时库\n        db.close?.()",
-    repl: '        // mutation: close removed',
-    judge: 'D5',
-  },
+  // M7（删除内层 db.close）已移除：prepareDatabase 现在有"任何失败都关闭连接"的外层兜底，
+  // 删掉内层 close 不改变可观测行为，属等价变异，不能计作检出。
   {
     id: 'M8-ssn-separator',
     file: 'core/mindcore/memory.js',
@@ -89,6 +84,7 @@ const copy = (src, dst) => {
 const results = []
 
 for (const m of MUTATIONS) {
+  console.error(`[start] ${m.id}`)
   const work = path.join(TMP, m.id)
   copy(repo, work)
   fs.rmSync(path.join(work, '.git'), { recursive: true, force: true })
@@ -102,14 +98,17 @@ for (const m of MUTATIONS) {
   fs.writeFileSync(target, before.replace(m.find, m.repl), 'utf8')
 
   const r = spawnSync(process.execPath, [path.join(work, 'test', 'mindcore', 's12-v1-review-regressions.test.mjs')], {
-    encoding: 'utf8', cwd: work, timeout: 180000,
+    encoding: 'utf8', cwd: work, timeout: 60000,
   })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
+  const timedOut = r.error && String(r.error.code) === 'ETIMEDOUT'
   const failLines = out.split('\n').filter((l) => l.trim().startsWith('❌')).map((l) => l.trim())
   // 必须**精确**命中该判据名：'❌ F-01b' 不算 'F-01' 的捕获（防止前缀撞名造成假阳性）
   const exact = new RegExp(`^❌\\s*${m.judge.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(\\s|$)`)
   const caught = failLines.some((l) => exact.test(l))
-  results.push({ id: m.id, injected: true, judge: m.judge, exit: r.status, caughtBy: failLines.map((l) => l.slice(0, 60)), ok: caught })
+  const effectiveOk = m.expect === 'unreachable' ? !caught : caught
+  results.push({ id: m.id, injected: true, judge: m.judge, exit: r.status, timedOut: Boolean(timedOut), caughtBy: failLines.map((l) => l.slice(0, 60)), ok: effectiveOk, expectedUnreachable: m.expect === 'unreachable' })
+  console.error(`[done] ${m.id} ok=${effectiveOk} exit=${r.status}${timedOut ? ' (截断：套件未自行退出，按已产出红行判定)' : ''}`)
   fs.rmSync(work, { recursive: true, force: true })
 }
 

@@ -233,111 +233,117 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
   }
   const existedBefore = fs.existsSync(dbPath)
   const db = openDatabase(dbPath)
-  // D-2：schema.sql 里的 journal_mode=WAL 位于迁移事务内，SQLite 会**静默忽略**（不报错但模式不变）。
-  // 必须在 BEGIN 之前显式设置并校验返回值，否则库一直是 rollback journal，读者持读锁时写者 COMMIT 会失败。
   try {
-    const mode = readWithRetry(() => db.prepare('PRAGMA journal_mode = WAL').get().journal_mode)
-    if (String(mode).toLowerCase() !== 'wal') {
+    // D-2：schema.sql 里的 journal_mode=WAL 位于迁移事务内，SQLite 会**静默忽略**（不报错但模式不变）。
+    // 必须在 BEGIN 之前显式设置并校验返回值，否则库一直是 rollback journal，读者持读锁时写者 COMMIT 会失败。
+    try {
+      const mode = readWithRetry(() => db.prepare('PRAGMA journal_mode = WAL').get().journal_mode)
+      if (String(mode).toLowerCase() !== 'wal') {
+        db.close?.()
+        throw new RuntimeError('E_WAL_UNAVAILABLE', `无法启用 WAL（实际模式：${String(mode)}），已阻断启动`)
+      }
+    } catch (e) {
+      if (e instanceof RuntimeError) throw e
       db.close?.()
-      throw new RuntimeError('E_WAL_UNAVAILABLE', `无法启用 WAL（实际模式：${String(mode)}），已阻断启动`)
+      throw new RuntimeError('E_WAL_UNAVAILABLE', `启用 WAL 失败：${String(e.message)}`, { cause: e })
     }
-  } catch (e) {
-    if (e instanceof RuntimeError) throw e
-    db.close?.()
-    throw new RuntimeError('E_WAL_UNAVAILABLE', `启用 WAL 失败：${String(e.message)}`, { cause: e })
-  }
-  const current = readUserVersion(db)
+    const current = readUserVersion(db)
 
-  if (current > SCHEMA_VERSION) {
-    db.close?.()
-    throw new RuntimeError('E_SCHEMA_TOO_NEW',
-      `数据库 schema 版本 ${current} 高于本程序支持的 ${SCHEMA_VERSION}，已阻断启动`, { current, supported: SCHEMA_VERSION })
-  }
-
-  let backupPath = null
-  if (current < SCHEMA_VERSION) {
-    // 并发 init 时 BEGIN/COMMIT 都可能撞 BUSY：有界重试，不能把竞争暴露成 E_TX_COMMIT。
-    const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
-    // F-03：快照必须在**事务外**生成（SQLite 禁止事务内 VACUUM），且失败即阻断，不得静默降级为裸复制
-    if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
-      backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-      try {
-        db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
-      } catch (e) {
-        // 快照失败必须显式阻断，并且关掉连接，避免调用方无法清理临时库
-        db.close?.()
-        throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败：${String(e.message).slice(0, 160)}`, { cause: e, backupPath })
-      }
-      const sized = fs.existsSync(backupPath) ? fs.statSync(backupPath).size : 0
-      if (sized <= 0) {
-        db.close?.()
-        throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败（文件为空）：${backupPath}`)
-      }
+    if (current > SCHEMA_VERSION) {
+      db.close?.()
+      throw new RuntimeError('E_SCHEMA_TOO_NEW',
+        `数据库 schema 版本 ${current} 高于本程序支持的 ${SCHEMA_VERSION}，已阻断启动`, { current, supported: SCHEMA_VERSION })
     }
-    let lastError = null
-    let done = false
-    for (let attempt = 1; attempt <= 6 && !done; attempt += 1) {
-      // 上一轮可能留下悬挂事务（ROLLBACK 失败等），先清干净再 BEGIN，否则会报
-      // "cannot start a transaction within a transaction"
-      try { db.exec('ROLLBACK') } catch { /* 没有悬挂事务 */ }
-      try {
-        db.exec('BEGIN IMMEDIATE')
-      } catch (e) {
-        lastError = e
-        sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
-        continue
+
+    let backupPath = null
+    if (current < SCHEMA_VERSION) {
+      // 并发 init 时 BEGIN/COMMIT 都可能撞 BUSY：有界重试，不能把竞争暴露成 E_TX_COMMIT。
+      const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
+      // F-03：快照必须在**事务外**生成（SQLite 禁止事务内 VACUUM），且失败即阻断，不得静默降级为裸复制
+      if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
+        backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
+        try {
+          db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+        } catch (e) {
+          // 快照失败必须显式阻断，并且关掉连接，避免调用方无法清理临时库
+          db.close?.()
+          throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败：${String(e.message).slice(0, 160)}`, { cause: e, backupPath })
+        }
+        const sized = fs.existsSync(backupPath) ? fs.statSync(backupPath).size : 0
+        if (sized <= 0) {
+          db.close?.()
+          throw new RuntimeError('E_BACKUP_FAILED', `迁移前快照失败（文件为空）：${backupPath}`)
+        }
       }
-      try {
-        // 另一实例可能已完成迁移：进入事务后重新读取版本
-        const verNow = readWithRetry(() => db.prepare('PRAGMA user_version').get().user_version)
-        if (verNow >= SCHEMA_VERSION) {
+      let lastError = null
+      let done = false
+      for (let attempt = 1; attempt <= 6 && !done; attempt += 1) {
+        // 上一轮可能留下悬挂事务（ROLLBACK 失败等），先清干净再 BEGIN，否则会报
+        // "cannot start a transaction within a transaction"
+        try { db.exec('ROLLBACK') } catch { /* 没有悬挂事务 */ }
+        try {
+          db.exec('BEGIN IMMEDIATE')
+        } catch (e) {
+          lastError = e
+          sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
+          continue
+        }
+        try {
+          // 另一实例可能已完成迁移：进入事务后重新读取版本
+          const verNow = readWithRetry(() => db.prepare('PRAGMA user_version').get().user_version)
+          if (verNow >= SCHEMA_VERSION) {
+            db.exec('COMMIT')
+            done = true
+            break
+          }
+          applySchema(db, resolvedSchema)
+          const shape = validateSchema(db)
+          if (!shape.ok) {
+            throw new Error(`迁移后结构不完整：${describeShape(shape)}`)
+          }
+          setUserVersion(db, SCHEMA_VERSION)
           db.exec('COMMIT')
           done = true
-          break
+        } catch (e) {
+          lastError = e
+          try { db.exec('ROLLBACK') } catch { /* ignore */ }
+          if (!/database is locked|SQLITE_BUSY/i.test(String(e.message))) {
+            db.close?.()
+            throw new RuntimeError('E_MIGRATION_FAILED',
+              `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
+              { cause: e, backupPath })
+          }
+          sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
         }
-        applySchema(db, resolvedSchema)
-        const shape = validateSchema(db)
-        if (!shape.ok) {
-          throw new Error(`迁移后结构不完整：${describeShape(shape)}`)
-        }
-        setUserVersion(db, SCHEMA_VERSION)
-        db.exec('COMMIT')
-        done = true
-      } catch (e) {
-        lastError = e
-        try { db.exec('ROLLBACK') } catch { /* ignore */ }
-        if (!/database is locked|SQLITE_BUSY/i.test(String(e.message))) {
-          db.close?.()
-          throw new RuntimeError('E_MIGRATION_FAILED',
-            `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
-            { cause: e, backupPath })
-        }
-        sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
+      }
+      if (!done) {
+        db.close?.()
+        throw new RuntimeError('E_MIGRATION_FAILED',
+          `迁移失败（并发竞争重试耗尽）：${String(lastError && lastError.message).slice(0, 200)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
+          { cause: lastError, backupPath })
+      }
+      // 迁移后形状校验已在事务内完成
+    }
+    // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
+    if (current === SCHEMA_VERSION) {
+      const shape = validateSchema(db)
+      if (!shape.ok) {
+        db.close?.()
+        // 静态检查（缺表/缺列/缺非空）是**确定性的**，不得被"探针撞锁"掩盖成可重试的竞争
+        const staticBroken = shape.missingTables.length > 0 || shape.missingCols.length > 0 || shape.missingNotNull.length > 0
+        const code = (shape.probeBusy && !staticBroken) ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
+        const why = (shape.probeBusy && !staticBroken)
+          ? '结构校验因并发写锁未完成（竞争），请重试'
+          : `数据库结构不完整（${describeShape(shape)}）`
+        throw new RuntimeError(code, `${why}，已阻断启动`)
       }
     }
-    if (!done) {
-      db.close?.()
-      throw new RuntimeError('E_MIGRATION_FAILED',
-        `迁移失败（并发竞争重试耗尽）：${String(lastError && lastError.message).slice(0, 200)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
-        { cause: lastError, backupPath })
-    }
-    // 迁移后形状校验已在事务内完成
-  }
-  // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
-  if (current === SCHEMA_VERSION) {
-    const shape = validateSchema(db)
-    if (!shape.ok) {
-      db.close?.()
-      // 静态检查（缺表/缺列/缺非空）是**确定性的**，不得被"探针撞锁"掩盖成可重试的竞争
-      const staticBroken = shape.missingTables.length > 0 || shape.missingCols.length > 0 || shape.missingNotNull.length > 0
-      const code = (shape.probeBusy && !staticBroken) ? 'E_SCHEMA_BUSY' : 'E_SCHEMA_INVALID'
-      const why = (shape.probeBusy && !staticBroken)
-        ? '结构校验因并发写锁未完成（竞争），请重试'
-        : `数据库结构不完整（${describeShape(shape)}）`
-      throw new RuntimeError(code, `${why}，已阻断启动`)
-    }
-  }
   return { db, migratedFrom: current, schemaVersion: SCHEMA_VERSION, backupPath }
+  } catch (e) {
+    // 任何失败都必须关闭连接：否则 WAL 句柄泄漏会拖住后续连接（实测导致判据套件超时）
+    try { db.close?.() } catch { /* ignore */ }
+    throw e
+  }
 }
 
 /**
