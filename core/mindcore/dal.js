@@ -168,8 +168,17 @@ export function withTx(db, fn, options = {}) {
     throw new DalError('E_TX_POISONED', '事务中的 DAL 操作失败，已回滚（即使回调吞掉了异常）', { cause: token.cause })
   }
 
-  // 提交失败同样必须回滚并关闭令牌（例如延迟触发的外键约束）
-  const commitErr = finish('COMMIT')
+  // 提交失败同样必须回滚并关闭令牌（例如延迟触发的外键约束）。
+  // 但 COMMIT 也可能因并发写者返回 BUSY：在剩余预算内退避重试，不能一律当作毒化。
+  let commitErr = finish('COMMIT')
+  let commitAttempts = 1
+  while (commitErr && isBusy(commitErr) && now() - startedAt < budgetMs) {
+    const remain = budgetMs - (now() - startedAt)
+    if (remain <= 0) break
+    sleepSync(Math.min(8, 1 << Math.min(3, commitAttempts - 1), remain))
+    commitAttempts += 1
+    commitErr = finish('COMMIT')
+  }
   if (commitErr) {
     rollbackOrThrow('COMMIT_FAILED', commitErr)
     throw new DalError('E_TX_COMMIT', `COMMIT 失败：${String(commitErr.message)}`, { cause: commitErr })

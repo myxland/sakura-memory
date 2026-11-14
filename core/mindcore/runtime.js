@@ -174,39 +174,61 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
 
   let backupPath = null
   if (current < SCHEMA_VERSION) {
-    // D7：迁移必须在 BEGIN IMMEDIATE 内完成，并发 init 不能各自迁移
-    try {
-      db.exec('BEGIN IMMEDIATE')
-    } catch (e) {
-      db.close?.()
-      throw new RuntimeError('E_MIGRATION_BUSY',
-        `另一实例正在迁移该数据库，请稍后重试：${String(e.message)}`, { cause: e })
-    }
-    try {
-      if (existedBefore && fs.statSync(dbPath).size > 0) {
-        backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
-        // 备份必须包含 WAL 中已提交的帧：直接 copyFile 只复制主库文件，WAL 未 checkpoint 时会得到"合法但空"的备份。
-        // VACUUM INTO 生成一致性快照；失败再退回文件复制。
-        try {
-          db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
-        } catch {
-          fs.copyFileSync(dbPath, backupPath)
+    // 并发 init 时 BEGIN/COMMIT 都可能撞 BUSY：有界重试，不能把竞争暴露成 E_TX_COMMIT。
+    const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) } catch { /* ignore */ } }
+    let lastError = null
+    let done = false
+    for (let attempt = 1; attempt <= 6 && !done; attempt += 1) {
+      try {
+        db.exec('BEGIN IMMEDIATE')
+      } catch (e) {
+        lastError = e
+        sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
+        continue
+      }
+      try {
+        if (existedBefore && fs.statSync(dbPath).size > 0 && !backupPath) {
+          backupPath = `${dbPath}.bak-${new Date(now).toISOString().replace(/[:.]/g, '-')}`
+          try {
+            db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`)
+          } catch {
+            fs.copyFileSync(dbPath, backupPath)
+          }
         }
+        // 另一实例可能已完成迁移：进入事务后重新读取版本
+        const verNow = db.prepare('PRAGMA user_version').get().user_version
+        if (verNow >= SCHEMA_VERSION) {
+          db.exec('COMMIT')
+          done = true
+          break
+        }
+        applySchema(db, resolvedSchema)
+        const shape = validateSchema(db)
+        if (!shape.ok) {
+          throw new Error(`迁移后结构不完整：缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]`)
+        }
+        setUserVersion(db, SCHEMA_VERSION)
+        db.exec('COMMIT')
+        done = true
+      } catch (e) {
+        lastError = e
+        try { db.exec('ROLLBACK') } catch { /* ignore */ }
+        if (!/database is locked|SQLITE_BUSY/i.test(String(e.message))) {
+          db.close?.()
+          throw new RuntimeError('E_MIGRATION_FAILED',
+            `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
+            { cause: e, backupPath })
+        }
+        sleep(Math.min(200, 10 * 2 ** (attempt - 1)))
       }
-      applySchema(db, resolvedSchema)
-      const shape = validateSchema(db)
-      if (!shape.ok) {
-        throw new Error(`迁移后结构不完整：缺表 [${shape.missingTables.join(',') || '无'}]；缺列 [${shape.missingCols.slice(0, 8).join(',') || '无'}]`)
-      }
-      setUserVersion(db, SCHEMA_VERSION)
-      db.exec('COMMIT')
-    } catch (e) {
-      try { db.exec('ROLLBACK') } catch { /* 已回滚 */ }
+    }
+    if (!done) {
       db.close?.()
       throw new RuntimeError('E_MIGRATION_FAILED',
-        `迁移失败，已阻断启动：${String(e.message)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
-        { cause: e, backupPath })
+        `迁移失败（并发竞争重试耗尽）：${String(lastError && lastError.message).slice(0, 200)}${backupPath ? `（备份见 ${backupPath}）` : ''}`,
+        { cause: lastError, backupPath })
     }
+    // 迁移后形状校验已在事务内完成
   }
   // 已是当前版本也必须校验形状：v1 库被删表/改列时要给域错误码并阻断，而不是首写抛裸 SQLITE 错
   if (current === SCHEMA_VERSION) {
