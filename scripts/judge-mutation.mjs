@@ -85,7 +85,7 @@ const MUTATIONS = [
     // 规范化时不再剥注释：规范比对会把注释里的文本当成语句的一部分
     id: 'M13-normalize-keeps-comments',
     file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; out += ' '; continue }",
+    find: "    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\\n') i += 1; continue }",
     repl: "    if (false) { /* mutation */ }",
     judge: 'N-2b',
   },

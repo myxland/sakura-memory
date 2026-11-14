@@ -9,7 +9,34 @@ import { startCore, prepareDatabase, hostBootId, pidAlive, SCHEMA_VERSION } from
 const cases = []
 const T = (n, fn) => cases.push({ n, fn })
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mc-rt-'))
-const cleanup = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ } }
+// D-8：启动时回收陈旧目录（句柄延迟释放会导致当次删不掉，但不应跨运行累积）
+const reapStale = () => {
+  let reaped = 0
+  try {
+    const base = os.tmpdir()
+    const now = Date.now()
+    for (const name of fs.readdirSync(base)) {
+      if (!name.startsWith('mc-rt-')) continue
+      const full = path.join(base, name)
+      try {
+        if (now - fs.statSync(full).mtimeMs < 60000) continue
+        fs.rmSync(full, { recursive: true, force: true })
+        reaped += 1
+      } catch { /* 占用中 */ }
+    }
+  } catch { /* ignore */ }
+  return reaped
+}
+const cleanup = (dir) => {
+  // D-8：与 s12 一致——重试多次并告警，避免 Windows 句柄未释放时静默泄漏临时目录
+  for (let i = 0; i < 10; i += 1) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return true } catch {
+      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100) } catch { /* ignore */ }
+    }
+  }
+  console.warn('清理临时目录失败:', dir)
+  return false
+}
 
 T('S9-1 新库初始化：建库、写入 schema 版本、无备份', () => {
   const dir = tmp()
@@ -121,6 +148,8 @@ T('S9-9 恢复只在取得锁之后执行（第二实例被拒时不产生恢复
 
 let failed = 0
 console.log('\nS9 首版运行时（初始化/迁移/启动）\n')
+const reapedRt = reapStale()
+if (reapedRt > 0) console.log(`（已回收 ${reapedRt} 个陈旧临时目录）`)
 for (const c of cases) {
   let r
   try { r = c.fn() } catch (e) { r = { ok: false, crash: String(e.message).slice(0, 120) } }

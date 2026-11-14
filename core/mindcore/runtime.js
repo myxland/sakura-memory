@@ -123,12 +123,16 @@ export function applySchema(db, schemaPath = null) {
       }
     }
   }
-  db.exec(`CREATE TABLE IF NOT EXISTS operation_keys (
-    scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, operation_id TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('pending','succeeded','rejected','failed')),
-    result_ref TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    PRIMARY KEY (scope_type, scope_id, operation_id),
-    CHECK (status <> 'succeeded' OR (result_ref IS NOT NULL AND length(result_ref) > 0)))`)
+  // D-1/D-2：升级分支必须用 schema.sql 的**规范建表语句**（单一真相源），
+  // 不能再手写一份——手写版与规范版文本不同，会被"逐字比对"判成缺约束，导致 v0 升级永远失败。
+  const canonicalSchema = fs.readFileSync(schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8')
+  const canonicalOperationKeys = canonicalTableDdl(canonicalSchema, 'operation_keys')
+  if (canonicalOperationKeys) {
+    db.exec(canonicalOperationKeys)
+  } else {
+    // 规范文本缺失属程序缺陷：宁可显式失败，也不要静默建一张不合规的表
+    throw new RuntimeError('E_SCHEMA_MISSING', 'schema.sql 里找不到 operation_keys 的规范建表语句')
+  }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)`)
   // N-3：其余必备表在旧库上可能整体缺失 —— 用**权威 DDL** 补齐（列形状必须与 schema.sql 一致）
   const supplemental = [
@@ -184,21 +188,95 @@ export function normalizeDdl(sql) {
   }
   while (i < src.length) {
     const ch = src[i]
-    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; out += ' '; continue }
-    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; out += ' '; continue }
-    if (ch === "'") { const end = skipString(i); out += src.slice(i, end); i = end; continue }
+    if (ch === '-' && src[i + 1] === '-') { while (i < src.length && src[i] !== '\n') i += 1; continue }
+    if (ch === '/' && src[i + 1] === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1; i += 2; continue }
+    if (ch === "'") { const end = skipString(i); out += src.slice(i, end); i = end; continue }   // 字面量原样保留（不改大小写）
     if (ch === '"' || ch === '`' || ch === '[') { const end = skipQuoted(i); out += src.slice(i, end); i = end; continue }
     out += ch
     i += 1
   }
-  return out.toLowerCase().replace(/\s+/g, ' ').trim()
+  // D-3/D-4：只对字面量**之外**的部分折叠大小写与空白；空白全部移除，
+  // 这样 `)))` 与 `)) )`、`not null/*c*/,` 与 `not null,` 都等价，也不会篡改字符串字面量的语义。
+  return stripLiterals(out).toLowerCase().replace(/\s+/g, '') + literalPayload(out)
+}
+
+/** 把字符串/引号标识符内容替换成占位，便于对"结构部分"做规范化比较 */
+function stripLiterals(sql) {
+  const src = String(sql ?? '')
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      const close = ch === '[' ? ']' : ch
+      let j = i + 1
+      let body = ''
+      while (j < src.length) {
+        if (src[j] === close) {
+          if (close === "'" && src[j + 1] === "'") { body += "''"; j += 2; continue }
+          j += 1
+          break
+        }
+        body += src[j]
+        j += 1
+      }
+      out += ch + '#' + ch           // 占位：保证括号配平不被字面量干扰
+      i = j
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+/** 取出所有字符串字面量内容（按出现顺序拼接），用于在比较时保留字面量的原始语义 */
+function literalPayload(sql) {
+  const src = String(sql ?? '')
+  const parts = []
+  let i = 0
+  while (i < src.length) {
+    if (src[i] === "'") {
+      let j = i + 1
+      let body = ''
+      while (j < src.length) {
+        if (src[j] === "'") {
+          if (src[j + 1] === "'") { body += "''"; j += 2; continue }
+          j += 1
+          break
+        }
+        body += src[j]
+        j += 1
+      }
+      parts.push(body)
+      i = j
+      continue
+    }
+    i += 1
+  }
+  return parts.length ? `|L:${parts.join('\u0001')}` : ''
 }
 
 /** 从 schema.sql 文本里取出某张表的 CREATE TABLE 语句（到匹配的右括号为止） */
 export function canonicalTableDdl(schemaText, table) {
   const src = String(schemaText ?? '')
-  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?${table}\\s*\\(`, 'i')
-  const m = re.exec(src)
+  // D-7：搜索必须跳过注释与字符串，否则 `-- create table operation_keys ( fake )` 会被当成规范语句
+  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+  let m = null
+  for (let p = 0; p < src.length;) {
+    const ch = src[p]
+    if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\n') p += 1; continue }
+    if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }
+    if (ch === "'") {
+      p += 1
+      while (p < src.length) { if (src[p] === "'") { if (src[p + 1] === "'") { p += 2; continue } p += 1; break } p += 1 }
+      continue
+    }
+    const rest = src.slice(p, p + 200)
+    const mm = re.exec(rest)
+    if (mm && mm.index === 0) { m = { index: p, 0: mm[0] }; break }
+    p += 1
+  }
   if (!m) return null
   let i = m.index + m[0].length - 1
   let depth = 0
@@ -316,19 +394,21 @@ export function validateSchema(db, options = {}) {
     const canonicalTable = canonicalTableDdl(schemaText, 'operation_keys')
     let ddlMatchesCanonical = null
     if (canonicalTable) {
-      // sqlite_master 会丢掉 "IF NOT EXISTS"，规范文本这边同样去掉再比
-      const canonNorm = normalizeDdl(canonicalTable).replace('create table if not exists ', 'create table ')
+      // sqlite_master 会丢掉 "IF NOT EXISTS"；规范化后已无空白，按无空格形态去掉
+      const canonNorm = normalizeDdl(canonicalTable)
+        .replace('createtableifnotexists', 'createtable')
+        .replace('createindexifnotexists', 'createindex')
       ddlMatchesCanonical = normalizeDdl(ddl) === canonNorm
     }
     // 行为判定作为**补充证据**：即使 DDL 一致，也要确认约束真的在拦截（触发器/编译选项等可能让它失效）。
     const junkStatuses = ['BOGUS', 'anything', 'zzz-invalid', '', 'PENDING ']
     const statusProbes = junkStatuses.map((v) => probeConstraint(db, 'operation_keys',
-      { control: { status: 'pending' }, probe: { status: v } }, /CHECK constraint failed|constraint failed/i))
+      { control: { status: 'pending' }, probe: { status: v } }, /CHECK constraint failed/i))
     const probeStatus = statusProbes.includes('missing') ? 'missing'
       : statusProbes.every((r) => r === 'inconclusive') ? 'inconclusive' : 'present'
     const probeSucceeded = probeConstraint(db, 'operation_keys',
       { control: { status: 'pending', result_ref: 'ref-1' }, probe: { status: 'succeeded', result_ref: '' } },
-      /CHECK constraint failed|constraint failed/i)
+      /CHECK constraint failed/i)
     // 判定：DDL 必须与规范一致（无法比对时才退回探针）；探针观察到"没拦住"一律算缺。
     const hasStatusEnum = (ddlMatchesCanonical === null ? probeStatus !== 'missing' : ddlMatchesCanonical)
       && probeStatus !== 'missing'
@@ -446,7 +526,7 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
             break
           }
           applySchema(db, resolvedSchema)
-          const shape = validateSchema(db)
+          const shape = validateSchema(db, { schemaPath: resolvedSchema })
           if (!shape.ok) {
             throw new Error(`迁移后结构不完整：${describeShape(shape)}`)
           }

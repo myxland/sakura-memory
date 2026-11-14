@@ -17,20 +17,20 @@
 | ⑤ | 确定性检索并用于回复 | 分词（ASCII 词 + 中文二元组）OR 匹配；`buildContext` 按策略脱敏/剔除；`redactHits` 覆盖 `recall` 与 `chat` 返回值 | `s10`、`s11`、`s12` D1-2b |
 | ⑥ | CLI 入口 | `scripts/mindcore-cli.mjs`：`init` / `status` / `recall` / `chat` / `quit` | `s11` 8 例 + 手工实跑记录 |
 | ⑦ | 跨进程持久化 | 真实子进程：写入 → 退出 → 新进程 `recall` 命中 → 进下一次 `chat` 的 system prompt | `s11` CLI-5 |
-| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5817 通过 / 6 失败（克隆 5815），含既有基线；Mind Core 11 个套件全绿） |
+| ⑧ | 文档与注册测试 | 本文 + `docs/mindcore-v1-使用说明.md`；`run-all` 自动纳入 `test/mindcore/**` | 全仓 `run-all` 的实际数字见 §2.1（当前为仓库根 5818 通过 / 6 失败（克隆 5816），含既有基线；Mind Core 11 个套件全绿） |
 
 ## 2. 可复跑的验证命令与结果
 
-> **本节的数字一律以 docs/mindcore-v1-验收证据.md 为准**（该文件由 scripts/collect-evidence.mjs 在同一次执行中原样记录命令、输出与退出码，并写明生成时刻的 SHA）。
+> **本节的数字以实测为准**（docs/mindcore-v1-验收证据.md 只在生成时点有效，当前落后于 HEAD，不能当作现状依据）（该文件由 scripts/collect-evidence.mjs 在同一次执行中原样记录命令、输出与退出码，并写明生成时刻的 SHA）。
 > 手工转写的结果容易与实测不符，因此本节不再内嵌硬编码的通过/失败数字。
 
 ### 2.1 全仓回归的**真实**状态（必读，勿据 mindcore 套件全绿推断全仓绿）
 
 | 命令 | 实测结果 | 退出码 | 归因 |
 |---|---|---|---|
-| `node test/run-all.mjs` | 仓库根 **5817** 通过 / 6 失败 / 5 未统计；同 SHA 克隆 **5815**（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
+| `node test/run-all.mjs` | 仓库根 **5818** 通过 / 6 失败 / 5 未统计；同 SHA 克隆 **5816**（差 2 来自 batch5-assembly 需要 models/ 等目录） | **1** | 见下 |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** | 既有 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 48 通过 / 0 失败 | 0 | 本批改动 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 49 通过 / 0 失败 | 0 | 本批改动 |
 
 失败明细（均为**本批改动之前**就存在的项，独立核验在 `4cb9874` 上复跑同样红、失败项逐条一致）：
 

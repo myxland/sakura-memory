@@ -39,6 +39,7 @@ const reapStale = () => {
   } catch { /* ignore */ }
   return reaped
 }
+let cleanupFailures = 0
 const cleanup = (d) => {
   // N-6：Windows 句柄可能尚未释放，重试若干次；仍失败则告警，不再静默吞掉（否则 %TEMP% 会累积）
   for (let i = 0; i < 10; i += 1) {
@@ -46,6 +47,8 @@ const cleanup = (d) => {
       try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100) } catch { /* ignore */ }
     }
   }
+  // D-9：清理失败必须**让套件变红**，否则这条修复没有判据守着
+  cleanupFailures += 1
   console.warn('清理临时目录失败:', currentCase, d)
   return false
 }
@@ -622,16 +625,19 @@ T('N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）', () =>
   } finally { cleanup(dir) }
 })
 
-T('N-2b 规范化只抹注释、不动字符串与引号标识符（规范比对的前提）', async () => {
+T('N-2b 规范化只抹注释、不动字符串字面量（规范比对的前提）', async () => {
   const { normalizeDdl, canonicalTableDdl } = await import('../../core/mindcore/runtime.js')
   const withComment = normalizeDdl("CREATE TABLE t (s TEXT) -- CHECK (s IN ('a'))\n")
   const withString = normalizeDdl("CREATE TABLE t (s TEXT DEFAULT 'a--b')")
+  const upperLiteral = normalizeDdl("CREATE TABLE t (CHECK (s IN ('PENDING')))")
+  const lowerLiteral = normalizeDdl("CREATE TABLE t (CHECK (s IN ('pending')))")
   const canonical = canonicalTableDdl(
     "create table if not exists t (a TEXT, b TEXT CHECK (b IN ('x')));\ncreate table u (c TEXT);", 't',
   )
   return {
     withComment, withString, canonical,
-    ok: !withComment.includes('check') && withString.includes("'a--b'")
+    ok: !withComment.includes('check') && withString.includes('a--b')
+      && upperLiteral !== lowerLiteral                      // 字面量大小写必须保留（D-3）
       && canonical !== null && canonical.startsWith('create table') && canonical.endsWith(')'),
   }
 })
@@ -834,6 +840,10 @@ for (const c of cases) {
   if (!ok) failed += 1
   const detail = Object.entries(r).filter(([k]) => k !== 'ok').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
   console.log(`${ok ? '✅' : '❌'} ${c.n}\n     ${detail}`)
+}
+if (cleanupFailures > 0) {
+  failed += 1
+  console.log(`❌ CLEANUP 临时目录未清理（${cleanupFailures} 次）——句柄未释放或清理逻辑失效`)
 }
 console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
 process.exit(failed ? 1 : 0)
