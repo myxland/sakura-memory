@@ -165,8 +165,8 @@ const MUTATIONS = [
     // 删掉预扫描的注释跳过：注释里的假建表语句会被当成规范语句
     id: 'M27-no-prescan',
     file: 'core/mindcore/runtime.js',
-    find: "    if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\\n') p += 1; continue }",
-    repl: '    if (false) { /* mutation */ }',
+    find: "    const rest = src.slice(p, p + 200)\n    const mm = re.exec(rest)",
+    repl: "    const rest = ''\n    const mm = null",
     judge: 'M-4',
   },
   {
@@ -176,6 +176,24 @@ const MUTATIONS = [
     find: "    if (ch === '\"' || ch === '`' || ch === '[') {\n      const close = ch === '[' ? ']' : ch\n      i += 1\n      while (i < src.length && src[i] !== close) i += 1",
     repl: "    if (false) {",
     judge: 'M-5',
+  },
+  {
+    // schemaPath 读不到时退回探针（= 上一版只写在纸面上的 fail-closed）
+    id: 'M29-schemapath-silent',
+    file: 'core/mindcore/runtime.js',
+    find: "      schemaText = options.schemaPath ? '' : null",
+    repl: "      schemaText = null",
+    judge: 'M-6',
+  },
+  // M30（重复定义守卫）已移除：该守卫在 fresh 与 upgrade 两条路径上都无法被行为区分（都以错误收场），
+  // 因此不再保留无法验证的机制；单一定义契约改由 M-7 的静态判据保证。
+  {
+    // state_kv 不再逐字比对：多一列也放行
+    id: 'M31-no-statekv-compare',
+    file: 'core/mindcore/runtime.js',
+    find: "      if (norm(actualKv) !== norm(canonicalKv)) missingConstraints.push('state_kv 建表语句与规范不一致')",
+    repl: '      void norm; void actualKv; void canonicalKv',
+    judge: 'M-8',
   },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。

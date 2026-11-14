@@ -999,6 +999,56 @@ T('M-5 表体里的引号标识符含括号时，配平必须跳过它（D-2）'
   } finally { cleanup(dir) }
 })
 
+T('M-6 schemaPath 读不到时必须 fail-closed（D-4）', () => {
+  const dir = tmpDir()
+  try {
+    const c = startCore({ dbPath: path.join(dir, 'c.db') })
+    const missingPath = path.join(dir, 'does-not-exist.sql')
+    const s = validateSchema(c.db, { schemaPath: missingPath })
+    c.close()
+    return { schemaOk: s.ok, missing: s.missingConstraints.length, ok: s.ok === false }
+  } finally { cleanup(dir) }
+})
+
+T('M-7 单一定义契约：schema.sql 每张表只定义一次，注释/字符串里的同名文本不算', () => {
+  const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+  // 静态判据：schema.sql 自身必须每表一次（重复定义会让"取第一条"产生歧义）
+  const countDefs = (text, table) => {
+    const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'gi')
+    const stripped = text
+      .replace(/--[^\n]*/g, ' ')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    return (stripped.match(re) || []).length
+  }
+  const defs = Object.fromEntries(['memories', 'operation_keys', 'state_kv', 'audit_logs']
+    .map((t) => [t, countDefs(base, t)]))
+  const allSingle = Object.values(defs).every((n) => n === 1)
+  // 注释/字符串里出现同名文本，不得影响抽取
+  const dir = tmpDir()
+  try {
+    const write = (name, text) => { const pp = path.join(dir, name); fs.writeFileSync(pp, text, 'utf8'); return pp }
+    let comment = 'ok'
+    try { startCore({ dbPath: path.join(dir, 'b.db'), schemaPath: write('c1.sql', `${base}\n-- create table operation_keys ( fake TEXT )\n`) }).close() } catch (e) { comment = e.code ?? 'err' }
+    let stringCase = 'ok'
+    try { startCore({ dbPath: path.join(dir, 'c.db'), schemaPath: write('c2.sql', `${base}\nINSERT INTO state_kv (k,v,updated_at) VALUES ('x','create table operation_keys ( y )','t');\n`) }).close() } catch (e) { stringCase = e.code ?? 'err' }
+    return { defs, comment, stringCase, ok: allSingle && comment === 'ok' && stringCase === 'ok' }
+  } finally { cleanup(dir) }
+})
+
+T('M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）', () => {
+  const dir = tmpDir()
+  try {
+    const dbPath = path.join(dir, 'c.db')
+    const c = startCore({ dbPath })
+    c.db.exec('DROP TABLE state_kv')
+    c.db.exec('CREATE TABLE state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL, extra TEXT)')
+    const s = validateSchema(c.db)
+    c.close()
+    const hit = s.missingConstraints.some((m) => m.includes('state_kv'))
+    return { schemaOk: s.ok, hit, ok: s.ok === false && hit }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

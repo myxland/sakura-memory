@@ -277,10 +277,6 @@ export function canonicalTableDdl(schemaText, table) {
     p += 1
   }
   if (!m) return null
-  // D-6：同一张表被定义两次时取第一条会"先建错表再回滚"——直接返回 null 让调用方 fail-closed
-  const head = src.slice(m.index + m[0].length)
-  const secondRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
-  if (secondRe.test(head)) return null
   let i = m.index + m[0].length - 1
   let depth = 0
   const start = m.index
@@ -448,6 +444,16 @@ export function validateSchema(db, options = {}) {
     // F-04：状态枚举 CHECK（应拒绝非法值）
     const idx = readWithRetry(() => db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operation_keys_status'").get())
     if (!idx) missingConstraints.push('idx_operation_keys_status')
+  }
+  // D-5：state_kv **从不被 ALTER**，因此可以像 operation_keys 一样逐字比对（含列属性，而不仅是列名）。
+  if (schemaText && tableExists(db, 'state_kv')) {
+    const canonicalKv = canonicalTableDdl(schemaText, 'state_kv')
+    if (canonicalKv) {
+      const actualKv = String(readWithRetry(() => db.prepare(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='state_kv'").get())?.sql ?? '')
+      const norm = (s) => normalizeDdl(s).replace('createtableifnotexists', 'createtable')
+      if (norm(actualKv) !== norm(canonicalKv)) missingConstraints.push('state_kv 建表语句与规范不一致')
+    }
   }
 
   return {
