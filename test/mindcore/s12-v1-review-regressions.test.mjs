@@ -909,23 +909,46 @@ T('M-1 升级矩阵：v0→v1、旧候选版建出的库、重复打开都必须
 T('M-2 自定义 schema：schemaPath 必须全程生效（含已是最新版本分支）', () => {
   const dir = tmpDir()
   try {
-    // 自定义 schema：枚举顺序不同、且不带 IF NOT EXISTS（N-6）
+    // 自定义 schema：枚举顺序不同、**且去掉 IF NOT EXISTS**（这样"表已存在"只能靠 already-exists 幂等分支兜住）
     const customPath = path.join(dir, 'custom.sql')
     const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
-    fs.writeFileSync(customPath, base.replace(
-      "CHECK (status IN ('pending','succeeded','rejected','failed'))",
-      "CHECK (status IN ('failed','rejected','pending','succeeded'))",
-    ), 'utf8')
+    fs.writeFileSync(customPath, base
+      .replace("CHECK (status IN ('pending','succeeded','rejected','failed'))",
+        "CHECK (status IN ('failed','rejected','pending','succeeded'))")
+      .split('CREATE TABLE IF NOT EXISTS').join('CREATE TABLE')
+      .split('CREATE INDEX IF NOT EXISTS').join('CREATE INDEX')
+      .split('create table if not exists').join('create table')
+      .split('create index if not exists').join('create index'), 'utf8')
     const dbPath = path.join(dir, 'c.db')
     let first = null
     let second = null
     try { startCore({ dbPath, schemaPath: customPath }).close(); first = 'ok' } catch (e) { first = e.code }
     try { startCore({ dbPath, schemaPath: customPath }).close(); second = 'ok' } catch (e) { second = e.code }
+    // 表已存在 + 版本回退到 0 + schema **内容不变但去掉 IF NOT EXISTS** → 只能靠 already-exists 幂等分支兜住
+    // （用"去 INE 的规范 schema"而不是枚举改序的那份，否则会因枚举真的不同而被正确拒绝，混淆判定）
+    let existing = null
+    {
+      const plainPath = path.join(dir, 'plain.sql')
+      fs.writeFileSync(plainPath, fs.readFileSync(SCHEMA_SQL, 'utf8')
+        .split('CREATE TABLE IF NOT EXISTS').join('CREATE TABLE')
+        .split('CREATE INDEX IF NOT EXISTS').join('CREATE INDEX')
+        .split('create table if not exists').join('create table')
+        .split('create index if not exists').join('create index'), 'utf8')
+      const p2 = path.join(dir, 'e.db')
+      startCore({ dbPath: p2 }).close()
+      const raw = openDatabase(p2)
+      raw.exec('PRAGMA user_version = 0')
+      raw.close()
+      try { startCore({ dbPath: p2, schemaPath: plainPath }).close(); existing = 'ok' } catch (e) { existing = e.code }
+    }
     // 显式给空 schema 文本 → 无法核验 → 必须 fail-closed
     const c = startCore({ dbPath: path.join(dir, 'd.db') })
     const emptySchema = validateSchema(c.db, { schemaText: '' })
     c.close()
-    return { first, second, emptySchemaOk: emptySchema.ok, ok: first === 'ok' && second === 'ok' && emptySchema.ok === false }
+    return {
+      first, second, existing, emptySchemaOk: emptySchema.ok,
+      ok: first === 'ok' && second === 'ok' && existing === 'ok' && emptySchema.ok === false,
+    }
   } finally { cleanup(dir) }
 })
 
@@ -938,6 +961,36 @@ T('M-3 规范语句里的表体注释含括号时，抽取与建表都必须正�
     fs.writeFileSync(customPath, base.replace(
       '  PRIMARY KEY (scope_type, scope_id, operation_id),',
       '  -- 注释里有括号 ) ( 不得影响配平\n  PRIMARY KEY (scope_type, scope_id, operation_id),',
+    ), 'utf8')
+    const dbPath = path.join(dir, 'c.db')
+    let code = 'ok'
+    try { startCore({ dbPath, schemaPath: customPath }).close() } catch (e) { code = e.code ?? String(e.message).slice(0, 40) }
+    return { code, ok: code === 'ok' }
+  } finally { cleanup(dir) }
+})
+
+T('M-4 canonical 抽取必须跳过注释里的假建表语句（D-2）', () => {
+  const dir = tmpDir()
+  try {
+    const customPath = path.join(dir, 'fake.sql')
+    const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+    // 在真定义**之前**放一条注释掉的假建表语句；若预扫描不跳注释，会取到假的那条
+    fs.writeFileSync(customPath, `-- create table operation_keys ( fake TEXT )\n${base}`, 'utf8')
+    const dbPath = path.join(dir, 'c.db')
+    let code = 'ok'
+    try { startCore({ dbPath, schemaPath: customPath }).close() } catch (e) { code = e.code ?? String(e.message).slice(0, 40) }
+    return { code, ok: code === 'ok' }
+  } finally { cleanup(dir) }
+})
+
+T('M-5 表体里的引号标识符含括号时，配平必须跳过它（D-2）', () => {
+  const dir = tmpDir()
+  try {
+    const customPath = path.join(dir, 'quoted.sql')
+    const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
+    fs.writeFileSync(customPath, base.replace(
+      '  result_ref   TEXT,',
+      '  "weird)name(" TEXT,\n  result_ref   TEXT,',
     ), 'utf8')
     const dbPath = path.join(dir, 'c.db')
     let code = 'ok'

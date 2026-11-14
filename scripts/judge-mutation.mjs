@@ -153,6 +153,30 @@ const MUTATIONS = [
     repl: "  const start = m.index\n  while (i < src.length) {\n    const ch = src[i]",
     judge: 'M-3',
   },
+  {
+    // 删掉 already-exists 幂等：自定义 schema 无 IF NOT EXISTS + 表已存在 → 迁移被打死
+    id: 'M26-no-already-exists',
+    file: 'core/mindcore/runtime.js',
+    find: '    try { db.exec(canonicalOperationKeys) } catch (e) {',
+    repl: '    try { db.exec(canonicalOperationKeys) } catch (e) { if (true) throw e',
+    judge: 'M-2',
+  },
+  {
+    // 删掉预扫描的注释跳过：注释里的假建表语句会被当成规范语句
+    id: 'M27-no-prescan',
+    file: 'core/mindcore/runtime.js',
+    find: "    if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\\n') p += 1; continue }",
+    repl: '    if (false) { /* mutation */ }',
+    judge: 'M-4',
+  },
+  {
+    // 删掉配平里的引号标识符跳过：标识符里的括号会打乱配平
+    id: 'M28-no-quoted-skip',
+    file: 'core/mindcore/runtime.js',
+    find: "    if (ch === '\"' || ch === '`' || ch === '[') {\n      const close = ch === '[' ? ']' : ch\n      i += 1\n      while (i < src.length && src[i] !== close) i += 1",
+    repl: "    if (false) {",
+    judge: 'M-5',
+  },
   // M22（忽略探针 missing）已移除：DDL 与规范一致时，探针只作补充，单独关闭它不改变任何判定。
   // 试针独立守住的路径由 N-1b 与 M20 覆盖。
   // M17（截断判据）已移除：它变异的是**判据工具自身**，而被运行的进程已加载源码，观察不到变化。

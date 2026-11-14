@@ -201,7 +201,6 @@ async function main() {
     try {
       const r = prep.prepareDatabase({ dbPath: walDb })
       r.db.close()
-      const bak = prep.validateSchema ? null : null
       const openDb = (await import('../core/mindcore/dal.js')).openDatabase
       const b = openDb(r.backupPath)
       info = { backupBytes: fs.statSync(r.backupPath).size, backupRows: b.prepare('SELECT COUNT(*) AS n FROM memories').get().n }

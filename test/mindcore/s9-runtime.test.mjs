@@ -7,6 +7,7 @@ import { openDatabase } from '../../core/mindcore/dal.js'
 import { startCore, prepareDatabase, hostBootId, pidAlive, SCHEMA_VERSION } from '../../core/mindcore/runtime.js'
 
 const cases = []
+let currentCase = String.fromCharCode(40)
 const T = (n, fn) => cases.push({ n, fn })
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mc-rt-'))
 // D-8：启动时回收陈旧目录（句柄延迟释放会导致当次删不掉，但不应跨运行累积）
@@ -27,6 +28,7 @@ const reapStale = () => {
   } catch { /* ignore */ }
   return reaped
 }
+let cleanupFailures = 0
 const cleanup = (dir) => {
   // D-8：与 s12 一致——重试多次并告警，避免 Windows 句柄未释放时静默泄漏临时目录
   for (let i = 0; i < 10; i += 1) {
@@ -34,7 +36,9 @@ const cleanup = (dir) => {
       try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100) } catch { /* ignore */ }
     }
   }
-  console.warn('清理临时目录失败:', dir)
+  // D-3：清理失败必须让套件变红（不能只 warn）
+  cleanupFailures += 1
+  console.warn('清理临时目录失败:', currentCase, dir)
   return false
 }
 
@@ -43,6 +47,7 @@ T('S9-1 新库初始化：建库、写入 schema 版本、无备份', () => {
   try {
     const dbPath = path.join(dir, 'core.db')
     const r = prepareDatabase({ dbPath })
+    r.db.close()
     return { version: r.schemaVersion, migratedFrom: r.migratedFrom, backup: r.backupPath, exists: fs.existsSync(dbPath),
       ok: r.schemaVersion === SCHEMA_VERSION && r.migratedFrom === 0 && r.backupPath === null && fs.existsSync(dbPath) }
   } finally { cleanup(dir) }
@@ -52,8 +57,10 @@ T('S9-2 已是最新版本：不重复迁移、不产生新备份', () => {
   const dir = tmp()
   try {
     const dbPath = path.join(dir, 'core.db')
-    prepareDatabase({ dbPath })
+    const first = prepareDatabase({ dbPath })
+    first.db.close()
     const r = prepareDatabase({ dbPath })
+    r.db.close()
     const backups = fs.readdirSync(dir).filter((f) => f.includes('.bak-'))
     return { migratedFrom: r.migratedFrom, backup: r.backupPath, backups: backups.length,
       ok: r.migratedFrom === SCHEMA_VERSION && r.backupPath === null && backups.length === 0 }
@@ -64,11 +71,13 @@ T('S9-3 旧库升级会先备份', () => {
   const dir = tmp()
   try {
     const dbPath = path.join(dir, 'core.db')
-    prepareDatabase({ dbPath })
+    const seed = prepareDatabase({ dbPath })
+    seed.db.close()
     const db = openDatabase(dbPath)
     db.exec('PRAGMA user_version = 0')
     db.close()
     const r = prepareDatabase({ dbPath })
+    r.db.close()
     const backups = fs.readdirSync(dir).filter((f) => f.includes('.bak-'))
     return { migratedFrom: r.migratedFrom, backup: r.backupPath !== null, backups: backups.length,
       ok: r.migratedFrom === 0 && r.backupPath !== null && backups.length === 1 }
@@ -79,7 +88,8 @@ T('S9-4 数据库版本高于程序支持 → 阻断启动', () => {
   const dir = tmp()
   try {
     const dbPath = path.join(dir, 'core.db')
-    prepareDatabase({ dbPath })
+    const seed = prepareDatabase({ dbPath })
+    seed.db.close()
     const db = openDatabase(dbPath)
     db.exec('PRAGMA user_version = 99')
     db.close()
@@ -151,12 +161,17 @@ console.log('\nS9 首版运行时（初始化/迁移/启动）\n')
 const reapedRt = reapStale()
 if (reapedRt > 0) console.log(`（已回收 ${reapedRt} 个陈旧临时目录）`)
 for (const c of cases) {
+  currentCase = c.n
   let r
   try { r = c.fn() } catch (e) { r = { ok: false, crash: String(e.message).slice(0, 120) } }
   const ok = r.ok === true
   if (!ok) failed += 1
   const detail = Object.entries(r).filter(([k]) => k !== 'ok').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(' ')
   console.log(`${ok ? '✅' : '❌'} ${c.n}\n     ${detail}`)
+}
+if (cleanupFailures > 0) {
+  failed += 1
+  console.log(`❌ CLEANUP 临时目录未清理（${cleanupFailures} 次）`)
 }
 console.log(`\n合计 ${cases.length}：PASS ${cases.length - failed} / FAIL ${failed}`)
 process.exit(failed ? 1 : 0)

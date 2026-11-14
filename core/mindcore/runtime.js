@@ -137,21 +137,17 @@ export function applySchema(db, schemaPath = null) {
     throw new RuntimeError('E_SCHEMA_MISSING', 'schema.sql 里找不到 operation_keys 的规范建表语句')
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_operation_keys_status ON operation_keys(status, updated_at)`)
-  // N-3：其余必备表在旧库上可能整体缺失 —— 用**权威 DDL** 补齐（列形状必须与 schema.sql 一致）
-  const supplemental = [
-    `CREATE TABLE IF NOT EXISTS state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL)`,
-    `CREATE TABLE IF NOT EXISTS audit_logs (
-       id INTEGER PRIMARY KEY AUTOINCREMENT,
-       at TEXT NOT NULL,
-       action TEXT NOT NULL,
-       target_type TEXT,
-       target_id TEXT,
-       actor TEXT,
-       detail TEXT CHECK (detail IS NULL OR length(detail) <= 512),
-       prev_hash TEXT,
-       hash TEXT)`,
-  ]
-  for (const ddl of supplemental) db.exec(ddl)
+  // D-5：其余必备表也必须用 schema.sql 的规范语句（与 operation_keys 同源），不能再手写一份
+  const supplemental = ['state_kv', 'audit_logs'].map((t) => {
+    const ddl = canonicalTableDdl(canonicalSchema, t)
+    if (!ddl) throw new RuntimeError('E_SCHEMA_MISSING', `schema.sql 里找不到 ${t} 的规范建表语句`)
+    return ddl
+  })
+  for (const ddl of supplemental) {
+    try { db.exec(ddl) } catch (e) {
+      if (!/already exists/i.test(String(e.message))) throw e
+    }
+  }
   // 旧库若已有 audit_logs 但缺列（历史形态），逐列补齐
   for (const [col, ddl] of [
     ['target_type', 'ALTER TABLE audit_logs ADD COLUMN target_type TEXT'],
@@ -281,6 +277,10 @@ export function canonicalTableDdl(schemaText, table) {
     p += 1
   }
   if (!m) return null
+  // D-6：同一张表被定义两次时取第一条会"先建错表再回滚"——直接返回 null 让调用方 fail-closed
+  const head = src.slice(m.index + m[0].length)
+  const secondRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+  if (secondRe.test(head)) return null
   let i = m.index + m[0].length - 1
   let depth = 0
   const start = m.index
@@ -361,7 +361,11 @@ export function validateSchema(db, options = {}) {
   // schemaText 用于"规范 DDL 比对"；调用方可传入，默认读仓库内的 core/schema.sql
   let schemaText = options.schemaText
   if (schemaText === undefined) {
-    try { schemaText = fs.readFileSync(options.schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8') } catch { schemaText = null }
+    try { schemaText = fs.readFileSync(options.schemaPath ?? fileURLToPath(new URL('../schema.sql', import.meta.url)), 'utf8') } catch {
+      // D-4：调用方**显式**给了 schemaPath 却读不到 → fail-closed（不能静默退回探针）。
+      // 没给路径（用内置 schema）读不到才允许退回 null（由多哨兵探针独立守住）。
+      schemaText = options.schemaPath ? '' : null
+    }
   }
   const requiredTables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
   const requiredCols = {
