@@ -1,17 +1,17 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：真实厂商 deepseek-flash
-**执行时间**：2026-11-14T02:50:53.703Z
+**执行时间**：2026-11-14T04:36:29.002Z
 
-**结果**：5 / 5 通过
+**结果**：8 / 8 通过
 
 ## S1 多轮对话：三次独立调用都能拿到答复且逐轮累积记忆 → 通过
 
-- `chat1` = `"reply: 好的，小林，我记住了：你叫小林，养了一只叫团子的猫。以后聊到团子或养猫相关的事，我会记得这些信息。"`
+- `chat1` = `"reply: 好的，小林，我记住了：你养了一只叫团子的猫。之后聊到团子时，我会记得它是你的猫。"`
 - `chat1Exit` = `0`
-- `chat2` = `"reply: 记忆里没有提到团子最喜欢吃什么，只知道它是你养的猫。你可以告诉我，我帮你记住。"`
+- `chat2` = `"reply: 我不知道团子最喜欢吃什么，记忆里只提到你叫小林、养了一只叫团子的猫，没有关于它饮食偏好的信息。"`
 - `chat2Exit` = `0`
-- `chat3` = `"reply: 好的，记住了：你平时喝龙井茶。以后聊到茶饮、待客或相关话题时，我会记得这个偏好。"`
+- `chat3` = `"reply: 了解，你平时喝龙井茶。后续聊到茶饮时，我会参考这个偏好。需要我把它作为长期偏好记住吗？"`
 - `chat3Exit` = `0`
 
 ## S2 重启后检索：新进程能检索到此前写入的记忆 → 通过
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-37cb4493-917c-4415-b19f-a4c30d90fab3\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T02:50:51.477Z\",\"pol"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-640b6ed1-b1e8-4916-a083-084b924a953b\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T04:36:26.140Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 
@@ -44,6 +44,25 @@
 - `codes` = `[0,0,0,0,0]`
 - `integrity` = `"ok"`
 - `identities` = `1`
+
+## S6 WAL 未 checkpoint 的旧库：迁移备份必须含已提交数据 → 通过
+
+- `walFiles` = `["w.db","w.db-shm","w.db-wal"]`
+- `backupBytes` = `552960`
+- `backupRows` = `1`
+- `ok` = `true`
+
+## S7 审计篡改：事后修改 detail 必须被 verify 检出 → 通过
+
+- `result` = `{"before":true,"afterOk":false,"reason":"self_hash_mismatch"}`
+
+## S8 Provider 异常矩阵：五类错误都必须可判别 → 通过
+
+- `noKey` = `"E_PROVIDER_NO_KEY"`
+- `http401` = `"E_PROVIDER_HTTP"`
+- `badShape` = `"E_PROVIDER_BAD_RESPONSE"`
+- `timeout` = `"E_PROVIDER_TIMEOUT"`
+- `bodyHang` = `"E_PROVIDER_TIMEOUT"`
 
 ## 覆盖边界（未覆盖项）
 

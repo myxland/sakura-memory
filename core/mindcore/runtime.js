@@ -255,6 +255,9 @@ export function prepareDatabase({ dbPath, schemaPath = null, now = Date.now() } 
     let lastError = null
     let done = false
     for (let attempt = 1; attempt <= 6 && !done; attempt += 1) {
+      // 上一轮可能留下悬挂事务（ROLLBACK 失败等），先清干净再 BEGIN，否则会报
+      // "cannot start a transaction within a transaction"
+      try { db.exec('ROLLBACK') } catch { /* 没有悬挂事务 */ }
       try {
         db.exec('BEGIN IMMEDIATE')
       } catch (e) {

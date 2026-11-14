@@ -159,6 +159,82 @@ async function main() {
   record('S5', '并发启动：5 进程同时 init，不得损坏数据，失败必须归因于锁竞争', concDetail, concOk)
 
   if (stub) stub.close()
+
+  // S6 WAL 备份恢复：旧库在 WAL 模式、有已提交帧尚未 checkpoint 时迁移，备份必须含数据
+  {
+    const walDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-wal-'))
+    const walDb = path.join(walDir, 'w.db')
+    const mk = `
+      import { DatabaseSync } from 'node:sqlite'
+      import fs from 'node:fs'
+      const d = new DatabaseSync(${JSON.stringify(walDb)})
+      d.exec('PRAGMA journal_mode=WAL')
+      d.exec('PRAGMA wal_autocheckpoint=0')
+      d.exec(fs.readFileSync(${JSON.stringify(path.join(repo, 'core', 'schema.sql'))}, 'utf8'))
+      for (const col of ['operation_id','extraction_status','evaluation_status']) {
+        try { d.exec('ALTER TABLE memories DROP COLUMN ' + col) } catch {}
+      }
+      d.exec("INSERT INTO memories (id,memory_type,gist,detail,status,epistemic_status,origin,confidence,importance,s_strength,memory_strength,r_strength,access_count,sensitivity,created_at,updated_at,occurred_at) VALUES ('w1','semantic','旧数据','旧数据','active','observed','heard',0.8,0.6,1,1,1,0,'normal','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')")
+      d.exec('PRAGMA user_version = 0')
+      process.exit(0)   // 故意不 close：让已提交帧留在 -wal
+    `
+    spawnSync(process.execPath, ['--input-type=module', '-e', mk], { encoding: 'utf8' })
+    const walFiles = fs.readdirSync(walDir)
+    const prep = await import('../core/mindcore/runtime.js')
+    let info = null
+    let err = null
+    try {
+      const r = prep.prepareDatabase({ dbPath: walDb })
+      r.db.close()
+      const bak = prep.validateSchema ? null : null
+      const openDb = (await import('../core/mindcore/dal.js')).openDatabase
+      const b = openDb(r.backupPath)
+      info = { backupBytes: fs.statSync(r.backupPath).size, backupRows: b.prepare('SELECT COUNT(*) AS n FROM memories').get().n }
+      b.close()
+    } catch (e) { err = `${e.code ?? ''} ${String(e.message).slice(0, 80)}` }
+    record('S6', 'WAL 未 checkpoint 的旧库：迁移备份必须含已提交数据', {
+      walFiles, ...(info ?? { err }), ok: Boolean(info && info.backupRows === 1),
+    }, Boolean(info && info.backupRows === 1))
+    fs.rmSync(walDir, { recursive: true, force: true })
+  }
+
+  // S7 审计篡改检测
+  {
+    const tamperDb = path.join(tmp, 'tamper.db')
+    const seed = `
+      import { startCore } from ${JSON.stringify(new URL('../core/mindcore/runtime.js', import.meta.url).href)}
+      import { writeMemory } from ${JSON.stringify(new URL('../core/mindcore/memory.js', import.meta.url).href)}
+      import * as audit from ${JSON.stringify(new URL('../core/mindcore/audit.js', import.meta.url).href)}
+      const core = startCore({ dbPath: ${JSON.stringify(tamperDb)} })
+      writeMemory(core.db, { text: '审计篡改测试的记忆内容', operationId: 't1' })
+      const before = audit.verify(core.db).ok
+      core.db.prepare("UPDATE audit_logs SET detail = detail || ' ' WHERE id = (SELECT MIN(id) FROM audit_logs)").run()
+      const after = audit.verify(core.db)
+      console.log(JSON.stringify({ before, afterOk: after.ok, reason: after.reason }))
+      core.close()
+    `
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', seed], { encoding: 'utf8' })
+    let parsed = null
+    try { parsed = JSON.parse((r.stdout || '').trim().split('\n').pop()) } catch { /* ignore */ }
+    record('S7', '审计篡改：事后修改 detail 必须被 verify 检出', { result: parsed },
+      Boolean(parsed && parsed.before === true && parsed.afterOk === false))
+  }
+
+  // S8 Provider 异常矩阵
+  {
+    const { createProvider } = await import('../core/mindcore/provider.js')
+    const cases = {}
+    const mk = (opts) => createProvider({ apiKey: 'synthetic', ...opts })
+    try { await mk({ apiKey: '' }).chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { cases.noKey = e.code }
+    try { await mk({ fetchImpl: async () => ({ ok: false, status: 401, text: async () => 'no' }) }).chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { cases.http401 = e.code }
+    try { await mk({ fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [] }) }) }).chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { cases.badShape = e.code }
+    try { await mk({ timeoutMs: 30, fetchImpl: () => new Promise(() => {}) }).chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { cases.timeout = e.code }
+    try { await mk({ timeoutMs: 30, fetchImpl: async () => ({ ok: true, json: () => new Promise(() => {}) }) }).chat({ messages: [{ role: 'user', content: 'x' }] }) } catch (e) { cases.bodyHang = e.code }
+    record('S8', 'Provider 异常矩阵：五类错误都必须可判别', cases,
+      cases.noKey === 'E_PROVIDER_NO_KEY' && cases.http401 === 'E_PROVIDER_HTTP' && cases.badShape === 'E_PROVIDER_BAD_RESPONSE'
+      && cases.timeout === 'E_PROVIDER_TIMEOUT' && cases.bodyHang === 'E_PROVIDER_TIMEOUT')
+  }
+
   const pass = results.filter((r) => r.ok).length
   console.log(`\n系统测试合计 ${results.length}：通过 ${pass} / 未通过 ${results.length - pass}`)
 
