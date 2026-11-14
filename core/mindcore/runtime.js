@@ -122,6 +122,9 @@ export function applySchema(db, schemaPath = null) {
     applyAndReset()
     return { mode: 'fresh' }
   }
+  // D-2/D-6：升级路径同样要做这份自检——否则同一份"重复定义 memories"的 schema 会出现
+  // fresh 拒绝、升级放行的相反结论（memories 在升级分支里本来不取规范语句）。
+  assertNoDuplicateDefinitions(fs.readFileSync(resolved, 'utf8'))
   const added = []
   for (const [table, col, ddl] of [
     ['memories', 'extraction_status', `ALTER TABLE memories ADD COLUMN extraction_status TEXT NOT NULL DEFAULT 'unknown'`],
@@ -272,15 +275,19 @@ function literalPayload(sql) {
 export function canonicalTableDdl(schemaText, table) {
   const src = String(schemaText ?? '')
   // D-7：搜索必须跳过注释与字符串，否则 `-- create table operation_keys ( fake )` 会被当成规范语句
-  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+  const re = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?(main\\.)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
   let m = null
   for (let p = 0; p < src.length;) {
     const ch = src[p]
     if (ch === '-' && src[p + 1] === '-') { while (p < src.length && src[p] !== '\n') p += 1; continue }
     if (ch === '/' && src[p + 1] === '*') { p += 2; while (p < src.length && !(src[p] === '*' && src[p + 1] === '/')) p += 1; p += 2; continue }
-    if (ch === "'") {
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      const close = ch === '[' ? ']' : ch
       p += 1
-      while (p < src.length) { if (src[p] === "'") { if (src[p + 1] === "'") { p += 2; continue } p += 1; break } p += 1 }
+      while (p < src.length) {
+        if (src[p] === close) { if (close === "'" && src[p + 1] === "'") { p += 2; continue } p += 1; break }
+        p += 1
+      }
       continue
     }
     const rest = src.slice(p, p + 200)
@@ -293,7 +300,7 @@ export function canonicalTableDdl(schemaText, table) {
   // 实测：升级路径上"诱饵定义在前、规范在后"时，无守卫会取到诱饵并把它落进库（fail-open），
   // 有守卫则阻断启动、旧库不动。扫描必须**跳过注释与字符串**，否则注释里提一句就会误伤合法 schema。
   {
-    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
+    const defRe = new RegExp(`create\\s+table\\s+(if\\s+not\\s+exists\\s+)?(main\\.)?["\`\\[]?${table}["\`\\]]?\\s*\\(`, 'i')
     let count = 0
     for (let p = 0; p < src.length;) {
       const ch = src[p]

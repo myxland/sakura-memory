@@ -1045,58 +1045,65 @@ T('M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）', (
   } finally { cleanup(dir) }
 })
 
-T('M-9 四张表的重复定义都必须被拦住（fresh 与 upgrade 双路径）', () => {
+T('M-9 四张表的重复定义都必须被拦住（fresh 与升级双路径，诱饵须语法合法）', () => {
   const dir = tmpDir()
   const base = fs.readFileSync(SCHEMA_SQL, 'utf8')
   const tables = ['memories', 'operation_keys', 'state_kv', 'audit_logs']
-  // 为每张表构造"诱饵在前 + 规范在后"的 schema：诱饵 = 规范 DDL 之后追加一列
+  // 诱饵 = 规范 DDL，在第一列之后插入 injected 列（不能追加到表级约束之后，否则是语法错）
   const decoyFor = (table) => {
     const canonical = canonicalTableDdl(base, table)
     if (!canonical) return null
-    const decoy = canonical.replace(/\)\s*$/, ', injected TEXT)')
-    return `${decoy};\n${base}`
+    const idx = canonical.indexOf('(')
+    if (idx < 0) return null
+    return `${canonical.slice(0, idx + 1)}\n  injected TEXT,${canonical.slice(idx + 1)};\n${base}`
   }
   const out = {}
   try {
     for (const table of tables) {
       const decoy = decoyFor(table)
       if (!decoy) { out[table] = { skipped: true }; continue }
+      // 前置断言：诱饵语句单独可执行（否则测到的是语法错，不是守卫）
+      const decoyStmt = decoy.slice(0, decoy.indexOf(';\n' + base))
       const decoyPath = path.join(dir, `${table}-decoy.sql`)
       fs.writeFileSync(decoyPath, decoy, 'utf8')
+      let decoyValid = true
+      {
+        const probePath = path.join(dir, `${table}-probe.db`)
+        let probeDb = null
+        try {
+          probeDb = openDatabase(probePath)
+          probeDb.exec(decoyStmt)
+        } catch { decoyValid = false } finally { try { probeDb?.close() } catch { /* ignore */ } }
+      }
       // fresh
-      let fresh = 'ok'
       const freshDb = path.join(dir, `${table}-fresh.db`)
+      let fresh = 'ok'
       try { startCore({ dbPath: freshDb, schemaPath: decoyPath }).close() } catch (e) { fresh = e.code ?? 'err' }
-      // upgrade（把该表删掉、版本回退）
+      // 升级：保留表、只回退版本（不 DROP，才是真正的升级路径）
       const upDb = path.join(dir, `${table}-up.db`)
       const seed = prepareDatabase({ dbPath: upDb })
-      seed.db.exec(`DROP TABLE ${table}`)
       seed.db.exec('PRAGMA user_version = 0')
       seed.db.close()
       let upgrade = 'ok'
       try { startCore({ dbPath: upDb, schemaPath: decoyPath }).close() } catch (e) { upgrade = e.code ?? 'err' }
-      // 失败时不得留下带 injected 的库（fresh 与 upgrade 两个库都要查）
-      let residue = 'none'
-      try {
-        const probe = (dbFile) => {
-          try {
-            const db = openDatabase(dbFile)
-            const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
-            db.close()
-            return cols.includes('injected') ? 'injected-present' : 'clean'
-          } catch { return 'absent' }
-        }
-        const r1 = probe(freshDb)
-        const r2 = probe(upDb)
-        residue = r1 === 'injected-present' || r2 === 'injected-present' ? 'injected-present' : (r1 === 'clean' ? 'clean' : r2)
-      } catch { residue = 'probe-failed' }
-      out[table] = { fresh, upgrade, residue }
+      const probeCols = (file) => {
+        try {
+          const d = openDatabase(file)
+          const cols = d.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
+          d.close()
+          return cols
+        } catch { return [] }
+      }
+      const residue = [...probeCols(freshDb), ...probeCols(upDb)].includes('injected')
+      out[table] = { decoyValid, fresh, upgrade, residue }
     }
     const allRejected = Object.values(out).every((r) => r.skipped || (r.fresh !== 'ok' && r.upgrade !== 'ok'))
-    const noResidue = Object.values(out).every((r) => r.skipped || r.residue !== 'injected-present')
-    return { out, ok: allRejected && noResidue }
+    const decoysValid = Object.values(out).every((r) => r.skipped || r.decoyValid === true)
+    const noResidue = Object.values(out).every((r) => r.skipped || r.residue === false)
+    return { out, ok: allRejected && decoysValid && noResidue }
   } finally { cleanup(dir) }
 })
+
 
 
 T('M-10 state_kv 抽不出规范 DDL 时必须 fail-closed（不得跳过比对）', () => {
@@ -1140,6 +1147,10 @@ T('M-12 定义**之后**的注释/字符串提到同名建表，不得被当成�
       commentAfterOperationKeys: `${base}\n-- create table operation_keys ( fake TEXT )\n`,
       blockCommentAfter: `${base}\n/* create table audit_logs ( fake TEXT ) */\n`,
       stringAfter: `${base}\nINSERT INTO state_kv (k,v,updated_at) VALUES ('x','create table state_kv ( y )','t');\n`,
+      // D-4：双引号字面量里提到同名建表（列 DEFAULT 用双引号在 SQLite 里会被当作标识符，故用注释包裹的等价形态）
+      doubleQuotedIdentifier: `${base.replace('  detail       TEXT CHECK (detail IS NULL OR length(detail) <= 512)', '  detail       TEXT CHECK (detail IS NULL OR length(detail) <= 512),\n  "note create table audit_logs ( x )" TEXT')}\n`,
+      // D-3：库名前缀 main.
+      mainQualified: base.replace('CREATE TABLE IF NOT EXISTS memories', 'CREATE TABLE IF NOT EXISTS main.memories'),
     }
     const out = {}
     for (const [name, text] of Object.entries(cases)) {

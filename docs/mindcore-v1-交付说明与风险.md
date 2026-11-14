@@ -67,7 +67,7 @@
 | `memories` | 仅列/非空存在性 | 旧库通过 `ALTER` 增列，无法逐字比对 |
 | `audit_logs` | 仅列/非空存在性（validator 层） | 同上。**新建库**的 `AUTOINCREMENT` 与 `detail` 的 512 字符 CHECK 由判据 M-11（文本）与 M-13（行为：删行后 rowid 不复用）覆盖；**旧库**这两项属性没有判据。这是已知缺口，未声称已修复 |
 
-**重复定义守卫的覆盖范围（如实）**：`canonicalTableDdl` 对"同一张表定义两次"返回 `null`，两处会因此阻断：
+**重复定义守卫的覆盖范围（如实）**：只覆盖**四张必备表**（memories / operation_keys / state_kv / audit_logs），其余表的重复定义不拦（validator 也只看这四张）；两条路径（fresh 与升级）都会执行这份自检：`canonicalTableDdl` 对"同一张表定义两次"返回 `null`，两处会因此阻断：
 ① `applySchema` 的 fresh 分支（对**四张表**逐一自检，见 `assertNoDuplicateDefinitions`）；
 ② 升级分支按表取规范语句时。
 两条路径都已由 **M-9**（四张表 × fresh/upgrade，且断言不留带诱饵列的残库）覆盖。
