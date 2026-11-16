@@ -1567,6 +1567,50 @@ T('T-4b 记忆结果表述：五种状态各有明确说法，不得含糊', () 
   }
 })
 
+T('T-5 正反问句与请求不得当成事实落库（否则积累垃圾记忆）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const cases = {
+      aNotA: '我通勤远不远',
+      request: '推荐一部科幻电影',
+      statement: '我每天早上喝黑咖啡',
+    }
+    const stored = {}
+    let i = 0
+    for (const [k, text] of Object.entries(cases)) {
+      const p = stubProvider('ok')
+      const r = await chatOnce(core, p, { text, now: 1700000000000 + (i += 1000) })
+      stored[k] = r.stored?.status ?? null
+    }
+    const rows = core.db.prepare('SELECT detail FROM memories ORDER BY updated_at').all().map((x) => x.detail)
+    core.close()
+    return {
+      stored, rows,
+      ok: stored.aNotA === 'skipped_question' && stored.request === 'skipped_request'
+        && stored.statement === 'succeeded'
+        && rows.length === 1 && /黑咖啡/.test(rows[0]),
+    }
+  } finally { cleanup(dir) }
+})
+
+T('T-6 检索到被脱敏的记忆时，必须告诉模型"它存在、只是看不到原文"', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    writeMemory(core.db, { text: '用户说：我的身份证号是 110101199001011234', operationId: 't6-w', now: 1700000000000 })
+    const p = stubProvider('ok')
+    await chatOnce(core, p, { text: '我的身份证号是多少', now: 1700000001000 })
+    const sys = p.calls[0][0].content
+    core.close()
+    return {
+      hasHint: /请勿否认其存在/.test(sys),
+      hasMasked: /已脱敏/.test(sys),
+      ok: /请勿否认其存在/.test(sys) && /已脱敏/.test(sys),
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

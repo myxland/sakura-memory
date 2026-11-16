@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf, recentMemories } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf, recentMemories, isRequest } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 /** 把本轮记忆结果翻译成一句人话（CLI 输出与错误提示共用，避免两处口径不一致） */
@@ -81,6 +81,9 @@ export async function chatOnce(core, provider, options = {}) {
         stored = { status: 'rejected', reason: verdict.reason }
       } else if (isQuestion(raw)) {
         stored = { status: 'skipped_question' }
+      } else if (isRequest(raw)) {
+        // 试用发现："推荐一部科幻电影" 这类请求被当成事实写进库，成为垃圾记忆
+        stored = { status: 'skipped_request' }
       } else if (findDuplicate(core.db, `用户说：${raw}`)) {
         stored = { status: 'skipped_duplicate' }
       } else {
@@ -100,6 +103,10 @@ export async function chatOnce(core, provider, options = {}) {
   const hints = []
   if (inputEgress === 'redact') {
     hints.push('本轮用户输入中的敏感片段已在本地脱敏，你看到的【已脱敏】是占位符，请勿要求用户重新发送。')
+  }
+  // 试用发现：相关记忆里的敏感内容同样会被遮盖，模型据此回答"没有保存"，与事实相反。
+  if (memories.some((m) => egressOf(m.sensitivity) === 'block' || egressOf(m.sensitivity) === 'redact')) {
+    hints.push('相关记忆中的【已脱敏】表示该记忆已保存在本地、外发时被遮盖；它确实存在，只是你看不到原文，请勿否认其存在。')
   }
   if (stored?.status === 'succeeded') {
     hints.push('本轮用户陈述已由系统在本地保存为记忆，你可以确认已记住。')

@@ -117,7 +117,21 @@ export function isQuestion(text) {
   if (!s) return false
   if (/[?？]\s*$/.test(s)) return true
   // 疑问词出现在句中同样算问句（如「我平时喜欢喝什么饮品」）
-  return /(什么|为什么|怎么|怎样|如何|哪些|哪个|哪种|多少|多久|是否|有没有|吗|呢)/.test(s)
+  if (/(什么|为什么|怎么|怎样|如何|哪些|哪个|哪种|多少|多久|是否|有没有|吗|呢)/.test(s)) return true
+  // 试用发现：不带问号的正反问句（"我通勤远不远"）与 A 不 A 形式不会被上面命中，却被当成事实写进库。
+  const aNotA = /([\u4e00-\u9fa5])不\1|([\u4e00-\u9fa5])没\2/.test(s)
+  if (aNotA) return true
+  return false
+}
+
+/**
+ * 试用发现：祈使/请求（"推荐一部科幻电影""帮我把这个记下来"）同样不是关于用户的事实，
+ * 存进库只会变成垃圾记忆、挤占检索窗口。这里只认**明确的请求动词**，避免误伤普通陈述。
+ */
+export function isRequest(text) {
+  const s = String(text).trim()
+  if (!s) return false
+  return /^(请|帮我|帮忙|给我|替我|告诉我|告诉我一下|推荐|介绍|讲|说说|说一?下|列一下|列个|找一?个|找一个|来一?个|生成|总结|翻译|写一?个|算一?下)/.test(s)
 }
 
 /** D3：同一内容已有 active 记忆则不重复写入 */
