@@ -1360,6 +1360,36 @@ T('P1-04 锁 key / TTL / 心跳周期必须与设计一致，且运行时自动�
   } finally { cleanup(dir) }
 })
 
+T('P2-01 启动标识必须区分"可验证"与推算值，且推算值不得用于接管', () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const src = core.bootSource
+    const verifiable = core.bootVerifiable
+    core.close()
+    // 直接验证：不可验证的 boot 差异不得被当作 takeover 证据
+    const db = openDatabase(path.join(dir, 'l.db'))
+    db.exec('CREATE TABLE state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL)')
+    lockMod.acquire(db, { instanceId: 'A', pid: 111, now: () => 1000, ttlMs: 1000, hostBootId: 'boot-a' })
+    const r = lockMod.takeoverIfExpired(db, {
+      instanceId: 'B', pid: 222, ttlMs: 1000, now: () => 5000,
+      hostBootId: 'boot-b', hostBootVerifiable: false, isPidAlive: () => true,
+    })
+    const rVerifiable = lockMod.takeoverIfExpired(db, {
+      instanceId: 'C', pid: 333, ttlMs: 1000, now: () => 6000,
+      hostBootId: 'boot-c', hostBootVerifiable: true, isPidAlive: () => true,
+    })
+    db.close()
+    return {
+      source: src, verifiable,
+      unverifiableTakeover: r.acquired, verifiableTakeover: rVerifiable.acquired,
+      ok: verifiable === false                        // 本机是 Windows → 推算值
+        && r.acquired === false                       // 不可验证的 boot 差异不接管
+        && rVerifiable.acquired === true,             // 可验证时按 boot_id_changed 接管
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

@@ -30,19 +30,34 @@ export class RuntimeError extends Error {
 
 /**
  * 平台启动标识。
- * - Linux：优先读 /proc/sys/kernel/random/boot_id（内核提供，重启必变、同次启动稳定）
- * - 其他平台：用 uptime 反推启动时刻，向下取整到 10 分钟桶
- * 返回值附带来源，便于诊断；调用方不得把"来源不明"当作接管证据。
+ * - Linux：读 /proc/sys/kernel/random/boot_id（内核提供，重启必变、同次启动稳定）→ source='kernel-boot-id'
+ * - 其他平台：用 uptime 反推启动时刻，**按秒取整**（P2-01：原为 10 分钟桶，重启后可能落回同一桶，
+ *   导致无法识别启动周期变化）。秒级桶配合 `verifiable:false`：调用方不得把它当作"确认已换启动周期"的证据。
+ * - 读不到 uptime（异常）→ source='unavailable'、verifiable:false，调用方必须保守拒绝接管。
  */
 export function bootIdentity(now = Date.now()) {
   try {
     const raw = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
     if (/^[0-9a-f-]{36}$/i.test(raw)) {
-      return { id: createHash('sha256').update(`kernel:${raw}`).digest('hex').slice(0, 16), source: 'proc-boot-id' }
+      return {
+        id: createHash('sha256').update(`kernel:${raw}`).digest('hex').slice(0, 16),
+        source: 'kernel-boot-id',
+        verifiable: true,
+      }
     }
   } catch { /* 非 Linux 或不可读 */ }
-  const bootMs = Math.floor((now - os.uptime() * 1000) / 600000) * 600000
-  return { id: createHash('sha256').update(`uptime:${bootMs}`).digest('hex').slice(0, 16), source: 'uptime-bucket-10min' }
+  try {
+    const up = os.uptime()
+    if (Number.isFinite(up) && up >= 0) {
+      const bootMs = Math.floor((now - up * 1000) / 1000) * 1000
+      return {
+        id: createHash('sha256').update(`uptime:${bootMs}`).digest('hex').slice(0, 16),
+        source: 'uptime-second',
+        verifiable: false,   // 推算值：可作诊断，不可作"已换启动周期"的证明
+      }
+    }
+  } catch { /* fallthrough */ }
+  return { id: 'unavailable', source: 'unavailable', verifiable: false }
 }
 
 /** 兼容旧调用：只取 id */
@@ -715,7 +730,7 @@ export function startCore(options = {}) {
   let takeover = null
   if (!lock.acquired) {
     takeover = takeoverIfExpired(db, {
-      instanceId: me, pid, now, ttlMs, hostBootId: boot, bootedAt, schemaVersion: prepared.schemaVersion,
+      instanceId: me, pid, now, ttlMs, hostBootId: boot, hostBootVerifiable: bootInfo.verifiable === true, bootedAt, schemaVersion: prepared.schemaVersion,
       isPidAlive: (p) => pidAlive(p),
     })
     if (!takeover.acquired) {
@@ -765,6 +780,7 @@ export function startCore(options = {}) {
     recovery,
     resumeScanned,
     bootSource: bootInfo.source,
+    bootVerifiable: bootInfo.verifiable === true,
     schema: { version: prepared.schemaVersion, migratedFrom: prepared.migratedFrom, backupPath: prepared.backupPath },
     heartbeat: () => {
       lastHeartbeatAt = now()

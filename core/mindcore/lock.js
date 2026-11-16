@@ -123,7 +123,7 @@ export function release(db, options = {}) {
  *   5 否则接管
  */
 export function takeoverIfExpired(db, options = {}) {
-  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = null, hostBootId = null, bootedAt = null, schemaVersion = null } = options
+  const { instanceId, pid = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), isPidAlive = null, hostBootId = null, bootedAt = null, schemaVersion = null, hostBootVerifiable = true } = options
   if (!instanceId) throw new LockError('E_LOCK_INSTANCE_ID', 'instanceId 必填')
   assertTtl(ttlMs)
   const bootId = normBoot(hostBootId)
@@ -149,7 +149,10 @@ export function takeoverIfExpired(db, options = {}) {
       return { acquired: false, reason: 'not_expired', owner: cur.instanceId }
     }
     // 契约 §3①：boot id 不同 ⇒ 旧进程必已退出（即使 PID 被复用也可接管）
-    const bootDiffers = bootId !== null && cur.hostBootId !== null
+    // P2-01：只有**可验证**的启动标识（Linux kernel boot_id）才能作为"换了启动周期"的证据；
+    // 推算值（uptime）在时钟跳变/秒级碰撞下都可能误判，因此只用于诊断，不用于接管。
+    const bootDiffers = hostBootVerifiable === true
+      && bootId !== null && cur.hostBootId !== null
       && cur.hostBootId !== undefined && String(bootId) !== String(cur.hostBootId)
     if (!bootDiffers) {
       // 无 PID ⇒ 无法证明已退出（不得跳过探测，N16）
