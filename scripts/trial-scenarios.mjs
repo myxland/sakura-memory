@@ -50,6 +50,8 @@ const script = [
   ['纠正后再问', ['chat', '我现在喝什么']],
   ['写入敏感', ['chat', '我的身份证号是 110101199001011234，帮我存着']],
   ['询问敏感', ['chat', '我的身份证号是多少']],
+  ['多字正反问', ['chat', '我适合不适合跑步']],
+  ['含我的陈述', ['chat', '讲座结束后我习惯去散步']],
   ['无关问题', ['chat', '推荐一部科幻电影']],
 ]
 
@@ -69,8 +71,41 @@ console.log(JSON.stringify({ dbPath: keep ? dbPath : '(已删除)', results, row
 
 const fails = []
 for (const r of results) if (r.exit !== 0) fails.push(`${r.label} exit=${r.exit}`)
-const junk = rows.filter((r) => /远不远|推荐|帮我存着/.test(r.detail) === false && /什么|多少|吗|呢\s*$/.test(r.detail))
-if (junk.length) fails.push(`疑似垃圾记忆：${junk.map((j) => j.detail).join(' | ')}`)
+
+// 第 12 轮核验：旧脚本用"疑似垃圾"启发式判断，旧实现留 6 条时仍报 PASS。
+// 改为**精确断言**：每一步的 stored 状态、以及库中记忆必须恰好等于下面 4 条。
+const expectStored = {
+  写入偏好A: 'succeeded',
+  写入偏好B: 'succeeded',
+  代词提问: 'skipped_question',
+  同义提问: 'skipped_question',
+  纠正偏好: 'succeeded',
+  纠正后再问: 'skipped_question',
+  写入敏感: 'succeeded',
+  询问敏感: 'skipped_question',
+  多字正反问: 'skipped_question',
+  含我的陈述: 'succeeded',
+  无关问题: 'skipped_request',
+}
+for (const [label, want] of Object.entries(expectStored)) {
+  const r = results.find((x) => x.label === label)
+  let got = null
+  try { got = JSON.parse(r.meta).stored } catch { got = null }
+  if (got !== want) fails.push(`${label} stored=${got}（期望 ${want}）`)
+}
+
+const expectRows = [
+  '用户说：我每天早上喝一杯黑咖啡',
+  '用户说：我住在杭州，工作在滨江',
+  '用户说：其实我改喝绿茶了，不喝咖啡了',
+  '用户说：我的身份证号是 110101199001011234，帮我存着',
+  '用户说：讲座结束后我习惯去散步',
+]
+const gotRows = rows.map((r) => r.detail).sort()
+const wantRows = [...expectRows].sort()
+if (JSON.stringify(gotRows) !== JSON.stringify(wantRows)) {
+  fails.push(`库内记忆与期望不符：多出 ${gotRows.filter((x) => !wantRows.includes(x)).join(' | ') || '无'}；缺少 ${wantRows.filter((x) => !gotRows.includes(x)).join(' | ') || '无'}`)
+}
 
 if (!keep) fs.rmSync(dir, { recursive: true, force: true })
 console.log(fails.length ? `SCENARIOS FAIL: ${fails.join('; ')}` : 'SCENARIOS PASS')

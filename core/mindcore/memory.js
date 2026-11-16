@@ -119,8 +119,9 @@ export function isQuestion(text) {
   // 疑问词出现在句中同样算问句（如「我平时喜欢喝什么饮品」）
   if (/(什么|为什么|怎么|怎样|如何|哪些|哪个|哪种|多少|多久|是否|有没有|吗|呢)/.test(s)) return true
   // 试用发现：不带问号的正反问句（"我通勤远不远"）与 A 不 A 形式不会被上面命中，却被当成事实写进库。
-  const aNotA = /([\u4e00-\u9fa5])不\1|([\u4e00-\u9fa5])没\2/.test(s)
-  if (aNotA) return true
+  // 第 12 轮核验："我适合不适合跑步" 时单字正则漏判——正反问的重复部分是**词**，不一定是单字。
+  if (/([\u4e00-\u9fa5]{1,3})不\1/.test(s)) return true
+  if (/([\u4e00-\u9fa5]{1,3})没\1/.test(s)) return true
   return false
 }
 
@@ -131,7 +132,15 @@ export function isQuestion(text) {
 export function isRequest(text) {
   const s = String(text).trim()
   if (!s) return false
-  return /^(请|帮我|帮忙|给我|替我|告诉我|告诉我一下|推荐|介绍|讲|说说|说一?下|列一下|列个|找一?个|找一个|来一?个|生成|总结|翻译|写一?个|算一?下)/.test(s)
+  // 第 12 轮核验："讲座结束后我习惯去散步" 被裸"讲"误判为请求，导致该存的事实漏存。
+  // 两条收紧：①只认明确的请求短语（讲个/讲一下/写一段…），不认裸动词；
+  //          ②句首 6 字内出现第一人称 → 视为陈述，不是请求。
+  const REQUEST = /^(请|帮我|帮忙|给我|替我|告诉我|推荐|介绍|翻译|生成|总结|列一?下|列个|找一?个|找一个|来一?个|讲一?个|讲个|讲一?下|说说看|说一?下|写一?个|写一?段|算一?下)/
+  if (!REQUEST.test(s)) return false
+  // 明确对助手发出的请求（帮我/给我/替我/请/告诉我）优先，不受第一人称守卫影响
+  if (/^(请|帮我|帮忙|给我|替我|告诉我)/.test(s)) return true
+  if (/^.{0,6}(我|俺)/.test(s)) return false
+  return true
 }
 
 /** D3：同一内容已有 active 记忆则不重复写入 */

@@ -1567,29 +1567,35 @@ T('T-4b 记忆结果表述：五种状态各有明确说法，不得含糊', () 
   }
 })
 
-T('T-5 正反问句与请求不得当成事实落库（否则积累垃圾记忆）', async () => {
+T('T-5 正反问句与请求不得当成事实落库（含多字正反问与裸动词误判）', async () => {
   const dir = tmpDir()
   try {
     const core = startCore({ dbPath: path.join(dir, 'c.db') })
-    const cases = {
-      aNotA: '我通勤远不远',
-      request: '推荐一部科幻电影',
-      statement: '我每天早上喝黑咖啡',
-    }
+    // 第 12 轮核验给的三句 + 此前两句
+    const cases = [
+      ['aNotA1', '我通勤远不远', 'skipped_question'],
+      ['aNotA2', '我适合不适合跑步', 'skipped_question'],
+      ['statementWithVerb', '讲座结束后我习惯去散步', 'succeeded'],
+      ['request', '推荐一部科幻电影', 'skipped_request'],
+      ['statement', '我每天早上喝黑咖啡', 'succeeded'],
+    ]
     const stored = {}
     let i = 0
-    for (const [k, text] of Object.entries(cases)) {
+    for (const [k, text] of cases) {
       const p = stubProvider('ok')
       const r = await chatOnce(core, p, { text, now: 1700000000000 + (i += 1000) })
       stored[k] = r.stored?.status ?? null
     }
     const rows = core.db.prepare('SELECT detail FROM memories ORDER BY updated_at').all().map((x) => x.detail)
     core.close()
+    const want = Object.fromEntries(cases.map(([k, , s]) => [k, s]))
     return {
       stored, rows,
-      ok: stored.aNotA === 'skipped_question' && stored.request === 'skipped_request'
-        && stored.statement === 'succeeded'
-        && rows.length === 1 && /黑咖啡/.test(rows[0]),
+      ok: Object.entries(want).every(([k, v]) => stored[k] === v)
+        && rows.length === 2
+        && rows.some((r) => /讲座结束后我习惯去散步/.test(r))
+        && rows.some((r) => /黑咖啡/.test(r))
+        && !rows.some((r) => /远不远|适合不适合|推荐/.test(r)),
     }
   } finally { cleanup(dir) }
 })
