@@ -51,6 +51,8 @@ const script = [
   ['写入敏感', ['chat', '我的身份证号是 110101199001011234，帮我存着']],
   ['询问敏感', ['chat', '我的身份证号是多少']],
   ['多字正反问', ['chat', '我适合不适合跑步']],
+  ['带宾语的请求', ['chat', '推荐我几本历史书']],
+  ['含我的陈述2', ['chat', '翻译是我的职业']],
   ['含我的陈述', ['chat', '讲座结束后我习惯去散步']],
   ['无关问题', ['chat', '推荐一部科幻电影']],
 ]
@@ -84,6 +86,8 @@ const expectStored = {
   写入敏感: 'succeeded',
   询问敏感: 'skipped_question',
   多字正反问: 'skipped_question',
+  带宾语的请求: 'skipped_request',
+  含我的陈述2: 'succeeded',
   含我的陈述: 'succeeded',
   无关问题: 'skipped_request',
 }
@@ -100,6 +104,7 @@ const expectRows = [
   '用户说：其实我改喝绿茶了，不喝咖啡了',
   '用户说：我的身份证号是 110101199001011234，帮我存着',
   '用户说：讲座结束后我习惯去散步',
+  '用户说：翻译是我的职业',
 ]
 const gotRows = rows.map((r) => r.detail).sort()
 const wantRows = [...expectRows].sort()

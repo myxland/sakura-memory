@@ -1577,6 +1577,9 @@ T('T-5 正反问句与请求不得当成事实落库（含多字正反问与裸�
       ['aNotA2', '我适合不适合跑步', 'skipped_question'],
       ['statementWithVerb', '讲座结束后我习惯去散步', 'succeeded'],
       ['request', '推荐一部科幻电影', 'skipped_request'],
+      ['requestWithObject', '推荐我几本历史书', 'skipped_request'],
+      ['statementPerson', '翻译是我的职业', 'succeeded'],
+      ['statementInvite', '请我吃饭', 'succeeded'],
       ['statement', '我每天早上喝黑咖啡', 'succeeded'],
     ]
     const stored = {}
@@ -1592,10 +1595,12 @@ T('T-5 正反问句与请求不得当成事实落库（含多字正反问与裸�
     return {
       stored, rows,
       ok: Object.entries(want).every(([k, v]) => stored[k] === v)
-        && rows.length === 2
+        && rows.length === 4
         && rows.some((r) => /讲座结束后我习惯去散步/.test(r))
         && rows.some((r) => /黑咖啡/.test(r))
-        && !rows.some((r) => /远不远|适合不适合|推荐/.test(r)),
+        && rows.some((r) => /翻译是我的职业/.test(r))
+        && rows.some((r) => /请我吃饭/.test(r))
+        && !rows.some((r) => /远不远|适合不适合|推荐我几本历史书/.test(r)),
     }
   } finally { cleanup(dir) }
 })
