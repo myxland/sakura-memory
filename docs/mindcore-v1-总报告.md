@@ -54,10 +54,10 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 | `node test/mindcore/s9-runtime.test.mjs` | 合计 9：PASS 9 / FAIL 0 | 0 |
 | `node test/mindcore/s10-provider-memory.test.mjs` | 合计 11：PASS 11 / FAIL 0 | 0 |
 | `node test/mindcore/s11-cli.test.mjs` | 合计 8：PASS 8 / FAIL 0 | 0 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 合计 68：PASS 68 / FAIL 0 | 0 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 合计 71：PASS 71 / FAIL 0 | 0 |
 | `node scripts/system-test.mjs` | 系统测试合计 8：通过 8 / 未通过 0（连跑 3 次一致） | 0 |
 | `node scripts/judge-mutation.mjs` | 全部变异被对应判据捕获（27 个变异 + 1 基线，无截断） | 0 |
-| `node test/run-all.mjs` | 仓库根 **5837** 通过 / 6 失败 / 5 未统计（同 SHA 克隆因 `models/` 未跟踪少 2，审批方实测 5831 即此情形） | **1** |
+| `node test/run-all.mjs` | 仓库根 **5840** 通过 / 6 失败 / 5 未统计（同 SHA 克隆因 `models/` 未跟踪少 2；带未跟踪审计目录时 `batch5-assembly` 会额外失败） | **1** |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** |
 | `node scripts/agent-guard.mjs` | PASS（无改动文件） | 0 |
 
@@ -145,7 +145,7 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 
 | 类别 | 内容 | 数量 |
 |---|---|---|
-| ① 标准计数（有统一 `合计` 结果行） | `run-all` 汇总 | 通过 **5837** / 失败 **6** |
+| ① 标准计数（有统一 `合计` 结果行） | `run-all` 汇总（干净工作树） | 通过 **5840** / 失败 **6** |
 | ② 无标准结果行的套件（只有逐条 ✗/✓） | `cross-rule-K1K7` ✗22 ✓0；`cross-rule-X1X8` ✗32 ✓2；`cross-rule-X9X12` ✗55 ✓2（三者 exit 1） | **✗ 合计 109** |
 | ③ 未统计 | `batch9-locks`（exit 0 无结果行）、`mutation-check`（>180s 超时） | **2 个套件** |
 

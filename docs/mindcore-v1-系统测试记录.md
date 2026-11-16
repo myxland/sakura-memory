@@ -1,7 +1,7 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：本地 OpenAI 兼容桩
-**执行时间**：2026-11-16T05:40:01.207Z
+**执行时间**：2026-11-16T05:48:01.822Z
 
 **结果**：8 / 8 通过
 
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-526c300c-d2e9-4a72-809d-fda77770414f\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-16T05:39:59.713Z\",\"hit"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-52eb544c-bc1a-49fb-84c9-82ea1faf033d\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-16T05:48:00.578Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 
@@ -37,11 +37,11 @@
 
 ## S5 并发启动（全新库触发并发迁移）：无无法解释的失败，库完好且迁移到 v1 → 通过
 
-- `succeeded` = `5`
-- `domainCoded` = `0`
+- `succeeded` = `4`
+- `domainCoded` = `1`
 - `rawBusyCode` = `0`
 - `unexplained` = `[]`
-- `codes` = `[0,0,0,0,0]`
+- `codes` = `[0,0,0,1,0]`
 - `integrity` = `"ok"`
 - `identities` = `1`
 - `version` = `1`
