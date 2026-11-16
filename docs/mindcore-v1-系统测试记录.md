@@ -1,7 +1,7 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：本地 OpenAI 兼容桩
-**执行时间**：2026-11-16T05:48:01.822Z
+**执行时间**：2026-11-16T07:17:21.506Z
 
 **结果**：8 / 8 通过
 
@@ -28,7 +28,7 @@
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-52eb544c-bc1a-49fb-84c9-82ea1faf033d\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-16T05:48:00.578Z\",\"hit"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-9aa43907-e2ce-46be-9c58-df586ec39feb\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-16T07:17:20.237Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 
@@ -41,7 +41,7 @@
 - `domainCoded` = `1`
 - `rawBusyCode` = `0`
 - `unexplained` = `[]`
-- `codes` = `[0,0,0,1,0]`
+- `codes` = `[0,0,1,0,0]`
 - `integrity` = `"ok"`
 - `identities` = `1`
 - `version` = `1`
