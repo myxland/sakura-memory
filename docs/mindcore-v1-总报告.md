@@ -146,10 +146,18 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 | 类别 | 内容 | 数量 |
 |---|---|---|
 | ① 标准计数（有统一 `合计` 结果行） | `run-all` 汇总（干净工作树） | 通过 **5840** / 失败 **6** |
-| ② 无标准结果行的套件（只有逐条 ✗/✓） | `cross-rule-K1K7` ✗22 ✓0；`cross-rule-X1X8` ✗32 ✓2；`cross-rule-X9X12` ✗55 ✓2（三者 exit 1） | **✗ 合计 109** |
+| ② 无标准结果行的套件 | `cross-rule-K1K7`：`assertions_failed: 20`（另有 2 条非断言 ✗ 标记，含"夹具 sha256 已变"）<br>`cross-rule-X1X8`：`assertions_failed: 32`<br>`cross-rule-X9X12`：`assertions_failed: 55`<br>三者 exit 均为 1 | **断言失败合计 107**（若按 ✗ 行计为 109） |
 | ③ 未统计 | `batch9-locks`（exit 0 无结果行）、`mutation-check`（>180s 超时） | **2 个套件** |
 
-因此准确表述是：**标准计数 6 条失败 + 无结果行套件 109 条失败标记 + 2 个套件未统计**，而不是"全量只有 6 条失败"。
+因此准确表述是：**标准计数 6 条失败 + 无结果行套件 107 条断言失败（✗ 行 109）+ 2 个套件未统计**，而不是"全量只有 6 条失败"。
+
+复跑命令（逐套件，可直接核对上面三个数字）：
+
+```powershell
+node test\independent\cross-rule-K1K7.test.mjs 2>&1 | Select-String "assertions_failed"
+node test\independent\cross-rule-X1X8.test.mjs  2>&1 | Select-String "assertions_failed"
+node test\independent\cross-rule-X9X12.test.mjs 2>&1 | Select-String "assertions_failed"
+```
 三类均为本批改动之前就存在的基线；但按审批意见，本报告从此按三类分列，不再用单一数字概括。
 
 ### 关于审批方"本地 HEAD = 7e6dad9"的说明
