@@ -2,7 +2,7 @@
 /** S5 专项测试：进程锁（并发/过期/接管/PID/实例标识/CAS/释放/恢复 pending）与身份持久化 */
 import fs from 'node:fs'
 import { openDatabase } from '../../core/mindcore/dal.js'
-import { acquire, heartbeat, release, takeoverIfExpired, resumePending, inspectLock, DEFAULT_TTL_MS } from '../../core/mindcore/lock.js'
+import { acquire, heartbeat, release, takeoverIfExpired, resumePending, inspectLock, DEFAULT_TTL_MS, LOCK_KEY } from '../../core/mindcore/lock.js'
 import { ensureIdentity, getIdentity, assertIdentity } from '../../core/mindcore/identity.js'
 
 const SCHEMA = fs.readFileSync('core/schema.sql', 'utf8')
@@ -46,7 +46,7 @@ T('S5-5 PID 复用/实例标识不可验证 → 拒绝接管', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 111, now: at(0) })
   // PID 不存在（isPidAlive false）但持有者记录不可解析
-  db.prepare('UPDATE state_kv SET v = ? WHERE k = ?').run('not-json', 'mc:lock:writer')
+  db.prepare('UPDATE state_kv SET v = ? WHERE k = ?').run('not-json', LOCK_KEY)
   const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(5000), isPidAlive: () => false })
   return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'unverifiable_instance' }
 })

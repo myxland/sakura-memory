@@ -2,7 +2,7 @@
 /** S7 复核回归：F-01…F-05 */
 import fs from 'node:fs'
 import { openDatabase, withTx, DalError } from '../../core/mindcore/dal.js'
-import { acquire, takeoverIfExpired } from '../../core/mindcore/lock.js'
+import { acquire, takeoverIfExpired, LOCK_KEY } from '../../core/mindcore/lock.js'
 import { beginOperation, completeOperation, runIdempotent, inspect, recoverPending } from '../../core/mindcore/idempotency.js'
 import * as auditMod from '../../core/mindcore/audit.js'
 import idemDefault from '../../core/mindcore/idempotency.js'
@@ -63,14 +63,14 @@ T('F-02a acquire 遇到过期锁也拒绝（只能走 takeover）', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 111, now: at(0) })
   const r = acquire(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(5000) })
-  const holder = db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer')
+  const holder = db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY)
   return { acquired: r.acquired, reason: r.reason, holderIsA: JSON.parse(holder.v).instanceId === 'A',
     ok: r.acquired === false && r.reason === 'expired_requires_takeover' && JSON.parse(holder.v).instanceId === 'A' }
 })
 
 T('F-02b acquire 遇到损坏记录也拒绝', () => {
   const db = mk()
-  db.prepare('INSERT INTO state_kv (k,v,updated_at) VALUES (?,?,?)').run('mc:lock:writer', 'not-json', 't')
+  db.prepare('INSERT INTO state_kv (k,v,updated_at) VALUES (?,?,?)').run(LOCK_KEY, 'not-json', 't')
   const r = acquire(db, { instanceId: 'B', pid: 222, now: at(0) })
   return { acquired: r.acquired, reason: r.reason, ok: r.acquired === false && r.reason === 'corrupt_holder_requires_takeover' }
 })
@@ -79,7 +79,7 @@ T('F-02c takeover 未提供活性探测 → liveness_unverifiable', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 111, now: at(0) })
   const r = takeoverIfExpired(db, { instanceId: 'B', pid: 222, ttlMs: 1000, now: at(5000) })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v)
   return { acquired: r.acquired, reason: r.reason, holderIsA: holder.instanceId === 'A',
     ok: r.acquired === false && r.reason === 'liveness_unverifiable' && holder.instanceId === 'A' }
 })
@@ -111,7 +111,7 @@ T('F-02d 活性未知（undefined）→ 拒绝接管，持有者不变', () => {
   const db = mk()
   acquire(db, { instanceId: 'old', pid: 123, now: at(0), hostBootId: 'boot-a', bootedAt: 'b-a', schemaVersion: 'v1' })
   const r = takeoverIfExpired(db, { instanceId: 'new', pid: 456, ttlMs: 1, now: at(20000), isPidAlive: () => undefined })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v)
   return { acquired: r.acquired, reason: r.reason, holderIsOld: holder.instanceId === 'old',
     ok: r.acquired === false && r.reason === 'liveness_unknown' && holder.instanceId === 'old' }
 })
@@ -121,7 +121,7 @@ T('F-02e 接管后保留锁元数据（hostBootId/bootedAt/schemaVersion/tookOve
   acquire(db, { instanceId: 'old', pid: 123, now: at(0) })
   takeoverIfExpired(db, { instanceId: 'new', pid: 456, ttlMs: 1, now: at(20000), isPidAlive: () => false,
     hostBootId: 'boot-b', bootedAt: 'b-b', schemaVersion: 'v2' })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v)
   return { id: holder.instanceId, boot: holder.hostBootId, schema: holder.schemaVersion, from: holder.tookOverFrom,
     ok: holder.instanceId === 'new' && holder.hostBootId === 'boot-b' && holder.schemaVersion === 'v2' && holder.tookOverFrom === 'old' }
 })
@@ -191,7 +191,7 @@ T('F-03 两阶段：成功时业务+审计+succeeded 同事务；业务失败时
 T('D-1 空锁路径保留 boot 元数据 → 真重启可走 boot_id_changed', () => {
   const db = mk()
   acquire(db, { instanceId: 'A', pid: 7, now: at(0), hostBootId: 'boot-A' })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v)
   const r = takeoverIfExpired(db, { instanceId: 'B', pid: 9, ttlMs: 1000, now: at(20000), hostBootId: 'boot-B', isPidAlive: () => true })
   return { bootKept: holder.hostBootId, reason: r.reason, ok: holder.hostBootId === 'boot-A' && r.acquired === true && r.reason === 'boot_id_changed' }
 })
@@ -239,7 +239,7 @@ T('D-5 ttlMs 非有限正数 → E_LOCK_TTL（不抢活锁）', () => {
   const codes = [-1, 0, NaN].map((ttl) => {
     try { takeoverIfExpired(db, { instanceId: 'B', pid: 9, ttlMs: ttl, now: at(10), isPidAlive: () => false }); return 'acquired' } catch (e) { return e.code }
   })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v).instanceId
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v).instanceId
   return { codes, holder, ok: codes.every((c) => c === 'E_LOCK_TTL') && holder === 'A' }
 })
 
@@ -266,7 +266,7 @@ T('N-6a D-1 判别式：takeoverIfExpired 的空锁分支必须写入 boot 元�
   const db = mk()
   // 不调用 acquire：直接走 takeoverIfExpired 的 !cur 分支（V-8 指出该分支从未被执行）
   const r = takeoverIfExpired(db, { instanceId: 'A', pid: 7, ttlMs: 1000, now: at(0), hostBootId: 'boot-A', isPidAlive: () => false })
-  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get('mc:lock:writer').v)
+  const holder = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k = ?').get(LOCK_KEY).v)
   return { acquired: r.acquired, boot: holder.hostBootId, ok: r.acquired === true && holder.hostBootId === 'boot-A' }
 })
 

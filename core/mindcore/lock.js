@@ -10,8 +10,11 @@
  */
 import { withTx } from './dal.js'
 
-export const LOCK_KEY = 'mc:lock:writer'
+// P1-04：与 v4.2 设计一致（原为 'mc:lock:writer'）
+export const LOCK_KEY = 'core:writer_lock'
+// P1-04：TTL = 3 × 心跳周期（5s × 3）
 export const DEFAULT_TTL_MS = 15000
+export const HEARTBEAT_INTERVAL_MS = 5000
 
 export class LockError extends Error {
   constructor(code, message, extra = {}) {

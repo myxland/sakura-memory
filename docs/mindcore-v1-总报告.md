@@ -8,9 +8,13 @@
 
 ## 0. 一句话结论
 
-Mind Core 首版**功能上已交付并可运行**（Mind Core 相关 11 个套件全绿、系统测试 8/8、敏感信息不出网），
-但**没有通过独立核验**：19 轮核验全部有新发现，最后一轮判不通过，其修复未经复核。
-因此本报告是**交付说明**，不是验收结论。
+Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全绿、系统测试 8/8），
+但**没有通过独立核验**：19 轮核验全部有新发现；独立审批报告（对 `5ed70f3`）**不批准作为设计合规验收版本**，判定为"离线功能候选版"。
+
+该审批报告点名的 **4 项 P1 已在本轮修复并逐项补了承重判据**（见 §3.5），其中"敏感信息不出网"的原表述确实与源码数据流不符（用户本轮输入未过治理），已按 §3.5 的 P1-01 修正——**这是原报告里最严重的一处失真**。
+
+修复后 Mind Core 套件与系统测试仍全绿，全量测试仍为 6 条既有失败。
+本报告是**交付说明 + 待核验清单**，不是验收结论。
 
 ---
 
@@ -50,10 +54,10 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 相关 11 个套�
 | `node test/mindcore/s9-runtime.test.mjs` | 合计 9：PASS 9 / FAIL 0 | 0 |
 | `node test/mindcore/s10-provider-memory.test.mjs` | 合计 11：PASS 11 / FAIL 0 | 0 |
 | `node test/mindcore/s11-cli.test.mjs` | 合计 8：PASS 8 / FAIL 0 | 0 |
-| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 合计 64：PASS 64 / FAIL 0 | 0 |
+| `node test/mindcore/s12-v1-review-regressions.test.mjs` | 合计 68：PASS 68 / FAIL 0 | 0 |
 | `node scripts/system-test.mjs` | 系统测试合计 8：通过 8 / 未通过 0（连跑 3 次一致） | 0 |
-| `node scripts/judge-mutation.mjs` | 全部变异被对应判据捕获（27 个变异 + 1 基线，无截断，270s） | 0 |
-| `node test/run-all.mjs` | 5833 通过 / 6 失败 / 5 未统计 | **1** |
+| `node scripts/judge-mutation.mjs` | 全部变异被对应判据捕获（27 个变异 + 1 基线，无截断） | 0 |
+| `node test/run-all.mjs` | 仓库根 **5837** 通过 / 6 失败 / 5 未统计（同 SHA 克隆因 `models/` 未跟踪少 2，审批方实测 5831 即此情形） | **1** |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** |
 | `node scripts/agent-guard.mjs` | PASS（无改动文件） | 0 |
 
@@ -102,6 +106,30 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 相关 11 个套�
 
 核验口径是"删掉它必须让判据变红，否则删掉或写进已知限制"。这条抓出了真问题，但也造成拉锯：
 有些机制**本质不可观测**（例如"重复定义守卫对 `state_kv` 是冗余防御"，因为 validator 会兜底），只能写进文档，而每轮核验都可能把它重新算作条目。
+
+---
+
+## 3.5 独立审批报告点名的 4 项 P1（已修，均带承重判据）
+
+| 编号 | 问题 | 修法 | 判据与实测（s12） |
+|---|---|---|---|
+| **P1-01** | 用户**本轮输入**在治理前直接发给 Provider（先 `buildMessages` 后 `governCandidate`） | 发送前先判 `egressOf(detectSensitivity(text))`：`block` 档抛 `E_EGRESS_BLOCKED` 不外发；`redact` 档先用 `redactText` 遮盖 | 手机号样本进 prompt 时**不含原文**（`leaked=false`）；凭证样本整轮被阻断（`E_EGRESS_BLOCKED`） |
+| **P1-02** | 审计哈希只覆盖 `prev_hash/action/at/detail`，改 `actor`/`target_type`/`target_id` 仍 `ok:true` | 新增 `selfHashV3` 把三列元数据纳入；`append` 用 v3；`verify` 先验 v3，仅当该行元数据**全为 NULL** 时才回退 v2/v1 | 带元数据行 `ok=true`；改 `actor` → `self_hash_mismatch`；改 `target_id` → `self_hash_mismatch` |
+| **P1-03** | 锁实例 ID 复用持久身份 ID，重启后不变 | 每次 `startCore` 用 `randomUUID()` 生成运行实例 ID，返回对象新增 `mindId` 保留持久身份 | 两次启动 `instanceId` 不同、`mindId` 相同、二者互不相等 |
+| **P1-04** | 锁 key 为 `mc:lock:writer`（设计 `core:writer_lock`）；TTL 与心跳无显式关系；无自动心跳 | `LOCK_KEY = 'core:writer_lock'`；新增 `HEARTBEAT_INTERVAL_MS = 5000`，TTL = 3×心跳；`startCore` 自动每 5s 心跳（`unref`，`close()` 清理），新增 `heartbeatInfo()` | `lockKey=core:writer_lock`、`ttl=15000=3×5000`、锁行存在、`auto=true` |
+
+**连带改动**：`s7-review-regressions`、`s5-lock-identity` 里共 10 处硬编码旧 key 已改为引用 `LOCK_KEY` 常量；`D-1` 判据因 P1-01 行为变化（凭证被阻断）同步调整，仍断言"无 allow 行、无原文泄漏"，并新增"必须至少阻断一条"。
+
+## 3.6 对审批报告"报告本身问题"的回应
+
+| 审批意见 | 处理 |
+|---|---|
+| ①"敏感信息不出网"与源码数据流不符 | **属实，已修**（P1-01）。原表述只覆盖记忆写入与检索，未覆盖本轮输入 |
+| ② `5833` 与实测 `5831` 不符 | **口径问题**：5833 是仓库根（`models/` 存在），同 SHA 克隆缺 `models/` 时少 2 条（`batch5-assembly` 一块 skip）。§2.2 已标注两个环境；P1 修复后重测仓库根为 **5837** |
+| ③"工作树干净"但副本有 `M docs/…系统测试记录.md` | **属实**：`system-test` 每次运行重写该文件（时间戳/随机 memoryId），已随提交一并入库；每轮跑完需重新提交或接受该差异 |
+| ④ 最后一轮修复"已完成"却又"未经核验" | **已在 §4.1 并列**：修复已做（有判据）、核验未做（无外部复核），不混为一谈 |
+| ⑤ 历史提交的真实 Provider 调用不能证明当前 SHA | **接受**：当前 SHA 只有桩模式证据；真实厂商调用属 §4.3 未验证项 |
+
 
 ---
 

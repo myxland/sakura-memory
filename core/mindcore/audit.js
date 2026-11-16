@@ -41,6 +41,14 @@ export function selfHashV2(prevHash, action, at, detail) {
   return sha256(`${prevHash}\n${action}\n${at}\n${detail}`)
 }
 
+/** P1-02：v3 哈希把 target_type/target_id/actor 一并纳入，元数据被改即校验失败 */
+export function selfHashV3(prevHash, action, at, detail, targetType, targetId, actor) {
+  return sha256([
+    prevHash, action, at, detail,
+    targetType ?? '', targetId ?? '', actor ?? '',
+  ].join('\n'))
+}
+
 /** 行分类：chain / legacy / null / unparsable / invalid-marker */
 export function classify(detail) {
   if (detail === null || detail === undefined) return { kind: 'null' }
@@ -91,7 +99,8 @@ export function append(db, { action, payload = '', at, targetType = null, target
     throw err
   }
   const when = at ?? new Date(0).toISOString()
-  const hash = selfHashV2(prevHash, action, when, detail)
+  // P1-02：元数据（target_type/target_id/actor）纳入哈希，改元数据即校验失败
+  const hash = selfHashV3(prevHash, action, when, detail, targetType, targetId, actor)
   const info = c.run(
     `INSERT INTO audit_logs (at, action, target_type, target_id, actor, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?,?)`,
     when, action, targetType, targetId, actor, detail, prevHash, hash,
@@ -103,7 +112,7 @@ export function append(db, { action, payload = '', at, targetType = null, target
  * 校验整条链。返回唯一 reason（若有）、断点、分叉标志与四桶统计。
  */
 export function verify(db) {
-  const rows = conn(db).all(`SELECT id, at, action, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`)
+  const rows = conn(db).all(`SELECT id, at, action, target_type, target_id, actor, detail, prev_hash, hash FROM audit_logs ORDER BY rowid ASC`)
   const buckets = { legacyRecordCount: 0, unparsableCount: 0, nullDetailCount: 0, invalidMarkerCount: 0 }
   const chain = []
   for (const r of rows) {
@@ -147,12 +156,18 @@ export function verify(db) {
     if (!prev && cur.prev_hash !== GENESIS_HASH) {
       return { ok: false, reason: 'prev_hash_mismatch', brokenAt: cur.id, duplicate, buckets }
     }
-    // 5 self_hash_mismatch：自身哈希不符（v2 含 at；旧行回退 v1 并计入 v1HashCount）
+    // 5 self_hash_mismatch：自身哈希不符（v3 含元数据；v2 含 at；旧行回退 v1）
+    // P1-02：v3 优先——把 target_type/target_id/actor 纳入后，改这三列即 self_hash_mismatch。
+    // 回退只在"该行元数据全为 NULL"时允许（历史行本来就没有元数据），否则视为被篡改。
+    const v3 = selfHashV3(cur.prev_hash, cur.action, cur.at, cur.detail, cur.target_type, cur.target_id, cur.actor)
     const v2 = selfHashV2(cur.prev_hash, cur.action, cur.at, cur.detail)
     const v1 = selfHash(cur.prev_hash, cur.action, cur.detail)
-    if (cur.hash === v2) {
+    const noMeta = (cur.target_type ?? null) === null && (cur.target_id ?? null) === null && (cur.actor ?? null) === null
+    if (cur.hash === v3) {
       // 新格式，无需回退
-    } else if (cur.hash === v1) {
+    } else if (noMeta && cur.hash === v2) {
+      buckets.v2HashCount = (buckets.v2HashCount ?? 0) + 1
+    } else if (noMeta && cur.hash === v1) {
       buckets.v1HashCount = (buckets.v1HashCount ?? 0) + 1
     } else {
       return { ok: false, reason: 'self_hash_mismatch', brokenAt: cur.id, duplicate, buckets }

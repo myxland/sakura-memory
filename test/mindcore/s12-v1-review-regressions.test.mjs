@@ -267,8 +267,13 @@ T('D-1 敏感度检测必须覆盖多种形态（不得有任何一条以 normal
   const core = startCore({ dbPath })
   try {
     const p = stubProvider('ok')
+    let blocked = 0
     for (const [i, s] of samples.entries()) {
-      await chatOnce(core, p, { text: s, now: 1700000000000 + i })
+      try { await chatOnce(core, p, { text: s, now: 1700000000000 + i }) } catch (e) {
+        // P1-01：确认/拒绝档（如 API key）整轮外发被阻断，这比发出去更安全
+        if (String(e.message).includes('E_EGRESS_BLOCKED')) blocked += 1
+        else throw e
+      }
     }
     const rows = core.db.prepare('SELECT detail, sensitivity, cloud_policy FROM memories').all()
     const leaks = rows.filter((r) => r.cloud_policy === 'allow').map((r) => r.detail.slice(0, 24))
@@ -277,8 +282,8 @@ T('D-1 敏感度检测必须覆盖多种形态（不得有任何一条以 normal
     await chatOnce(core, p2, { text: '我刚才说了什么', now: 1700000009999 })
     const system = p2.calls[0][0].content
     const leaked = samples.filter((s) => system.includes(s.slice(0, 8)))
-    return { allowRows: leaks, systemLeaked: leaked,
-      ok: leaks.length === 0 && leaked.length === 0 }
+    return { allowRows: leaks, systemLeaked: leaked, blocked,
+      ok: leaks.length === 0 && leaked.length === 0 && blocked > 0 }
   } finally { core.close(); cleanup(dir) }
 })
 
@@ -410,7 +415,7 @@ T('F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid
   const dbPath = path.join(dir, 'c.db')
   try {
     const core = startCore({ dbPath })
-    const row = core.db.prepare("SELECT v FROM state_kv WHERE k='mc:lock:writer'").get()
+    const row = core.db.prepare('SELECT v FROM state_kv WHERE k=?').get(lockMod.LOCK_KEY)
     const v = row ? JSON.parse(row.v) : null
     core.close()
     return { keys: v ? Object.keys(v).sort() : null,
@@ -1277,6 +1282,80 @@ T('M-15 必备表上的未授权 ALTER TABLE 必须被拒（否则绕过单一�
     return {
       out, baseline,
       ok: Object.values(out).every((r) => r.code !== 'ok' && r.injected === false) && baseline === 'ok',
+    }
+  } finally { cleanup(dir) }
+})
+
+T('P1-01 本轮用户输入必须先脱敏再出网（含敏感内容时不得原文发送）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const p = stubProvider('收到')
+    await chatOnce(core, p, { text: '我的手机号是 13800138000，帮我记一下', operationId: 'p1-01' })
+    const sent = p.calls[0][0].content
+    const leaked = sent.includes('13800138000')
+    // 确认/拒绝档：整轮外发必须被阻断
+    let blockedCode = null
+    try {
+      await chatOnce(core, stubProvider(), { text: '我的银行卡号 6222020200112233445，密码是 123456', operationId: 'p1-01b' })
+    } catch (e) { blockedCode = String(e.message).includes('E_EGRESS_BLOCKED') ? 'E_EGRESS_BLOCKED' : (e.code ?? 'other') }
+    core.close()
+    return { leaked, sentTail: sent.slice(-30), blockedCode, ok: leaked === false && blockedCode === 'E_EGRESS_BLOCKED' }
+  } finally { cleanup(dir) }
+})
+
+T('P1-02 审计元数据必须进哈希：改 actor / target_id 后校验必须失败', () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const row = audit.append(core.db, {
+      action: 'p1-02', payload: 'x', at: '2026-01-01T00:00:00Z', targetType: 'memory', targetId: 'm-1', actor: 'mindcore',
+    })
+    const before = audit.verify(core.db)
+    core.db.prepare("UPDATE audit_logs SET actor='attacker' WHERE id=?").run(row.id)
+    const actorTampered = audit.verify(core.db)
+    core.db.prepare("UPDATE audit_logs SET actor='mindcore' WHERE id=?").run(row.id)
+    core.db.prepare("UPDATE audit_logs SET target_id='m-2' WHERE id=?").run(row.id)
+    const targetTampered = audit.verify(core.db)
+    core.close()
+    return {
+      before: before.ok, actor: actorTampered.reason, target: targetTampered.reason,
+      ok: before.ok === true && actorTampered.ok === false && targetTampered.ok === false,
+    }
+  } finally { cleanup(dir) }
+})
+
+T('P1-03 每次启动的运行实例 ID 必须不同，且与持久 Mind 身份分离', () => {
+  const dir = tmpDir()
+  try {
+    const dbPath = path.join(dir, 'c.db')
+    const a = startCore({ dbPath })
+    const idA = a.instanceId
+    const mindA = a.mindId
+    a.close()
+    const b = startCore({ dbPath })
+    const idB = b.instanceId
+    const mindB = b.mindId
+    b.close()
+    return {
+      idA: idA.slice(0, 8), idB: idB.slice(0, 8),
+      ok: idA !== idB && mindA === mindB && idA !== mindA,
+    }
+  } finally { cleanup(dir) }
+})
+
+T('P1-04 锁 key / TTL / 心跳周期必须与设计一致，且运行时自动心跳', () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const row = core.db.prepare('SELECT k FROM state_kv WHERE k = ?').get(lockMod.LOCK_KEY)
+    const info = core.heartbeatInfo()
+    core.close()
+    return {
+      lockKey: lockMod.LOCK_KEY, ttl: lockMod.DEFAULT_TTL_MS, hb: lockMod.HEARTBEAT_INTERVAL_MS,
+      lockRowPresent: Boolean(row), auto: info.auto,
+      ok: lockMod.LOCK_KEY === 'core:writer_lock' && lockMod.DEFAULT_TTL_MS === 3 * lockMod.HEARTBEAT_INTERVAL_MS
+        && Boolean(row) && info.auto === true,
     }
   } finally { cleanup(dir) }
 })

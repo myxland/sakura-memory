@@ -1,7 +1,7 @@
 # Mind Core 首版 · 系统级测试记录
 
 **模式**：本地 OpenAI 兼容桩
-**执行时间**：2026-11-14T16:26:01.422Z
+**执行时间**：2026-11-16T00:30:16.378Z
 
 **结果**：8 / 8 通过
 
@@ -23,12 +23,12 @@
 
 ## S3 敏感信息：凭据类不落库/不外泄；住址片段被遮盖而事实保留 → 通过
 
-- `credentialChatExit` = `0`
+- `credentialChatExit` = `1`
 - `addressChatExit` = `0`
 - `recallHasSecret` = `false`
 - `recallHasRedacted` = `true`
 - `recallKeepsFact` = `true`
-- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-c4947761-4fd7-4f3f-9b4c-1c580c0c60d6\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-14T16:25:59.994Z\",\"hit"`
+- `recallSnippet` = `"recall {\"query\":\"普洱\",\"hits\":[{\"id\":\"mem-0b7dbee0-a832-454f-a25d-1e7a4f7b55f3\",\"gist\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"detail\":\"用户说：我［已脱敏］，喜欢喝普洱\",\"sensitivity\":\"personal\",\"updatedAt\":\"2026-11-16T00:30:15.115Z\",\"hit"`
 
 ## S4 失败恢复：逾期 pending 在取得锁后被判 failed(crash_recovery) → 通过
 

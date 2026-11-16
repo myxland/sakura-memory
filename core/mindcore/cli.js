@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, egressOf } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -36,7 +36,14 @@ export async function chatOnce(core, provider, options = {}) {
     retrievalError = e.code ?? 'E_MEMORY_SEARCH'
   }
 
-  const messages = buildMessages({ text, memories })
+  // P1-01：本轮输入同样要过治理——确认/拒绝档一律不外发，需脱敏档先遮盖再发。
+  // 此前原始 text 直接进 user message，手机号/住址会先出网、再决定是否保存。
+  const inputEgress = egressOf(detectSensitivity(String(text).trim()))
+  if (inputEgress === 'block') {
+    throw new Error('E_EGRESS_BLOCKED: 当前输入包含不允许出网的敏感内容，已阻断本轮外发')
+  }
+  const safeText = inputEgress === 'raw' ? text : redactText(String(text))
+  const messages = buildMessages({ text: safeText, memories })
   const answer = await provider.chat({ messages })
 
   let stored = null

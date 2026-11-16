@@ -7,12 +7,13 @@
  */
 import fs from 'node:fs'
 import os from 'node:os'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { openDatabase, DalError, isUnusable } from './dal.js'
 import { ensureIdentity, getIdentity, assertIdentity } from './identity.js'
-import { acquire, takeoverIfExpired, heartbeat, release, resumePending, inspectLock } from './lock.js'
+import { acquire, takeoverIfExpired, heartbeat, release, resumePending, inspectLock, HEARTBEAT_INTERVAL_MS } from './lock.js'
 import { beginOperation, completeOperation, recoverPending, runIdempotent, listNeedsReview, inspect } from './idempotency.js'
 import * as audit from './audit.js'
 
@@ -689,7 +690,7 @@ export function businessResultProbe(db) {
 export function startCore(options = {}) {
   const {
     dbPath, instanceId = null, pid = process.pid, now = Date.now,
-    ttlMs = 15000, recoveryWindowMs = 60000, schemaPath = null,
+    ttlMs = 15000, recoveryWindowMs = 60000, schemaPath = null, autoHeartbeat = true,
   } = options
 
   const prepared = prepareDatabase({ dbPath, schemaPath, now: now() })
@@ -702,7 +703,9 @@ export function startCore(options = {}) {
 
   // 身份（持久，重启后稳定）
   const { identity, created } = ensureIdentity(db, { now, pid })
-  const me = instanceId ?? identity.instanceId
+  // P1-03：锁实例 ID 必须是**本次运行的**唯一标识，不能复用持久身份 ID——
+  // 否则重启后实例 ID 相同，锁残留/PID 复用判定会产生歧义（v4.2 要求二者分离）。
+  const me = instanceId ?? randomUUID()
   assertIdentity(db, identity.instanceId)
 
   // 独占锁：普通申请失败后，仅在能证明旧实例已退出时接管
@@ -739,19 +742,37 @@ export function startCore(options = {}) {
     throw e
   }
 
+  // P1-04：运行时自己按 5s 周期心跳（设计默认值），不再依赖调用方主动调用。
+  // 用 unref 让定时器不阻止进程退出；close() 里清理。
+  let heartbeatTimer = null
+  let lastHeartbeatAt = now()
+  let heartbeatFailures = 0
+  if (autoHeartbeat !== false) {
+    heartbeatTimer = setInterval(() => {
+      try { heartbeat(db, { instanceId: me, now }); lastHeartbeatAt = now() } catch { heartbeatFailures += 1 }
+    }, HEARTBEAT_INTERVAL_MS)
+    if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref()
+  }
+
   return {
     db,
     identity,
     identityCreated: created,
     instanceId: me,
+    mindId: identity.instanceId,
     hostBootId: boot,
     lock: { acquired: true, tookOver: Boolean(takeover?.acquired), reason: takeover?.reason ?? null },
     recovery,
     resumeScanned,
     bootSource: bootInfo.source,
     schema: { version: prepared.schemaVersion, migratedFrom: prepared.migratedFrom, backupPath: prepared.backupPath },
-    heartbeat: () => heartbeat(db, { instanceId: me, now }),
+    heartbeat: () => {
+      lastHeartbeatAt = now()
+      return heartbeat(db, { instanceId: me, now })
+    },
+    heartbeatInfo: () => ({ intervalMs: HEARTBEAT_INTERVAL_MS, lastAt: lastHeartbeatAt, failures: heartbeatFailures, auto: heartbeatTimer !== null }),
     close() {
+      if (heartbeatTimer) { try { clearInterval(heartbeatTimer) } catch { /* ignore */ } heartbeatTimer = null }
       let released = false
       try { release(db, { instanceId: me, now }); released = true } catch { released = false }
       try { db.close?.() } catch { /* 忽略关闭错误 */ }
