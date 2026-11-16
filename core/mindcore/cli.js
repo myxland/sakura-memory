@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { startCore } from './runtime.js'
-import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf } from './memory.js'
+import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf, recentMemories } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
@@ -29,9 +29,20 @@ export async function chatOnce(core, provider, options = {}) {
 
   let memories = []
   let retrievalError = null
+  let retrievalFallback = null
   try {
-    // D-5：在 SQL 层排除被拦截档位，避免它们先占满 LIMIT 把可用事实挤空
+    // D-5：在 SQL 层排除被拦截档位，避免它们先占满 LIMIT 再把可用事实挤空
     memories = searchMemories(core.db, { query: String(text).trim(), limit, excludeBlocked: true })
+    // 试用发现：问句与记忆没有共同关键词时（"我平时喝什么茶？" vs "我喜欢喝龙井茶"）检索为 0，
+    // 重启后"回忆"实际失效。这里对**问句**做有界回退：仅在 0 命中时取最近 N 条可用记忆，
+    // 且仍排除被拦截档位；命中时行为不变。
+    if (memories.length === 0 && isQuestion(String(text))) {
+      const recent = recentMemories(core.db, { limit, excludeBlocked: true })
+      if (recent.length > 0) {
+        memories = recent
+        retrievalFallback = 'recent'
+      }
+    }
   } catch (e) {
     retrievalError = e.code ?? 'E_MEMORY_SEARCH'
   }
@@ -73,7 +84,7 @@ export async function chatOnce(core, provider, options = {}) {
     }
   }
 
-  return { reply: answer.text, model: answer.model, memories: redactHits(memories), retrievalError, stored, storeError }
+  return { reply: answer.text, model: answer.model, memories: redactHits(memories), retrievalFallback, retrievalError, stored, storeError }
 }
 
 const out = (line) => process.stdout.write(`${line}\n`)
@@ -131,7 +142,7 @@ export async function runCli(argv = [], deps = {}) {
       }
       const r = await chatOnce(core, provider, { text, now: now() })
       stdout(`reply: ${r.reply}`)
-      stdout(`meta ${JSON.stringify({ model: r.model, memories: r.memories.length, stored: r.stored?.status ?? null, retrievalError: r.retrievalError, storeError: r.storeError })}`)
+      stdout(`meta ${JSON.stringify({ model: r.model, memories: r.memories.length, retrievalFallback: r.retrievalFallback ?? null, stored: r.stored?.status ?? null, retrievalError: r.retrievalError, storeError: r.storeError })}`)
       return { code: 0, ...r }
     } finally { core.close() }
   }

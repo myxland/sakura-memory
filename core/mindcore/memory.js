@@ -221,6 +221,23 @@ export function searchMemories(db, options = {}) {
 }
 
 /**
+ * 最近 N 条可用记忆（仅供问句在“关键词零命中”时做有界回退；仍排除被拦截档位）。
+ *
+ * 试用驱动：问句“我平时喝什么茶？”与记忆“我喜欢喝龙井茶”没有共同关键词，关键词检索必然 0 命中，
+ * 导致“重启后回忆”实际失效。回退只作用于问句、且仅在 0 命中时触发；命中时行为不变。
+ */
+export function recentMemories(db, options = {}) {
+  const { limit = 3, excludeBlocked = true } = options
+  if (!Number.isInteger(limit) || limit <= 0) throw new MemoryError('E_MEMORY_BAD_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
+  const blockedClause = excludeBlocked ? " AND COALESCE(sensitivity,'normal') NOT IN ('confirm','deny')" : ''
+  return db.prepare(
+    `SELECT id, gist, detail, sensitivity, updated_at FROM memories
+      WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny'${blockedClause}
+      ORDER BY updated_at DESC, id ASC LIMIT ?`,
+  ).all(limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at, hits: 0 }))
+}
+
+/**
  * 云策略 → 外发处理：
  *   allow  → 原文
  *   redact → 片段脱敏

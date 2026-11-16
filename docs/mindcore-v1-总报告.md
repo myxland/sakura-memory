@@ -20,7 +20,7 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 
 ## 1. 冻结信息
 
-> **SHA 取值规则**：文档记录**采集时 SHA**；核验开始时先固定**实际候选 SHA**（`git log -1 --format=%H`），
+> **SHA 取值规则**：文档记录**记录时 SHA**（即内容采集那一刻的提交）；核验开始时先固定**实际候选 SHA**（`git log -1 --format=%H`），
 > 再检查二者之间的差异（`git diff --name-only <记录SHA>..HEAD -- core test scripts`）。
 > 二者可能相差多次提交，也可能相同——**不做"必然落后一次"的断言**。
 

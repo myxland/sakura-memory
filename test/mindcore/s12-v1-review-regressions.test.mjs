@@ -1422,6 +1422,27 @@ T('P2-HV 审计 append 必须自报 v3（哈希覆盖元数据）', () => {
   } finally { cleanup(dir) }
 })
 
+T('T-1 问句在关键词零命中时必须回退最近记忆（否则重启后"回忆"失效）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    writeMemory(core.db, { text: '用户说：我喜欢喝龙井茶', operationId: 't1-w', now: 1700000000000 })
+    // 问句与记忆无共同关键词 → 关键词检索必然 0 命中
+    const ask = stubProvider('据我记忆，你喜欢喝龙井茶。')
+    const r1 = await chatOnce(core, ask, { text: '我平时喝什么茶？', now: 1700000001000 })
+    // 非问句且零命中 → 不得回退（避免把无关记忆塞进每次对话）
+    const stmt = stubProvider('好的')
+    const r2 = await chatOnce(core, stmt, { text: '今天天气不错', now: 1700000002000, remember: false })
+    core.close()
+    return {
+      questionMemories: r1.memories.length, questionFallback: r1.retrievalFallback,
+      statementMemories: r2.memories.length, statementFallback: r2.retrievalFallback,
+      ok: r1.memories.length > 0 && r1.retrievalFallback === 'recent'
+        && r2.memories.length === 0 && (r2.retrievalFallback ?? null) === null,
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()
