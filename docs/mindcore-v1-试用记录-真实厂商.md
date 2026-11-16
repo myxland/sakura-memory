@@ -167,3 +167,47 @@ REAL TRIAL PASS，7 步全 exit 0
 ```
 
 > 这次"已保存"是**真的**（`stored=succeeded`），因为提示来自实际写入结果。
+
+---
+
+## 8. 第 10 轮核验后的修复：模型失败时也要说明记忆结果
+
+### 8.1 问题
+
+第 10 轮之后，"先存后答"已成立，但模型调用失败时 CLI **只报模型错误**：
+
+```text
+修复前：错误：[E_PROVIDER_NETWORK] 模型调用网络失败：fetch failed
+```
+
+而库里其实已经写入了这条记忆——用户以为什么都没发生。
+
+### 8.2 修法
+
+- `chatOnce` 在模型失败时，把本轮记忆结果挂到错误对象（`stored` / `storeError` / `storeSummary`）；
+- CLI 的模型失败分支同时打印两行：模型错误 + 本轮记忆结果；
+- 新增 `describeStoreOutcome()`，把五种状态翻译成一句人话（CLI 与错误提示共用同一口径）。
+
+### 8.3 实测（端到端：真实 CLI + 死端口）
+
+```text
+chatExit: 3
+chat: 模型不可用 E_PROVIDER_NETWORK 模型调用网络失败：fetch failed
+chat: 本轮记忆 已保存到本地记忆
+rowsInDb: 1   details: ["用户说：我喜欢喝龙井茶"]
+```
+
+### 8.4 判据
+
+```text
+✅ T-4 模型调用失败时必须一并报告记忆结果（不能只报模型错误）
+   threw=true code="E_PROVIDER_NETWORK" storedStatus="succeeded" summary="已保存到本地记忆" rowsInDb=1
+✅ T-4b 记忆结果表述：五种状态各有明确说法，不得含糊
+   succeeded=已保存到本地记忆 duplicate=此前已保存过，本轮未重复保存 rejected=未保存（治理规则拒绝）
+   question=未保存（问句不当事实） err=保存失败（E_MEMORY_WRITE）
+```
+
+### 8.5 仍未消除的观察（核验方也指出）
+
+真实模型仍可能说"之后可以直接告诉我号码"——提示词能降低但不能彻底消除这类引导。
+本轮**不承诺**提示词能完全消除重发引导。

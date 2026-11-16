@@ -9,6 +9,17 @@ import { startCore } from './runtime.js'
 import { searchMemories, buildContext, writeMemory, governCandidate, isQuestion, findDuplicate, detectSensitivity, redactHits, redactText, egressOf, recentMemories } from './memory.js'
 import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from './provider.js'
 
+/** 把本轮记忆结果翻译成一句人话（CLI 输出与错误提示共用，避免两处口径不一致） */
+export function describeStoreOutcome(stored, storeError) {
+  if (storeError) return `保存失败（${storeError}）`
+  const status = stored?.status ?? null
+  if (status === 'succeeded') return '已保存到本地记忆'
+  if (status === 'skipped_duplicate') return '此前已保存过，本轮未重复保存'
+  if (status === 'rejected') return '未保存（治理规则拒绝）'
+  if (status === 'skipped_question') return '未保存（问句不当事实）'
+  return '本轮未处理记忆写入'
+}
+
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
 
 /** 组装发送给模型的 messages（把检索结果放进 system 上下文） */
@@ -100,7 +111,19 @@ export async function chatOnce(core, provider, options = {}) {
     hints.push(`本轮用户陈述保存失败（${storeError}），请勿声称已记住或已记录。`)
   }
   const messages = buildMessages({ text: safeText, memories, hints })
-  const answer = await provider.chat({ messages })
+  let answer
+  try {
+    answer = await provider.chat({ messages })
+  } catch (e) {
+    // P2（第 10 轮核验）：模型失败时记忆可能已经写入，错误对象必须带上该结果，
+    // 否则 CLI 只能报"模型不可用"，用户以为什么都没发生。
+    if (e && typeof e === 'object') {
+      e.stored = stored
+      e.storeError = storeError
+      e.storeSummary = describeStoreOutcome(stored, storeError)
+    }
+    throw e
+  }
 
   return { reply: answer.text, model: answer.model, memories: redactHits(memories), retrievalFallback, retrievalError, stored, storeError }
 }
@@ -156,9 +179,18 @@ export async function runCli(argv = [], deps = {}) {
         provider = providerFactory(env, { fetchImpl })
       } catch (e) {
         stdout(`chat: 模型不可用 ${e.code ?? ''} ${e.message}`)
-        return { code: 3, error: e.code ?? 'E_PROVIDER' }
+        stdout(`chat: 本轮记忆 ${e.storeSummary ?? describeStoreOutcome(null, null)}`)
+        return { code: 3, error: e.code ?? 'E_PROVIDER', stored: e.stored ?? null, storeError: e.storeError ?? null }
       }
-      const r = await chatOnce(core, provider, { text, now: now() })
+      let r
+      try {
+        r = await chatOnce(core, provider, { text, now: now() })
+      } catch (e) {
+        // 模型调用失败：记忆可能已经写入，必须一并说明，不能只报模型错误
+        stdout(`chat: 模型不可用 ${e.code ?? ''} ${e.message}`)
+        stdout(`chat: 本轮记忆 ${e.storeSummary ?? describeStoreOutcome(e.stored ?? null, e.storeError ?? null)}`)
+        return { code: 3, error: e.code ?? 'E_PROVIDER', stored: e.stored ?? null, storeError: e.storeError ?? null }
+      }
       stdout(`reply: ${r.reply}`)
       stdout(`meta ${JSON.stringify({ model: r.model, memories: r.memories.length, retrievalFallback: r.retrievalFallback ?? null, stored: r.stored?.status ?? null, retrievalError: r.retrievalError, storeError: r.storeError })}`)
       return { code: 0, ...r }

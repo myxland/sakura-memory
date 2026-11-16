@@ -11,7 +11,7 @@ import { writeMemory, searchMemories, buildContext, governCandidate, redactHits,
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
-import { chatOnce, runCli } from '../../core/mindcore/cli.js'
+import { chatOnce, runCli, describeStoreOutcome } from '../../core/mindcore/cli.js'
 
 const cases = []
 let currentCase = '(init)'
@@ -1525,6 +1525,46 @@ T('T-3 保存确认必须由实际写入结果驱动（脱敏只解释占位符�
         && /此前已保存/.test(sys5),
     }
   } finally { cleanup(dir) }
+})
+
+T('T-4 模型调用失败时必须一并报告记忆结果（不能只报模型错误）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const boom = { calls: [], async chat() { const e = new Error('模型调用网络失败：fetch failed'); e.code = 'E_PROVIDER_NETWORK'; throw e } }
+    let caught = null
+    try {
+      await chatOnce(core, boom, { text: '我喜欢喝龙井茶', now: 1700000000000 })
+    } catch (e) { caught = e }
+    const rows = core.db.prepare("SELECT count(*) AS n FROM memories WHERE detail LIKE '%龙井茶%'").get().n
+    core.close()
+    return {
+      threw: Boolean(caught), code: caught?.code ?? null,
+      storedStatus: caught?.stored?.status ?? null,
+      summary: caught?.storeSummary ?? null,
+      rowsInDb: rows,
+      ok: Boolean(caught) && caught.code === 'E_PROVIDER_NETWORK'
+        && caught.stored?.status === 'succeeded'          // 记忆确实已写入
+        && /已保存到本地记忆/.test(caught.storeSummary ?? '')
+        && rows === 1,
+    }
+  } finally { cleanup(dir) }
+})
+
+T('T-4b 记忆结果表述：五种状态各有明确说法，不得含糊', () => {
+  const cases = {
+    succeeded: describeStoreOutcome({ status: 'succeeded' }, null),
+    duplicate: describeStoreOutcome({ status: 'skipped_duplicate' }, null),
+    rejected: describeStoreOutcome({ status: 'rejected' }, null),
+    question: describeStoreOutcome({ status: 'skipped_question' }, null),
+    err: describeStoreOutcome(null, 'E_MEMORY_WRITE'),
+  }
+  return {
+    cases,
+    ok: /已保存/.test(cases.succeeded) && /此前已保存/.test(cases.duplicate)
+      && /未保存/.test(cases.rejected) && /未保存/.test(cases.question)
+      && /保存失败/.test(cases.err) && /E_MEMORY_WRITE/.test(cases.err),
+  }
 })
 
 let failed = 0
