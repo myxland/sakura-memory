@@ -90,7 +90,7 @@ ff3f9da fix: P1-01..P1-04（代码）
 | `node test/mindcore/s12-v1-review-regressions.test.mjs` | 合计 71：PASS 71 / FAIL 0 | 0 |
 | `node test/mindcore/s2/3/5/7/9/10/11` | 8/9/12/30/9/11/8，全 PASS | 0 |
 | `node scripts/system-test.mjs` | 系统测试合计 8：通过 8 / 未通过 0 | 0 |
-| `node test/run-all.mjs` | 5840 通过 / 6 失败 / 5 未统计 | **1** |
+| `node test/run-all.mjs` | **仓库根 5840** 通过 / 6 失败 / 5 未统计；**同 SHA 克隆 5838**（`models/` 未跟踪，`batch5-assembly` 少 2 条） | **1** |
 | `node test/independent/core-contract.test.mjs` | 384 通过 / 2 失败 | **1** |
 
 **三条注意事项**：
@@ -139,6 +139,8 @@ ff3f9da fix: P1-01..P1-04（代码）
 
 ---
 
+---
+
 ## 7. 声明
 
 - 本次申请**只求定向核验**，不申请验收、不申请合并；
@@ -148,3 +150,25 @@ ff3f9da fix: P1-01..P1-04（代码）
 **申请方：Mind Core 首版开发方**
 **申请日期：2026-11-16**
 **候选 SHA：`f0613cf390378621c7931554c8808bbe5c64d57d`（权威取值：`git log -1 --format=%H`；其后若仅文档提交，代码不变）**
+
+## 8. 本轮核验结果（核验方填写后由申请方回填，2026-11-16）
+
+**核验对象**：`858d67b3a3d7ed9b84cd56cfc1e9a7097dd2f704`（`b322826..858d67b` 仅 4 个文档文件变更，无源码/测试变更）
+
+| 项目 | 结论 |
+|---|---|
+| P1-CAS | **通过**（`okCurrent=true okStale=false finalOwner="B"`，exit 0） |
+| P2-01 启动标识 | **部分通过**（Windows 实测 `verifiable=false`、不可验证差异不接管；Linux `kernel-boot-id` 仅源码核对，未实测） |
+| P2-HV 审计哈希 | **通过**（改 `actor`/`target_type`/`target_id` 均 `self_hash_mismatch`；v1/v2 全 NULL 历史行可验） |
+| P2-RET 检索偏离 | **通过**（代码为关键词排序，文档已声明非 BM25） |
+
+**核验方指出的遗留项与申请方处置**：
+
+| # | 遗留项 | 处置 |
+|---|---|---|
+| 1 | P2：申请报告全量数字（5840）与核验实测（5838）不一致 | **口径差异**：5840 为仓库根、5838 为同 SHA 克隆（`models/` 未跟踪）。本报告已改为两列并列 |
+| 2 | P2：`交付说明与风险` 仍写旧锁 key 与"无后台心跳" | **已修**：该文档 §3.5 三条（检索/心跳/锁 key）与 boot id 限制已同步到当前代码，并补 CAS 语义说明 |
+| 3 | P3：`core-contract` 仍 384/2（`operation_keys.status` 枚举缺登记、`claims.js` 死 import） | **既有基线，本批未修**；不宣称契约基线全绿 |
+| 4 | 未验证：Linux 重启后 `kernel-boot-id` 变化、真实并发迁移压测、长事务/强杀、`mutation-check` 超时原因 | **仍未验证**，保留在 §4 |
+
+**核验方审批意见**：定向核验通过；申请报告修正后方可归档；可继续系统级功能测试，但**不得宣布全量测试通过、不得据此批准整体验收、不建议合并 `main`**。

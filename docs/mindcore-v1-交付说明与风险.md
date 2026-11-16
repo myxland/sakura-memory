@@ -110,13 +110,17 @@
 
 | 设计项 | 首版实现 | 差异性质 |
 |---|---|---|
-| 检索排序（v4.1 BM25 查询内 relevance） | 分词命中数 DESC → `updated_at` DESC → `id` ASC | **简化**：关键词命中数排序，非 BM25；平局可重复 |
-| 锁自动心跳（v4.2 周期续期） | 提供 `heartbeat()`，**无后台定时器**；心跳仅在调用时续期 | **简化**：长驻进程需调用方自行续期 |
-| 锁 key 名（v4.2 `core:writer_lock`） | `mc:lock:writer` | **命名差异**：语义相同，键名不同 |
+| 检索排序（v4.1 BM25 查询内 relevance） | 分词命中数 DESC → `updated_at` DESC → `id` ASC | **简化（设计偏离）**：关键词命中数排序，**不是 FTS5/BM25**；平局可重复 |
+| 锁自动心跳（v4.2 周期续期） | 运行时**自带后台心跳**：`HEARTBEAT_INTERVAL_MS = 5000`，`startCore` 内 `setInterval` 续期（`unref`，`close()` 清理）；另有 `heartbeat()` 供手动续期、`heartbeatInfo()` 供诊断 | **已对齐 v4.2**（第 3 轮审批后修正；此前无后台定时器） |
+| 锁 key 名（v4.2 `core:writer_lock`） | `LOCK_KEY = 'core:writer_lock'`；TTL = 3 × 心跳 = 15000ms | **已对齐 v4.2**（第 3 轮审批后修正；此前为 `mc:lock:writer`） |
 | OS 级 PID 复用探测 | 用 `process.kill(pid,0)` + boot id；PID 存活但实例不匹配时**保守拒绝** | **简化**：不做 PID 复用判别，只做保守拒绝 |
-| 非 Linux boot id | `os.uptime()` 反推、10 分钟分桶 | **近似**：非内核原生 boot_id |
+| 非 Linux boot id | `os.uptime()` 反推、**秒级**取整，返回 `verifiable:false`；**仅当 `verifiable:true`（Linux kernel `boot_id`）时**，boot id 差异才作为接管证据 | **受限**：非 Linux 上无法证明"换了启动周期"，只能保守拒绝接管并报原因 |
 | 敏感档审批闸（v4.1 `confirm` 需审批） | **首版无审批闸**：`sensitive`（→`confirm`）与 `restricted`（→`deny`）一律**不外发**（不进 prompt、不进 recall 输出） | **简化**：以"不外发"替代"待审批"，宁可不用也不外泄 |
 
+
+> **锁写入语义（第 3 轮审批后补）**：`acquire` / `takeoverIfExpired` 均为**显式 CAS**——
+> `UPDATE state_kv SET v=? WHERE k=? AND v=<读到的旧原文>`，`changes !== 1` 即 `cas_conflict`，
+> 不会覆盖他人刚写入的持有者。仅靠 `BEGIN IMMEDIATE` 串行化不再作为正确性依据。
 
 
 > **统一入口不放全绿**：`node test\run-all.mjs` 的具体数字以 `docs/mindcore-v1-验收证据.md` 当次记录为准（实测形态：6 条失败、5 个套件无标准结果行，退出码 1）。
