@@ -57,15 +57,6 @@ export async function chatOnce(core, provider, options = {}) {
     throw new Error('E_EGRESS_BLOCKED: 当前输入包含不允许出网的敏感内容，已阻断本轮外发')
   }
   const safeText = inputEgress === 'raw' ? text : redactText(String(text))
-  const hints = []
-  if (inputEgress === 'redact') {
-    hints.push('本轮用户输入中的敏感片段已在本地脱敏，你看到的【已脱敏】是占位符；原始内容已保存在本地，请勿要求用户重新发送。')
-  }
-  if (inputEgress === 'raw' && remember && !isQuestion(String(text))) {
-    hints.push('本轮用户陈述会由系统在本地保存为记忆；你可以直接确认已记住。')
-  }
-  const messages = buildMessages({ text: safeText, memories, hints })
-  const answer = await provider.chat({ messages })
 
   let stored = null
   let storeError = null
@@ -93,6 +84,23 @@ export async function chatOnce(core, provider, options = {}) {
       storeError = raw.startsWith('ERR_SQLITE') ? 'E_MEMORY_WRITE' : (e.code ?? 'E_MEMORY_WRITE')
     }
   }
+
+  // P2（第 9 轮核验）：保存确认必须由**本地实际写入结果**决定，不能在写入前就宣称"已保存"。
+  const hints = []
+  if (inputEgress === 'redact') {
+    hints.push('本轮用户输入中的敏感片段已在本地脱敏，你看到的【已脱敏】是占位符，请勿要求用户重新发送。')
+  }
+  if (stored?.status === 'succeeded') {
+    hints.push('本轮用户陈述已由系统在本地保存为记忆，你可以确认已记住。')
+  } else if (stored?.status === 'skipped_duplicate') {
+    hints.push('本轮用户陈述此前已保存过，系统未重复保存。')
+  } else if (stored?.status === 'rejected') {
+    hints.push('本轮用户陈述按治理规则不予保存，请勿声称已记住或已记录。')
+  } else if (storeError) {
+    hints.push(`本轮用户陈述保存失败（${storeError}），请勿声称已记住或已记录。`)
+  }
+  const messages = buildMessages({ text: safeText, memories, hints })
+  const answer = await provider.chat({ messages })
 
   return { reply: answer.text, model: answer.model, memories: redactHits(memories), retrievalFallback, retrievalError, stored, storeError }
 }

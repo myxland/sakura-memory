@@ -1482,29 +1482,47 @@ T('T-2 回退必须按 cloud_policy 排除拦截档（确认档不得占名额�
   } finally { cleanup(dir) }
 })
 
-T('T-3 脱敏输入必须告知模型"已本地保存、勿要求重发"（否则回复自相矛盾）', async () => {
+T('T-3 保存确认必须由实际写入结果驱动（脱敏只解释占位符）', async () => {
   const dir = tmpDir()
   try {
     const core = startCore({ dbPath: path.join(dir, 'c.db') })
-    // 敏感输入：手机号 → redact 档 → system 里应带脱敏说明
+    // ① 脱敏输入：只解释占位符 + 禁止要求重发，**不得**声称已保存
     const p1 = stubProvider('ok')
-    const r1 = await chatOnce(core, p1, { text: '我的手机号是 13800138000', now: 1700000000000 })
+    await chatOnce(core, p1, { text: '我的手机号是 13800138000', now: 1700000000000 })
     const sys1 = p1.calls[0][0].content
-    // 普通陈述：应告知"会保存为记忆"
+    // ② 普通陈述且写入成功：应告知"已由系统在本地保存"
     const p2 = stubProvider('ok')
-    await chatOnce(core, p2, { text: '我喜欢喝龙井茶', now: 1700000001000 })
+    const r2 = await chatOnce(core, p2, { text: '我喜欢喝龙井茶', now: 1700000001000 })
     const sys2 = p2.calls[0][0].content
-    // 普通问句：不得出现"会保存"这类误导
+    // ③ 普通问句：不得出现保存类提示
     const p3 = stubProvider('ok')
     await chatOnce(core, p3, { text: '今天天气怎么样？', now: 1700000002000 })
     const sys3 = p3.calls[0][0].content
+    // ④ remember=false：什么都没写，不得出现保存类提示
+    const p4 = stubProvider('ok')
+    await chatOnce(core, p4, { text: '我喜欢喝龙井茶', now: 1700000003000, remember: false })
+    const sys4 = p4.calls[0][0].content
+    // ⑤ 重复陈述：应说"此前已保存"，不重复保存
+    const p5 = stubProvider('ok')
+    const r5 = await chatOnce(core, p5, { text: '我喜欢喝龙井茶', now: 1700000004000 })
+    const sys5 = p5.calls[0][0].content
     core.close()
+    const rows = null
     return {
-      redactHint: /占位符/.test(sys1), noResend: /勿要求用户重新发送|不需要你重新发送|请勿要求/.test(sys1),
-      storedHint: /会由系统在本地保存/.test(sys2),
-      questionNoStoreHint: /会由系统在本地保存/.test(sys3),
-      ok: /占位符/.test(sys1) && /勿要求用户重新发送/.test(sys1)
-        && /会由系统在本地保存/.test(sys2) && /会由系统在本地保存/.test(sys3) === false,
+      stored2: r2.stored?.status, stored5: r5.stored?.status,
+      redactPlaceholder: /占位符/.test(sys1),
+      redactNoSavedClaim: /已保存/.test(sys1) === false,
+      noResend: /勿要求用户重新发送/.test(sys1),
+      storedHintOnSuccess: /已由系统在本地保存/.test(sys2),
+      noSavedHintOnQuestion: /已由系统在本地保存|会由系统在本地保存/.test(sys3) === false,
+      noSavedHintWhenNotRemember: /保存/.test(sys4) === false,
+      duplicateHint: /此前已保存/.test(sys5),
+      ok: r2.stored?.status === 'succeeded' && r5.stored?.status === 'skipped_duplicate'
+        && /占位符/.test(sys1) && /已保存/.test(sys1) === false && /勿要求用户重新发送/.test(sys1)
+        && /已由系统在本地保存/.test(sys2)
+        && /已由系统在本地保存|会由系统在本地保存/.test(sys3) === false
+        && /保存/.test(sys4) === false
+        && /此前已保存/.test(sys5),
     }
   } finally { cleanup(dir) }
 })

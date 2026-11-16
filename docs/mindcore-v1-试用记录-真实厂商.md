@@ -121,3 +121,49 @@ s12              74：PASS 74 / FAIL 0
 s2/3/5/7/9/10/11 8/9/12/30/9/11/8
 system-test      8/0（连跑 4 次一致）
 ```
+
+---
+
+## 7. 第 9 轮核验后的修复：保存确认改由**实际写入结果**驱动
+
+### 7.1 问题
+
+我此前的提示在**写入之前**就说"已保存"，四类场景都会说错：
+
+- 脱敏问句：不写入（问句不当事实），提示却说"原始内容已保存在本地"；
+- `remember=false`：不写入，提示却说"会由系统在本地保存"；
+- 写入失败（`storeError`）：库里 0 条，提示却说"会保存"；
+- 治理拒绝（`rejected`）：库里 0 条，提示却说"可确认已记住"。
+
+### 7.2 修法：调整顺序 + 按结果生成提示
+
+把治理/写入整体**移到调用模型之前**，再用**实际结果**生成提示：
+
+| 实际状态 | 提示 |
+|---|---|
+| `succeeded` | 已由系统在本地保存为记忆，可以确认已记住 |
+| `skipped_duplicate` | 此前已保存过，系统未重复保存 |
+| `rejected` | 按治理规则不予保存，请勿声称已记住 |
+| `storeError` | 保存失败（错误码 X），请勿声称已记住 |
+| 脱敏输入 | 只解释占位符 + 请勿要求重发（不声称已保存） |
+| 问句 / `remember=false` | 不加保存类提示 |
+
+**语义变化（需知晓）**：现在"先写库、再调模型"。若模型调用失败，记忆仍已写入；
+这是为了让"是否保存"能被如实告知——否则模型无从知道结果。
+
+### 7.3 判据 T-3（四个反例）
+
+```text
+✅ T-3 保存确认必须由实际写入结果驱动（脱敏只解释占位符）
+   stored2="succeeded" stored5="skipped_duplicate" redactPlaceholder=true redactNoSavedClaim=true
+   noResend=true storedHintOnSuccess=true noSavedHintOnQuestion=true noSavedHintWhenNotRemember=true duplicateHint=true
+```
+
+### 7.4 真实厂商复跑（修复后）
+
+```text
+REAL TRIAL PASS，7 步全 exit 0
+第 6 步回复：好的，已经帮你记下来了：你的手机号已保存到记忆中。下次需要用到时，你可以直接问我，我会从记忆里找出来。
+```
+
+> 这次"已保存"是**真的**（`stored=succeeded`），因为提示来自实际写入结果。
