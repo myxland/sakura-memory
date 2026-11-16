@@ -7,7 +7,7 @@ import { startCore, prepareDatabase, businessResultProbe, validateSchema, canoni
 import { openDatabase } from '../../core/mindcore/dal.js'
 import * as dalMod from '../../core/mindcore/dal.js'
 import { withTx } from '../../core/mindcore/dal.js'
-import { writeMemory, searchMemories, buildContext, governCandidate, redactHits, redactText } from '../../core/mindcore/memory.js'
+import { writeMemory, searchMemories, buildContext, governCandidate, redactHits, redactText, recentMemories } from '../../core/mindcore/memory.js'
 import { recoverPending } from '../../core/mindcore/idempotency.js'
 import * as lockMod from '../../core/mindcore/lock.js'
 import * as audit from '../../core/mindcore/audit.js'
@@ -1449,25 +1449,35 @@ T('T-2 回退必须按 cloud_policy 排除拦截档（确认档不得占名额�
     const core = startCore({ dbPath: path.join(dir, 'c.db') })
     // 旧：可用记忆
     writeMemory(core.db, { text: '用户说：我喜欢喝龙井茶', operationId: 't2-old', now: 1700000000000 })
-    // 新：确认档（手机号 → cloud_policy=confirm），时间更晚，若过滤错字段会先占名额
+    // 新：确认档（更晚 → 若过滤错字段会先占名额）；schema 约束要求 sensitivity 与 cloud_policy 匹配
     writeMemory(core.db, { text: '用户说：我的手机号是 13800138000', operationId: 't2-new', now: 1700000009000 })
-    // 直接把这行置为**确认档**（正是核验场景：确认档更新更晚、会先占名额）
-    // 置为确认档（schema 约束：sensitivity='sensitive' ⇔ cloud_policy='confirm'）
     core.db.prepare("UPDATE memories SET sensitivity='sensitive', cloud_policy='confirm' WHERE detail LIKE '%13800138000%'").run()
-    const rows = core.db.prepare('SELECT detail, sensitivity, cloud_policy FROM memories ORDER BY updated_at DESC').all()
+    const confirmed = core.db.prepare("SELECT count(*) AS n FROM memories WHERE cloud_policy='confirm'").get().n
+
+    // ① 单元级：recentMemories 自己就不得返回确认档（不依赖后续上下文层的二次过滤）
+    const recent = recentMemories(core.db, { limit: 3 })
+    const recentHasBlocked = recent.some((m) => /13800138000/.test(`${m.gist}${m.detail}`))
+
+    // ② 配额级：limit=1 时，若过滤错字段，唯一名额会被确认档占掉，回退后一条可用记忆都没有
     const ask = stubProvider('据我记忆，你喜欢喝龙井茶。')
-    const r = await chatOnce(core, ask, { text: '我平时喝什么茶？', now: 1700000010000 })
-    const sent = JSON.stringify(ask.calls)
+    const r1 = await chatOnce(core, ask, { text: '我平时喝什么茶？', limit: 1, now: 1700000010000 })
+    const sent1 = JSON.stringify(ask.calls)
+
+    // ③ 正常配额：limit=3 时同样只应带回可用的那条
+    const ask2 = stubProvider('据我记忆，你喜欢喝龙井茶。')
+    const r3 = await chatOnce(core, ask2, { text: '我平时喝什么茶？', now: 1700000020000 })
+    const sent3 = JSON.stringify(ask2.calls)
+
     core.close()
     return {
-      rows: rows.map((x) => ({ p: x.cloud_policy, s: x.sensitivity })),
-      memories: r.memories.length,
-      fallback: r.retrievalFallback,
-      blockedLeaked: sent.includes('13800138000'),
-      // 确认档必须被排除：只剩 1 条可用记忆，且请求里既无手机号、也有龙井
-      ok: r.memories.length === 1 && r.retrievalFallback === 'recent'
-        && rows.some((x) => x.cloud_policy === 'confirm')
-        && sent.includes('龙井') && sent.includes('13800138000') === false,
+      confirmedRows: confirmed,
+      recentIds: recent.map((m) => m.id).length, recentHasBlocked,
+      limit1Memories: r1.memories.length, limit1HasTea: sent1.includes('龙井'), limit1Leak: sent1.includes('13800138000'),
+      limit3Memories: r3.memories.length, limit3Leak: sent3.includes('13800138000'),
+      ok: confirmed === 1
+        && recentHasBlocked === false                       // ① 过滤字段错 → 这里立刻红
+        && r1.memories.length === 1 && sent1.includes('龙井') && sent1.includes('13800138000') === false  // ② 名额未被占
+        && r3.memories.length === 1 && sent3.includes('13800138000') === false,                            // ③ 正常配额
     }
   } finally { cleanup(dir) }
 })
