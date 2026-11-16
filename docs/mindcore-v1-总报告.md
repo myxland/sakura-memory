@@ -146,7 +146,7 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 | 类别 | 内容 | 数量 |
 |---|---|---|
 | ① 标准计数（有统一 `合计` 结果行） | `run-all` 汇总（干净工作树） | 通过 **5840** / 失败 **6** |
-| ② 无标准结果行的套件 | `cross-rule-K1K7`：`assertions_failed: 20`（另有 2 条非断言 ✗ 标记，含"夹具 sha256 已变"）<br>`cross-rule-X1X8`：`assertions_failed: 32`<br>`cross-rule-X9X12`：`assertions_failed: 55`<br>三者 exit 均为 1 | **断言失败合计 107**（若按 ✗ 行计为 109） |
+| ② 无标准结果行的套件 | `cross-rule-K1K7`：`assertions_failed: 20`（另有 2 条非断言 ✗：「夹具指纹核对：不一致」与「夹具 sha256（运行后）… ✗」——实测**运行前后 sha256 相同**（`dba5d190…`），是与**任务书基线** `c8b439a1…` 不符，不是本次运行改写了夹具）<br>`cross-rule-X1X8`：`assertions_failed: 32`<br>`cross-rule-X9X12`：`assertions_failed: 55`<br>三者 exit 均为 1 | **断言失败合计 107**（若按 ✗ 行计为 109） |
 | ③ 未统计 | `batch9-locks`（exit 0 无结果行）、`mutation-check`（>180s 超时） | **2 个套件** |
 
 因此准确表述是：**标准计数 6 条失败 + 无结果行套件 107 条断言失败（✗ 行 109）+ 2 个套件未统计**，而不是"全量只有 6 条失败"。
