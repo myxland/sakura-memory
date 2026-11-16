@@ -19,13 +19,14 @@
 |---|---|
 | 仓库 | `E:\WorkSpace\PersonalMemory` |
 | 分支 | `mindcore-1a-impl-clean` |
-| 候选 SHA | `8aa79d4d2ae47aa3c4eae74c76e665f28bda0df3` |
+| 候选 SHA（本文件所在提交） | `e5e2a240df5c1d59e32c104819e47da535e2283a` |
 | `main` | `341ad4b`（未改动、未合并） |
 | 工作树 | 干净（申请方侧 `git status --short` 为空） |
 
 **候选 SHA 之后的本批提交（供判断证据归属）**：
 
 ```
+e5e2a24 docs: 核验申请报告（仅文档）
 8aa79d4 docs: 更新数字与未跟踪目录说明（仅文档）
 e7f0f1b docs: 证据包重新采集（仅 docs/mindcore-v1-验收证据.md 与系统测试记录）
 b322826 fix: CAS + hashVersion 3 + 检索偏离说明（代码）
@@ -145,4 +146,4 @@ ff3f9da fix: P1-01..P1-04（代码）
 
 **申请方：Mind Core 首版开发方**
 **申请日期：2026-11-16**
-**候选 SHA：`8aa79d4d2ae47aa3c4eae74c76e665f28bda0df3`**
+**候选 SHA：`e5e2a240df5c1d59e32c104819e47da535e2283a`**
