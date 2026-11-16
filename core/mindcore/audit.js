@@ -105,7 +105,7 @@ export function append(db, { action, payload = '', at, targetType = null, target
     `INSERT INTO audit_logs (at, action, target_type, target_id, actor, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?,?)`,
     when, action, targetType, targetId, actor, detail, prevHash, hash,
   )
-  return { id: Number(info.lastInsertRowid), detail, prevHash, hash, hashVersion: 2, at: when, targetType, targetId, actor }
+  return { id: Number(info.lastInsertRowid), detail, prevHash, hash, hashVersion: 3, at: when, targetType, targetId, actor }
 }
 
 /**

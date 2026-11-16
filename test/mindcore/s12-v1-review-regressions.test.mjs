@@ -1390,6 +1390,38 @@ T('P2-01 启动标识必须区分"可验证"与推算值，且推算值不得用
   } finally { cleanup(dir) }
 })
 
+T('P1-CAS 锁写入必须是显式 CAS（旧原文被改后不得覆盖）', () => {
+  const dir = tmpDir()
+  try {
+    const db = openDatabase(path.join(dir, 'cas.db'))
+    db.exec('CREATE TABLE state_kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT NOT NULL)')
+    lockMod.acquire(db, { instanceId: 'A', pid: 111, now: () => 1000, ttlMs: 1000, hostBootId: 'b1' })
+    const raw1 = db.prepare('SELECT v FROM state_kv WHERE k=?').get(lockMod.LOCK_KEY).v
+    // 用"当前原文"做 CAS → 成功
+    const q = {
+      run: (sql, ...args) => db.prepare(sql).run(...args),
+      get: (sql, ...args) => db.prepare(sql).get(...args),
+      all: (sql, ...args) => db.prepare(sql).all(...args),
+    }
+    const okCurrent = lockMod.casWriteHolder(q, raw1, { instanceId: 'B', pid: 222 }, '2026-01-01T00:00:00Z')
+    // 用"已过期原文"做 CAS → 必须失败且不覆盖
+    const okStale = lockMod.casWriteHolder(q, raw1, { instanceId: 'C', pid: 333 }, '2026-01-01T00:00:01Z')
+    const finalOwner = JSON.parse(db.prepare('SELECT v FROM state_kv WHERE k=?').get(lockMod.LOCK_KEY).v).instanceId
+    db.close()
+    return { okCurrent, okStale, finalOwner, ok: okCurrent === true && okStale === false && finalOwner === 'B' }
+  } finally { cleanup(dir) }
+})
+
+T('P2-HV 审计 append 必须自报 v3（哈希覆盖元数据）', () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    const row = audit.append(core.db, { action: 'hv', payload: 'x', at: '2026-01-01T00:00:00Z', actor: 'a' })
+    core.close()
+    return { hashVersion: row.hashVersion, ok: row.hashVersion === 3 }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

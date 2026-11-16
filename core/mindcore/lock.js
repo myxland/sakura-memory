@@ -44,6 +44,27 @@ const writeHolder = (q, payload, at) => q.run(
   LOCK_KEY, JSON.stringify(payload), at,
 )
 
+/**
+ * P1：条件写入（CAS）。只有当库里当前记录的原文仍等于 expectRaw 时才写入。
+ * 返回 true 表示本事务赢得了这次竞争；false 表示期间有人改过（调用方必须按竞争处理）。
+ * expectRaw === null 表示"必须不存在"（首次获取）。
+ */
+export const casWriteHolder = (q, expectRaw, payload, at) => {
+  const v = JSON.stringify(payload)
+  if (expectRaw === null) {
+    const r = q.run(
+      'INSERT INTO state_kv (k, v, updated_at) VALUES (?,?,?) ON CONFLICT(k) DO NOTHING',
+      LOCK_KEY, v, at,
+    )
+    return Number(r?.changes ?? 0) === 1
+  }
+  const r = q.run(
+    'UPDATE state_kv SET v = ?, updated_at = ? WHERE k = ? AND v = ?',
+    v, at, LOCK_KEY, expectRaw,
+  )
+  return Number(r?.changes ?? 0) === 1
+}
+
 const clearHolder = (q) => q.run('DELETE FROM state_kv WHERE k = ?', LOCK_KEY)
 
 const isExpired = (holder, nowMs, ttlMs) => {
@@ -71,14 +92,17 @@ export function acquire(db, options = {}) {
   const nowMs = now()
   const at = new Date(nowMs).toISOString()
   const { value } = withTx(db, (q) => {
-    const cur = readHolder(q)
+    const curRaw = q.get('SELECT v FROM state_kv WHERE k = ?', LOCK_KEY)?.v ?? null
+    const cur = parseRow(curRaw === null ? null : { v: curRaw })
     if (cur) {
       const reason = cur.unverifiable
         ? 'corrupt_holder_requires_takeover'
         : (isExpired(cur, nowMs, ttlMs) ? 'expired_requires_takeover' : 'held')
       return { acquired: false, reason, owner: cur.instanceId ?? null }
     }
-    writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
+    // P1：首次获取也走 CAS——并发下若他人先写入，这里必须判为竞争失败
+    const won = casWriteHolder(q, null, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
+    if (!won) return { acquired: false, reason: 'cas_conflict' }
     return { acquired: true, tookOver: false }
   })
   return value
@@ -134,7 +158,8 @@ export function takeoverIfExpired(db, options = {}) {
   const nowMs = now()
   const at = new Date(nowMs).toISOString()
   const { value } = withTx(db, (q) => {
-    const cur = readHolder(q)
+    const curRaw = q.get('SELECT v FROM state_kv WHERE k = ?', LOCK_KEY)?.v ?? null
+    const cur = parseRow(curRaw === null ? null : { v: curRaw })
     if (!cur) {
       // D-1：空锁路径也必须写 boot 元数据，否则该实例此后永远走不到 boot_id_changed
       writeHolder(q, { instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion, acquiredAt: at, heartbeatAt: at }, at)
@@ -168,11 +193,13 @@ export function takeoverIfExpired(db, options = {}) {
         return { acquired: false, reason: 'pid_alive_unverifiable', owner: cur.instanceId, pid: cur.pid }
       }
     }
-    // CAS：仅当持有者仍是刚才读到的那个实例才接管，并保留锁元数据
-    writeHolder(q, {
+    // P1：显式 CAS——以"刚才读到的记录原文"为条件写入；期间被他人改动则判定竞争失败。
+    // 仅靠 BEGIN IMMEDIATE 串行化不等于 CAS（审批意见 P1）。
+    const won = casWriteHolder(q, curRaw, {
       instanceId, pid, hostBootId: bootId, bootedAt, schemaVersion,
       acquiredAt: at, heartbeatAt: at, tookOverFrom: cur.instanceId, tookOverReason: bootDiffers ? 'boot_id_changed' : 'pid_gone',
     }, at)
+    if (!won) return { acquired: false, reason: 'cas_conflict' }
     return { acquired: true, tookOver: true, previousOwner: cur.instanceId, reason: bootDiffers ? 'boot_id_changed' : 'pid_gone' }
   })
   return value

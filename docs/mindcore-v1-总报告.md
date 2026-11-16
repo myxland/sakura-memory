@@ -133,6 +133,51 @@ Mind Core 首版**功能上已交付并可运行**（Mind Core 11 个套件全�
 
 ---
 
+## 3.7 第二轮审批意见（P2-01..P2-03）的处理
+
+| 编号 | 意见 | 处理 |
+|---|---|---|
+| **P2-01** | Windows 启动周期标识用 uptime 推算并按 10 分钟取整，可能识别不出重启 → 遗留锁无法接管/启动被拒 | 改为**秒级**推算，并新增 `verifiable` 标记：只有 Linux kernel boot_id 才是"可验证"；推算值只作诊断，**不得作为"换了启动周期"的接管证据**（`takeoverIfExpired` 仅在 `hostBootVerifiable === true` 时启用 `boot_id_changed` 分支）。判据 `P2-01` 断言：不可验证的 boot 差异不接管、可验证时接管 |
+| **P2-02** | 候选 SHA 与证据包 SHA 不一致（证据包为旧 SHA） | 在**当前候选**上重跑 `scripts/collect-evidence.mjs` 重新生成 `docs/mindcore-v1-验收证据.md`，文件首部写明候选 SHA 与采集时间 |
+| **P2-03** | "6 条失败"不能代表全部失败用例：还有未统计套件与无标准结果行的套件 | 报告改为**三类分列**：①标准计数（有统一结果行）；②无标准结果行的套件（`cross-rule-*`，按 ✗ 行计）③未统计项（`batch9-locks` 无结果行、`mutation-check` 超时） |
+
+### 3.7.1 全量测试的三类分列（P2-03）
+
+| 类别 | 内容 | 数量 |
+|---|---|---|
+| ① 标准计数（有统一 `合计` 结果行） | `run-all` 汇总 | 通过 **5837** / 失败 **6** |
+| ② 无标准结果行的套件（只有逐条 ✗/✓） | `cross-rule-K1K7` ✗22 ✓0；`cross-rule-X1X8` ✗32 ✓2；`cross-rule-X9X12` ✗55 ✓2（三者 exit 1） | **✗ 合计 109** |
+| ③ 未统计 | `batch9-locks`（exit 0 无结果行）、`mutation-check`（>180s 超时） | **2 个套件** |
+
+因此准确表述是：**标准计数 6 条失败 + 无结果行套件 109 条失败标记 + 2 个套件未统计**，而不是"全量只有 6 条失败"。
+三类均为本批改动之前就存在的基线；但按审批意见，本报告从此按三类分列，不再用单一数字概括。
+
+### 关于审批方"本地 HEAD = 7e6dad9"的说明
+
+审批记录的 `git rev-parse HEAD` 为 `7e6dad9`，而 `origin/mindcore-1a-impl-clean` 与 `git show ff3f9da` 均为 `ff3f9da`。
+核对结果：**开发侧 `git rev-parse HEAD` 与 `origin` 都是 `ff3f9da`**（见 §1），即 `7e6dad9` 是审批副本停在了本分支的**祖先提交**（该提交信息为 "fix(1A review round 2) …"）。
+因此审批方读到的部分源码可能不是候选版本；建议下次核验先 `git checkout ff3f9da`（或新候选）再用 `git rev-parse HEAD` 自证。
+
+---
+
+## 3.8 第三轮审批意见（P1 CAS / P1 启动标识 / P2 哈希版本 / P2 检索偏离）
+
+| 编号 | 意见 | 处理 |
+|---|---|---|
+| **P1 启动标识** | 非 Linux 用 uptime 推算 + 10 分钟分桶，不足以证明旧实例已退出 | 改为**秒级**推算并新增 `verifiable` 标记；`takeoverIfExpired` 仅在 `hostBootVerifiable === true`（Linux kernel boot_id）时才走 `boot_id_changed`。推算值只作诊断，不可作为接管证据；非 Linux 上真实重启后若无法证明，则**保守拒绝接管并报原因**。判据 `P2-01` |
+| **P1 CAS** | 接管靠 `BEGIN IMMEDIATE` 串行化，但写入没有以旧 `instanceId` 为条件的比较并写入 | 新增 `casWriteHolder`：`UPDATE ... WHERE k=? AND v=?`（首次获取用 `INSERT ... DO NOTHING`），`changes!==1` 即 `cas_conflict`，不覆盖他人新写入。判据 `P1-CAS`（对当前值成功、对过期值失败且行不变） |
+| **P2 哈希版本** | 实际用 v3 哈希，但 `append()` 返回 `hashVersion: 2` | 改为返回 `3`；判据 `P2-HV` |
+| **P2 检索偏离** | 检索是关键词命中排序，不是 FTS5/BM25 | **属设计偏离，已作为首版简化声明**（见 `交付说明与风险` §3.5），报告不再把它算作"完整实现" |
+
+### 3.8.1 关于 run-all 数字（5832/9 vs 5837/6）
+
+审批方在其工作树上跑出 `5832 通过 / 9 失败`，并指出 `batch5-assembly` 的路径守卫把两个未跟踪审计目录里的 188 个文件判为越界。
+开发侧在**干净工作树**上实测为 `5837 通过 / 6 失败 / 5 未统计`。差异来源是**未跟踪目录污染**，不是候选源码：
+`.audit-5ed70f3/`、`.audit-5ed70f3-complete/`、`.learnings/` 三个未跟踪目录不在本仓库提交中（`git status` 显示为 `??`），本批改动从未创建它们。
+因此：**判据数字必须在干净工作树上采集**；带未跟踪产物时 `batch5-assembly` 会多出失败条目。
+
+---
+
 ## 4. 未完成 / 未验证
 
 ### 4.1 未通过核验（核心事实）
