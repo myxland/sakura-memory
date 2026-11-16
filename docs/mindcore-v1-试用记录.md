@@ -92,3 +92,49 @@ TRIAL PASS
 - 本轮为**受控试用**，用的是本地桩，不是真实模型；结论只覆盖"流程能跑通"；
 - 修复有判据（T-1）且复跑记录在案；
 - **不主张验收通过、不请求合并 `main`**。
+
+---
+
+## 8. 试用第 2 次：核验指出两处问题后的修复
+
+### 8.1 P2 · 回退过滤字段错误（已修）
+
+`recentMemories()` 原先用 `sensitivity` 去比 `confirm`/`deny`，但这两个值是 `cloud_policy` 的取值；
+`sensitivity` 只有 `normal/personal/sensitive/restricted`。该子句**永远不命中**，于是确认档记忆先占名额、
+随后被上下文层丢弃，旧的可记忆仍进不了 prompt——**回忆照样失效，只是更隐蔽**。
+
+改为按 `cloud_policy` 过滤（`NOT IN ('confirm','deny')`）。注意 schema 约束：`sensitivity='sensitive' ⇔ cloud_policy='confirm'`，
+构造该状态的判据必须同时设两列，否则触发 CHECK 失败。
+
+判据 `T-2`（s12）：
+
+```text
+✅ T-2 回退必须按 cloud_policy 排除拦截档（确认档不得占名额挤掉可用记忆）
+   rows=[{"p":"confirm","s":"sensitive"},{"p":"allow","s":"normal"}] memories=1 fallback="recent" blockedLeaked=false
+```
+
+### 8.2 P2 · 试用判据不够严（已补强）
+
+此前只检查终端输出是否脱敏，没有检查**桩实际收到了什么**。现补：
+
+- 逐步断言**每一步的退出码**（缺密钥场景除外）；
+- 断言 `13800138000` **不出现在任何**发给模型的请求体里；
+- 输出 `rawPhoneInRequests` 字段，让结论可见而不是靠推断。
+
+实测：`"rawPhoneInRequests": false`，`TRIAL PASS`。
+
+> 为什么这条重要：脱敏发生在发送前，终端回显永远看不出泄漏；只有检查请求体才能证明"没发出去"。
+
+### 8.3 P1 · 清理提交误删基线（已恢复，单独提交）
+
+清理脚本的保留清单漏写 `docs/` 前缀，导致 v4.1 只读设计、v4.2 锁补充、v3.2 任务书、实施前核查报告被删。
+已单独提交恢复 3 份（第 4 份因含 js 代码块触发 `agent-guard` R2，记入 `docs/mindcore-v1-基线文档索引.md` 并给出恢复命令）。
+
+### 8.4 第 2 次试用结果
+
+```text
+trial-cli        TRIAL PASS（rawPhoneInRequests=false）
+s12              73：PASS 73 / FAIL 0
+s2/3/5/7/9/10/11 8/9/12/30/9/11/8
+system-test      系统测试合计 8：通过 8 / 未通过 0
+```
