@@ -12,9 +12,12 @@ import { providerFromEnv, describeConfig, configFromEnv, ProviderError } from '.
 export const SYSTEM_PROMPT = '你是用户的长期记忆助手。只依据给定记忆与用户当前输入作答；不知道就直说。'
 
 /** 组装发送给模型的 messages（把检索结果放进 system 上下文） */
-export function buildMessages({ text, memories }) {
+export function buildMessages({ text, memories, hints = [] }) {
+  // 试用发现的体验矛盾：输入被脱敏后，模型只看到【已脱敏】，于是回答"我无法记录 / 请重发完整号码"，
+  // 而本地其实**已经保存**了。这里把"已脱敏"与"已保存"两件事明确告诉模型，避免它给出自相矛盾的反馈。
+  const extra = hints.length > 0 ? `\n\n补充说明：\n${hints.map((h) => `- ${h}`).join('\n')}` : ''
   return [
-    { role: 'system', content: `${SYSTEM_PROMPT}\n\n相关记忆：\n${buildContext(memories)}` },
+    { role: 'system', content: `${SYSTEM_PROMPT}\n\n相关记忆：\n${buildContext(memories)}${extra}` },
     { role: 'user', content: String(text) },
   ]
 }
@@ -54,7 +57,14 @@ export async function chatOnce(core, provider, options = {}) {
     throw new Error('E_EGRESS_BLOCKED: 当前输入包含不允许出网的敏感内容，已阻断本轮外发')
   }
   const safeText = inputEgress === 'raw' ? text : redactText(String(text))
-  const messages = buildMessages({ text: safeText, memories })
+  const hints = []
+  if (inputEgress === 'redact') {
+    hints.push('本轮用户输入中的敏感片段已在本地脱敏，你看到的【已脱敏】是占位符；原始内容已保存在本地，请勿要求用户重新发送。')
+  }
+  if (inputEgress === 'raw' && remember && !isQuestion(String(text))) {
+    hints.push('本轮用户陈述会由系统在本地保存为记忆；你可以直接确认已记住。')
+  }
+  const messages = buildMessages({ text: safeText, memories, hints })
   const answer = await provider.chat({ messages })
 
   let stored = null

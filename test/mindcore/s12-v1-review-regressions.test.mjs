@@ -1482,6 +1482,33 @@ T('T-2 回退必须按 cloud_policy 排除拦截档（确认档不得占名额�
   } finally { cleanup(dir) }
 })
 
+T('T-3 脱敏输入必须告知模型"已本地保存、勿要求重发"（否则回复自相矛盾）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    // 敏感输入：手机号 → redact 档 → system 里应带脱敏说明
+    const p1 = stubProvider('ok')
+    const r1 = await chatOnce(core, p1, { text: '我的手机号是 13800138000', now: 1700000000000 })
+    const sys1 = p1.calls[0][0].content
+    // 普通陈述：应告知"会保存为记忆"
+    const p2 = stubProvider('ok')
+    await chatOnce(core, p2, { text: '我喜欢喝龙井茶', now: 1700000001000 })
+    const sys2 = p2.calls[0][0].content
+    // 普通问句：不得出现"会保存"这类误导
+    const p3 = stubProvider('ok')
+    await chatOnce(core, p3, { text: '今天天气怎么样？', now: 1700000002000 })
+    const sys3 = p3.calls[0][0].content
+    core.close()
+    return {
+      redactHint: /占位符/.test(sys1), noResend: /勿要求用户重新发送|不需要你重新发送|请勿要求/.test(sys1),
+      storedHint: /会由系统在本地保存/.test(sys2),
+      questionNoStoreHint: /会由系统在本地保存/.test(sys3),
+      ok: /占位符/.test(sys1) && /勿要求用户重新发送/.test(sys1)
+        && /会由系统在本地保存/.test(sys2) && /会由系统在本地保存/.test(sys3) === false,
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

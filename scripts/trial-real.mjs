@@ -77,8 +77,10 @@ const meta = (s) => {
   const m = /meta (\{.*\})/.exec(s.out)
   try { return m ? JSON.parse(m[1]) : null } catch { return null }
 }
-if (steps.init.exit !== 0) fails.push('init 失败')
-if (steps.write.exit !== 0) fails.push('写入对话失败')
+// 每一步都必须 exit 0——此前只检查了部分步骤，"无关问题"返回 HTTP 400 时仍报 PASS
+for (const [name, r] of Object.entries(steps)) {
+  if (r.exit !== 0) fails.push(`${name} 退出码 ${r.exit}（期望 0）`)
+}
 if (!/"hits"\s*:\s*\[[^\]]/.test(steps.recall.out)) fails.push('重启后 recall 无命中')
 const askMeta = meta(steps.askAfterRestart)
 if (!askMeta || askMeta.memories === 0) fails.push('重启后提问未带入记忆')
