@@ -229,12 +229,19 @@ export function searchMemories(db, options = {}) {
 export function recentMemories(db, options = {}) {
   const { limit = 3, excludeBlocked = true } = options
   if (!Number.isInteger(limit) || limit <= 0) throw new MemoryError('E_MEMORY_BAD_LIMIT', `limit 必须是正整数，收到 ${String(limit)}`)
-  const blockedClause = excludeBlocked ? " AND COALESCE(sensitivity,'normal') NOT IN ('confirm','deny')" : ''
+  // P2（试用核验）：拦截档的判据是 **cloud_policy**（allow/redact/confirm/deny），不是 sensitivity（normal/personal/sensitive/restricted）。
+  // 上一版用 sensitivity 比对 'confirm'/'deny' 永远不命中，导致确认档记忆先占满名额，再被上下文层丢弃，旧可用记忆仍进不了 prompt。
+  const policyClause = excludeBlocked
+    ? " AND COALESCE(cloud_policy,'allow') NOT IN ('confirm','deny')"
+    : " AND COALESCE(cloud_policy,'allow') <> 'deny'"
   return db.prepare(
-    `SELECT id, gist, detail, sensitivity, updated_at FROM memories
-      WHERE status='active' AND COALESCE(cloud_policy,'allow') <> 'deny'${blockedClause}
+    `SELECT id, gist, detail, sensitivity, cloud_policy, updated_at FROM memories
+      WHERE status='active'${policyClause}
       ORDER BY updated_at DESC, id ASC LIMIT ?`,
-  ).all(limit).map((r) => ({ id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity, updatedAt: r.updated_at, hits: 0 }))
+  ).all(limit).map((r) => ({
+    id: r.id, gist: r.gist, detail: r.detail, sensitivity: r.sensitivity,
+    cloudPolicy: r.cloud_policy, updatedAt: r.updated_at, hits: 0,
+  }))
 }
 
 /**

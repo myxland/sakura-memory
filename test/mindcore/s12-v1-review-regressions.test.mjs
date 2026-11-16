@@ -1443,6 +1443,35 @@ T('T-1 问句在关键词零命中时必须回退最近记忆（否则重启后"
   } finally { cleanup(dir) }
 })
 
+T('T-2 回退必须按 cloud_policy 排除拦截档（确认档不得占名额挤掉可用记忆）', async () => {
+  const dir = tmpDir()
+  try {
+    const core = startCore({ dbPath: path.join(dir, 'c.db') })
+    // 旧：可用记忆
+    writeMemory(core.db, { text: '用户说：我喜欢喝龙井茶', operationId: 't2-old', now: 1700000000000 })
+    // 新：确认档（手机号 → cloud_policy=confirm），时间更晚，若过滤错字段会先占名额
+    writeMemory(core.db, { text: '用户说：我的手机号是 13800138000', operationId: 't2-new', now: 1700000009000 })
+    // 直接把这行置为**确认档**（正是核验场景：确认档更新更晚、会先占名额）
+    // 置为确认档（schema 约束：sensitivity='sensitive' ⇔ cloud_policy='confirm'）
+    core.db.prepare("UPDATE memories SET sensitivity='sensitive', cloud_policy='confirm' WHERE detail LIKE '%13800138000%'").run()
+    const rows = core.db.prepare('SELECT detail, sensitivity, cloud_policy FROM memories ORDER BY updated_at DESC').all()
+    const ask = stubProvider('据我记忆，你喜欢喝龙井茶。')
+    const r = await chatOnce(core, ask, { text: '我平时喝什么茶？', now: 1700000010000 })
+    const sent = JSON.stringify(ask.calls)
+    core.close()
+    return {
+      rows: rows.map((x) => ({ p: x.cloud_policy, s: x.sensitivity })),
+      memories: r.memories.length,
+      fallback: r.retrievalFallback,
+      blockedLeaked: sent.includes('13800138000'),
+      // 确认档必须被排除：只剩 1 条可用记忆，且请求里既无手机号、也有龙井
+      ok: r.memories.length === 1 && r.retrievalFallback === 'recent'
+        && rows.some((x) => x.cloud_policy === 'confirm')
+        && sent.includes('龙井') && sent.includes('13800138000') === false,
+    }
+  } finally { cleanup(dir) }
+})
+
 let failed = 0
 console.log('\nS12 首版复核修复回归\n')
 const reaped = reapStale()

@@ -87,16 +87,25 @@ const result = {
   providerCalls: calls.length,
   steps: Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, pick(v)])),
   systemSawMemory: calls.some((c) => /龙井/.test(JSON.stringify(c.body ?? {}))),
+  rawPhoneInRequests: calls.some((c) => JSON.stringify(c.body ?? {}).includes("13800138000")),
 }
 console.log(JSON.stringify(result, null, 2))
 
 // 断言（失败则非零退出）
 const fails = []
-if (steps.init.code !== 0) fails.push('init 未成功')
+// 逐条退出码：每一步都必须是 0（除显式缺密钥场景）
+for (const [name, r] of Object.entries(steps)) {
+  if (name === 'chatSensitive' && !providerEnv.MINDCORE_API_KEY) continue
+  if (r.code !== 0) fails.push(`${name} 退出码 ${r.code}（期望 0）`)
+}
+// 敏感原文不得出现在**任何**桩收到的请求里（不只是终端输出）
+const PHONE = '13800138000'
+const rawLeak = calls.some((c) => JSON.stringify(c.body ?? {}).includes(PHONE))
+if (rawLeak) fails.push('敏感原文 13800138000 出现在发给模型的请求中')
+if (steps.chatWrite.code !== 0) fails.push('init 未成功')
 if (!/"stored"\s*:\s*"succeeded"/.test(steps.chatWrite.out) && !/succeeded/.test(steps.chatWrite.out)) fails.push('首条记忆未写入')
 if (!/"hits"\s*:\s*\[[^\]]/.test(steps.recall.out)) fails.push('重启后 recall 无命中')
 if (!/龙井/.test(steps.chatAsk.out)) fails.push('重启后对话未用上记忆')
 if (!/duplicate/i.test(steps.chatDuplicate.out)) fails.push('重复陈述未判重')
-if (!/13800138000/.test(steps.chatSensitive.out) === false) fails.push('敏感输入被原文回显')
 console.log(fails.length ? `TRIAL FAIL: ${fails.join('; ')}` : 'TRIAL PASS')
 process.exit(fails.length ? 1 : 0)
