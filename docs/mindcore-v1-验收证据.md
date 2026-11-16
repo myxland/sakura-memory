@@ -1,10 +1,10 @@
 # Mind Core 首版 · 验收证据
 
-**本证据对应的候选 SHA**：`d124e33b89bbfc32269abaf6dfdf9bda9483233f`　**分支**：`mindcore-1a-impl-clean`
-**采集时间**：2026-11-14T02:50:44.984Z
+**本证据对应的候选 SHA**：`b32282648e0566b7eb02a16711893f89962ed080`　**分支**：`mindcore-1a-impl-clean`
+**采集时间**：2026-11-16T05:44:26.517Z
 **采集方式**：`scripts/collect-evidence.mjs` 直接执行下列命令并原样记录 stdout/stderr 与退出码，未人工改写。
 
-**真实厂商调用**：**已执行** 3 次（模型 `deepseek-flash`，端点 `https://api.deepseek.com/v1`），原始输出见下列对应小节。密钥仅经环境变量传入，未写入本文件。
+**真实厂商调用**：**未执行**（环境未配置密钥）→ 记为外部阻断，不计入通过。
 
 ## 命令与原始输出
 
@@ -21,7 +21,7 @@ guards     结果：86 通过 / 0 失败
 mindcore/s1-schema          合计 7：PASS 7 / FAIL 0
 mindcore/s10-provider-memory 合计 11：PASS 11 / FAIL 0
 mindcore/s11-cli            合计 8：PASS 8 / FAIL 0
-mindcore/s12-v1-review-regressions 合计 19：PASS 19 / FAIL 0
+mindcore/s12-v1-review-regressions 合计 71：PASS 71 / FAIL 0
 mindcore/s2-audit           合计 8：PASS 8 / FAIL 0
 mindcore/s3-dal             合计 9：PASS 9 / FAIL 0
 mindcore/s4-idempotency     合计 9：PASS 9 / FAIL 0
@@ -173,7 +173,7 @@ independent/rule-layer-R1R3        结果：43 通过 / 1 失败
 各套件：根 7 / mindcore 11 / independent(A 级) 25
 A 级小计：5139 通过 / 6 失败 ｜ 未统计 5
 
-合计（全部已执行套件）：5788 通过 / 6 失败 ｜ 未统计：batch9-locks.test.mjs(exit=0),cross-rule-K1K7.test.mjs(exit=1),cross-rule-X1X8.test.mjs(exit=1),cross-rule-X9X12.test.mjs(exit=1),mutation-check.test.mjs(exit=超时>180000ms) ｜ 崩溃：无
+合计（全部已执行套件）：5840 通过 / 6 失败 ｜ 未统计：batch9-locks.test.mjs(exit=0),cross-rule-K1K7.test.mjs(exit=1),cross-rule-X1X8.test.mjs(exit=1),cross-rule-X9X12.test.mjs(exit=1),mutation-check.test.mjs(exit=超时>180000ms) ｜ 崩溃：无
 [exit code: 1]
 ```
 
@@ -223,7 +223,7 @@ S10 首版：Provider / 记忆治理 / 检索 / 重启持久化
 ✅ G-1 治理：过短与含凭据的候选被拒
      short="too_short" cred="contains_credential" good=true
 ✅ M-1 写入成功：memories 行 + 审计行 + 幂等 succeeded
-     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-06c844cb-c90b-4d1c-9ab8-0f35f7a1c274"
+     status="succeeded" mem=1 aud=1 opStatus="succeeded" ref="memory:mem-21679eb8-1392-48d0-9593-645531dcef8b"
 ✅ M-2 治理拒绝：不写 memories，幂等记 rejected
      status="rejected" reason="too_short" mem=0 opStatus="rejected" err="governance_too_short"
 ✅ M-3 同一 operationId 重复写入：只落一行
@@ -268,12 +268,16 @@ S11 首版：chat 编排 / CLI / 跨重启
 $ node test/mindcore/s12-v1-review-regressions.test.mjs
 S12 首版复核修复回归
 
+✅ B-1 Mind Core 连接必须 busy_timeout=0（schema.sql 里的 5000 不得带过来）
+     busyTimeout=0
+✅ B-2 持锁时单次 BEGIN 必须立刻返回 BUSY（不得阻塞数百毫秒以上）
+     ms=0 msg="database is locked"
 ✅ D1-1 personal 记忆落库为 redact，进入上下文时被脱敏
      sensitivity="personal" policy="redact" ctx="1. 我的［已脱敏］"
 ✅ D1-2 restricted 记忆不进上下文（直接落库，绕过治理）
      hits=0 ctx="（没有检索到相关记忆）"
 ✅ D1-2b recall 输出不得泄漏 personal 原文
-     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-65e4e8bf-708b-4119-b816-ff3d052aa2ea\",\"g"
+     out="recall {\"query\":\"住址\",\"hits\":[{\"id\":\"mem-5b3e97f7-aec5-4344-b84d-36d998ad439f\",\"g"
 ✅ D1-3 未登记档位必须报错，不静默降级
      code="E_MEMORY_SENSITIVITY" mem=0
 ✅ D1-4 真实 chat 的 system 里不得出现 personal 原文
@@ -295,19 +299,119 @@ S12 首版复核修复回归
 ✅ N-4b 持有者 PID 存活且未过期 → 拒绝接管
      acquired=false reason="not_expired"
 ✅ D-1 敏感度检测必须覆盖多种形态（不得有任何一条以 normal 落库或出网）
-     allowRows=[] systemLeaked=[]
+     allowRows=[] systemLeaked=[] blocked=1
 ✅ D-4/F-2 probe：同 scope_type 命中、跨 scope_type 不命中（scope_id 无法细分已在文档声明）
      sameType=true noBiz=false
 ✅ N-7 重复写入返回的 memoryId 与首次成功同形（不带 memory: 前缀）
-     first="mem-f236e8f4-7943-45d2-9d9d-a0bd73814673" second="mem-f236e8f4-7943-45d2-9d9d-a0bd73814673"
+     first="mem-bcb06c31-98fb-4ba4-b796-500ba6390885" second="mem-bcb06c31-98fb-4ba4-b796-500ba6390885"
 ✅ D-7 残留不可见字符（206A-206D/FE0F/3164/tag）不得构成有效输入
      results=[false,false,false,false,false]
 ✅ D-8 public 档位在应用边界归一化为 normal/allow（不依赖 DDL 枚举）
      status="succeeded" sensitivity="normal" policy="allow" pending=0
 ✅ D-9 片段脱敏：住址片段被遮盖，其余事实保留（否则模型无从回答）
      ctx="1. 我［已脱敏］，喜欢喝龙井茶" recallDetail="我［已脱敏］，喜欢喝龙井茶" redacted=true
+✅ F-01 分隔格式号码：检测与所有出站出口必须一致（context / redactHits 均遮盖）
+     leaked=[] notRedacted=[]
+✅ F-02 响应体挂起也必须按超时失败（不能只包 fetch）
+     code="E_PROVIDER_TIMEOUT" elapsed=45
+✅ F-03 迁移前备份必须是含数据的真快照（不是空库/裸复制）
+     bytes=552960 rows=1 ver=0
+✅ F-04 同名但缺关键约束的库必须阻断（非空/主键/CHECK/索引）
+     code="E_SCHEMA_INVALID" listsGap=true
+✅ F-06/F-08 检索按命中分词数优先（旧但更相关者在前），注释与实现一致
+     order=["我喜欢喝龙井茶也喜欢","我住在杭州"] hitCounts=[2,1]
+✅ F-07 审计按字段关联目标与操作者（不再只能靠 payload 字符串）
+     action="mc:memory_write" targetType="memory" targetId="mem-d14af339-b665-4ea3-b4a2-48c9e07ee5be" actor="mindcore" chainOk=true
+✅ F-05 锁记录包含 metadadata（bootedAt / schemaVersion / hostBootId / pid）
+     keys=["acquiredAt","bootedAt","heartbeatAt","hostBootId","instanceId","pid","schemaVersion"]
+✅ F-01b 邮箱（含空格/全角@）、括号手机与英文地址都必须脱敏
+     leaked=[] masked=["［已脱敏］","［已脱敏］","I live at ［已脱敏］","电话（［已脱敏］","［已脱敏］","［已脱敏］"]
+✅ D6 长数字不得过度脱敏（时间戳/订单号/构建号/9 位工号保持原样）
+     masked=[]
+✅ D1 嵌套 withTx 必须安全拒绝，不得回滚外层或部分提交
+     nestedCode="E_TX_NESTED" outerCode=null rows=["A","C"]
+✅ D3 探针不得被"缺列"失败欺骗（等价表缺 CHECK 必须被拒）
+     schemaAccepted=false missing=["operation_keys.status CHECK","operation_keys succeeded⇒result_ref","idx_operation_keys_status"]
+✅ F-02b 响应体挂起必须在超时内失败（带看门狗，防止套件挂死）
+     outcome="E_PROVIDER_TIMEOUT"
+✅ D2 confirm/deny 档一律不外发（context 与 redactHits 都不得出现）
+     ctx="2. 我喜欢喝乌龙茶" hits="我喜欢喝乌龙茶"
+✅ D9 超时后底层请求必须被 abort
+     outcome="E_PROVIDER_TIMEOUT" aborted=true
+✅ D5 快照失败必须给 E_BACKUP_FAILED 且连接已关闭（临时库可删）
+     code="E_BACKUP_FAILED" deletable=true
+✅ D4 迁移失败消息必须指出具体缺口（不能只说缺表/缺列皆无）
+     msg="迁移失败，已阻断启动：迁移后结构不完整：缺关键约束 [operation_keys.status CHECK; operation_keys succeeded⇒result_ref]（备份见 C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-s12-xj"
+✅ D-3/D-6 持锁争用下 startCore 必须给域码（不得漏出裸 ERR_SQLITE_ERROR）
+     code="E_TX_BUSY_BUDGET" msg="无法在预算内取得写锁：database is locked（attempts=194, elapsedMs=3014）"
+✅ D-4 注入冻结时钟 + 真实竞争时，withTx 必须靠尝试次数上限收敛
+     code="E_TX_BUSY_BUDGET" attempts=50
+✅ N-1 recall 也必须排除被拦截档（不得静默返回空）
+     hitCount=1 hasNormal=true leaks=false
+✅ N-2 注释里的 CHECK 不得算作约束存在（fail-open 修复）
+     schemaAccepted=false missing=["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]
+✅ N-2b 规范化语义：去注释、保留字符串字面量、去引号标识符、剥库名限定
+     withComment="createtablet(stext)" withString="createtablet(stextdefault'a--b')" canonical="create table if not exists t (a TEXT, b TEXT CHECK (b IN ('x')))"
+✅ D-4 system-test 的域码分类必须把 E_DB_BUSY 算作域码（测行为，不读源码文本）
+     dbBusy={"domainCoded":true,"rawBusy":false,"unexplained":false} txBudget={"domainCoded":true,"rawBusy":false,"unexplained":false} raw={"domainCoded":false,"rawBusy":true,"unexplained":false}
+✅ D-5 答复提取必须区分"真答复行"与"退回首行"
+     good={"text":"reply: STUB:你好","isReply":true} warn={"text":"reply: STUB:你好","isReply":true} missing={"text":"(node:1) ExperimentalWarning: SQLite","isReply":false}
+✅ D-3 截断判定必须把 printedCount=null 算作截断（测行为，不读源码文本）
+     crashed=1 timedOut=1 short=1 full=0
+✅ C1-C5 "约束存在但写错"必须被拒（不得被探针哨兵蒙混过去）
+     results={"c1":{"accepted":false,"missing":["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]},"c2":{"accepted":false,"missing":["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]},"c3":{"accepted":false,"missing":["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]},"c4":{"accepted":false,"missing":["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]},"c5":{"accepted":false,"missing":["operation_keys.status CHECK","operation_keys succeeded⇒result_ref"]}}
+✅ N-1/N-2 伪装文本不得满足约束判定（OR/CASE 放行、生成列+额外列）
+     results={"orSpelling":false,"caseSpelling":false,"generatedColumn":false}
+✅ N-3 只认与 schema.sql 一致的建表语句：等价改写必须被拒、规范语句必须被接受
+     rejected={"lengthGeOne":true,"shuffledEnum":true} acceptedEquivalents={"quotedIdentifier":true} canonicalAccepted=true
+✅ N-1b 读不到规范 DDL 时，多哨兵探针必须独立守住（不得退回单哨兵）
+     accepted=false missing=["operation_keys.status CHECK"]
+✅ M-1 升级矩阵：v0→v1、旧候选版建出的库、重复打开都必须成功
+     out={"fresh":{"version":1},"v0Upgrade":{"version":1,"err":null},"legacyVariant":{"err":null},"reopen":{"err":null},"tampered":{"err":"E_SCHEMA_INVALID"}}
+✅ M-2 自定义 schema：schemaPath 必须全程生效（含已是最新版本分支）
+     first="ok" second="ok" existing="ok" emptySchemaOk=false
+✅ M-3 规范语句里的表体注释含括号时，抽取与建表都必须正常（N-2）
+     code="ok"
+✅ M-4 canonical 抽取必须跳过注释里的假建表语句（D-2）
+     code="ok"
+✅ M-5 表体里的引号标识符含括号时，配平必须跳过它（D-2）
+     code="ok"
+✅ M-6 schemaPath 读不到时必须 fail-closed（D-4）
+     schemaOk=false missing=2
+✅ M-7 单一定义契约：schema.sql 每张表只定义一次（用生产函数判定，不复制实现）
+     extractable={"memories":true,"operation_keys":true,"state_kv":true,"audit_logs":true} trickyDetected=true dataRowOk=true commentOk=true
+✅ M-8 state_kv 建表语句必须与规范一致（多一列也要被抓）
+     schemaOk=false hit=true
+✅ M-9 四张表的重复定义都必须被拦住（fresh 与升级双路径，诱饵须语法合法）
+     out={"memories":{"decoyValid":true,"fresh":"E_MIGRATION_FAILED","upgrade":"E_MIGRATION_FAILED","residue":false,"guardMsg":true},"operation_keys":{"decoyValid":true,"fresh":"E_MIGRATION_FAILED","upgrade":"E_MIGRATION_FAILED","residue":false,"guardMsg":true},"state_kv":{"decoyValid":true,"fresh":"E_MIGRATION_FAILED","upgrade":"E_MIGRATION_FAILED","residue":false,"guardMsg":true},"audit_logs":{"decoyValid":true,"fresh":"E_MIGRATION_FAILED","upgrade":"E_MIGRATION_FAILED","residue":false,"guardMsg":true}}
+✅ M-10 state_kv 抽不出规范 DDL 时必须 fail-closed（不得跳过比对）
+     schemaOk=false hit=true
+✅ M-11 新建库的 audit_logs 必须带 AUTOINCREMENT 与 detail 的 512 长度 CHECK
+     hasAuto=true hasDetailCheck=true
+✅ M-12 定义**之后**的注释/字符串提到同名建表，不得被当成重复定义（守卫必须跳词法）
+     out={"commentAfterStateKv":"ok","commentAfterOperationKeys":"ok","blockCommentAfter":"ok","stringAfter":"ok","doubleQuotedIdentifier":"ok","mainQualified":"ok"}
+✅ M-13 AUTOINCREMENT 必须有行为判据（删行后 rowid 不得复用）
+     hasAutoincrement=true rowidReused=false
+✅ M-14 单引号库名限定：诱饵必须被拦、合法写法必须能启动
+     blocked={"sqQualSqName":true,"sqQualDqName":true,"sqQualBracketName":true,"sqQualBareName":true} legal="ok"
+✅ M-15 必备表上的未授权 ALTER TABLE 必须被拒（否则绕过单一定义守卫）
+     out={"alterMemories":{"code":"E_MIGRATION_FAILED","injected":false},"alterAudit":{"code":"E_MIGRATION_FAILED","injected":false},"alterQuoted":{"code":"E_MIGRATION_FAILED","injected":false},"alterQualified":{"code":"E_MIGRATION_FAILED","injected":false},"alterQualifiedQuoted":{"code":"E_MIGRATION_FAILED","injected":false},"alterQualifiedSingle":{"code":"E_MIGRATION_FAILED","injected":false},"alterPrefixExtraction":{"code":"E_MIGRATION_FAILED","injected":false},"alterPrefixOperationId":{"code":"E_MIGRATION_FAILED","injected":false}} baseline="ok"
+✅ P1-01 本轮用户输入必须先脱敏再出网（含敏感内容时不得原文发送）
+     leaked=false sentTail="入作答；不知道就直说。\n\n相关记忆：\n（没有检索到相关记忆）" blockedCode="E_EGRESS_BLOCKED"
+✅ P1-02 审计元数据必须进哈希：改 actor / target_id 后校验必须失败
+     before=true actor="self_hash_mismatch" target="self_hash_mismatch"
+✅ P1-03 每次启动的运行实例 ID 必须不同，且与持久 Mind 身份分离
+     idA="e45335ab" idB="be81b126"
+✅ P1-04 锁 key / TTL / 心跳周期必须与设计一致，且运行时自动心跳
+     lockKey="core:writer_lock" ttl=15000 hb=5000 lockRowPresent=true auto=true
+✅ P2-01 启动标识必须区分"可验证"与推算值，且推算值不得用于接管
+     source="uptime-second" verifiable=false unverifiableTakeover=false verifiableTakeover=true
+✅ P1-CAS 锁写入必须是显式 CAS（旧原文被改后不得覆盖）
+     okCurrent=true okStale=false finalOwner="B"
+✅ P2-HV 审计 append 必须自报 v3（哈希覆盖元数据）
+     hashVersion=3
 
-合计 19：PASS 19 / FAIL 0
+合计 71：PASS 71 / FAIL 0
 [exit code: 0]
 ```
 
@@ -853,21 +957,21 @@ $ node test/independent/core-contract.test.mjs
 ### 提交门禁
 ```
 $ node scripts/agent-guard.mjs
-agent-guard: PASS（无改动文件）
+agent-guard: PASS（2 个文件）
 [exit code: 0]
 ```
 
 ### CLI init
 ```
 $ node scripts/mindcore-cli.mjs init
-initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-QtyGLg\\core.db","schemaVersion":1,"identity":"a92dd288-609b-44ee-8c3c-c423fa5924fa","backup":null}
+initialised {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-3poI04\\core.db","schemaVersion":1,"identity":"88d3fab2-4110-460a-b70b-0a004b45a89d","backup":null}
 [exit code: 0]
 ```
 
 ### CLI status
 ```
 $ node scripts/mindcore-cli.mjs status
-status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-QtyGLg\\core.db","schemaVersion":1,"identity":"a92dd288-609b-44ee-8c3c-c423fa5924fa","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.deepseek.com/v1","model":"deepseek-flash","timeoutMs":60000,"keyPresent":true,"keyLength":35}}
+status {"dbPath":"C:\\Users\\myxla\\AppData\\Local\\Temp\\mc-ev-3poI04\\core.db","schemaVersion":1,"identity":"88d3fab2-4110-460a-b70b-0a004b45a89d","lock":{"acquired":true,"tookOver":false,"reason":null},"recovery":{"resumed":0,"markedFailed":0,"stillPending":0,"needsReview":[],"failures":[]},"provider":{"baseUrl":"https://api.openai.com/v1","model":"gpt-4o-mini","timeoutMs":15000,"keyPresent":false,"keyLength":0}}
 [exit code: 0]
 ```
 
@@ -881,9 +985,9 @@ chat: 模型不可用 E_PROVIDER_NO_KEY 未配置在线模型密钥：请设置 
 ### 真实厂商调用尝试（占位密钥，预期失败）
 ```
 $ node scripts/mindcore-cli.mjs chat 我住在杭州
-(node:18444) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:27388) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-错误：[E_PROVIDER_HTTP] 模型服务返回 401
+错误：[E_PROVIDER_TIMEOUT] 模型调用超时（8000ms，阶段：request）
 [exit code: 1]
 ```
 
@@ -901,27 +1005,11 @@ bye
 [exit code: 0]
 ```
 
-### 真实厂商 chat#1（写入记忆）
+### 真实厂商闭环（未执行）
 ```
-$ node scripts/mindcore-cli.mjs chat 我住在杭州，喜欢喝龙井茶
-reply: 记住了：你住在杭州，喜欢喝龙井茶。
-meta {"model":"deepseek-flash","memories":0,"stored":"succeeded","retrievalError":null,"storeError":null}
-[exit code: 0]
-```
-
-### 真实厂商 chat#2（新进程：检索并回答）
-```
-$ node scripts/mindcore-cli.mjs chat 我平时喜欢喝什么茶？
-reply: 你平时喜欢喝龙井茶。
-meta {"model":"deepseek-flash","memories":1,"stored":"skipped_question","retrievalError":null,"storeError":null}
-[exit code: 0]
-```
-
-### 真实厂商 recall（新进程）
-```
-$ node scripts/mindcore-cli.mjs recall 龙井
-recall {"query":"龙井","hits":[{"id":"mem-c1573642-8254-4557-97ff-8b32f70358a9","gist":"用户说：我［已脱敏］，喜欢喝龙井茶","detail":"用户说：我［已脱敏］，喜欢喝龙井茶","sensitivity":"personal","updatedAt":"2026-11-14T02:50:42.387Z","policy":"redact","redacted":true}]}
-[exit code: 0]
+$ node scripts/mindcore-cli.mjs chat …（需 MINDCORE_API_KEY）
+未配置密钥，跳过；记为外部阻断，不计入通过
+[exit code: null]
 ```
 
 ## 结果汇总
@@ -942,9 +1030,7 @@ recall {"query":"龙井","hits":[{"id":"mem-c1573642-8254-4557-97ff-8b32f70358a9
 | `node scripts/mindcore-cli.mjs chat 我住在杭州` | 1 |
 | `node scripts/mindcore-cli.mjs recall 杭州` | 0 |
 | `node scripts/mindcore-cli.mjs quit` | 0 |
-| `node scripts/mindcore-cli.mjs chat 我住在杭州，喜欢喝龙井茶` | 0 |
-| `node scripts/mindcore-cli.mjs chat 我平时喜欢喝什么茶？` | 0 |
-| `node scripts/mindcore-cli.mjs recall 龙井` | 0 |
+| `node scripts/mindcore-cli.mjs chat …（需 MINDCORE_API_KEY）` | null |
 
 ## 说明
 
