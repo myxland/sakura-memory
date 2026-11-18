@@ -1971,6 +1971,17 @@ export async function apply(ctx, config = {}) {
           }
           // 卡被领走 → 从模式列表撤掉（HMR 会重载，不用重启）
           const claimSync = presetSync()
+          // 卡聊天默认名：<人物卡名>的家
+          try {
+            const titles = ctx.get('sessionTitle')
+            const sessionObj = agent?.session ?? null
+            if (titles && sessionObj && typeof titles.rename === 'function') {
+              const current = typeof titles.get === 'function' ? titles.get(sessionObj) : undefined
+              if (current === undefined) titles.rename(sessionObj, String(card.name) + '的家')
+            }
+          } catch {
+            /* 命名失败不影响会话 */
+          }
           const agentCtx = agent?.ctx ?? ctx
           const cardMind = mindFor(card)
           // token 记账与每日预算（禁言）：记在卡自己的库

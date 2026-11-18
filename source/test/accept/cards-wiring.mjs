@@ -568,6 +568,26 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return rooms[0].name
 })
 
+﻿await check('W27', '卡聊天默认命名：<卡名>的家', async () => {
+  const fake = makeCtx()
+  let renamed = null
+  fake.services.sessionTitle = { get: () => undefined, rename: (session, title) => { renamed = title } }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: path.join(env.root, 'd27'),
+    keystore: path.join(env.root, 'k27'),
+    cards: { profilePatch: path.join(env.root, 'patch-27.yml'), autoClaim: true },
+  })
+  const req = (o) => ({ json: async () => o })
+  const list = await (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op: 'list' }))).json()
+  const cardName = list.cards[0].name
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-name-27', session: { id: 'sess-name-27' }, ctx: makeAgentCtx().ctx } })
+  eq(renamed, cardName + '的家', '默认名应是 卡名+的家')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return renamed
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
