@@ -95,9 +95,12 @@ export const STYLE = Object.freeze({
   NOT_INSTALLED: 'notInstalled',
   BACKEND_DOWN: 'backendDown',
   DATA_CORRUPT: 'dataCorrupt',
+  // 第四类（D-001）：业务拒绝不属于环境故障；文档 §9.3 只列了三类，这里补一类并登记台账
+  BUSINESS_REFUSED: 'businessRefused',
 })
 
 export const STYLE_OF_CODE = Object.freeze({
+  // 环境故障
   MODEL_UNAVAILABLE: STYLE.BACKEND_DOWN,
   MODEL_TIMEOUT: STYLE.BACKEND_DOWN,
   DATABASE_BUSY: STYLE.BACKEND_DOWN,
@@ -106,12 +109,38 @@ export const STYLE_OF_CODE = Object.freeze({
   MEMORY_CONFLICT: STYLE.DATA_CORRUPT,
   DELETION_INCOMPLETE: STYLE.DATA_CORRUPT,
   MODEL_OUTPUT_INVALID: STYLE.DATA_CORRUPT,
-  EXTRACTION_INVALID: STYLE.DATA_CORRUPT,
+  // 业务拒绝（结果 + 下一步；不吓人）
+  VALIDATION_ERROR: STYLE.BUSINESS_REFUSED,
+  NOT_FOUND: STYLE.BUSINESS_REFUSED,
+  POLICY_DENIED: STYLE.BUSINESS_REFUSED,
+  APPROVAL_REQUIRED: STYLE.BUSINESS_REFUSED,
+  EXTRACTION_INVALID: STYLE.BUSINESS_REFUSED,
 })
+
+/** 每种风格的一句话（界面只用这个，不直接显示 code） */
+export const STYLE_TEXT = Object.freeze({
+  [STYLE.NOT_INSTALLED]: '装不上：还差一步配置',
+  [STYLE.BACKEND_DOWN]: '后端挂了：稍后重试',
+  [STYLE.DATA_CORRUPT]: '数据坏了：先别写，做一次体检',
+  [STYLE.BUSINESS_REFUSED]: '这次没成：换个说法或确认后再试',
+})
+
+/** 加载时自检：每个公共码都必须有风格，不允许孤立码 */
+for (const code of PUBLIC_CODE_LIST) {
+  if (!STYLE_OF_CODE[code]) throw new Error('errors.js: 公共码 ' + code + ' 没有风格标记')
+}
 
 /** 环境类故障的三个入口（其余为业务语义，不套风格） */
 export function styleOf(code) {
   return STYLE_OF_CODE[code] ?? null
+}
+
+/** 结构化描述：界面只拿这一份（结果 + 下一步 + 风格） */
+export function describeError(code) {
+  const meta = PUBLIC_CODES[code]
+  if (!meta) return null
+  const style = styleOf(code)
+  return { code, style, styleText: style ? STYLE_TEXT[style] ?? null : null, text: meta.text, next: meta.next, http: meta.http, retryable: meta.retryable }
 }
 
 export class MindError extends Error {
@@ -147,6 +176,7 @@ export class MindError extends Error {
         reason_code: this.reasonCode,
         message: this.message,
         retryable: this.retryable,
+        style: this.style,
         details: this.details,
       },
       trace_id: this.traceId,

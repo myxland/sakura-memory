@@ -12,6 +12,9 @@
 - **实际做法**：`lib/errors.js` 为每个码给出「结果 + 下一步」文案；仅给环境故障类码打 `style` 标记（`backendDown` / `dataCorrupt`），业务类码 `style = null`。
 - **风险**：与 §9.3 的字面要求不一致。
 - **建议**：文档补第四类「业务拒绝」风格，或把 §9.3 的适用范围限定为环境故障域。
+- **处理（2026-11-18，D-080）**：已在代码侧补第四类 `businessRefused`，**每个公共码都有且只有一种风格**，
+  `MindError.toJSON()` 带 `style`；同时提供 `STYLE_TEXT`（每种风格一句话）与 `describeError(code)`。
+  `scripts/check-errors.mjs` 机器校验 5 项。**文档 §9.3 的三类字面要求仍未改**（改规范需要你点头）。
 
 ## D-002 · 纯 Node 无法取得真正的 OS 排他锁（2026-11-17）
 
@@ -1000,6 +1003,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **边界（如实）**：插件页只是**本插件挂载状态**，不是宿主插件市场（装/卸/启停请走宿主设置）；导出文件只能从磁盘拿，
   面板不提供浏览器下载；restore 仍只有 CLI。
 - **状态**：**已实现**（§9.1 五页齐；身份导出/交接页写文件齐）。
+
+## D-080 · 错误码三风格落不进业务码（2026-11-18，代码侧已收口）
+
+- **原缺口**：§9.3 只定义三种环境风格（装不上/后端挂了/数据坏了），13 个公共码里 5 个业务拒绝类
+  （VALIDATION_ERROR / NOT_FOUND / POLICY_DENIED / APPROVAL_REQUIRED / EXTRACTION_INVALID）没有风格，`styleOf` 返回 null。
+- **实现**：
+  1. `STYLE` 补第四类 `businessRefused`；`STYLE_OF_CODE` 全量覆盖 13 个公共码（加载时自检，缺一个就抛）；
+  2. `STYLE_TEXT` 四种风格各一句界面用语；`describeError(code)` 返回 {code, style, styleText, text, next, http, retryable}；
+  3. `MindError.toJSON()` 带 `style`（业务码也带）。
+- **验收**：`node scripts/check-errors.mjs` → **pass 5 / fail 0**（13 码元数据、风格覆盖、33 原因码映射、对象/描述一致、四风格文案）。
+- **边界（如实）**：规范文档 §9.3 的字面「三种风格」**没有改**——补第四类属于实现侧决定，已在 D-001 记明；
+  要改规范应另开一次文档修订。`notInstalled` 目前没有公共码使用（保留给"插件未装/密钥缺失"类诊断）。
+- **状态**：**已实现（代码侧）**。
 
 ## 待登记（实现中持续追加）
 
