@@ -319,6 +319,7 @@ window.__ModuleLoader__.load({
       const [roomText, setRoomText] = React.useState('')
       const [roomBusy, setRoomBusy] = React.useState(false)
       const [roomError, setRoomError] = React.useState(null)
+      const [roomNotice, setRoomNotice] = React.useState(null)
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -441,6 +442,8 @@ window.__ModuleLoader__.load({
           try {
             const r = await call('api/dsh-mind/rooms', { op: 'post', id: roomId, senderKind: 'user', senderId: 'user', text: roomText })
             if (!r.ok) throw new Error(r.error ?? 'unknown')
+            const rr = await call('api/dsh-mind/rooms', { op: 'relay', id: roomId, messageId: r.message.id })
+            setRoomNotice(rr.ok ? `已投递 ${(rr.delivered ?? []).length} / 排队 ${(rr.queued ?? []).length}` : `投递失败：${rr.error ?? 'unknown'}`)
             setRoomText('')
             await openRoom(roomId)
           } catch (e) {
@@ -476,6 +479,7 @@ window.__ModuleLoader__.load({
               ),
               cards.length === 0 ? h('div', { style: { ...S.hint, marginTop: 4 } }, '还没有人物卡；至少需要一张卡才能造房。') : null,
             ),
+            roomNotice ? h('div', { style: { ...S.hint, color: C.accent } }, roomNotice) : null,
             roomError ? h('div', { style: S.error }, `房间：${roomError}`) : null,
             rooms.length === 0
               ? h('div', { style: S.hint }, '还没有房间。')

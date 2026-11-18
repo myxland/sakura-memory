@@ -1066,6 +1066,20 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   发布门 pass 12 / fail 0 / blocked 7（P1 才阻断）。
 - **状态**：50 项 = 完成 38 / 部分 8 / 阻塞 4。目标未完成，原因见 BLOCKED.md。
 
+## D-085 · 房间消息发出去却不投递（2026-11-18，已修）
+
+- **现象**：面板里发「你好呀」，房间有消息、`rounds=0`、`pending=[]` —— 根本没有投递。
+- **三个原因**：
+  1. 客户端发消息只调 `post`，没调 `relay`；
+  2. 房间参与者存的是**卡 id**，宿主 `agents.get` 的键是 **sessionId**，没有映射；
+  3. 卡被会话认领后，没有把 sessionId→房间 记下来，卡的回复收不回房间。
+- **修复**：
+  1. 客户端发完自动 `relay`，并显示「已投递 N / 排队 M」；
+  2. 新增 `resolveAgentTarget(卡 id → 绑定会话 agent)`，relay/autoRelay/wake 都走它；
+  3. 卡认领时自动把 sessionId→房间 写进 `mind.roomOfSession`，回复可收回。
+- **验收**：`rooms.mjs` **RO-14**（绑定/未绑定/未知）、相关套件全过。
+- **边界**：未绑定的卡仍只会排队（这是正确降级）；老消息不会补投，要重新发。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

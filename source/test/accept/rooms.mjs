@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -285,6 +285,20 @@ await check('RW-4', '只取自己的 pending：唤醒 card_a 不影响 card_b', 
   assert(s.text.includes('***'), '私密应显示遮蔽')
   e.cleanup()
   return `节选 ${s.count} 条`
+})
+
+﻿await check('RO-14', '参与者映射：卡 id → 绑定会话 agent；未绑定返回 null', async () => {
+  const cards = [{ id: 'card_a', sessionId: 'sess_a' }, { id: 'card_b', sessionId: null }]
+  const agents = { get: (sid) => (sid === 'sess_a' ? { followup() {} } : null) }
+  const a = resolveAgentTarget('card_a', { cards, agents })
+  eq(a.sessionId, 'sess_a', '应解析到绑定会话')
+  assert(a.agent, '应拿到 agent')
+  const b = resolveAgentTarget('card_b', { cards, agents })
+  eq(b.sessionId, null, '未绑定应为 null')
+  eq(b.agent, null, '未绑定无 agent')
+  const c = resolveAgentTarget('card_x', { cards, agents })
+  eq(c.sessionId, null, '未知卡也是 null')
+  return '绑定 / 未绑定 / 未知 三种都对'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

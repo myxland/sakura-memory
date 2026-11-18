@@ -38,6 +38,21 @@ function save(dataDir, doc) {
   return { ok: true }
 }
 
+/**
+ * 把房间参与者（卡 id）解析到它绑定的会话 agent。
+ * 房间参与者存的是卡 id；宿主 agents 的键是 sessionId，两者必须映射，否则永远排队。
+ * @param {string} participantId
+ * @param {{cards?:Array<{id:string, sessionId?:string|null}>, agents?:{get:Function}|null}} deps
+ * @returns {{sessionId:string|null, agent:any|null}}
+ */
+export function resolveAgentTarget(participantId, { cards = [], agents = null } = {}) {
+  const card = cards.find((c) => c && c.id === participantId)
+  const sessionId = card?.sessionId ?? null
+  if (!sessionId) return { sessionId: null, agent: null }
+  const agent = agents && typeof agents.get === "function" ? agents.get(sessionId) : null
+  return { sessionId, agent }
+}
+
 /** 造房 */
 export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], nowMs } = {}) {
   const doc = load(dataDir)

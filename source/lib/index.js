@@ -46,7 +46,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1265,8 +1265,12 @@ export async function apply(ctx, config = {}) {
                   if (!room) return json({ ok: false, error: 'room_not_found' })
                   const msg = room.messages.find((m) => m.id === body?.messageId)
                   if (!msg) return json({ ok: false, error: 'message_not_found' })
-                  const agents = ctx.get('agents') ?? null
-                  const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : agents })
+                  const rawAgents = ctx.get('agents') ?? null
+                  const cardList = lib.list()
+                  const mapped = {
+                    get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent,
+                  }
+                  const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : mapped })
                   return json(r)
                 }
                 if (op === 'autoRelay') {
@@ -1274,8 +1278,12 @@ export async function apply(ctx, config = {}) {
                   if (!room) return json({ ok: false, error: 'room_not_found' })
                   const msg = room.messages.find((m) => m.id === body?.messageId)
                   if (!msg) return json({ ok: false, error: 'message_not_found' })
-                  const agents = ctx.get('agents') ?? null
-                  const r = autoRelay(dir, room.id, msg, { agents, stopWords: body?.stopWords ?? null })
+                  const rawAgents = ctx.get('agents') ?? null
+                  const cardList = lib.list()
+                  const mapped = {
+                    get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent,
+                  }
+                  const r = autoRelay(dir, room.id, msg, { agents: mapped, stopWords: body?.stopWords ?? null })
                   return json(r)
                 }
                 if (op === 'summarize') {
@@ -1300,7 +1308,7 @@ export async function apply(ctx, config = {}) {
                   }
                   const r = await wakeCard(dir, String(body?.id ?? ''), {
                     cardId: String(body?.cardId ?? ''),
-                    sessionId: body?.sessionId ?? null,
+                    sessionId: body?.sessionId ?? resolveAgentTarget(String(body?.cardId ?? ''), { cards: lib.list(), agents: ctx.get('agents') ?? null }).sessionId,
                     resolveAgent,
                     followup,
                   })
@@ -1735,6 +1743,17 @@ export async function apply(ctx, config = {}) {
           // - 需要旧的自动分配时显式开 cards.autoClaim。
           if (!presetCardId && config.cards?.autoClaim !== true) return
           const card = lib.claim(sessionId, { cardId: presetCardId })
+          // 卡被会话认领后，若它参与了房间，把 sessionId→房间 映射记下来（回复收回房间用）
+          try {
+            for (const room of listRooms(mind.dataDir)) {
+              if ((room.participants ?? []).includes(card.id)) {
+                if (!mind.roomOfSession) mind.roomOfSession = new Map()
+                mind.roomOfSession.set(sessionId, { roomId: room.id, cardId: card.id })
+              }
+            }
+          } catch {
+            /* 房间映射失败不影响会话 */
+          }
           if (!card) {
             mounted.cards.skipped += 1
             return // B 方案：没有卡 → 这个会话没有记忆/人格
