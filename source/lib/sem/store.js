@@ -30,6 +30,7 @@ import { g1 } from '../safety/privacy.js'
 import { statSafe } from '../util/atomic.js'
 import { layout } from '../sys/paths.js'
 import { MindError } from '../errors.js'
+import { checkWrite, auditRejection, requestFingerprint } from '../safety/write-gate.js'
 import { ulid } from '../util/ids.js'
 import { humanAge } from '../util/time.js'
 import { BUDGET, SCORING, HALF_LIFE_DAYS, FADE } from '../constants.js'
@@ -154,6 +155,53 @@ export function createSemanticStore(args) {
     const contentHash = canonicalHash({ text: text.trim() })
     const existing = db.prepare('SELECT id, memory_strength FROM memories WHERE content_hash = ?').get(contentHash)
 
+    // G-Write（§12.1）：来源 / 授权 / 敏感 / 冲突 / 幂等；拒绝时写审计并返回结构化错误
+    const idemKey = input.idempotencyKey ?? `mem:${contentHash}`
+    const fp = requestFingerprint({ type: 'memory', text: text.trim(), factKey: input.factKey, value: input.value })
+    const idem = db.prepare('SELECT request_hash, result_id FROM write_idempotency WHERE key = ?').get(idemKey)
+    if (idem) {
+      if (idem.request_hash !== fp) return { ok: false, reason: 'VERSION_CONFLICT', error: '同一幂等键对应不同内容' }
+      if (idem.result_id) return { ok: true, accepted: true, id: idem.result_id, idempotent: true }
+    }
+    const rememberIdem = (resultId) => {
+      try {
+        db.prepare('INSERT INTO write_idempotency(key, request_hash, result_id, at) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET request_hash=excluded.request_hash, result_id=excluded.result_id, at=excluded.at').run(
+          idemKey, fp, resultId, new Date(now).toISOString(),
+        )
+      } catch {
+        /* 幂等表写失败不影响主写 */
+      }
+    }
+    let existingFactValue = null
+    if (input.factKey) {
+      const cur = db.prepare("SELECT value FROM memories WHERE fact_key = ? AND epistemic_axis = 'current' AND lifecycle != 'deleted'").get(input.factKey)
+      existingFactValue = cur?.value ?? null
+    }
+    const gateSource = input.origin === 'imported' ? 'import' : input.origin === 'derived' ? 'system' : input.origin === 'dream' ? 'dream' : 'user'
+    const gate = checkWrite({
+      source: gateSource,
+      type: input.correct ? 'memory_correct' : 'memory',
+      sensitivity,
+      hasApproval: input.approved === true || !['sensitive', 'restricted'].includes(sensitivity),
+      refs: [],
+      factKey: input.factKey,
+      value: input.value,
+      existingFactValue,
+      idempotencyKey: idemKey,
+      requestHash: fp,
+      seenIdempotency: null,
+      quotaLeft: input.quotaLeft,
+      gateAvailable: true,
+    })
+    if (!gate.ok) {
+      try {
+        auditRejection(db, { actor: input.actor ?? 'system', action: 'memory.write', target: input.factKey ?? null, code: gate.code, reason: gate.reason })
+      } catch {
+        /* 审计失败不改变拒绝 */
+      }
+      return { ok: false, reason: gate.code, error: gate.reason }
+    }
+
     // 显著性门（§5.1）：< 0.45 → quarantine，不直接入库也不丢弃
     // 例外：用户显式要求记住（explicit）时，显著性取 max(计算值, 0.6)
     //       —— 显式指令本身就是最强的显著性信号；自动抽取路径不得设此标记。
@@ -172,6 +220,7 @@ export function createSemanticStore(args) {
           'pending',
         )
       })
+      rememberIdem(qid)
       return { ok: true, accepted: false, quarantined: true, id: qid, reason: `salience=${sal.toFixed(3)}` }
     }
 
@@ -183,6 +232,7 @@ export function createSemanticStore(args) {
           existing.id,
         )
       })
+      rememberIdem(existing.id)
       return { ok: true, accepted: true, id: existing.id, merged: true }
     }
 
@@ -262,6 +312,7 @@ export function createSemanticStore(args) {
     } catch (error) {
       return { ok: false, reason: 'DATABASE_BUSY', error: `写入失败：${error.message}` }
     }
+    rememberIdem(id)
     return { ok: true, accepted: true, id, superseded: supersededId, commitSeq }
   }
 

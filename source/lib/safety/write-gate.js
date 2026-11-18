@@ -11,7 +11,7 @@
 /** 允许的写入来源 */
 export const WRITE_SOURCES = Object.freeze(['user', 'agent', 'system', 'plugin', 'import', 'dream'])
 /** 模型可直接写入的事件类型（其余必须经用户确认或系统通道） */
-export const MODEL_WRITABLE = Object.freeze(['utterance', 'evidence_link'])
+export const MODEL_WRITABLE = Object.freeze(['utterance', 'evidence_link', 'memory', 'memory_correct'])
 /** 需要证据的事件类型 */
 export const NEEDS_EVIDENCE = Object.freeze(['revise', 'scar_candidate', 'rule_proposed'])
 

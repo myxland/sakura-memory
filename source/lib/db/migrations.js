@@ -61,6 +61,20 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 6,
+    name: 'G-Write 写入幂等（write_idempotency）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS write_idempotency (
+  key          TEXT PRIMARY KEY,
+  request_hash TEXT NOT NULL,
+  result_id    TEXT,
+  at           TEXT NOT NULL
+);
+`)
+    },
+  },
+  {
     version: 5,
     name: 'D-015 持久候选队列（candidate_queue）',
     up(db) {

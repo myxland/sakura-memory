@@ -345,3 +345,11 @@ CREATE TABLE IF NOT EXISTS candidate_queue (
 );
 CREATE INDEX IF NOT EXISTS idx_queue_state ON candidate_queue(state);
 CREATE INDEX IF NOT EXISTS idx_queue_due ON candidate_queue(state, next_attempt_at);
+
+-- ── 写入幂等（G-Write §12.1）────────────────────────────────
+CREATE TABLE IF NOT EXISTS write_idempotency (
+  key          TEXT PRIMARY KEY,
+  request_hash TEXT NOT NULL,
+  result_id    TEXT,
+  at           TEXT NOT NULL
+);

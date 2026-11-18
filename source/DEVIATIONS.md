@@ -742,6 +742,18 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **实现**：客户端仅在人物卡表单（新建/编辑）提供六维输入，参数页只读；不再其他位置出现滑条。
 - **状态**：**已裁决**（行为保持现状，登记为避免以后被当作 bug 改掉）。
 
+## D-058 · G-Write 写入闸未接线（2026-11-18，已实现）
+
+- **缺口**：`safety/write-gate.js` 有完整 `checkWrite`，但全库零调用；`memory.remember` 直接写库。
+- **实现**：
+  1. `store.encode` 在写入前过闸：来源（origin→source）、授权（敏感需 `approved:true`）、
+     敏感、fact_key 冲突（要求走 correct）、幂等键、容量；
+  2. 新增 `write_idempotency` 表（schema 6，迁移 v6）：内容哈希派生幂等键；同内容重复写 → 返回同一条，不新增；
+     同键不同内容 → `VERSION_CONFLICT`；
+  3. 拒绝写 `audit_logs`（`deny:memory.write`），API 抛结构化 `MindError`。
+- **验收**：`test/accept/write-gate.mjs` **WG-1~WG-7**（7/7）；全量 223 项通过。
+- **状态**：**已实现**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
