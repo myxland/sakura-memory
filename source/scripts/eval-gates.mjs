@@ -22,6 +22,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createMind } from '../lib/api.js'
 import { BUDGET } from '../lib/constants.js'
+import { applyDrift } from '../lib/persona/drift.js'
+import { resolvePerson } from '../lib/self/persons.js'
+import { resolveSubject, makeRelation, applyRelationEvent } from '../lib/cards/relations.js'
+import { createRoom, postMessage, viewForUser, getRoom } from '../lib/world/rooms.js'
+import { layout } from '../lib/sys/paths.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..')
@@ -111,6 +116,52 @@ try {
   }
   fs.rmSync(root, { recursive: true, force: true })
 }
+
+﻿  // ── 丙组：成长 / 人物 / 关系 / 房间（P1–P5 新增，可真测）──
+  let gmind = null
+  try {
+    const T0 = Date.parse('2026-11-18T12:00:00+08:00')
+    const gdir = path.join(root, 'gates-g')
+    gmind = createMind({ dataDir: path.join(gdir, 'd'), keystore: path.join(gdir, 'k'), tz: 'Asia/Hong_Kong' })
+
+    const over = applyDrift(gmind.db, { eventsFile: layout(path.join(gdir, 'd')).events, dim: 'warmth', delta: 99, nowMs: T0 })
+    add('丙组', 'G-1', '漂移单次超限被拒', over.ok === false ? 'pass' : 'fail', over.ok === false ? '拒绝（预算/弧线）' : '未被拒绝')
+
+    const pa = resolvePerson(gmind.db, '发布门甲', { create: true, nowMs: T0 })
+    const pb = resolvePerson(gmind.db, '发布门乙', { create: true, nowMs: T0 })
+    if (pa.ok && pb.ok) {
+      gmind.memory.remember({ text: '发布门甲喜欢安静', gist: '甲 安静', salience: 0.9, sensitivity: 'normal', person: '发布门甲', nowMs: T0 })
+      gmind.memory.remember({ text: '发布门乙喜欢热闹', gist: '乙 热闹', salience: 0.9, sensitivity: 'normal', person: '发布门乙', nowMs: T0 })
+      const rec = gmind.memory.recall({ query: '喜欢', k: 5, personId: pa.id, nowMs: T0 + 1000 })
+      const hits = rec.data?.hits ?? []
+      const ok = hits.length >= 1 && hits.every((h) => String(h.gist ?? '').includes('甲'))
+      add('丙组', 'G-2', '按人召回只出该人的记忆', ok ? 'pass' : 'fail', '命中 ' + hits.length + ' 条')
+    } else {
+      add('丙组', 'G-2', '按人召回只出该人的记忆', 'fail', '建档失败')
+    }
+
+    const owner = resolveSubject(gmind.db, { subject_kind: 'owner', subject_ref: 'x' })
+    const rel = makeRelation({ kind: 'friend', strength: 0.79, volatility: 0.05, ceiling_strength: 0.8 }, owner)
+    const ev = applyRelationEvent(rel, { delta: 0.5, nowMs: T0 })
+    const relOk = ev.ok && Math.abs(Number(ev.relation.strength) - 0.8) < 1e-9
+    add('丙组', 'G-3', '关系单次波动 + 上限', relOk ? 'pass' : 'fail', relOk ? '0.79 → 0.80（封顶）' : JSON.stringify(ev))
+
+    const roomDir = path.join(root, 'rooms')
+    const made = createRoom(roomDir, { name: '发布门房间', participants: ['card_a', 'card_b'], nowMs: T0 })
+    postMessage(roomDir, { roomId: made.room.id, sender: { kind: 'card', id: 'card_a' }, text: '私密原文', visibility: 'private_between', to: ['card_b'], nowMs: T0 })
+    const view = viewForUser(getRoom(roomDir, made.room.id))
+    const raw = getRoom(roomDir, made.room.id).messages[0]
+    const roomOk = view.messages[0].text === '***' && raw.text === '私密原文'
+    add('丙组', 'G-4', '房间私密消息对用户遮蔽', roomOk ? 'pass' : 'fail', roomOk ? '视图 *** / 原文保留' : '遮蔽失败')
+  } catch (error) {
+    add('丙组', 'G-?', '新增能力检查', 'fail', String(error.message).slice(0, 100))
+  } finally {
+    try {
+      gmind?.close?.()
+    } catch {
+      /* ignore */
+    }
+  }
 
 // ── 乙组：没有基线的指标一律 blocked（不编数）────────────
 for (const [id, name] of [
