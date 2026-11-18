@@ -588,6 +588,48 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return renamed
 })
 
+﻿await check('W28', '预设里每个卡用自己的插件 id（防配置串卡）', async () => {
+  const fake = makeCtx()
+  const patchPath = path.join(env.root, 'patch-28.yml')
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: path.join(env.root, 'd28'),
+    keystore: path.join(env.root, 'k28'),
+    cards: { profilePatch: patchPath },
+  })
+  const txt = fs.readFileSync(patchPath, 'utf8')
+  assert(txt.includes('- id: mind-card-'), '插件 id 应带卡后缀')
+  assert(!txt.includes("- id: mind-card'"), '不应再有共用 id')
+  assert(txt.includes('autoClaim: false'), '应显式关掉自动领卡')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '每卡独立插件 id'
+})
+
+await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', async () => {
+  const root = path.join(env.root, 'd29')
+  const fake = makeCtx()
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k29'),
+    cards: { profilePatch: path.join(env.root, 'patch-29.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const all = lib.list()
+  const target = all[0]
+  const other = all[1]
+  // 先把目标卡绑到另一个会话
+  lib.claim('sess-old', { cardId: target.id })
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-new' } })
+  const after = lib.list()
+  eq(after.find((c) => c.id === target.id).sessionId, 'sess-old', '目标卡应仍绑旧会话')
+  eq(after.find((c) => c.id === other.id).sessionId, null, '不能随机领别的卡')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '不串卡'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

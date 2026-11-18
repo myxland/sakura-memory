@@ -40,10 +40,11 @@ export function presetYamlFor(card, opts = {}) {
     `        description: ${q(oneLine)}`,
     `        order: ${order}`,
     '        plugins:',
-    '          - id: mind-card',
+    `          - id: mind-card-${short}`,
     '            name: dsh-mind',
     '            config:',
     '              cards:',
+    '                autoClaim: false',
     `                cardId: ${q(id)}`,
   ].join('\n')
 }
