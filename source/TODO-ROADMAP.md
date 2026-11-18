@@ -32,11 +32,11 @@
 
 | # | 待办 | 验收 |
 |---|---|---|
-| P2-1 | `cards/<id>/relations.json` sidecar + 卡片表单关系编辑器 | 造卡时能配 owner/已认识/新建/其他卡 |
-| P2-2 | 对象匹配：owner/person/card/pending_link/重名不合并 | 对方卡未建 → pending_link；建好后自动链接 |
-| P2-3 | 关系漂移：基线 + 上下界 + 波动 + 30 天回归 | 1000 次强负向不越界；回归生效 |
-| P2-4 | kind 变更阈值 100（参数页可配 `relation.kindFlipThreshold`） | 参数页可见可改；阈值生效 |
-| P2-5 | 关系注入【你们之间】≤200 字 | 有配置才注入；不含对方私有印象 |
+| P2-1 | sidecar + 造卡时配关系（数据层）；表单编辑器待做 | RH-22 | **部分（数据层 ✅）** |
+| P2-2 | 对象匹配：owner/person/card/pending_link | RL-1 | **✅ 2026-11-18** |
+| P2-3 | 漂移：波动/上限/下界/回归 | RL-2/RL-3/RL-5 | **✅ 2026-11-18** |
+| P2-4 | kind 变更阈值（参数 `relation.kindFlipThreshold`） | RL-4；RH-5 21 条 | **✅ 2026-11-18** |
+| P2-5 | `relationBrief` ≤200 字 | RL-6；真实注入待 P5 | **部分** |
 
 ## P3 · 学习入口（问题一的知识/兴趣）
 

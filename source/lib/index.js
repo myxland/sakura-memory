@@ -34,6 +34,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
+import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
@@ -781,6 +782,14 @@ export async function apply(ctx, config = {}) {
                 try {
                   const markdown = buildCardMarkdown(body?.spec ?? {})
                   const made = lib.create({ markdown })
+                  // 造卡时填的关系：解析对象后写 sidecar
+                  if (Array.isArray(body?.spec?.relations) && body.spec.relations.length > 0) {
+                    const list = body.spec.relations.map((r) => {
+                      const resolved = resolveSubject(mind.db, { subject_kind: r.subject_kind, subject_ref: r.subject_ref })
+                      return makeRelation(r, resolved.ok ? resolved : {})
+                    })
+                    writeRelations(lib.cardsDir, made.id, list)
+                  }
                   const sync = presetSync()
                   return json({ ok: true, id: made.id, name: made.name, chars: lib.brief(made.id).chars, sync })
                 } catch (error) {
@@ -847,6 +856,41 @@ export async function apply(ctx, config = {}) {
                 } catch (error) {
                   return json({ ok: false, error: error.message })
                 }
+              }
+              if (op === 'relations') {
+                const rel = readRelations(lib.cardsDir, String(body?.id ?? ''))
+                return json({ ok: true, relations: rel.relations, brief: relationBrief(rel.relations) })
+              }
+              if (op === 'setRelations') {
+                const id = String(body?.id ?? '')
+                const list = (Array.isArray(body?.relations) ? body.relations : []).map((r) => {
+                  const resolved = resolveSubject(mind.db, { subject_kind: r.subject_kind, subject_ref: r.subject_ref })
+                  return makeRelation(r, resolved.ok ? resolved : {})
+                })
+                writeRelations(lib.cardsDir, id, list)
+                return json({ ok: true, relations: list, brief: relationBrief(list) })
+              }
+              if (op === 'relationEvent') {
+                const id = String(body?.id ?? '')
+                const rel = readRelations(lib.cardsDir, id)
+                const ref = String(body?.subject_ref ?? '')
+                const idx = rel.relations.findIndex((r) => r.subject_ref === ref || r.label === ref)
+                if (idx < 0) return json({ ok: false, error: 'relation_not_found' })
+                let cur = rel.relations[idx]
+                if (body?.delta != null) {
+                  const ev = applyRelationEvent(cur, { delta: Number(body.delta), evidence: body?.evidence, nowMs: Date.now() })
+                  if (!ev.ok) return json({ ok: false, error: ev.reason })
+                  cur = ev.relation
+                }
+                if (body?.toKind) {
+                  const threshold = Number(getParams({ root: libRoot }).relation?.kindFlipThreshold ?? 100)
+                  const flip = maybeFlipKind(cur, { toKind: String(body.toKind), threshold, nowMs: Date.now() })
+                  if (!flip.ok) return json({ ok: false, error: flip.reason, evidenceCount: flip.evidenceCount ?? null, threshold })
+                  cur = flip.relation
+                }
+                rel.relations[idx] = cur
+                writeRelations(lib.cardsDir, id, rel.relations)
+                return json({ ok: true, relation: cur, brief: relationBrief(rel.relations) })
               }
               if (op === 'delete') {
                 const res = lib.remove(String(body?.id ?? ''))

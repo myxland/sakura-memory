@@ -76,6 +76,12 @@ export const FADE = Object.freeze({
   hazyHalflives: 3,
 })
 
+/** 关系视角（P2）默认值 */
+export const RELATION = Object.freeze({
+  kindFlipThreshold: 100,
+  volatility: 0.05,
+})
+
 /** 评分（§4.3） */
 export const SCORING = Object.freeze({
   threshold: 0.3,

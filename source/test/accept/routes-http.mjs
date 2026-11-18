@@ -146,11 +146,11 @@ await check('RH-4', '真实 HTTP：delete 生效，卡数回落', async () => {
   return `${list.json.cards.length} → ${after.json.cards.length}`
 })
 
-await check('RH-5', '真实 HTTP：params 返回 20 条描述且带版本', async () => {
+await check('RH-5', '真实 HTTP：params 返回 21 条描述且带版本', async () => {
   const r = await post('/api/dsh-mind/params', {})
   eq(r.status, 200, '状态')
   assert(r.json.ok, 'ok 应为 true')
-  eq(r.json.descriptors.length, 20, '描述条数')
+  eq(r.json.descriptors.length, 21, '描述条数')
   assert(/^v1-[0-9a-f]{8}$/.test(r.json.versions.algorithmVersion), '算法版本格式')
   const minGap = r.json.descriptors.find((d) => d.key === 'presence.minGapMs')
   assert(minGap && minGap.desc.length > 10, 'minGapMs 应有说明')
@@ -410,6 +410,32 @@ await check('RH-21', '真实 HTTP：人物印象/经历/删除', async () => {
   assert(del.json.ok, '删除应成功')
   assert(del.json.removed.person === 1, '应删除 person 行')
   return `印象 ${imp.json.value}；经历 1；删除 ok`
+})
+
+await check('RH-22', '真实 HTTP：造卡时配关系 → 关系事件 → 注入行', async () => {
+  await post('/api/dsh-mind/persons', { op: 'fact', person: '小樱', factKey: 'person.sakura.city', value: '杭州' })
+  const made = await post('/api/dsh-mind/cards', {
+    op: 'create',
+    spec: {
+      name: '关系卡',
+      one_line: '安静',
+      relations: [
+        { subject_kind: 'owner', kind: 'beloved', strength: 1, baseline_kind: 'beloved', baseline_strength: 1 },
+        { subject_kind: 'person', subject_ref: '小樱', kind: 'partner', strength: 0.9, volatility: 0.05 },
+      ],
+    },
+  })
+  assert(made.json.ok, '建卡应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const rel = await post('/api/dsh-mind/cards', { op: 'relations', id: made.json.id })
+  assert(rel.json.ok, 'relations 应成功')
+  eq(rel.json.relations.length, 2, '应有 2 条关系')
+  const personRel = rel.json.relations.find((r) => r.subject_kind === 'person')
+  assert(personRel, '应有 person 关系')
+  const ev = await post('/api/dsh-mind/cards', { op: 'relationEvent', id: made.json.id, subject_ref: personRel.subject_ref, delta: 0.5 })
+  assert(ev.json.ok, '关系事件应成功：' + JSON.stringify(ev.json).slice(0, 120))
+  eq(Number(ev.json.relation.strength.toFixed(2)), 0.95, '单次只动 0.05')
+  assert(String(ev.json.brief).includes('你们之间'), '应给注入行')
+  return `2 条关系；强度 0.90 → 0.95`
 })
 
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {

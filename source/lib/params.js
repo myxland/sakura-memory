@@ -16,7 +16,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { SCORING, PRESENCE, VERSIONS } from './constants.js'
+import { SCORING, PRESENCE, RELATION, VERSIONS } from './constants.js'
 import { sha256Hex } from './util/hash.js'
 
 /** 允许覆盖的键：点路径 → 取值边界 */
@@ -38,6 +38,12 @@ const SPEC = Object.freeze({
   'presence.wakeWindowStartMin': { min: 0, max: 48 * 60, label: '醒着时段·起', desc: '当天第几分钟开始可以主动开口（720 = 12:00，0 = 00:00）。' },
   'presence.wakeWindowEndMin': { min: 0, max: 48 * 60, label: '醒着时段·止', desc: '可以超过 1440 表示跨午夜（1560 = 次日 02:00）。必须大于起点，否则退回默认 720–1560。' },
   'presence.minGapMs': { min: 0, max: 24 * 3600 * 1000, label: '最小间隔（毫秒）', desc: '两次主动开口之间至少隔多久。默认 2700000 = 45 分钟。' },
+  'relation.kindFlipThreshold': {
+    min: 10,
+    max: 1000,
+    label: '关系类型变更阈值',
+    desc: '关系类型（如朋友→伴侣）变更需要累计多少次同向证据。默认 100；调低更容易变，调高更稳。',
+  },
   'presence.hotWindowMs': { min: 0, max: 24 * 3600 * 1000, label: '热窗（毫秒）', desc: '你刚说过话的这段时间内她不会主动开新一轮。默认 600000 = 10 分钟。' },
   'presence.dailyDefault': { min: 0, max: 100, label: '每日额度', desc: '每天最多主动搭话次数。额度用完当天不再开口。' },
   'presence.weeklyDefault': { min: 0, max: 700, label: '每周额度', desc: '每周最多主动搭话次数，与每日额度同时生效，取更严格的那个。' },
@@ -123,7 +129,7 @@ export function getParams(opts = {}) {
 
   const warnings = []
   const sources = ['defaults']
-  const base = { scoring: clone(SCORING), presence: clone(PRESENCE) }
+  const base = { scoring: clone(SCORING), presence: clone(PRESENCE), relation: clone(RELATION) }
 
   // ② 配置文件
   const filePath = path.join(root, 'params.json')
@@ -165,13 +171,14 @@ export function getParams(opts = {}) {
   base.presence.wakeWindowEndMin = base.presence.wakeWindow[1]
 
   const fingerprint = sha256Hex(
-    JSON.stringify({ scoring: base.scoring, presence: base.presence, algorithm: VERSIONS.ALGORITHM_VERSION }),
+    JSON.stringify({ scoring: base.scoring, presence: base.presence, relation: base.relation, algorithm: VERSIONS.ALGORITHM_VERSION }),
   ).slice(0, 8)
   const configFingerprint = sha256Hex(JSON.stringify({ file: fileOverrides, env: envOverrides })).slice(0, 8)
 
   const result = {
     scoring: base.scoring,
     presence: base.presence,
+    relation: base.relation,
     versions: {
       algorithmVersion: `v${VERSIONS.ALGORITHM_VERSION}-${fingerprint}`,
       configVersion: `v${VERSIONS.CONFIG_VERSION}-${configFingerprint}`,

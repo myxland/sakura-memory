@@ -838,6 +838,20 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **仍未做（如实）**：人物页 UI（P1-5）、字段级加密与导出脱敏（P1-6）、印象注入到真实提示词（需要先确定"当前对话涉及谁"）。
 - **状态**：**部分实现（P1 核心）**。
 
+## D-067 · 关系没有卡侧模型（2026-11-18，P2 核心已实现）
+
+- **缺口**：跨卡关系无处存；没有基线/上下界/波动率；类型变更无阈值；没有注入行。
+- **实现**：
+  1. `lib/cards/relations.js` + sidecar `cards/<id>/relations.json`：每张卡各自的关系视角；
+  2. 对象匹配：`owner`→person_owner、`person`（id/名字，缺则 pending）、`card`（id/名字）、`unlinked`；
+  3. `applyRelationEvent`：单次变化受 `volatility` 限制，强度受 `ceiling_strength` 限制；
+  4. `maybeFlipKind`：累计证据 ≥ 阈值（参数页 `relation.kindFlipThreshold`，默认 100）才可变类型，且不得跌破 `floor_kind`；
+  5. `regressToBaseline`：30 天向基线回归 10%；`relationBrief` ≤200 字注入行；
+  6. 卡片路由增 `relations / setRelations / relationEvent`；`create` 支持 `spec.relations`。
+- **验收**：`test/accept/relations.mjs` **RL-1~RL-6**（6/6）、`routes-http` **RH-22**。
+- **仍未做（如实）**：卡片表单里的关系编辑器（UI）、关系注入接到真实提示词（与 P5 房间一起做）。
+- **状态**：**部分实现（P2 数据层）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
