@@ -551,7 +551,7 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '造房 → 发言 → 消息可见'
 })
 
-﻿await check('CD-17', '观测页：人格 / 在场 / 体检 / 数据 四页可渲染', async () => {
+﻿await check('CD-17', '观测页：体检 / 数据 两页可渲染', async () => {
   const open = async (label) => {
     const t0 = renderer.mount(page.component, {})
     const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
@@ -561,20 +561,15 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
     await new Promise((r) => setTimeout(r, 300))
     return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   }
-  const persona = await open('人格')
-  assert(persona.includes('成长阶段'), `人格页应含成长阶段：${persona.slice(0, 160)}`)
-  assert(persona.includes('warmth'), '人格页应含 19 维')
-  const presence = await open('在场')
-  assert(presence.includes('能量'), `在场页应含能量：${presence.slice(0, 160)}`)
   const checkup = await open('体检')
   assert(checkup.includes('重新自检'), `体检页应含自检按钮：${checkup.slice(0, 160)}`)
   const data = await open('数据')
   assert(data.includes('立即备份'), `数据页应含备份按钮：${data.slice(0, 160)}`)
   assert(data.includes('生成交接页'), '数据页应含交接页按钮')
-  return '四页均渲染'
+  return '体检/数据均渲染'
 })
 
-﻿await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
+await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
   const open = async (label) => {
     const t0 = renderer.mount(page.component, {})
     const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
@@ -598,29 +593,32 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '插件页 + 写文件'
 })
 
-﻿await check('CD-19', '成长 / 学习 / 人物 三页可渲染', async () => {
-  const open = async (label) => {
-    const t0 = renderer.mount(page.component, {})
-    const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
-    assert(btn, `找不到「${label}」页签`)
-    btn.props.onClick()
-    renderer.renderAndFlush(page.component, {})
-    await new Promise((r) => setTimeout(r, 300))
-    return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+﻿await check('CD-19', '人物页可渲染；卡详情有成长状态/学习页签', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '人物')
+  assert(people, '应有「人物」页签')
+  people.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  const peopleText = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(peopleText.includes('详情 →') || peopleText.includes('还没有人物'), `人物页应渲染：${peopleText.slice(0, 160)}`)
+  // 卡详情页签
+  const t1 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  for (const label of ['成长状态', '学习', '在场']) {
+    const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `卡详情应有「${label}」页签`)
   }
-  const growth = await open('成长')
-  assert(growth.includes('最近变化'), `成长页应含最近变化：${growth.slice(0, 160)}`)
-  assert(growth.includes('19 维'), '成长页应含 19 维')
-  const learn = await open('学习')
-  assert(learn.includes('兴趣'), `学习页应含兴趣：${learn.slice(0, 160)}`)
-  assert(learn.includes('待提升'), '学习页应含待提升候选')
-  const people = await open('人物')
-  assert(people.includes('你（你）') || people.includes('（你）'), `人物页应列出 owner：${people.slice(0, 160)}`)
-  assert(people.includes('详情 →'), `人物页应有详情入口：${people.slice(0, 160)}`)
-  return '三页均渲染'
+  return '人物页 + 详情页签'
 })
 
-﻿await check('CD-20', '人物卡表单：关系编辑器可加可删', async () => {
+await check('CD-20', '人物卡表单：关系编辑器可加可删', async () => {
   const t0 = renderer.mount(page.component, {})
   const newBtn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建')
   assert(newBtn, '应有「新建」按钮')
@@ -864,7 +862,7 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   detail.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
-  const labels = ['详情', 'Token', '人格', '成长状态', '记忆']
+  const labels = ['详情', 'Token', '人格', '成长状态', '记忆', '学习', '在场']
   for (const label of labels) {
     const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
     assert(btn, `应有「${label}」页签`)

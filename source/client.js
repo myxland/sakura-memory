@@ -308,6 +308,8 @@ window.__ModuleLoader__.load({
         const [memPage, setMemPage] = React.useState(1)
         const [memQuery, setMemQuery] = React.useState('')
         const [memLoading, setMemLoading] = React.useState(false)
+        const [cardLearn, setCardLearn] = React.useState(null)
+        const [cardPresence, setCardPresence] = React.useState(null)
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -753,6 +755,20 @@ window.__ModuleLoader__.load({
           setMemLoading(false)
         }
       }, [])
+      const loadCardLearn = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/learn', { op: 'list' })
+          if (!r.ok) throw new Error(r.error ?? '载入失败')
+          setCardLearn(r)
+        } catch (e) { setError(String(e.message ?? e)) }
+      }, [])
+      const loadCardPresence = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/diagnostics', { op: 'presence' })
+          if (!r.ok) throw new Error(r.error ?? '载入失败')
+          setCardPresence(r.presence)
+        } catch (e) { setError(String(e.message ?? e)) }
+      }, [])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -1019,7 +1035,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery) } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(); if (key === 'presence' && !cardPresence) loadCardPresence() } }, label)
 
           const infoTab = h(
             'div',
@@ -1067,6 +1083,37 @@ window.__ModuleLoader__.load({
               : null,
           )
 
+          const learnPanel = h(
+            'div',
+            null,
+            h('div', { style: { ...S.hint, marginBottom: 4 } }, '学习数据是全局的（她学到的兴趣/候选），不属于某一张卡。'),
+            cardLearn
+              ? h('div', null,
+                  h('div', { style: S.card },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '兴趣'),
+                    (cardLearn.interests ?? []).length
+                      ? (cardLearn.interests ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.topic), h('span', null, x.status)))
+                      : h('div', { style: S.hint }, '还没有兴趣。')),
+                  h('div', { style: S.card },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '候选'),
+                    (cardLearn.candidates ?? []).length
+                      ? (cardLearn.candidates ?? []).slice(0, 20).map((x) => h('div', { key: x.id, style: { fontSize: 12, lineHeight: 1.7 } }, (x.kind === 'fact' ? '事实：' : '主题：') + x.text))
+                      : h('div', { style: S.hint }, '没有候选。')),
+                )
+              : h('div', { style: S.hint }, '载入中…'),
+          )
+          const presencePanel = h(
+            'div',
+            null,
+            h('div', { style: { ...S.hint, marginBottom: 4 } }, '在场是全局状态：能量、醒着时段、能否自己开口；不是聊天可用。'),
+            cardPresence
+              ? h('div', { style: S.card },
+                  kv('能量', cardPresence.energy != null ? Number(cardPresence.energy).toFixed(2) : '—'),
+                  kv('可开口', cardPresence.allowed === true ? '是' : cardPresence.allowed === false ? '否' : '—'),
+                  kv('醒着时段', Array.isArray(cardPresence.window) ? cardPresence.window.join(' 至 ') : '—'),
+                  kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
+              : h('div', { style: S.hint }, '载入中…'),
+          )
           const memoryTab = h(
             'div',
             null,
@@ -1102,8 +1149,8 @@ window.__ModuleLoader__.load({
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('memory', '记忆')),
-            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'memory' ? memoryTab : infoTab,
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场')),
+            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : infoTab,
           )
         }
 
@@ -2143,13 +2190,9 @@ window.__ModuleLoader__.load({
             h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
             h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
                         h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
-              h('button', { style: S.tab(tab === 'persona'), onClick: () => setTab('persona') }, '人格'),
-              h('button', { style: S.tab(tab === 'presence'), onClick: () => setTab('presence') }, '在场'),
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
               h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
               h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
-              h('button', { style: S.tab(tab === 'growth'), onClick: () => setTab('growth') }, '成长'),
-              h('button', { style: S.tab(tab === 'learn'), onClick: () => setTab('learn') }, '学习'),
               h('button', { style: S.tab(tab === 'people'), onClick: () => setTab('people') }, '人物'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
@@ -2162,7 +2205,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'growth' ? growView() : tab === 'learn' ? learnView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }
