@@ -8,6 +8,7 @@
  */
 
 import { ulid } from '../util/ids.js'
+import { encField, decField } from '../crypto/fields.js'
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
 
@@ -81,12 +82,17 @@ export function resolvePerson(db, ref, { role = 'friend', create = true, nowMs }
  * 写一条人物事实（同键不同值 → 旧条 superseded，保留历史）。
  * @returns {{ok:boolean, id?:string, superseded?:string|null, reason?:string}}
  */
-export function addFact(db, { personId, factKey, value, quote = null, nowMs, evidenceRefs = [] } = {}) {
+export function addFact(db, { personId, factKey, value, quote = null, nowMs, evidenceRefs = [], sensitivity = 'normal', kek = null } = {}) {
   const pid = String(personId ?? '')
   const key = String(factKey ?? '').trim()
   const val = value == null ? null : String(value)
   if (!pid || !key) return { ok: false, reason: 'missing_person_or_key' }
   if (key.length > 24 || /[，。；、！？\s]/.test(key)) return { ok: false, reason: 'invalid_fact_key' }
+  const SENS = new Set(['personal', 'sensitive', 'restricted'])
+  const sens = SENS.has(sensitivity) ? sensitivity : 'normal'
+  const sealed = sens !== 'normal' && kek && kek.keyHex
+  const seal = (v) => (v == null ? null : sealed ? encField(v, kek) : v)
+  const open = (v) => (v == null ? null : sealed ? decField(v, kek) : v)
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   try {
     const id = `pf_${ulid(now)}`
@@ -94,19 +100,32 @@ export function addFact(db, { personId, factKey, value, quote = null, nowMs, evi
     db.exec('BEGIN IMMEDIATE')
     try {
       const old = db.prepare("SELECT id, value FROM person_facts WHERE person_id = ? AND fact_key = ? AND status = 'current'").get(pid, key)
-      if (old && old.value !== val) {
+      const oldPlain = old ? (sealed ? decField(old.value, kek) : old.value) : null
+      if (old && oldPlain !== val) {
         db.prepare("UPDATE person_facts SET status = 'superseded', last_seen = ? WHERE id = ?").run(nowIso(now), old.id)
         superseded = old.id
       }
-      if (old && old.value === val) {
+      if (old && oldPlain === val) {
         db.prepare('UPDATE person_facts SET last_seen = ? WHERE id = ?').run(nowIso(now), old.id)
         db.exec('COMMIT')
         return { ok: true, id: old.id, superseded: null, unchanged: true }
       }
       db.prepare(
-        `INSERT INTO person_facts(id, person_id, fact_key, value, confidence, evidence_refs, first_seen, last_seen, status, quote)
-         VALUES(?,?,?,?,?,?,?,?,?,?)`,
-      ).run(id, pid, key, val, 0.6, JSON.stringify(evidenceRefs), nowIso(now), nowIso(now), 'current', quote == null ? null : String(quote).slice(0, 200))
+        `INSERT INTO person_facts(id, person_id, fact_key, value, confidence, evidence_refs, first_seen, last_seen, status, quote, sensitivity)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+          id,
+          pid,
+          key,
+          seal(val),
+          0.6,
+          JSON.stringify(evidenceRefs),
+          nowIso(now),
+          nowIso(now),
+          'current',
+          quote == null ? null : seal(String(quote).slice(0, 200)),
+          sens,
+        )
       db.exec('COMMIT')
     } catch (error) {
       try {
@@ -138,12 +157,12 @@ export function listPersons(db) {
 }
 
 /** 单个人物 + 事实 */
-export function getPerson(db, ref) {
+export function getPerson(db, ref, { kek = null } = {}) {
   const r = resolvePerson(db, ref, { create: false })
   if (!r.ok) return null
   try {
     const person = db.prepare('SELECT * FROM persons WHERE id = ?').get(r.id)
-    const facts = db.prepare("SELECT id, fact_key, value, status, quote, first_seen, last_seen FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY fact_key").all(r.id)
+    const facts = db.prepare("SELECT id, fact_key, value, status, quote, sensitivity, first_seen, last_seen FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY fact_key").all(r.id).map((f) => ({ ...f, value: f.value == null ? null : decField(f.value, kek), quote: f.quote == null ? null : decField(f.quote, kek) }))
     return { ...person, facts }
   } catch {
     return null
@@ -244,11 +263,11 @@ export function episodesFor(db, personId, { limit = 10 } = {}) {
 }
 
 /** 注入用的一行（≤120 字）：称呼 + 3 条事实 + 一句印象 */
-export function personBrief(db, personId) {
+export function personBrief(db, personId, { kek = null } = {}) {
   try {
     const person = db.prepare('SELECT name, role FROM persons WHERE id = ?').get(String(personId))
     if (!person) return ''
-    const facts = db.prepare("SELECT fact_key, value FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY last_seen DESC LIMIT 3").all(String(personId))
+    const facts = db.prepare("SELECT fact_key, value FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY last_seen DESC LIMIT 3").all(String(personId)).map((f) => ({ ...f, value: f.value == null ? null : decField(f.value, kek) }))
     const imp = impressionOf(db, String(personId))
     const parts = []
     if (facts.length) parts.push(facts.map((f) => f.value).join('、'))

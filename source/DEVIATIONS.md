@@ -1030,6 +1030,20 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   - 关系表单（P2-1）仍未做。
 - **状态**：**P4-4 成长页 ✅；P3-4 学习页 / P1-5 人物页 部分**。
 
+## D-082 · 人物事实明文落库（2026-11-18，已实现字段级加密）
+
+- **缺口**：`person_facts.value/quote` 明文存；没有 `sensitivity` 列；无 KEK 也能读。
+- **实现**：
+  1. `lib/crypto/fields.js`：与 L-Sem 同格式的 `enc:v1:` GCM 加解密；
+  2. `person_facts` 加 `sensitivity` 列（schema 13，迁移 v13）；
+  3. `addFact` 支持 `sensitivity` + `kek`：personal/sensitive/restricted → 加密 value 与 quote；
+     幂等比较**先解密旧值**再比；`getPerson`/`personBrief` 有 KEK 才解密，无 KEK 返回 null（绝不回密文当明文）；
+  4. `createMind` 暴露 `mind.kek`（不进 HTTP）；persons 路由的 fact/get 已接。
+- **验收**：`test/accept/person-crypto.mjs` **PC-1~PC-5**（5/5）、`routes-http` **RH-30**。
+- **仍未做（如实）**：`person_episodes.summary` 与 `person_impressions` 证据引用仍是明文；人物导出没有做脱敏过滤；
+  `person_facts` 的历史 superseded 行同样加密（是密文，但未提供按需擦除）。
+- **状态**：**已实现（P1-6 核心）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

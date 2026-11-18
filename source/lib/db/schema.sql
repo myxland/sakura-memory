@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS person_facts (
   fact_key      TEXT NOT NULL,
   value         TEXT,
   confidence    REAL,
+  sensitivity   TEXT,
   evidence_refs TEXT NOT NULL DEFAULT '[]',
   quote         TEXT,
   first_seen    TEXT NOT NULL,

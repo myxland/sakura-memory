@@ -1362,7 +1362,7 @@ export async function apply(ctx, config = {}) {
                 const op = String(body?.op ?? 'list')
                 if (op === 'list') return json({ ok: true, persons: listPersons(mind.db) })
                 if (op === 'get') {
-                  const person = getPerson(mind.db, String(body?.id ?? body?.name ?? ''))
+                  const person = getPerson(mind.db, String(body?.id ?? body?.name ?? ''), { kek: mind.kek })
                   if (!person) return json({ ok: false, error: 'person_not_found' })
                   return json({
                     ok: true,
@@ -1395,7 +1395,7 @@ export async function apply(ctx, config = {}) {
                 if (op === 'fact') {
                   const r = resolvePerson(mind.db, String(body?.person ?? ''), { create: true })
                   if (!r.ok) return json({ ok: false, error: r.reason })
-                  const f = addFact(mind.db, { personId: r.id, factKey: body?.factKey, value: body?.value, quote: body?.quote ?? null })
+                  const f = addFact(mind.db, { personId: r.id, factKey: body?.factKey, value: body?.value, quote: body?.quote ?? null, sensitivity: body?.sensitivity ?? 'normal', kek: mind.kek })
                   return json(f.ok ? { ok: true, id: f.id, personId: r.id, superseded: f.superseded ?? null } : { ok: false, error: f.reason })
                 }
                 return json({ ok: false, error: `unknown op: ${op}` })

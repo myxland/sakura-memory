@@ -61,6 +61,14 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 13,
+    name: '人物事实字段级加密（person_facts.sensitivity）',
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(person_facts)').all().map((c) => c.name)
+      if (!cols.includes('sensitivity')) db.exec('ALTER TABLE person_facts ADD COLUMN sensitivity TEXT')
+    },
+  },
+  {
     version: 12,
     name: '习惯（habits）',
     up(db) {

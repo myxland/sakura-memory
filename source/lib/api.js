@@ -1150,6 +1150,8 @@ export function createMind(opts = {}) {
     keystore: keystore ?? null,
     tz,
     db,
+    // 字段级加密（人物档案等旁路表用）；不通过 HTTP 暴露
+    kek: kek ?? null,
     lock: { mode: lock.mode, reason: lock.reason },
     store,
     memory,

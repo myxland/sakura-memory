@@ -564,6 +564,17 @@ await check('RH-29', '真实 HTTP：交接页/身份包写文件 + 插件状态'
   return `导出 2 个文件；路由 ${pl.json.info.routes} / 工具 ${pl.json.info.tools}`
 })
 
+await check('RH-30', '真实 HTTP：敏感人物事实落库加密、读取解密', async () => {
+  const made = await post('/api/dsh-mind/persons', { op: 'fact', person: '加密测试甲', factKey: 'person.a.phone', value: '13812345678', sensitivity: 'sensitive' })
+  assert(made.json.ok, '写敏感事实应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const got = await post('/api/dsh-mind/persons', { op: 'get', name: '加密测试甲' })
+  assert(got.json.ok, 'get 应成功')
+  eq(got.json.person.facts[0].value, '13812345678', '接口返回应解密')
+  const raw = applied.mind.db.prepare('SELECT value FROM person_facts WHERE person_id = ?').get(got.json.person.id)
+  assert(String(raw.value).startsWith('enc:v1:'), '库里应是密文')
+  return '接口明文 / 库里密文'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
