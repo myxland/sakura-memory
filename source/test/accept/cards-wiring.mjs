@@ -477,6 +477,57 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return `get/update/绑定拒删/release/delete 全部正确；卡片 ${list1.cards.length} → ${list2.cards.length}`
 })
 
+﻿await check('W23', '会话结束：卡自动释放 + 预设回到列表', async () => {
+  const fake = makeCtx()
+  const patchPath = path.join(env.root, 'patch-23.yml')
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: path.join(env.root, 'd23'),
+    keystore: path.join(env.root, 'k23'),
+    cards: { profilePatch: patchPath, autoClaim: true },
+  })
+  const req = (o) => ({ json: async () => o })
+  const call = async (op, extra2 = {}) => (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op, ...extra2 }))).json()
+  const list1 = await call('list')
+  const id = list1.cards[0].id
+  const onCreated = fake.handlers.get('agent/created')
+  assert(typeof onCreated === 'function', '应监听 agent/created')
+  onCreated({ agent: { id: 'sess-23', ctx: makeAgentCtx().ctx } })
+  const bound = (await call('list')).cards.find((c) => c.id === id)
+  assert(bound && bound.bound, '应已绑定')
+  assert(!fs.readFileSync(patchPath, 'utf8').includes(id), '绑定后预设块里不应再有这张卡')
+  const onDisposed = fake.handlers.get('agent/disposed')
+  assert(typeof onDisposed === 'function', '应监听 agent/disposed')
+  onDisposed({ agent: { id: 'sess-23' } })
+  const after = (await call('list')).cards.find((c) => c.id === id)
+  assert(after && !after.bound, '会话结束后应释放')
+  assert(fs.readFileSync(patchPath, 'utf8').includes(id), '释放后预设块应重新包含这张卡')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return 'agent/disposed → 释放 + 预设恢复'
+})
+
+﻿await check('W24', '自愈：绑定到不存在的会话 → 释放', async () => {
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const libRoot = path.join(env.root, 'heal24')
+  const lib = createCardLibrary({ root: libRoot })
+  const made = lib.create({ markdown: '# 阿测 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 阿测 |\n| 年龄 | 17 岁 |\n' })
+  const live = lib.claim('sess-live24', { cardId: made.id })
+  assert(live && live.id === made.id, '应先绑定成功')
+  const persistence = {
+    stat: async (sid) => (sid === 'sess-live24' ? { ok: true } : undefined),
+  }
+  const r1 = await plugin.healStaleBindings({ lib, persistence })
+  eq(r1.released.length, 0, '会话还在时不应释放')
+  lib.release(made.id)
+  const dead = lib.claim('sess-dead24', { cardId: made.id })
+  assert(dead && dead.id === made.id, '应能改绑到死会话')
+  const r2 = await plugin.healStaleBindings({ lib, persistence })
+  assert(r2.released.includes('阿测'), `应释放阿测：${JSON.stringify(r2)}`)
+  const after = lib.list().find((c) => c.id === made.id)
+  assert(!after.sessionId, '释放后应无绑定')
+  return '活会话保留 / 死会话释放'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

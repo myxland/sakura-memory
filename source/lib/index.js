@@ -573,6 +573,36 @@ function listExports(dataDir) {
   }
 }
 
+/**
+ * 自愈：卡绑定的会话在宿主里已经不存在（删了聊天）→ 释放这张卡。
+ * @param {{lib:object, persistence:object|null, onChanged?:Function|null}} args
+ * @returns {Promise<{checked:number, released:string[]}>}
+ */
+export async function healStaleBindings({ lib, persistence = null, onChanged = null } = {}) {
+  const released = []
+  if (!lib || !persistence || typeof persistence.stat !== "function") return { checked: 0, released }
+  for (const c of lib.list()) {
+    if (!c.sessionId) continue
+    try {
+      const st = await persistence.stat(c.sessionId)
+      if (st === undefined || st === null) {
+        const r = lib.release(c.id)
+        if (r?.ok) released.push(c.name ?? c.id)
+      }
+    } catch {
+      /* 查不到就留到下次 */
+    }
+  }
+  if (released.length > 0 && typeof onChanged === "function") {
+    try {
+      onChanged()
+    } catch {
+      /* ignore */
+    }
+  }
+  return { checked: lib.list().filter((c) => c.sessionId).length, released }
+}
+
 export async function apply(ctx, config = {}) {
   // presence 配置：模型与投递通道都由宿主注入（本插件不内置模型）
   const presenceConfig = config.presence
@@ -1616,6 +1646,20 @@ export async function apply(ctx, config = {}) {
 
       // 启动时先对账一次：让模式列表与卡库现状一致
       const initialSync = presetSync()
+
+      // 自愈：绑定到"已删除会话"的卡要释放，否则它会一直占着预设名额
+      const runHeal = (persistence) => {
+        healStaleBindings({ lib, persistence, onChanged: presetSync }).catch(() => {})
+      }
+      try {
+        const direct = typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : null
+        if (direct) runHeal(direct)
+        else if (typeof ctx.inject === 'function') {
+          ctx.inject(['sessionPersistence'], (c) => runHeal(c.sessionPersistence))
+        }
+      } catch {
+        /* 宿主没提供持久化服务时跳过 */
+      }
       // §13.6 双记录：参数生效即记一版（内容不变则只留一条确认流水）
       let policyRecord = null
       if (!presetCardId && mind && mind.db) {
@@ -1743,6 +1787,10 @@ export async function apply(ctx, config = {}) {
           // - 需要旧的自动分配时显式开 cards.autoClaim。
           if (!presetCardId && config.cards?.autoClaim !== true) return
           const card = lib.claim(sessionId, { cardId: presetCardId })
+          if (!card) {
+            mounted.cards.skipped += 1
+            return // B 方案：没有卡 → 这个会话没有记忆/人格
+          }
           // 卡被会话认领后，若它参与了房间，把 sessionId→房间 映射记下来（回复收回房间用）
           try {
             for (const room of listRooms(mind.dataDir)) {
@@ -1753,10 +1801,6 @@ export async function apply(ctx, config = {}) {
             }
           } catch {
             /* 房间映射失败不影响会话 */
-          }
-          if (!card) {
-            mounted.cards.skipped += 1
-            return // B 方案：没有卡 → 这个会话没有记忆/人格
           }
           // 卡被领走 → 从模式列表撤掉（HMR 会重载，不用重启）
           const claimSync = presetSync()
@@ -1816,6 +1860,44 @@ export async function apply(ctx, config = {}) {
       }
 
       if (typeof ctx?.on === 'function') ctx.on('agent/created', onCreated, { global: true })
+
+      // 会话/agent 结束 → 释放这张卡并同步预设（否则删掉聊天后卡一直显示"已绑定"）
+      const onDisposed = (payload) => {
+        try {
+          const agent = payload?.agent ?? payload
+          const session = payload?.session ?? payload
+          const sessionId = agent?.id ?? agent?.session?.id ?? session?.id ?? session?.sessionId ?? payload?.sessionId ?? null
+          if (!sessionId) return
+          const card = lib.list().find((c) => c.sessionId === sessionId)
+          if (!card) return
+          const r = lib.release(card.id)
+          if (r?.ok) presetSync()
+          if (mind.roomOfSession) mind.roomOfSession.delete(String(sessionId))
+          const entry = bound.get(sessionId)
+          if (entry) {
+            for (const d of entry.disposers) {
+              try {
+                if (typeof d === 'function') {
+                  const maybe = d()
+                  if (maybe && typeof maybe.catch === 'function') maybe.catch(() => {})
+                }
+              } catch {
+                /* ignore */
+              }
+            }
+            bound.delete(sessionId)
+            mounted.cards.bound = Math.max(0, mounted.cards.bound - 1)
+          }
+        } catch {
+          /* 释放失败不影响宿主 */
+        }
+      }
+      if (typeof ctx?.on === 'function') {
+        const d1 = ctx.on('agent/disposed', onDisposed, { global: true })
+        const d2 = ctx.on('session/disposed', onDisposed, { global: true })
+        if (typeof d1 === 'function') disposers.push(d1)
+        if (typeof d2 === 'function') disposers.push(d2)
+      }
 
       disposers.push(() => {
         for (const entry of bound.values()) {

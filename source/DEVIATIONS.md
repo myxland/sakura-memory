@@ -1083,6 +1083,20 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **监听事件名修正（2026-11-18）**：原来监听 `assistant/message`，宿主实际发的是 `session/event`（`event.type === 'assistant/message'`，
   文本在 `event.data.message.content` 的 text 块）。已改，并抽出 `assistantTextOf`；验收 `rooms.mjs` **RO-15**。
 
+## D-086 · 删聊天不释放卡 / 死会话占着预设（2026-11-18，已修）
+
+- **现象**：删掉聊天后人物卡仍显示已绑定；想再开同一张卡，新建对话里没有它的预设，报 preset 错误。
+- **根因**：
+  1. 插件只监听 `agent/created` 领卡，**从不监听释放**；
+  2. 卡绑定的会话可能已从宿主删除（本次实例：澪 → `session-7865…` 在 `~/.dsh/sessions` 下不存在）；
+  3. 预设块按「未绑定卡」生成，死绑定会把卡从列表里永久藏掉。
+- **修复**：
+  1. 监听 `agent/disposed` 与 `session/disposed` → `lib.release` + 重写预设块；
+  2. 启动自愈 `healStaleBindings`：用 `sessionPersistence.stat(sessionId)` 查不到就释放；
+  3. 领卡为空时先返回，不再先读 `card.id`（顺序修正）。
+- **验收**：`cards-wiring.mjs` **W23**（disposed → 释放 + 预设恢复）、**W24**（活会话保留 / 死会话释放）。
+- **现状**：已手动释放澪的死绑定，预设块已包含 小葵 / 澪；需重启 DSH 让 Host 侧新代码生效。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
