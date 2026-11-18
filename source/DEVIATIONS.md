@@ -1114,6 +1114,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **修复**：去掉原生 `title`，保留 `aria-label="说明"`（无障碍）+ 自定义浮层。
 - **验收**：`client-dataflow` **CD-23**（源码级断言：无 `title: text`、仍有 tooltip）。
 
+## D-089 · 人物卡没有 token 记账与每日预算（2026-11-18，已实现）
+
+- **数据源**：宿主 `assistant/message` 的 `event.data.usage`（input/output/cache/total），卡片模式订阅 `session/event` 累加。
+- **存储**：卡自己的库 `token_usage(day PK, input, output, total, updated_at)`（懒建，不改 schema 版本）。
+- **查询**：
+  - 路由 `cards op=tokenStats`（今日/累计/按天历史 1–365 天）、`op=setTokenBudget`；
+  - 列表返回 `tokenStats`（每卡今日/累计/预算）；
+  - 面板「编辑人物卡」里显示 Today / 累计 / 最近 7 天 / 预算输入；
+  - 工具 `mind_tokens`：她自己能查今日、累计、预算、是否禁言。
+- **禁言**：每日预算 > 0 且今日用量 ≥ 预算 → `agent/pre-step` 直接 `reject`（不调模型、不产生回复）。
+- **验收**：`tokens.mjs` **TK-1~TK-5**、`routes-http` **RH-34**、`client-dataflow` **CD-24**；工具数 10（全局）/12（卡模式）。
+- **边界（如实）**：用量依赖宿主上报 usage，不上报就是 0；禁言只作用在卡片会话，房间投递仍会排队（但 pre-step 会拒绝，不会花 token）；历史目前按天，没有导出。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

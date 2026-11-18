@@ -89,7 +89,7 @@ await check('RS-2', '插件在真实服务上注册了 8 工具 + 2 段', async 
     identity: { name: '豆豆', form: '你' },
     cards: { enabled: false },
   })
-  eq(applied.mounted.tools, 9, '工具数')
+  eq(applied.mounted.tools, 10, '工具数')
   eq(applied.mounted.sections, 2, '段数')
   eq(applied.mounted.defineTool, 'host', '应使用宿主真实 defineTool')
   return `tools=8（defineTool=${applied.mounted.defineTool}）/ sections=2 / promptService=${applied.mounted.promptService}`
@@ -109,7 +109,7 @@ await check('RS-3', '真实 assemble + renderPrompt 的系统提示词含前缀�
   return `系统提示词 ${system.length} 字；含宪法/身份/状态卡；段名正确`
 })
 
-await check('RS-4', '真实注册表导出的工具表含我们 9 个工具', async () => {
+await check('RS-4', '真实注册表导出的工具表含我们 10 个工具', async () => {
   try {
     schemas = ctx.tools.schemas() ?? []
   } catch {

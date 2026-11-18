@@ -728,6 +728,23 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '无原生 title，保留自定义浮层'
 })
 
+﻿await check('CD-24', '人物卡详情（编辑态）显示 Token 用量与预算', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const tree0 = renderer.renderAndFlush(page.component, {})
+  const editBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  assert(editBtn, `卡片列表应有编辑按钮：${textOf(tree0).join(' ').slice(0, 160)}`)
+  editBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 350))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('Token（按天）'), `应显示 Token 区块：${text.slice(0, 220)}`)
+  assert(text.includes('今日') && text.includes('累计'), '应显示今日与累计')
+  assert(text.includes('保存预算'), '应有保存预算按钮')
+  return 'Token 区块 + 保存预算'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

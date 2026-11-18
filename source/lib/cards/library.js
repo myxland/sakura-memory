@@ -112,6 +112,19 @@ export function createCardLibrary(args) {
     return readRegistry().cards.map((c) => ({ ...c, bound: Boolean(c.sessionId) }))
   }
 
+  /** 设置每日 token 预算（0 = 不限） */
+  function setBudget(cardId, budgetPerDay, nowMs = Date.now()) {
+    const reg = readRegistry()
+    const card = reg.cards.find((c) => c.id === cardId)
+    if (!card) return { ok: false, reason: 'card_not_found' }
+    const budget = Math.max(0, Math.floor(Number(budgetPerDay) || 0))
+    if (budget > 0) card.tokenBudgetPerDay = budget
+    else delete card.tokenBudgetPerDay
+    card.budgetUpdatedAt = new Date(nowMs).toISOString()
+    writeRegistry(reg)
+    return { ok: true, budget }
+  }
+
   /** 某会话绑的卡 */
   function forSession(sessionId) {
     if (!sessionId) return null
@@ -476,6 +489,7 @@ export function createCardLibrary(args) {
     forSession,
     claim,
     release,
+      setBudget,
     update,
     remove,
     attach,

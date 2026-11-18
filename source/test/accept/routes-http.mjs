@@ -622,6 +622,24 @@ await check('RH-33', '真实 HTTP：删房 / 改参与者 / 人物相关记忆',
   return `删房 ok；参与者 2；人物记忆 ${pm.json.memories.length}`
 })
 
+await check('RH-34', '真实 HTTP：token 统计与每日预算', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: 'Token卡', one_line: '记账' } })
+  assert(made.json.ok, '建卡应成功')
+  const id = made.json.id
+  const st = await post('/api/dsh-mind/cards', { op: 'tokenStats', id, days: 7 })
+  assert(st.json.ok, 'tokenStats 应成功：' + JSON.stringify(st.json).slice(0, 120))
+  eq(st.json.stats.today.total, 0, '新卡今日 0')
+  eq(st.json.budget, 0, '默认不限')
+  const set = await post('/api/dsh-mind/cards', { op: 'setTokenBudget', id, budget: 500 })
+  assert(set.json.ok && set.json.budget === 500, '预算应保存')
+  const st2 = await post('/api/dsh-mind/cards', { op: 'tokenStats', id })
+  eq(st2.json.budget, 500, '读回应为 500')
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  assert(list.json.tokenStats && list.json.tokenStats[id], '列表应带 token 摘要')
+  eq(list.json.tokenStats[id].budget, 500, '摘要预算 500')
+  return '0 → 500，列表带摘要'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

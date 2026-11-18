@@ -284,6 +284,7 @@ window.__ModuleLoader__.load({
         const [peopleData, setPeopleData] = React.useState(null)
         const [personDetail, setPersonDetail] = React.useState(null)
         const [personMemories, setPersonMemories] = React.useState(null)
+        const [tokenEdit, setTokenEdit] = React.useState(null)
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -656,6 +657,8 @@ window.__ModuleLoader__.load({
             relations: [],
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
+          const tk = await call('api/dsh-mind/cards', { op: 'tokenStats', id: c.id, days: 14 })
+          if (tk.ok) setTokenEdit({ stats: tk.stats, budget: tk.budget, muted: tk.muted, budgetInput: String(tk.budget ?? 0) })
           if (rr.ok) setForm((f) => ({ ...f, relations: rr.relations ?? [] }))
         } catch (e) {
           setError(String(e.message ?? e))
@@ -664,6 +667,17 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const saveTokenBudget = React.useCallback(async () => {
+        if (!form.id) return
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'setTokenBudget', id: form.id, budget: Number(tokenEdit?.budgetInput ?? 0) })
+          if (!r.ok) throw new Error(r.error ?? '保存失败')
+          setTokenEdit((x) => (x ? { ...x, budget: r.budget } : x))
+          setNotice(`预算已保存：${r.budget > 0 ? r.budget + ' tokens/天' : '不限'}`)
+        } catch (e) {
+          setNotice(`失败：${e.message ?? e}`)
+        }
+      }, [form, tokenEdit])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -834,6 +848,39 @@ window.__ModuleLoader__.load({
             ),
             h('button', { style: S.linkBtn, onClick: () => setForm((f) => ({ ...f, relations: [...(f.relations ?? []), { subject_kind: 'owner', subject_ref: 'person_owner', kind: 'friend', strength: 0.5 }] })) }, '加一条关系'),
           ),
+          form.id
+            ? h(
+                'div',
+                { style: { ...S.card, marginBottom: 8 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Token（按天）'),
+                tokenEdit
+                  ? h(
+                      'div',
+                      null,
+                      kv('今日', `${tokenEdit.stats?.today?.total ?? 0} tokens`),
+                      kv('累计', `${tokenEdit.stats?.total?.total ?? 0} tokens`),
+                      kv('预算', tokenEdit.budget > 0 ? `${tokenEdit.budget} tokens/天` : '不限'),
+                      tokenEdit.muted ? h('div', { style: { ...S.hint, color: C.danger } }, '今日额度已用完：她会被禁言，直到明天。') : null,
+                      h(
+                        'div',
+                        { style: { ...S.row, marginTop: 6 } },
+                        h('input', {
+                          style: { ...S.input, flex: 1 },
+                          type: 'number',
+                          min: 0,
+                          placeholder: '每日 token 预算（0 = 不限）',
+                          value: tokenEdit.budgetInput,
+                          onChange: (ev) => setTokenEdit((x) => (x ? { ...x, budgetInput: ev.target.value } : x)),
+                        }),
+                        h('button', { style: S.ghost, onClick: saveTokenBudget }, '保存预算'),
+                      ),
+                      (tokenEdit.stats?.daily ?? []).length
+                        ? h('div', { style: { ...S.hint, marginTop: 4 } }, '最近：' + tokenEdit.stats.daily.slice(0, 7).map((d) => `${d.day} ${d.total}`).join(' · '))
+                        : null,
+                    )
+                  : h('div', { style: S.hint }, '载入中…'),
+              )
+            : null,
           notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 4 } }, notice) : null,
         )
 

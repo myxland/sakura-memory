@@ -35,6 +35,7 @@ import os from 'node:os'
 import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
 import { composeCardPrefix } from './cards/card.js'
+import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
@@ -259,6 +260,25 @@ export function toolSpecs(args) {
         return r.report
       }),
       presentCall: (input) => ({ card: 'generic', title: '学习一段内容', kind: 'other', rawInput: input }),
+    },
+    {
+      name: 'mind_tokens',
+      description: '查这个人物卡今天/累计花了多少 token、每日预算、是否被禁言。',
+      parameters: {},
+      output: out,
+      execute: envelope(() => {
+        const cardId = args.config?.cards?.cardId ?? null
+        let budget = 0
+        try {
+          if (cardId && args.cards) budget = Number(args.cards.list().find((c) => c.id === cardId)?.tokenBudgetPerDay ?? 0) || 0
+        } catch {
+          budget = 0
+        }
+        const stats = tokenStats(args.mind.db, { days: 7, tz: args.config?.tz ?? 'Asia/Hong_Kong' })
+        const muted = budget > 0 && stats.today.total >= budget
+        return { today: stats.today, total: stats.total, budget, muted, daily: stats.daily }
+      }),
+      presentCall: () => ({ card: 'generic', title: '查 token 用量', kind: 'other', rawInput: {} }),
     },
     {
       name: 'mind_report',
@@ -830,6 +850,7 @@ export async function apply(ctx, config = {}) {
               const body = await req.json().catch(() => ({}))
               const op = String(body?.op ?? 'list')
               if (op === 'list') {
+                const tokenStatsMap = cardTokenSummary(lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), { tz: config.tz })
                 return json({
                   ok: true,
                   cards: lib.list().map((c) => ({
@@ -843,6 +864,7 @@ export async function apply(ctx, config = {}) {
                   })),
                   stats: lib.stats(),
                   cardStats: lib.cardStats(),
+                  tokenStats: tokenStatsMap,
                   pending: lib.pendingDeletes(),
                 })
               }
@@ -932,6 +954,17 @@ export async function apply(ctx, config = {}) {
                 } catch (error) {
                   return json({ ok: false, error: error.message })
                 }
+              }
+              if (op === 'tokenStats') {
+                const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                if (!card) return json({ ok: false, error: 'card_not_found' })
+                const stats = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => tokenStats(db, { days: body?.days ?? 30, tz: config.tz })) ?? tokenStats(null, {})
+                const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
+                return json({ ok: true, stats, budget, muted: budget > 0 && stats.today.total >= budget })
+              }
+              if (op === 'setTokenBudget') {
+                const r = lib.setBudget(String(body?.id ?? ''), body?.budget ?? 0)
+                return json(r.ok ? { ok: true, budget: r.budget } : { ok: false, error: r.reason })
               }
               if (op === 'relations') {
                 const rel = readRelations(lib.cardsDir, String(body?.id ?? ''))
@@ -1823,6 +1856,33 @@ export async function apply(ctx, config = {}) {
           const claimSync = presetSync()
           const agentCtx = agent?.ctx ?? ctx
           const cardMind = mindFor(card)
+          // token 记账与每日预算（禁言）：记在卡自己的库
+          try {
+            ensureTokenTable(cardMind.db)
+            const tokTz = config.tz ?? 'Asia/Hong_Kong'
+            const recUsage = agentCtx.on('session/event', (session, event) => {
+              if (event?.type === 'assistant/message' && event.data?.usage) {
+                recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz })
+              }
+            })
+            if (typeof recUsage === 'function') local.push(recUsage)
+            const gateTokens = agentCtx.on('agent/pre-step', (payload, next) => {
+              try {
+                const fresh = lib.list().find((c) => c.id === card.id)
+                const budget = Number(fresh?.tokenBudgetPerDay ?? 0) || 0
+                if (budget > 0) {
+                  const m = checkMuted(cardMind.db, { budgetPerDay: budget, nowMs: Date.now(), tz: tokTz })
+                  if (m.muted) return { kind: 'reject' }
+                }
+              } catch {
+                /* 查不到预算就不拦 */
+              }
+              return next()
+            })
+            if (typeof gateTokens === 'function') local.push(gateTokens)
+          } catch {
+            /* 记账失败不影响会话 */
+          }
           const local = []
 
           const tSvc = service(agentCtx, 'tools')
