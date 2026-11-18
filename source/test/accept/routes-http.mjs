@@ -524,6 +524,28 @@ await check('RH-27', '真实 HTTP：wake 在无 sessionController 时安全降�
   return 'host_unavailable，pending 保留'
 })
 
+await check('RH-28', '真实 HTTP：diagnostics 自检/人格/在场/备份/交接/导出', async () => {
+  const check = await post('/api/dsh-mind/diagnostics', { op: 'selfcheck', tier: 'L1' })
+  assert(check.json.ok, '自检应成功：' + JSON.stringify(check.json).slice(0, 120))
+  assert(check.json.report?.selfCheck, '应带 selfCheck')
+  const persona = await post('/api/dsh-mind/diagnostics', { op: 'persona' })
+  assert(persona.json.ok, '人格应成功')
+  assert(Number(persona.json.persona?.traits?.warmth?.value) >= 0, '应带 19 维')
+  const presence = await post('/api/dsh-mind/diagnostics', { op: 'presence' })
+  assert(presence.json.ok && presence.json.presence, '在场应成功')
+  const list = await post('/api/dsh-mind/diagnostics', { op: 'backups' })
+  assert(list.json.ok && Array.isArray(list.json.items), '备份列表应成功')
+  const made = await post('/api/dsh-mind/diagnostics', { op: 'backup' })
+  assert(made.json.ok, '手动备份应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const after = await post('/api/dsh-mind/diagnostics', { op: 'backups' })
+  assert((after.json.items ?? []).length >= 1, '备份后列表应有 1 份')
+  const hand = await post('/api/dsh-mind/diagnostics', { op: 'handover' })
+  assert(hand.json.ok && String(hand.json.text).includes('怎么用'), '交接页应含「怎么用」')
+  const exp = await post('/api/dsh-mind/diagnostics', { op: 'exportIdentity' })
+  assert(exp.json.ok && exp.json.digest, '身份导出应带摘要')
+  return `自检 ok / 19 维 / 备份 ${after.json.items.length} / 交接 ${String(hand.json.text).length} 字`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

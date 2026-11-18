@@ -267,7 +267,17 @@ window.__ModuleLoader__.load({
       const [listNote, setListNote] = React.useState(null)
       const [params, setParams] = React.useState(null)
       const [status, setStatus] = React.useState(null)
-﻿        // 房间页状态（P5）
+        // 观测页状态（§9.1）
+        const [diagPersona, setDiagPersona] = React.useState(null)
+        const [diagPresence, setDiagPresence] = React.useState(null)
+        const [diagCheck, setDiagCheck] = React.useState(null)
+        const [diagBackups, setDiagBackups] = React.useState(null)
+        const [diagHand, setDiagHand] = React.useState(null)
+        const [diagExport, setDiagExport] = React.useState(null)
+        const [diagBusy, setDiagBusy] = React.useState(false)
+        const [diagError, setDiagError] = React.useState(null)
+        const [diagNote, setDiagNote] = React.useState(null)
+        // 房间页状态（P5）
       const [rooms, setRooms] = React.useState(null)
       const [roomId, setRoomId] = React.useState('')
       const [roomData, setRoomData] = React.useState(null)
@@ -351,7 +361,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'status' && status === null) loadStatus()
       }, [tab, status, loadStatus])
-﻿        // ── 房间（P5）：造房、发言、看消息（私密只显示 ***）────────
+        // ── 房间（P5）：造房、发言、看消息（私密只显示 ***）────────
         const loadRooms = React.useCallback(async () => {
           try {
             const r = await call('api/dsh-mind/rooms', { op: 'list' })
@@ -1218,6 +1228,170 @@ window.__ModuleLoader__.load({
         )
       }
 
+        const loadDiag = React.useCallback(async (kind) => {
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: kind })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            if (kind === 'persona') setDiagPersona(r.persona)
+            else if (kind === 'presence') setDiagPresence(r.presence)
+            else if (kind === 'selfcheck') setDiagCheck(r.report)
+            else if (kind === 'backups') setDiagBackups(r.items ?? [])
+            setDiagError(null)
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          }
+        }, [])
+        const makeBackup = React.useCallback(async () => {
+          setDiagBusy(true)
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'backup' })
+            if (!r.ok) throw new Error(r.error ?? '备份失败')
+            setDiagNote(`已备份：${String(r.dir ?? '').split(/[\\\\/]/).pop()}`)
+            await loadDiag('backups')
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          } finally {
+            setDiagBusy(false)
+          }
+        }, [loadDiag])
+        const loadHandover = React.useCallback(async () => {
+          setDiagBusy(true)
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'handover' })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setDiagHand(r.text)
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          } finally {
+            setDiagBusy(false)
+          }
+        }, [])
+        const doExport = React.useCallback(async () => {
+          setDiagBusy(true)
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'exportIdentity' })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setDiagExport({ digest: r.digest, json: r.json })
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          } finally {
+            setDiagBusy(false)
+          }
+        }, [])
+        React.useEffect(() => {
+          if (tab === 'persona' && diagPersona === null) loadDiag('persona')
+          else if (tab === 'presence' && diagPresence === null) loadDiag('presence')
+          else if (tab === 'checkup' && diagCheck === null) loadDiag('selfcheck')
+          else if (tab === 'data' && diagBackups === null) loadDiag('backups')
+        }, [tab, diagPersona, diagPresence, diagCheck, diagBackups, loadDiag])
+
+        const diagPersonaView = () => {
+          if (!diagPersona) return h('div', { style: S.hint }, diagError ?? '载入中…')
+          const traits = diagPersona.traits ?? {}
+          const stage = diagPersona.stage ?? {}
+          return h(
+            'div',
+            null,
+            h(Info, { text: '这里只读展示当前 19 维与成长阶段；改数值走参数页或让她在证据累积后自己漂移。' }),
+            h('div', { style: { ...S.card, marginTop: 8 } }, kv('成长阶段', stage.current ?? '—'), kv('已完成', stage.completed ?? '—'), kv('人格文档', `${diagPersona.doc?.chars ?? '—'} 字符`)),
+            Object.entries(traits).map(([dim, t]) =>
+              h(
+                'div',
+                { key: dim, style: S.kv },
+                h('span', null, dim),
+                h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, `${Number(t.value ?? 0).toFixed(0)}${t.injectionEnabled ? ' · 注入' : ''}`),
+              ),
+            ),
+          )
+        }
+
+        const diagPresenceView = () => {
+          if (!diagPresence) return h('div', { style: S.hint }, diagError ?? '载入中…')
+          const p = diagPresence
+          return h(
+            'div',
+            null,
+            h(Info, { text: '在场只影响她能否自己开口，不影响安全与召回。主动性默认关闭。' }),
+            h(
+              'div',
+              { style: { ...S.card, marginTop: 8 } },
+              kv('能量', p.energy != null ? Number(p.energy).toFixed(2) : '—'),
+              kv('可开口', p.allowed === true ? '是' : p.allowed === false ? '否' : '—'),
+              kv('醒着时段', Array.isArray(p.window) ? p.window.join(' – ') : p.wakeWindow ?? '—'),
+              kv('最小间隔', p.minGapMs != null ? `${Math.round(Number(p.minGapMs) / 60000)} 分钟` : '—'),
+            ),
+          )
+        }
+
+        const diagCheckupView = () => {
+          if (!diagCheck) return h('div', { style: S.hint }, diagError ?? '载入中…')
+          const r = diagCheck
+          const sc = r.selfCheck ?? {}
+          const checks = Array.isArray(sc.checks) ? sc.checks : []
+          return h(
+            'div',
+            null,
+            h(Info, { text: '记忆体检是只读自检：事件流/账本/数据库是否一致。发现问题不会自动修，先看清楚再处置。' }),
+            h(
+              'div',
+              { style: { ...S.card, marginTop: 8 } },
+              kv('结论', r.line ?? (sc.ok === false ? '有问题' : '通过')),
+              kv('写模式', r.writeMode ?? '—'),
+              kv('数据库', r.db?.ok === false ? '异常' : `${r.db?.memories ?? '—'} 条记忆 / ${r.db?.bytes ?? '—'} 字节`),
+              h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => loadDiag('selfcheck'), disabled: diagBusy }, '重新自检'),
+            ),
+            checks.length
+              ? checks.slice(0, 20).map((c, i) =>
+                  h(
+                    'div',
+                    { key: i, style: { ...S.kv, color: c.ok === false ? C.danger : C.dim } },
+                    h('span', null, `${c.id ?? i} ${c.name ?? ''}`),
+                    h('span', null, c.ok === false ? 'fail' : c.not_applicable ? 'n/a' : 'ok'),
+                  ),
+                )
+              : null,
+          )
+        }
+
+        const diagDataView = () => {
+          const items = diagBackups ?? []
+          return h(
+            'div',
+            null,
+            h(Info, { text: '备份是只读快照，不含 KEK、不含明文载荷；恢复前应先用 verify-backup 校验。' }),
+            diagError ? h('div', { style: S.error }, diagError) : null,
+            diagNote ? h('div', { style: { ...S.hint, color: C.accent } }, diagNote) : null,
+            h(
+              'div',
+              { style: { ...S.row, marginTop: 8 } },
+              h('button', { style: S.primary, onClick: makeBackup, disabled: diagBusy }, '立即备份'),
+              h('button', { style: S.ghost, onClick: () => loadDiag('backups'), disabled: diagBusy }, '刷新列表'),
+            ),
+            items.length
+              ? items.map((b) =>
+                  h(
+                    'div',
+                    { key: b.name, style: S.kv },
+                    h('span', null, String(b.name).replace('mind-backup-', '')),
+                    h('span', { style: { color: C.dim } }, b.created ? String(b.created).slice(0, 19).replace('T', ' ') : '—'),
+                  ),
+                )
+              : h('div', { style: S.hint }, '还没有本地备份。'),
+            h(
+              'div',
+              { style: { ...S.row, marginTop: 10 } },
+              h('button', { style: S.ghost, onClick: loadHandover, disabled: diagBusy }, '生成交接页'),
+              h('button', { style: S.ghost, onClick: doExport, disabled: diagBusy }, '导出身份包'),
+            ),
+            diagHand
+              ? h('textarea', { readOnly: true, value: diagHand, style: { ...S.input, marginTop: 8, height: 160, resize: 'vertical' } })
+              : null,
+            diagExport
+              ? h('div', { style: { ...S.card, marginTop: 8 } }, kv('身份包摘要', String(diagExport.digest ?? '').slice(0, 16)), h('div', { style: S.hint }, '完整 JSON 只显示前 300 字；真正迁移请用 CLI 写文件。'), h('textarea', { readOnly: true, value: String(diagExport.json ?? '').slice(0, 300), style: { ...S.input, marginTop: 6, height: 100, resize: 'vertical' } }))
+              : null,
+          )
+        }
+
       // ── 运行状态（§9.1 观测台）────────────────────────────
       const statusView = () => {
         if (!status) return h('div', { style: S.hint }, '载入中…')
@@ -1377,6 +1551,10 @@ window.__ModuleLoader__.load({
             h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
             h('button', { style: S.tab(tab === 'recall'), onClick: () => setTab('recall') }, '查记忆'),
             h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+              h('button', { style: S.tab(tab === 'persona'), onClick: () => setTab('persona') }, '人格'),
+              h('button', { style: S.tab(tab === 'presence'), onClick: () => setTab('presence') }, '在场'),
+              h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
+              h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
@@ -1388,7 +1566,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

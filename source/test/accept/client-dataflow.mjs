@@ -554,6 +554,29 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '造房 → 发言 → 消息可见'
 })
 
+﻿await check('CD-17', '观测页：人格 / 在场 / 体检 / 数据 四页可渲染', async () => {
+  const open = async (label) => {
+    const t0 = renderer.mount(page.component, {})
+    const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `找不到「${label}」页签`)
+    btn.props.onClick()
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  }
+  const persona = await open('人格')
+  assert(persona.includes('成长阶段'), `人格页应含成长阶段：${persona.slice(0, 160)}`)
+  assert(persona.includes('warmth'), '人格页应含 19 维')
+  const presence = await open('在场')
+  assert(presence.includes('能量'), `在场页应含能量：${presence.slice(0, 160)}`)
+  const checkup = await open('体检')
+  assert(checkup.includes('重新自检'), `体检页应含自检按钮：${checkup.slice(0, 160)}`)
+  const data = await open('数据')
+  assert(data.includes('立即备份'), `数据页应含备份按钮：${data.slice(0, 160)}`)
+  assert(data.includes('生成交接页'), '数据页应含交接页按钮')
+  return '四页均渲染'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

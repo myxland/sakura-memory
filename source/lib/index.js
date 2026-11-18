@@ -20,7 +20,7 @@
  */
 
 import { createMind, METHODS } from './api.js'
-import { createBackup } from './port/backup.js'
+import { createBackup, listBackups } from './port/backup.js'
 import { BUDGET } from './constants.js'
 import { assemble } from './persona/assemble.js'
 import { buildConfig } from './config-schema.js'
@@ -39,7 +39,7 @@ import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelat
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
-import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport } from './persona/identity.js'
+import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport, exportIdentity, handoverPage } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
@@ -1128,6 +1128,46 @@ export async function apply(ctx, config = {}) {
                 if (op === 'promote') {
                   const r = promoteCandidate(mind.db, { id: body?.id, memory: mind.memory, nowMs: Date.now() })
                   return json(r.ok ? { ok: true, memoryId: r.memoryId } : { ok: false, error: r.reason })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/diagnostics',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'selfcheck')
+                if (op === 'selfcheck') {
+                  const r = mind.health.check({ tier: body?.tier ?? 'L1', diagnose: body?.diagnose === true })
+                  return json({ ok: true, report: r.data ?? r })
+                }
+                if (op === 'persona') {
+                  const r = mind.persona.get({})
+                  return json({ ok: true, persona: r.data ?? r })
+                }
+                if (op === 'presence') {
+                  const r = mind.presence.status({})
+                  return json({ ok: true, presence: r.data ?? r })
+                }
+                if (op === 'backups') {
+                  return json({ ok: true, items: listBackups(layout(mind.dataDir).backups) })
+                }
+                if (op === 'backup') {
+                  const r = createBackup({ dataDir: mind.dataDir, freshnessTier: 'L0', nowMs: Date.now() })
+                  return json({ ok: r.ok, dir: r.dir ?? null, warnings: r.warnings ?? [], counts: r.manifest?.counts ?? null, error: r.error ?? null })
+                }
+                if (op === 'handover') {
+                  const memories = Number(mind.db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
+                  const r = handoverPage({ db: mind.db, identity: config.identity, counts: { memories } })
+                  return json({ ok: r.ok, text: r.text })
+                }
+                if (op === 'exportIdentity') {
+                  const r = exportIdentity({ db: mind.db, identity: config.identity })
+                  return json({ ok: r.ok, json: r.json, digest: r.bundle?.digest ?? null })
                 }
                 return json({ ok: false, error: `unknown op: ${op}` })
               } catch (error) {
