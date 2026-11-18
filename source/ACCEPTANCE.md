@@ -1042,3 +1042,32 @@ P0-A 要求的「14 方法契约表」现为 **18 方法**（D-014），数量�
   await plugin.apply(ctx, { ..., expose: { enabled: true, port: 0 } })
   // 启动后从 mounted.expose 取 url / token / expiresAt
   ```
+
+---
+
+## 23 · 2026-11-18 收口补充
+
+本轮把 P0–P6 与审计遗留逐项收口，新增验收套件：
+
+| 套件 | 覆盖 |
+|---|---|
+| `test/accept/write-gate.mjs` | G-Write 写入闸（WG-1~WG-7） |
+| `test/accept/g2-egress.mjs` | G2 真实外发策略（G2-1~G2-5） |
+| `test/accept/guard-input.mjs` | G-Guard 凭据/改写（GI-1~GI-4） |
+| `test/accept/traces.mjs` | 回合 trace（TR-1~TR-6） |
+| `test/accept/integrity-startup.mjs` | 启动完整性扫描（IS-1~IS-3） |
+| `test/accept/capacity.mjs` | 事件流容量上限（CP-1~CP-5） |
+| `test/accept/persons.mjs` / `person-layer.mjs` / `person-crypto.mjs` | 人物骨架/印象经历/字段加密（PS、PL、PC） |
+| `test/accept/relations.mjs` | 关系视角（RL-1~RL-6） |
+| `test/accept/learn.mjs` | 学习入口（LB-1~LB-6） |
+| `test/accept/drift.mjs` | 人格漂移与回滚（DR-1~DR-6） |
+| `test/accept/identity-import.mjs` | 身份导入审批（II-1~II-6） |
+| `test/accept/rooms.mjs` / `room-consistency.mjs` | 房间中继、群聊、互投、唤醒、入房摘要（RO、RC、RW） |
+| `test/accept/backup.mjs` | 备份/恢复（BK-1~BK-6） |
+| `test/accept/card-anchor.mjs` | 卡时间锚点与去重（CA-1~CA-4） |
+| `scripts/check-f1f2.mjs` | F1/F2 契约与逐表审计（5/5） |
+| `scripts/check-errors.mjs` | 错误码规约（5/5） |
+
+发布门：`node scripts/eval-gates.mjs` → pass 12 / fail 0 / blocked 7（缺 714 基线，如实阻断）。
+
+未完成项与证据：`source/BLOCKED.md`。

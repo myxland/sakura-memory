@@ -46,7 +46,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1277,6 +1277,13 @@ export async function apply(ctx, config = {}) {
                   const agents = ctx.get('agents') ?? null
                   const r = autoRelay(dir, room.id, msg, { agents, stopWords: body?.stopWords ?? null })
                   return json(r)
+                }
+                if (op === 'summarize') {
+                  const s = summarizeForNewcomer(dir, String(body?.id ?? ''), { max: body?.max ?? 6 })
+                  if (!s.ok) return json({ ok: false, error: s.reason })
+                  if (!s.text) return json({ ok: true, created: false, count: 0 })
+                  const mem = mind.memory.remember({ text: s.text, gist: '入房摘要', origin: 'imported', review: 'quarantined', sensitivity: 'normal' })
+                  return json(mem.ok ? { ok: true, created: true, memoryId: mem.data.id, count: s.count } : { ok: false, error: mem.reason })
                 }
                 if (op === 'wake') {
                   const controller = ctx.get('sessionController')

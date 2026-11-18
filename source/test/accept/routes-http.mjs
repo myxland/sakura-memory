@@ -590,6 +590,19 @@ await check('RH-31', '真实 HTTP：建卡后补关系（表单保存路径）',
   return '补录 1 条关系'
 })
 
+await check('RH-32', '真实 HTTP：入房摘要写成隔离记忆', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '摘要', participants: ['card_a'] })
+  const id = made.json.room.id
+  await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '我们聊到樱花' })
+  const sum = await post('/api/dsh-mind/rooms', { op: 'summarize', id, cardId: 'card_b' })
+  assert(sum.json.ok, '摘要应成功：' + JSON.stringify(sum.json).slice(0, 140))
+  assert(sum.json.created === true, '应创建隔离记忆')
+  const row = applied.mind.db.prepare('SELECT review, origin FROM memories WHERE id = ?').get(sum.json.memoryId)
+  eq(row.review, 'quarantined', '应为隔离态')
+  eq(row.origin, 'imported', '来源应 imported')
+  return '隔离记忆 ' + sum.json.memoryId
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

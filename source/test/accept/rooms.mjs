@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -270,6 +270,21 @@ await check('RW-4', '只取自己的 pending：唤醒 card_a 不影响 card_b', 
   eq(takePending(e.dir, room.id, 'card_c').messages.length, 1, 'card_c 应还在')
   e.cleanup()
   return '只取 card_a'
+})
+
+﻿await check('RO-13', '入房摘要：节选最近消息，私密只显示 ***', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '摘要', participants: ['card_a', 'card_b'], nowMs: T0 })
+  postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '第一句', nowMs: T0 })
+  postMessage(e.dir, { roomId: room.id, sender: { kind: 'card', id: 'card_a' }, text: '悄悄话', visibility: 'private_between', to: ['card_b'], nowMs: T0 + 1000 })
+  postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '最后一句', nowMs: T0 + 2000 })
+  const s = summarizeForNewcomer(e.dir, room.id, { max: 6 })
+  assert(s.ok, '应成功')
+  assert(s.text.includes('第一句') && s.text.includes('最后一句'), '应含公开消息')
+  assert(!s.text.includes('悄悄话'), '私密不得泄露')
+  assert(s.text.includes('***'), '私密应显示遮蔽')
+  e.cleanup()
+  return `节选 ${s.count} 条`
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

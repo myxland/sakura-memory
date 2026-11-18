@@ -225,6 +225,25 @@ export async function wakeCard(dataDir, roomId, { cardId, sessionId, resolveAgen
   return { ok: true, delivered, pending: 0 }
 }
 
+/**
+ * 入房摘要（P5-5）：用**房间自己的日志**给新进房的卡生成 1~3 条私有 episodic 素材。
+ * 不依赖宿主会话历史；私密消息只以 `***` 出现，不泄露正文。
+ * @returns {{ok:boolean, text?:string, count?:number, reason?:string}}
+ */
+export function summarizeForNewcomer(dataDir, roomId, { max = 6 } = {}) {
+  const room = getRoom(dataDir, roomId)
+  if (!room) return { ok: false, reason: "room_not_found" }
+  const recent = room.messages.slice(-Math.max(1, Math.min(12, Number(max) || 6)))
+  if (recent.length === 0) return { ok: true, text: "", count: 0 }
+  const lines = recent.map((m) => {
+    const who = m.sender.kind === "user" ? "你" : `卡 ${m.sender.id}`
+    const body = m.visibility === "private_between" ? "***" : m.text
+    return `- ${who}：${body}`
+  })
+  const text = `【入房前的对话节选】\n${lines.join("\n")}`
+  return { ok: true, text: text.slice(0, 1800), count: recent.length }
+}
+
 /** 追加一条卡的回复（由宿主 assistant/message 事件驱动） */
 export function appendReply(dataDir, roomId, { cardId, text, nowMs, visibility = 'public', to = [] } = {}) {
   const doc = load(dataDir)

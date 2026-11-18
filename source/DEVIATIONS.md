@@ -1055,6 +1055,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **仍未做（如实）**：关系列表不显示对方是否 `pending_link`（数据里有，界面没标）；不能从表单直接新建人物（person 走人物页/接口）。
 - **状态**：**已实现**。
 
+## D-084 · 收口：入房摘要 + 文档同步 + 阻塞清单（2026-11-18）
+
+- **P5-5 入房摘要**：不依赖宿主会话历史，用**房间自己的日志**节选最近消息（私密只出现 `***`），
+  写成 `origin=imported, review=quarantined` 的隔离记忆；路由 `rooms op=summarize`。
+  验收 `rooms.mjs` **RO-13**、`routes-http` **RH-32**。
+- **P6-4 文档同步**：README 状态与进度、ACCEPTANCE 第 23 节（新增套件清单）、TODO-ROADMAP 收口；
+  `BLOCKED.md` 写清 4 项做不了的证据（OS 锁 / 表现层独立进程 / 异步 encode / 714 基线）。
+- **最终回归**：套件 346 项 0 失败；§16.5 L0/L1/L2 全过；对账 19/19、契约 8/8、错误码 5/5、F1/F2 5/5；
+  发布门 pass 12 / fail 0 / blocked 7（P1 才阻断）。
+- **状态**：50 项 = 完成 38 / 部分 8 / 阻塞 4。目标未完成，原因见 BLOCKED.md。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
