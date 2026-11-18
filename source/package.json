@@ -1,0 +1,83 @@
+{
+  "name": "dsh-mind",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "心智系统 v4.0 实现：L-Sem / L-Self / L-Persona / L-Presence / L-Port / L2 协调服务",
+  "main": "lib/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "memory",
+    "persona"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "check": "node scripts/syntax-check.mjs",
+    "test": "node test/accept/run.mjs --tier L1",
+    "test:l0": "node test/accept/run.mjs --tier L0",
+    "test:l1": "node test/accept/run.mjs --tier L1",
+    "test:l2": "node test/accept/run.mjs --tier L2",
+    "test:h": "node test/accept/appendix-h.mjs",
+    "test:host": "node test/accept/host-mount.mjs",
+    "test:golden": "node test/accept/golden.mjs",
+    "test:presence": "node test/accept/presence.mjs",
+    "test:prompt": "node test/accept/prompt-inject.mjs",
+    "test:embedding": "node test/accept/embedding.mjs",
+    "test:scenarios": "node test/accept/golden-scenarios.mjs",
+    "test:real": "node test/accept/real-session.mjs",
+    "selftest": "node lib/cli.js status",
+    "test:eval": "node test/accept/model-eval.mjs",
+    "test:params": "node test/accept/params-energy.mjs",
+    "test:client": "node test/accept/client-bundle.mjs",
+    "test:client-runtime": "node test/accept/client-runtime.mjs",
+    "test:routes": "node test/accept/routes-http.mjs",
+    "test:dataflow": "node test/accept/client-dataflow.mjs",
+    "check:profile": "node scripts/check-profile.mjs",
+    "test:cordis": "node test/accept/cordis-host.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:contract": "node scripts/check-contract.mjs",
+    "eval:gates": "node scripts/eval-gates.mjs",
+    "metrics:proxy": "node scripts/proxy-metrics.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "dependencies": {},
+  "optionalDependencies": {
+    "onnxruntime-node": "^1.30.0"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cards",
+    "cordis.patch.yml",
+    "client.js",
+    "docs"
+  ]
+}

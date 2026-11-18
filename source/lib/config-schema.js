@@ -1,0 +1,45 @@
+/**
+ * 插件 Config schema（宿主的设置页由它**自动生成**）。
+ *
+ * 设计依据：v4.0 E7（不给运行时数值旋钮，只能用部署配置覆盖）、§9.5（表现层只读）、
+ * 宿主实测（2026-11-18）：`@deepseek-ai/dsh-settings` 的 `settings` 服务把每个插件的
+ * Config schema 投影成表单（`describe()` → `projectForm`），**没有**自定义面板 API。
+ *
+ * 因此「只读表现层」在本项目里的正确形态是：
+ * - 只暴露**部署字段**（路径/时区/开关），不出现在运行期会被模型或界面随手改的行为参数；
+ * - 行为参数（阈值/权重/半衰期）留在 `lib/constants.js` 与 `params` 覆盖层，不进表单。
+ *
+ * 约束：本文件不静态依赖 schemastery；由调用方把 `z` 传进来（无宿主时拿不到就返回 undefined）。
+ */
+
+/**
+ * @param {object} z schemastery 的默认导出
+ * @returns {object|undefined} 供宿主投影成表单的 schema
+ */
+export function buildConfig(z) {
+  if (!z || typeof z.object !== 'function') return undefined
+  try {
+    return z.object({
+      dataDir: z.string().description('数据目录（留空用默认位置）'),
+      keystore: z.string().description('密钥库目录（必须在数据目录之外，且不进备份）'),
+      tz: z.string().default('Asia/Hong_Kong').description('时区（决定「哪一天」与唤醒时段）'),
+      l2: z
+        .object({
+          enabled: z.boolean().default(false).description('启用 L2 协调服务（进程内，仅监听回环）'),
+          port: z.number().default(0).description('L2 端口（0 = 随机）'),
+        })
+        .description('L2 新鲜度来源'),
+      presence: z
+        .object({
+          enabled: z.boolean().default(false).description('启用在场循环（需要宿主提供 compose 与 deliver）'),
+          intervalMs: z.number().default(60000).description('循环间隔（毫秒）'),
+        })
+        .description('在场与主动性'),
+    })
+  } catch {
+    return undefined
+  }
+}
+
+/** 表里**不应**出现的字段（行为参数），用于验收断言 */
+export const FORBIDDEN_KNOBS = Object.freeze(['threshold', 'weights', 'alpha', 'beta', 'gamma', 'halfLife', 'dailyDefault', 'materialWeights'])

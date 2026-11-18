@@ -1,10 +1,19 @@
-# 依赖与产物
+﻿# 依赖与产物
 node_modules/
 *.log
-!docs/mutation-run-v*.log
 *.pack
 archive/
 test/independent/archive/
+
+# 旧版只读参考（v3.2.8，重复历史，不入库；需查历史用 git show）
+backup/
+
+# 本实现的运行产物
+source/test/accept/out/
+source/test/accept/last-run.json
+source/preview/
+source/_*.mjs
+*.bak*
 
 # 模型权重（体积大，按需下载）
 models/
@@ -32,7 +41,6 @@ _tmp*/
 tmp/
 dist/
 coverage/
-
-# 标注集构建过程的临时目录（脚本已归档到 docs/build-archive/）
 .v5-build/
 .v51-build/
+.v4-build/

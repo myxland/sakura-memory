@@ -1,0 +1,550 @@
+#!/usr/bin/env node
+/**
+ * 客户端数据流的端到端验收（CD 系列）：组件 → fetch → Host 路由 → setState → 重新渲染。
+ *
+ * 为什么还要这一层：CR 只证明「组件不抛错」，但面板最常见的问题是**取不到数据显示空**。
+ * 这里用一个会执行 effect 的微型渲染器，把真实 `client.js` 跑起来：
+ *   1. Host 路由挂到真实 HTTP 服务器（同 routes-http）；
+ *   2. 把全局 fetch 改成把相对路径 `api/…` 解析到该服务器；
+ *   3. 渲染 MindPanel，等 effect 里的请求完成，再断言最终文本里有真实数据。
+ *
+ * 用法：node test/accept/client-dataflow.mjs
+ * 退出码：0 全过；1 有失败。
+ */
+
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import * as plugin from '../../lib/index.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const repo = path.resolve(here, '..', '..')
+const rows = []
+async function check(id, name, fn) {
+  try {
+    const detail = await fn()
+    rows.push({ id, name, status: 'pass', detail: String(detail ?? 'ok') })
+  } catch (error) {
+    rows.push({ id, name, status: 'fail', detail: error.message })
+  }
+}
+const assert = (c, m) => {
+  if (!c) throw new Error(m)
+}
+const eq = (a, b, m) => {
+  if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)}，实际 ${JSON.stringify(a)}`)
+}
+
+// ── 1. Host 路由 → 真实 HTTP ────────────────────────────────
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-'))
+const routes = new Map()
+const fakeCtx = {
+  get: (n) =>
+    n === 'connection'
+      ? { fetch: { register: (def) => { routes.set(def.path, def); return () => {} } } }
+      : undefined,
+  on: () => () => {},
+  effect: () => () => {},
+  set: () => {},
+}
+const applied = await plugin.apply(fakeCtx, {
+  dataDir: path.join(root, 'd'),
+  keystore: path.join(root, 'k'),
+  cards: { profilePatch: path.join(root, 'patch.yml') },
+})
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const handler = routes.get(url.pathname)
+    if (!handler) {
+      res.statusCode = 404
+      res.end('not found')
+      return
+    }
+    const chunks = []
+    for await (const c of req) chunks.push(c)
+    const body = Buffer.concat(chunks)
+    const request = new Request('http://127.0.0.1' + url.pathname, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: body.length > 0 ? body : undefined,
+    })
+    const out = await handler.fetch(request)
+    res.statusCode = out.status ?? 200
+    out.headers.forEach((v, k) => res.setHeader(k, v))
+    res.end(await out.text())
+  } catch (error) {
+    res.statusCode = 500
+    res.end(JSON.stringify({ ok: false, error: error.message }))
+  }
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}`
+
+// ── 2. 把 fetch 的相对路径解析到该服务器 ────────────────────
+const realFetch = globalThis.fetch
+globalThis.fetch = (input, init) => {
+  const url = typeof input === 'string' && !/^https?:/.test(input) ? base + '/' + input.replace(/^\//, '') : input
+  return realFetch(url, init)
+}
+
+// ── 3. 会执行 effect 的微型渲染器 ───────────────────────────
+function makeRenderer() {
+  let slots = []      // 跨渲染保留（这是 React 能记住 state 的关键）
+  let effects = []
+  let cursor = 0      // 每次渲染从 0 开始数 hook 顺序
+  let setStateCount = 0
+
+  function createElement(type, props, ...children) {
+    return { type, props: props ?? {}, children }
+  }
+
+  const nextSlot = (init) => {
+    const k = cursor
+    cursor += 1
+    if (slots[k] === undefined) slots[k] = init()
+    return [k, slots[k]]
+  }
+
+  const React = {
+    createElement,
+    Fragment: 'Fragment',
+    useState(init) {
+      const [k, slot] = nextSlot(() => ({ kind: 'state', value: typeof init === 'function' ? init() : init }))
+      const set = (v) => {
+        const next = typeof v === 'function' ? v(slot.value) : v
+        if (next !== slot.value) setStateCount += 1
+        slot.value = next
+      }
+      return [slot.value, set]
+    },
+    useEffect(fn, deps) {
+      const [k, slot] = nextSlot(() => ({ kind: 'effect', deps: undefined }))
+      const changed = slot.deps === undefined || !deps || deps.some((d, i) => d !== slot.deps[i])
+      slot.deps = deps
+      if (changed) effects.push(fn)
+      return undefined
+    },
+    useCallback(fn, deps) {
+      const [k, slot] = nextSlot(() => ({ kind: 'callback', deps: undefined }))
+      slot.deps = deps
+      return fn
+    },
+    useMemo(fn) {
+      const [, slot] = nextSlot(() => ({ kind: 'memo', value: fn() }))
+      return slot.value
+    },
+    useRef(v) {
+      const [, slot] = nextSlot(() => ({ kind: 'ref', value: { current: v } }))
+      return slot.value
+    },
+  }
+
+  return {
+    React,
+    /** 挂载：清空槽位并渲染第一次 */
+    mount(component, props) {
+      slots = []
+      return this.renderAndFlush(component, props)
+    },
+    /** 重新渲染：复用槽位（等价于 React 的 re-render） */
+    renderAndFlush(component, props) {
+      cursor = 0
+      effects = []
+      const tree = component(props)
+      const pending = effects
+      effects = []
+      for (const fn of pending) fn()
+      return tree
+    },
+    get stateChanges() {
+      return setStateCount
+    },
+  }
+}
+
+/** 在元素树里找第一个满足条件的元素 */
+function findElement(node, pred) {
+  if (node === null || node === undefined || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const hit = findElement(n, pred)
+      if (hit) return hit
+    }
+    return null
+  }
+  if (pred(node)) return node
+  return findElement(node.children, pred)
+}
+
+/** 拍平元素树文本 */
+function textOf(node, acc = []) {
+  if (node === null || node === undefined || node === false) return acc
+  if (Array.isArray(node)) {
+    for (const n of node) textOf(n, acc)
+    return acc
+  }
+  if (typeof node === 'string' || typeof node === 'number') {
+    acc.push(String(node))
+    return acc
+  }
+  if (node.children) textOf(node.children, acc)
+  return acc
+}
+
+// ── 4. 载入客户端模块 ──────────────────────────────────────
+const captured = []
+globalThis.window = { __ModuleLoader__: { load: (def) => captured.push(def) } }
+await import(pathToFileURL(path.join(repo, 'client.js')).href + `?t=${Date.now()}`)
+const def = captured[0]
+const renderer = makeRenderer()
+const mod = def.factory((name) => {
+  if (name === 'react') return renderer.React
+  throw new Error('未预期模块：' + name)
+})
+
+const registrations = []
+mod.apply({
+  slots: {
+    inject: (n, cb) => {
+      cb()
+      return () => {}
+    },
+    register: (opts, component) => {
+      registrations.push({ opts, component })
+      return () => {}
+    },
+  },
+})
+const page = registrations.find((r) => r.opts.name === 'main')
+
+await check('CD-1', '首屏渲染：显示"载入中"，不抛错', async () => {
+  const tree = renderer.mount(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('人物卡'), '应有标题')
+  assert(text.includes('载入中') || text.includes('共'), `首屏应显示载入态：${text.slice(0, 80)}`)
+  return `首屏文本 ${textOf(tree).length} 段`
+})
+
+await check('CD-2', 'effect 里的请求真的打到 Host 路由（卡片数 3）', async () => {
+  // 等一轮微任务，让 effect 里的 fetch 完成
+  await new Promise((r) => setTimeout(r, 150))
+  // 状态更新后重新渲染：模拟 React 的 re-render（hooks 顺序不变）
+  const tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(/共 3 张/.test(text) || text.includes('小樱'), `渲染结果应含真实数据：${text.slice(0, 200)}`)
+  return `渲染文本含"${/共 3 张/.exec(text)?.[0] ?? '小樱'}"`
+})
+
+await check('CD-3', '列表里能看到三张真实卡名', async () => {
+  const tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  for (const name of ['小樱', '小澄', '知世']) {
+    assert(text.includes(name), `应显示 ${name}：${text.slice(0, 200)}`)
+  }
+  return '小樱 / 小澄 / 知世 全部出现在渲染文本里'
+})
+
+await check('CD-4', '数据里的字数与徽标被渲染（526 字 / 可选）', async () => {
+  const tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(/\d+ 字/.test(text), '应有字数')
+  assert(text.includes('可选') || text.includes('已绑定'), '应有绑定徽标')
+  return `字数与徽标已渲染：${(/\d+ 字/.exec(text) ?? [''])[0]}`
+})
+
+await check('CD-5', '切到「参数」页后能渲染 20 条参数与 ⓘ 说明', async () => {
+  // 找到「参数」页签并点击（等价于用户操作）
+  const tree = renderer.renderAndFlush(page.component, {})
+  const tabBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('参数'))
+  assert(tabBtn, '找不到「参数」页签按钮')
+  assert(typeof tabBtn.props.onClick === 'function', '页签应有点击处理')
+  tabBtn.props.onClick()
+  // 触发 effect 里的 params 请求
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  const after = renderer.renderAndFlush(page.component, {})
+  const text = textOf(after).join(' ')
+  for (const kw of ['相关性门槛', '劲儿阈值', '醒着时段']) {
+    assert(text.includes(kw), `参数页应显示「${kw}」：${text.slice(0, 200)}`)
+  }
+  assert(/v1-[0-9a-f]{8}/.test(text), '应显示算法版本')
+  // 迷你渲染器不展开函数组件，所以按「元素类型是否为 Info 组件」来数
+  const infoCount = (function count(node) {
+    if (!node || typeof node !== 'object') return 0
+    if (Array.isArray(node)) return node.reduce((a, n) => a + count(n), 0)
+    let n = typeof node.type === 'function' && node.type.name === 'Info' ? 1 : 0
+    return n + count(node.children)
+  })(after)
+  assert(infoCount >= 18, `应渲染至少 18 个说明图标，实际 ${infoCount}`)
+  return `参数页文本含关键项；说明图标 ${infoCount} 个`
+})
+
+await check('CD-6', '输入区「她」显示本窗口绑定的卡名', async () => {
+  // 把第一张卡绑到一个测试会话上（直接改临时卡库，避免动真数据）
+  const regFile = path.join(root, 'd', 'cards.json')
+  const reg = JSON.parse(fs.readFileSync(regFile, 'utf8'))
+  const target = reg.cards[0]
+  target.sessionId = 'sess-dock-test'
+  target.boundAt = new Date().toISOString()
+  fs.writeFileSync(regFile, JSON.stringify(reg, null, 2) + '\n')
+
+  const dock = registrations.find((r) => r.opts.name === 'conversation.composer.dock')
+  assert(dock, '缺少 composer.dock 注册')
+  assert(typeof dock.opts.inject === 'function', 'dock 注册应提供 inject(sessionId)')
+  const injected = dock.opts.inject('sess-dock-test')
+  assert(injected && injected.sessionId === 'sess-dock-test', 'inject 应把 sessionId 传给组件')
+
+  // 首屏是「她」，effect 取到绑定后应变成卡名
+  renderer.mount(dock.component, injected)
+  await new Promise((r) => setTimeout(r, 200))
+  const tree = renderer.renderAndFlush(dock.component, injected)
+  const text = textOf(tree).join(' ')
+  assert(text.includes(target.name), `应显示卡名「${target.name}」，实际：${text}`)
+  assert(!text.includes('❀ 她'), '取得绑定后不应再显示泛称「她」')
+  return `dock 显示「${target.name}」`
+})
+
+await check('CD-7', '「运行状态」页能渲染成长/投影/账本概览', async () => {
+  // CD-6 把渲染器挂到过 dock 组件；这里必须重新 mount 页面，否则会复用 dock 的 hook 槽位
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').includes('运行状态'))
+  assert(tabBtn, '找不到「运行状态」页签')
+  tabBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  for (const kw of ['成长阶段', '投影', '账本', 'schema 版本', '人物卡']) {
+    assert(text.includes(kw), `运行状态页应含「${kw}」：${text.slice(0, 200)}`)
+  }
+  return '运行状态页渲染出成长/投影/账本/卡片概览'
+})
+
+await check('CD-8', '导入页：填内容 → 提交 → 显示导入报告', async () => {
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '导入')
+  assert(tabBtn, '找不到「导入」页签')
+  tabBtn.props.onClick()
+  let tree = renderer.renderAndFlush(page.component, {})
+  const ta = findElement(tree, (el) => el.type === 'textarea')
+  assert(ta, '导入页应有文本框')
+  assert(typeof ta.props.onChange === 'function', '文本框应可编辑')
+  ta.props.onChange({ target: { value: '她喜欢在放学后绕远路回家。\n\n她说那样能多看一眼樱花。' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  // 字符计数应更新
+  assert(textOf(tree).join(' ').includes('字符'), '应显示字符计数')
+  const submit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('开始导入'))
+  assert(submit, '应有「开始导入」按钮')
+  submit.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  for (const kw of ['导入报告', '成为种子', '丢弃分布', '未迁移']) {
+    assert(text.includes(kw), `报告应含「${kw}」：${text.slice(0, 220)}`)
+  }
+  return '填内容 → 提交 → 报告渲染出种子/丢弃分布/未迁移'
+})
+
+await check('CD-9', '运行状态页显示「最近失败」', async () => {
+  // 先制造一次失败（走同一套 stub fetch）
+  await fetch('api/dsh-mind/cards', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ op: 'no-such-op' }),
+  }).then((r) => r.text())
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '运行状态')
+  assert(tabBtn, '找不到「运行状态」页签')
+  tabBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('最近失败'), `应显示「最近失败」：${text.slice(0, 200)}`)
+  assert(text.includes('/api/dsh-mind/cards') || text.includes('unknown op'), `应显示失败条目：${text.slice(0, 220)}`)
+  return '运行状态页显示最近失败条目'
+})
+
+await check('CD-10', '首启页：填名字/称呼 → 保存 → 显示已保存', async () => {
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
+  assert(tabBtn, '找不到「首启」页签')
+  tabBtn.props.onClick()
+  let tree = renderer.renderAndFlush(page.component, {})
+  const inputs = []
+  ;(function walk(node) {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (node.type === 'input' && typeof node.props?.onChange === 'function') inputs.push(node)
+    walk(node.children)
+  })(tree)
+  assert(inputs.length >= 2, `首启页应有两个输入框，实际 ${inputs.length}`)
+  inputs[0].props.onChange({ target: { value: '小澄' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const inputs2 = []
+  ;(function walk(node) {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (node.type === 'input' && typeof node.props?.onChange === 'function') inputs2.push(node)
+    walk(node.children)
+  })(tree)
+  inputs2[1].props.onChange({ target: { value: '你' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const save = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('保存名字与称呼'))
+  assert(save, '应有保存按钮')
+  save.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('已保存'), `应显示已保存：${text.slice(0, 200)}`)
+  assert(text.includes('小澄'), '应回显名字')
+  return '填名字/称呼 → 保存 → 已保存小澄'
+})
+
+await check('CD-11', '查记忆页：查询 → 命中与落选原因可见', async () => {
+  // 造一点记忆，保证有落选
+  for (let i = 0; i < 9; i += 1) {
+    applied.mind.memory.remember({ text: `樱花相关的第 ${i} 条：公园 ${i} 号位置`, gist: `樱花${i}`, salience: 0.9, sensitivity: 'normal' })
+  }
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '查记忆')
+  assert(tabBtn, '找不到「查记忆」页签')
+  tabBtn.props.onClick()
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && typeof el.props?.onChange === 'function')
+  assert(input, '应有查询输入框')
+  input.props.onChange({ target: { value: '樱花' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '查询')
+  assert(btn, '应有查询按钮')
+  btn.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('命中'), `应显示命中：${text.slice(0, 200)}`)
+  assert(text.includes('落选'), `应显示落选：${text.slice(0, 200)}`)
+  assert(text.includes('这次没排上') || text.includes('not_selected'), `应显示落选原因：${text.slice(0, 260)}`)
+  return '查询后命中/落选与原因都显示'
+})
+
+await check('CD-12', '首启页「对她说一句」→ 显示「我记住了」回执', async () => {
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
+  assert(tabBtn, '找不到「首启」页签')
+  tabBtn.props.onClick()
+  let tree = renderer.renderAndFlush(page.component, {})
+  // 找到「对她说一句」那个输入框（placeholder 区分）
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('我叫'))
+  assert(input, '应有「对她说一句」输入框')
+  input.props.onChange({ target: { value: '我叫小澄，请多指教' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('让她记住'))
+  assert(btn, '应有「让她记住」按钮')
+  btn.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('我记住了'), `应显示回执：${text.slice(0, 220)}`)
+  assert(text.includes('我叫小澄'), '回执应含原话片段')
+  return '首启页显示「我记住了：我叫小澄…」'
+})
+
+await check('CD-13', '人物卡页：记忆条数 / 最后活动 / 待删标记与取消', async () => {
+  const post = async (body) => {
+    const res = await fetch('api/dsh-mind/cards', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    return res.json()
+  }
+  const made = await post({ op: 'create', spec: { name: '界面卡', one_line: '安静' } })
+  assert(made.ok, '建卡应成功')
+  // 造待删标记（libRoot = mind.dataDir = <root>/d）
+  fs.mkdirSync(path.join(applied.mind.dataDir), { recursive: true })
+  fs.writeFileSync(
+    path.join(applied.mind.dataDir, 'pending-deletes.json'),
+    JSON.stringify({ version: 1, ids: { [made.id]: new Date().toISOString() } }),
+  )
+  const tree = renderer.mount(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let view = renderer.renderAndFlush(page.component, {})
+  let text = textOf(view).join(' ')
+  assert(text.includes('记忆 0 条'), `应显示记忆条数：${text.slice(0, 200)}`)
+  assert(text.includes('最后活动'), '应显示最后活动')
+  assert(text.includes('待删'), '应显示待删标记')
+  assert(text.includes('立即清理'), '应有「立即清理」按钮')
+  const cancelBtn = findElement(view, (el) => el.type === 'button' && textOf(el).join('').trim() === '取消删除')
+  assert(cancelBtn, '应有「取消删除」按钮')
+  cancelBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  view = renderer.renderAndFlush(page.component, {})
+  text = textOf(view).join(' ')
+  assert(!text.includes('待删'), '取消后不应再显示待删')
+  return '记忆 0 条 · 待删 → 取消删除生效'
+})
+
+await check('CD-14', '查记忆可按卡过滤；导入有预览；运行状态有待采集清单', async () => {
+  const tree0 = renderer.mount(page.component, {})
+  const tab = (name) => findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === name)
+  // 查记忆：卡选择器
+  tab('查记忆').props.onClick()
+  let view = renderer.renderAndFlush(page.component, {})
+  let selects = textOf(view)
+  assert(selects.join(' ').includes('查哪张卡'), `应有「查哪张卡」：${selects.join(' ').slice(0, 160)}`)
+  // 导入：「只看预览」按钮
+  tab('导入').props.onClick()
+  view = renderer.renderAndFlush(page.component, {})
+  assert(textOf(view).join(' ').includes('只看预览'), '导入页应有「只看预览」')
+  const previewBtn = findElement(view, (el) => el.type === 'button' && textOf(el).join('').trim() === '只看预览')
+  assert(previewBtn, '应有预览按钮')
+  // 运行状态：待采集清单
+  tab('运行状态').props.onClick()
+  renderer.renderAndFlush(page.component, {}) // 这一次跑 effect（发起 status 请求）
+  await new Promise((r) => setTimeout(r, 400))
+  view = renderer.renderAndFlush(page.component, {}) // 这一次拿到已返回的 status
+  const text = textOf(view).join(' ')
+  assert(text.includes('待采集指标'), `运行状态应有待采集清单：${text.slice(0, 200)}`)
+  assert(text.includes('evidence-recall@5'), '清单应列出具体指标')
+  return '三处界面都能看到'
+})
+
+await check('CD-15', '文案统一：没有遗留旧说法', async () => {
+  const src = fs.readFileSync(path.join(repo, 'client.js'), 'utf8')
+  const banned = ['这台机器的默认记忆', '待删除记忆', '**不是**']
+  const hit = banned.filter((s) => src.includes(s))
+  assert(hit.length === 0, `不应再出现旧文案：${hit.join('、')}`)
+  assert(src.includes('默认记忆'), '应使用「默认记忆」')
+  assert(src.includes('待删除'), '应使用「待删除」')
+  return '旧说法已统一'
+})
+
+// ── 清理 ──────────────────────────────────────────────────
+globalThis.fetch = realFetch
+delete globalThis.window
+await new Promise((r) => server.close(r))
+try {
+  applied.mind?.close?.()
+} catch {
+  /* ignore */
+}
+try {
+  fs.rmSync(root, { recursive: true, force: true })
+} catch {
+  /* ignore */
+}
+
+const summary = { total: rows.length, pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length }
+console.log('# 客户端数据流端到端验收')
+console.log('')
+console.log('| 项 | 内容 | 结果 | 说明 |')
+console.log('|---|---|---|---|')
+for (const r of rows) {
+  console.log(`| ${r.id} | ${r.name} | ${r.status === 'pass' ? '✅ pass' : '❌ fail'} | ${String(r.detail).replace(/\|/g, '\\|').slice(0, 170)} |`)
+}
+console.log('')
+console.log(`合计 ${summary.total} 项：pass ${summary.pass} / fail ${summary.fail}`)
+console.log('')
+console.log('局限：微型渲染器不是 React——它按 hooks 顺序复用了槽位并能执行 effect，')
+console.log('足以验证"取数→setState→再渲染"这条链，但不覆盖真实的并发渲染、Portal 与键盘交互。')
+process.exit(summary.fail > 0 ? 1 : 0)

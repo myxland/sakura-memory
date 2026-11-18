@@ -1,0 +1,119 @@
+{
+  "format": "dsh-mind-golden-expected",
+  "version": 1,
+  "nowMs": 1794931200000,
+  "corpusDigest": "52d69a294f35c140",
+  "recallCount": 4,
+  "recalls": [
+    {
+      "query": "豆豆",
+      "hits": [
+        {
+          "gist": "猫叫豆豆",
+          "C": 0.7692,
+          "A": 1,
+          "I": 1,
+          "P": 0.8615
+        }
+      ],
+      "trace": {
+        "gate": "search",
+        "candidates": 2,
+        "eligible": 1,
+        "quota": 6,
+        "injectedChars": 0,
+        "maxC": 0.7692,
+        "reasons": [
+          "low_score"
+        ]
+      },
+      "injectedHash": "31301476e0ff4db5"
+    },
+    {
+      "query": "安静",
+      "hits": [
+        {
+          "gist": "喜欢安静",
+          "C": 0.7692,
+          "A": 1,
+          "I": 0.7,
+          "P": 0.8015
+        }
+      ],
+      "trace": {
+        "gate": "search",
+        "candidates": 1,
+        "eligible": 1,
+        "quota": 6,
+        "injectedChars": 0,
+        "maxC": 0.7692,
+        "reasons": []
+      },
+      "injectedHash": "8c22d2edcd2d7202"
+    },
+    {
+      "query": "杭州",
+      "hits": [
+        {
+          "gist": "住杭州",
+          "C": 0.7692,
+          "A": 1,
+          "I": 0.7,
+          "P": 0.8015
+        }
+      ],
+      "trace": {
+        "gate": "search",
+        "candidates": 1,
+        "eligible": 1,
+        "quota": 6,
+        "injectedChars": 0,
+        "maxC": 0.7692,
+        "reasons": []
+      },
+      "injectedHash": "1201f7bcc1d064a5"
+    },
+    {
+      "query": "报告",
+      "hits": [
+        {
+          "gist": "周五交报告",
+          "C": 0.7692,
+          "A": 1,
+          "I": 1,
+          "P": 0.8615
+        }
+      ],
+      "trace": {
+        "gate": "search",
+        "candidates": 1,
+        "eligible": 1,
+        "quota": 6,
+        "injectedChars": 0,
+        "maxC": 0.7692,
+        "reasons": []
+      },
+      "injectedHash": "4c70a6107891a341"
+    }
+  ],
+  "assembly": {
+    "stable": true,
+    "used": 247,
+    "budget": 2050,
+    "sections": [
+      "constitution:CUT-P0:131",
+      "identityAnchor:CUT-P1:31",
+      "stateCard:CUT-P2:13",
+      "memoryPack:CUT-P3:24",
+      "task:CUT-P2:9",
+      "overview:CUT-P4:14",
+      "dynamicPreference:CUT-P5:13"
+    ],
+    "dropped": [],
+    "prefixHash": "9503f5baff24ff7c",
+    "tailHash": "93d4cccda50a94b3",
+    "bodyHash": "6f6ab68467367b15",
+    "prefixHasConstitution": true,
+    "tailHasMemory": true
+  }
+}

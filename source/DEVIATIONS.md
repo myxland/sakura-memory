@@ -1,0 +1,725 @@
+# 偏离登记（DEVIATIONS）
+
+> 依 `AGENTS.md` R2：文档没规定、或无法完全照做的，必须在此登记「文档原文 / 实际做法 / 原因 / 风险」。
+> 本文件只增不改；每条带编号与日期。
+
+---
+
+## D-001 · 三种界面风格无法覆盖业务类错误码（2026-11-17）
+
+- **文档要求**：§9.3「任何界面文案必须落在三种风格之内（装不上 / 后端挂了 / 数据坏了）」；附录 B 又要求 13 个公共码各有一句提示语。
+- **冲突**：`POLICY_DENIED`（这件事我不能做）、`APPROVAL_REQUIRED`（需要你确认）、`NOT_FOUND`（找不到那一条）不属于任何环境故障，强行套风格会变成错误的语气。
+- **实际做法**：`lib/errors.js` 为每个码给出「结果 + 下一步」文案；仅给环境故障类码打 `style` 标记（`backendDown` / `dataCorrupt`），业务类码 `style = null`。
+- **风险**：与 §9.3 的字面要求不一致。
+- **建议**：文档补第四类「业务拒绝」风格，或把 §9.3 的适用范围限定为环境故障域。
+
+## D-002 · 纯 Node 无法取得真正的 OS 排他锁（2026-11-17）
+
+- **文档要求**：§10.4「写权只能由操作系统排他锁授予（`flock(LOCK_EX)` / `LockFileEx`）」。
+- **实际做法**：Node 核心无 `flock`。`lib/sys/lock.js` 用「`O_EXCL` 锁文件 + `core_id/pid/host/bootId` + 心跳 + inode 复核」实现**进程级互斥**，并在锁文件里记录 `writer_epoch`；接管必须先确认旧进程已终止（`process.kill(pid,0)` 探测 + 心跳），拿不到锁即只读。
+- **风险**：`O_EXCL` 不是内核级文件锁；在 NFS/SMB 等网络盘上语义不可靠。已按 §10.4 第 ④ 条「不支持文件锁的环境拒绝多实例运行」处理：检测到网络盘标记时直接拒绝启动（`E_NETWORK_FS_UNSAFE`）。
+- **待验证**：Windows 上 `process.kill(pid, 0)` 对同用户进程的可用性（R3：需实测）。
+
+## D-003 · L2 协调服务不实现，仅留接口与故障桩（2026-11-17）
+
+- **文档要求**：§5.10 的 L2 档（用户控制的在线协调服务：签名票据、屏障、心跳、revision）。
+- **实际做法**：`lib/freshness/` 提供 `FreshnessSource` 接口与三个实现：`L0LocalSource`、`L1AppendOnlyAnchor`（本地文件/Git 提交模拟）、`L2StubSource`（始终返回 `blocked: no-freshness-anchor`）。
+- **原因**：用户授权范围是本地实现；运行真实服务需要部署与密钥管理，超出本次交付。
+- **风险**：默认档位为 L1，若用户未配置外部锚点则 A 级恢复不可用（按设计应阻断，不是缺陷）。
+
+## D-004 · 计划外的实现顺序登记（2026-11-17）
+
+- **文档要求**：§15 路线要求 P0-A→P0-B→P0-C 串行合入。
+- **实际做法**：本次按用户指令「一次性开发完毕，最后统一验收」，各层同时成型，验收放到最后统一执行；合入顺序的语义由 `test/accept/` 的适用项分配体现，而非提交顺序。
+- **风险**：缺少「每阶段全绿才继续」的过程证据；由最终验收一次性覆盖。
+
+---
+
+## D-006 · 中文 FTS 分词：由 JS 预生成 bigram，不依赖 SQLite 分词器（2026-11-17）
+
+- **文档要求**：§4.3/§4.4 提到词法匹配分（FTS5/BM25 归一化），未规定中文如何切词。
+- **实测**：`node:sqlite` 的 FTS5 可用，`bm25()` 可排序；但 `unicode61` 把整段中文当作一个 token，中文检索会失效。
+- **实际做法**：`lib/util/text.js` 生成「中文二元组 + 西文词」的 token 串写入 `memory_fts.tokens`，查询侧用同一函数生成 token，**保证检索/索引同构且可复现**。
+- **好处**：不依赖 SQLite 版本是否支持 `trigram`；行为确定，可单测。
+- **风险**：token 体积约为原文的 1.5–2 倍；索引需可重建（设计允许）。
+
+## D-009 · 「±5 演化带」如何随成长推移，设计未定义（2026-11-17）
+
+- **文档原文**：§6.4「每维设方向与 ±5 演化带；无弧线的漂移等于布朗运动」；同表又给出「单次 3 / 30 天 10」的漂移预算。
+- **冲突**：若把弧线实现为「初始值 ±5 的硬边界」，则该维**终生最多只能变 5 分**，与 30 天允许 10 分直接矛盾（两次 30 天就会撞墙）；若让弧线跟着当前值走，弧线就失去约束意义。
+- **实际做法**：`traits.arc_lo/arc_hi` 取**初始值 ±5** 作为硬边界（`driftTrait` 超界即拒绝并说明），速率由单次/30 天预算控制。即在当前实现下，一维的累计可演化幅度 ≤5。
+- **风险**：与「30 天 10 分」的预算无法长期共存；人格只能「微调」不能「成长」。
+- **建议（需裁决）**：二选一——① 弧线随「已消耗的月度预算」分段推进（例如每满 30 天允许弧线整体平移 5）；② 把 ±5 改为「单步幅度上限」而非区间，长期幅度只受月度预算与阶段门槛约束。
+- **现状**：未实现「弧度推进」，登记为真未决（README「未实现清单」）。
+
+## D-010 · 时区解析用「三偏移候选探测」而非逐分钟扫描（2026-11-17）
+
+- **文档要求**：§7.1 跨午夜/时区/夏令时都要正确处理；空档跳过、重复档取较早。
+- **问题**：最初的实现按 ±36 小时逐分钟扫描匹配，单次 ~4320 次 `Intl`；`minutesIntoWindow` 又在外层循环 2880 次，合计千万级调用——探针直接挂死（实测 >120s 未返回）。
+- **实际做法**：`resolveLocalPoint` 改为 O(1)——取目标时刻 ±12h 三个时点的偏移作候选，反推 UTC 再校验本地分解；重复命中取最小值（较早）。`minutesIntoWindow` 改为「本地日差×1440 + 时×60 + 分」直接算。
+- **实测**：10 次解析 21ms；`2026-03-08 02:30 America/New_York` → `null`（空档）；`2026-11-01 01:30` → 较早那次（05:30Z）。
+- **残留风险**：只探测 3 个偏移；若某时区在 ±12h 内发生两次偏移变更（极罕见），可能漏判。已由「解析失败即跳过该拍」兜底，不会产生错误时刻。
+
+## D-011 · 明文载荷不进备份 → 恢复后这些正文永久不可读（2026-11-17）
+
+- **文档要求**：§5.10「明文载荷不得进备份」（因为它会绕过加密）；§10 又要求备份可恢复。
+- **推论（实现中确认）**：`sensitivity=normal` 的载荷是 `.bin` 明文，**被排除在备份之外**；恢复后这些 `payload_ref` 指向的文件不存在，正文**永久丢失**（事件行与记忆条目仍在，只是读不到内容）。
+- **实际做法**：备份清单把这些路径记入 `skipped` 并注明原因；恢复时按 `excluded_by_policy` 单独归类（不计入隔离、不拖低 `overall`），同时在 `warnings` 里明确告知「N 条明文载荷按策略未进备份，恢复后不可读」。
+- **风险**：用户以为「备份了全部」，实际明文正文没备份。这是设计的**有意取舍**，但必须在界面上说清楚（§9.3 风格）。
+- **建议**：若要保住明文正文，应把此类载荷改为加密存储（`PAYLOAD.encryptMode='all'`），代价是每次读取都要 KEK。
+
+## D-012 · DSH 宿主插件 API —— **已按真实契约实现并验证**（2026-11-17 登记 / 2026-11-18 关闭）
+
+- **文档要求**：§6.7 注入走部署级 `personaPrefix` + 尾部 `context`；§9.5 表现层只读。
+- **实测到的真实契约**（来源：`…\app\dsh\node_modules\@deepseek-ai\` 官方包源码）：
+  - 工具：`ctx.tools.register(defineTool({ name, description, parameters, output:{schema,render}, execute, presentCall }))`，`defineTool` 来自 `@deepseek-ai/dsh-tools`；
+  - 提示词：`ctx.systemPrompt.section({ name, order, text })`，`order` 必须有限，取 `getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'=0 / 'DEPLOYMENT_PERSONA_SUFFIX'=10200)`；
+  - 插件导出：`{ name, inject, apply }`，`inject` 是服务名数组。
+- **实现**：`lib/index.js` 按该契约重写；`@deepseek-ai/dsh-tools` 用**动态导入**（没有宿主时退回本地替身，保证 `npm test` / CLI 不依赖 DSH）；段名用 `mind:persona-prefix` / `mind:context-tail`，**不占用**部署人格的 `deployment:*` 槽位（同名同层会冲突）。
+- **验证**：`node test/accept/host-mount.mjs` → **6/6 通过**，其中 `defineTool` 是**宿主真实实现**（含参数校验、schema 转换、坏参数拒绝）。
+- **仍未验证**：真实 `SystemPrompt` Service 需要完整 Cordis 作用域，验证用的是替身（见 D-018）。
+
+## D-018 · 宿主能力验证：从「替身」升级为「真实服务」（2026-11-18 更新）
+
+- **原因**：真实 `SystemPrompt` 是 Cordis `Service`，先前判断需要整个宿主才能构造。
+- **实测修正**：`@deepseek-ai/cordis` 的 `Context` 可直接 `new`，`new SystemPrompt(ctx, {...})` 能把服务注册到 `ctx.systemPrompt`，且 `section()` / `assemble()` / `renderPrompt()` 都能真实调用。
+- **现在的验证**：`test/accept/prompt-inject.mjs` 用**真实三件套**跑 8 项，全过——包含「渲染后的提示词确实含我们的前缀」「前缀顺序正确」「尾部刷新不堆积」「设置页 schema 无行为旋钮」。
+- **仍然缺**：一次**真实会话**（真模型 + UI 的对话回合）里肉眼确认。这一条不因为"服务是真的"就自动成立。
+- **部署路径**：宿主支持 `dsh --profile <name> --patch <path>`；生产接入应写 patch overlay，而不是改用户 profile。本次未改用户 profile。
+- **注意**：`ctx.systemPrompt` 是**服务代理对象**，与构造出来的实例不是同一个引用（同原型、同状态）；断言只能比较行为。
+
+## D-022 · 设置页 = Config schema 自动投影，不是自定义面板（2026-11-18）
+
+- **原假设**（错）：以为可以 `ctx.settings.section({ id, items })` 自定义只读面板。
+- **实测**：`@deepseek-ai/dsh-settings` 的 `settings` 服务（`SettingsForms`）把**每个插件的 Config schema** 投影成表单（`describe()` → `projectForm`），没有注册自定义面板的 API；`configure({auto})` 只控制"要不要自动生成"。
+- **实际做法**：`lib/config-schema.js` 用调用方传入的 schemastery 构建 `Config`，**只含部署字段**（dataDir/keystore/tz/l2/presence 开关）；行为参数（阈值/权重/半衰期/额度）留在 `lib/constants.js`，不进表单（E7：不给运行时数值旋钮）。
+- **风险**：这些部署字段在宿主里是**可编辑**的，不是严格只读。若要真正只读，只能 `configure({ auto: false })` 隐藏表单——代价是设置页里看不到任何东西。
+- **验证**：`prompt-inject.mjs` 的 PI-8 用**真实 schemastery** 构建并断言字段集合、以及"不含行为旋钮"。
+
+## D-013 · 显式「记住」绕过显著性门的处理（2026-11-17）
+
+- **文档要求**：§5.1 显著性 < 0.45 → quarantine。
+- **问题**：用户直接在工具/CLI 里说「记住这个」时，`novelty` 之外的分量都缺失，算出来只有 0.24，全被隔离——实测「已记住」但其实一条没入库。
+- **实际做法**：`encode` 增加 `explicit` 标记（**只由用户直接调用路径设置**），显式请求时 `sal = max(计算值, 0.6)`；自动抽取路径不得设该标记。
+- **风险**：若上层误把自动抽取标成 explicit，会绕过质量门。已在 `api.memory.remember` 固定 `explicit` 默认 true（该入口本身就是用户意图），并要求自动路径走 `capture`/内部抽取而不走该入口。
+
+## D-014 · 内部方法由 14 个增至 16 个（新增 withdraw / reauthorize）（2026-11-17）
+
+- **文档要求**：§13.1 固定 14 个内部方法；§5.9 / §5.10 / §16.5-3 又要求「撤回 ≠ 删除」且「只有显式引用原撤回事件的再授权才能解除对应 scope」。
+- **冲突**：14 个方法里的 `memory.forget` 只能表达「忘掉」，无法表达「撤回后由谁、依据哪条记录解除」；把这个语义塞进 `forget` 会让参数变成多态开关。
+- **实际做法**：新增 `memory.withdraw`（写账本 `revoke` + L 轴转 `withdrawn`，返回 `eventId`）与 `memory.reauthorize`（写账本 `reauthorize` 且**必须**带 `revokeEventIds`，否则拒绝），`METHODS` 列表变为 16 项。
+- **风险**：与「固定 14 个」的字面不符；宿主工具面仍然只暴露 8 个（不含这两个），因此模型无法自己再授权。
+- **建议**：文档把这两个方法补进 §13.1，或明确 `forget` 的 `action` 取值集合。
+- **2026-11-18 更新**：为 §8 导入/首启新增 `memory.import` 与 `memory.onboard`，`METHODS` 现为 **21** 项（为承诺实体新增 `self.promise` / `self.promises` / `self.settlePromise`）。
+  **2026-11-18 裁决：改文档，不改代码**——§13.1 与附录 A 已更新为 21，并新增 A.0 命名映射（历史 14 名 → 当前实现，含 `self.propose/commit` 未单独实现的如实标注）。
+  是否需要把 `import`/`onboard` 写进 §13.1 的清单，仍待文档侧确认；这里只登记数量已对齐。
+
+## D-015 · 无持久候选队列，§16.5-4 的「队列提交」边界不适用（2026-11-17）
+
+- **文档要求**：§16.5-4 要求在「候选队列提交、L-Sem 提交、事件追加、投影提交」四个边界注入崩溃。
+- **实际做法**：本实现**没有持久候选队列**（抽取是同步路径，不落盘排队）。因此只实测后三个边界：载荷+台账、事件追加、投影提交；对应结果：`orphan` / `orphan_pending` / 投影落后可补齐，且三个边界均无 `dangling`。
+- **风险**：如果将来加入异步抽取队列，需补测边界 1。
+- **建议**：文档把边界 1 标注为「仅在启用异步抽取队列时适用」。
+- **处置（2026-11-18，已实现）**：新增 `lib/sem/queue.js` + `candidate_queue` 表（schema 4 → **5**）：
+  1. **先入队再回话**：`turn.end` 顺序变为 `queue → capture → project → queueCommit → receipt`；
+     队列落盘失败 → 直接 `DATABASE_BUSY`，**不写 utterance 事件**；
+  2. **幂等键** `<turnId>:<kind>:<scope>` 唯一；重复收尾返回 `duplicate`，只留一条；
+  3. **状态机** pending → committed / failed / rejected；`commit` 幂等；`fail` 3 次转 `failed`；
+  4. **重启不丢、不自动续跑**：`scanQueueAfterRestart` 只统计，7 天前的 pending 标 `failed('expired')`；
+  5. **可查询**：`queueCounts` + `GET /state` 的 `queue.pending/failed`；备份随主库 `VACUUM INTO` 一起走。
+- **验收**：`test/accept/queue.mjs` **QU-1~QU-6**（6/6）：顺序、幂等、落盘失败即拒绝回话、状态机、重启扫描、可查询。
+- **仍缺（如实登记）**：**异步 encode 模式本身未实现**——队列目前只承载「回话前的落盘与续跑边界」，
+  不做后台抽取重试与退避调度。
+- **状态**：**部分实现**（队列落盘与边界已实现；异步重试调度未实现）。
+
+## D-016 · 迁移步骤注册表默认为空，五步机制靠合成迁移验证（2026-11-17）
+
+- **文档要求**：附录 H.2 的迁移五步。
+- **实际做法**：`lib/port/migration.js` 实现完整五步（备份两域 → 副本迁移 → 三项校验 → 记录 → 失败回滚），但 `MIGRATIONS` 注册表**默认为空**（当前只有 v1，没有真实的下一个版本）。验收用「合成迁移 1→2（加表加列）」实测五步，包括失败路径与缺摘要密钥路径。
+- **诚实边界**：这不是「已支持从 v1 迁到 v2」，而是「迁移机制本身可用且失败时会回滚」。真实版本升级必须先注册迁移步骤，未注册会明确失败而不是假装成功。
+- **处置（2026-11-18，已实现）**：新增 `lib/db/migrations.js`：
+  1. **显式注册表** `MIGRATIONS`：v2（补 `memories.lifecycle_before`）、v3（`side_effect_ops`）、v4（`promises`）；缺条目即失败。
+  2. **五步**按附录 H.2 落地：①`VACUUM INTO` 备份主库 + 复制 `events.jsonl`；②单事务逐版本执行（失败 `ROLLBACK`）；
+     ③校验（`integrity_check` / `foreign_key_check` / 表清单超集 / 行数；**recall 差异如实标 `not_measured`**）；
+     ④记录（`meta.db.migration.v<n>` + `audit_logs` 一条 `db_migration`）；⑤失败保留旧数据、版本不动、备份保留。
+  3. `migrate(db, {dataDir})` 改走这套；`openAndMigrate` 自动传数据目录。
+- **验收**：`test/accept/migrations.mjs` **MG-1~MG-6**（6/6）：全新 bootstrap、v1→v4 补表补列、幂等、降级拒绝、失败回滚、缺条目拒绝。
+- **仍缺（如实登记）**：第③步的 `evidence-recall@5` 差异 ≤1pp 未实现（缺基线，与 D-046 同因），迁移记录里明确写 `recallDiff:'not_measured'`。
+- **状态**：**已实现**（结构级五步完整；语义级校验仍 blocked）。
+
+## D-017 · 事件流尾部截断时拒绝一切追加（2026-11-17）
+
+- **文档要求**：§10.7-4「截断尾行可检出」；附录 H.3-2「诊断状态可见且拒绝写入有身份影响的事件」。
+- **实际做法**：`appendEvent` 在写入前检查最后一行是否有换行；没有则返回 `EVENTS_TRUNCATED` 并拒绝追加（含修复路径）。要恢复写入必须先人工处置（截断行另存或补全）。
+- **风险**：`repairOrphans` 也会被拒绝——这是有意的：损坏流上补事件会让序列更不可信。
+
+## D-019 · golden 基线是本实现自己的基线，不是外部基准集（2026-11-18）
+
+- **文档要求**：附录 G 给的是评测集方向（golden / 外部基准）；判据 #5/#6 要求「装配可复现、评分可重放」。
+- **实际做法**：建立 `test/fixtures/golden/{corpus.json, expected.json}`：固定语料 + 固定 `nowMs` → 记录每条查询的命中（gist / C / A / I / P）、trace 计数、注入片段哈希，以及装配的段构成与三重哈希。校验器逐字段比对，`--update` 才更新基线。
+- **已验证有效性**：把某命中 P 改 +0.01、装配 used 改 +1（用 Node 写文件，避免 BOM 造成「解析失败」的假信号），校验报 2 处差异并返回 1。
+- **诚实边界**：它只能回答「相对上一版有没有漂移」，**不能**回答「比别的实现好不好」；LoCoMo / LongMemEval / PersonaMem 等外部基准**未接入**。
+
+## D-020 · L2 是「进程内嵌入式服务」，不是外部权威（2026-11-18）
+
+- **文档要求**：§5.10 的 L2 档是「用户控制的在线协调服务」（签名票据 + 屏障 + revision）。
+- **实际做法**：`lib/freshness/l2/` 实现同一份协议，两种形态：
+  - **L2Embedded**（默认）：与宿主同进程的 `node:http` 服务，端口默认随机、仅监听 127.0.0.1；
+  - **L2Remote**：同一客户端协议指向另一台机器的 `baseUrl`（本次未部署真实远端，只留接口）。
+- **状态与私钥位置**：在 **keystore 目录**（数据目录之外），文件名 `l2-state.v1.json` / `l2-signing.v1.json`，权限 0600，**不进备份**。这是「回滚备份骗不过 L2」的前提。
+- **它证明了什么**：本机 revision 不回退、票据六项绑定、屏障期间外部写入报忙、结算幂等。
+- **它没证明什么**：同机被同时攻破时无效（服务状态与客户端在同一台机器上）；因此 **L2Embedded 只等价于「强 L1 + 票据 + revision」**，不构成外部权威。要成为外部权威必须用 L2Remote 部署到另一台设备。
+- **换机代价**：L2 状态与密钥随旧机留在原处；新机需要重新初始化服务，并把 L1 锚点作为降级依据。
+- **L2Remote 已实测（2026-11-18）**：在临时第二台机器（Debian 13，Node 22.23.5 以官方 tar.xz 落在临时目录，未装系统包）上以 `0.0.0.0:18080` 启动，8 项验证全部通过（见 ACCEPTANCE §7）。**结论**：跨机器形态可用，信任根钉在远端公钥上；用本机私钥伪造票据会被拒。测后进程与目录已清理，该 L2 身份作废。
+- **新发现的暴露面**：为了直连，服务监听过 `0.0.0.0`；此时 `/l2/health`、`/l2/revision`、`/l2/attest`、`/l2/barrier` 无鉴权，任何知道地址的人都能读状态或开屏障（写入仍需票据）。生产部署应改为仅回环 + 隧道/反向代理，或给这些端点加最小鉴权。
+
+## D-021 · 迁移的两道闸 —— **已实现**（2026-11-18 登记 / 当日关闭）
+
+- **文档要求**：§16.5-14「旧写者未确认停止则阻断迁移，不能靠心跳过期授予写权」；§16.5-16「有未完成处置的旧写者不得交接」。
+- **实现**（`lib/port/migrate.js` 的 `preflightMigration`，`runMigration` 也调用它）：
+  1. **闸①**「无未完成处置（pending_sync）」：队列非空 → 迁移拒绝，并列出待同步条数；
+  2. **闸②**「旧写者已显式停止」：必须由调用方传 `confirmWriterStopped: true`，**不接受**「心跳过期」作为停止证据；
+  3. **闸③**「无活跃写者」：锁文件在 **且** 实例进程仍存活 → 拒绝（锁残留但进程已退出的情形放行，因为可安全回收）。
+- **验证**：用例 14 `未确认停止→迁移阻断、确认后放行`；用例 16 `有 pending_sync 时迁移被阻断`。
+- **仍未做的**：`L2Remote` 的真实远端部署（需要第二台机器，等待用户提供）。
+
+## D-023 · 向量通道：CLS 池化、逐条前向、lex 缺失重归一化（2026-11-18）
+
+- **文档要求**：§4.3 的 sem 分量与「缺失分量」处理；§12.6 索引只含脱敏文本。
+- **与旧实现（`backup/core/embedding.js`）的三处不同**：
+  1. **池化用 CLS**（模型自带 `1_Pooling/config.json` 声明 `pooling_mode_cls_token: true`）；旧实现用 `pooling: 'mean'`，与模型声明不一致。
+  2. **逐条前向、不做批内 padding**：实测同一文本在 3 条批次里与单独计算的最大分量差 **1.28e-2**。记忆系统要求同一文本永远同一向量，故牺牲批量吞吐。0.9ms/条（量化模型，CPU）。
+  3. **query 侧加 BGE 指令前缀**，document 侧不加；实测同文本加/不加前缀的余弦为 0.845（前缀确有影响）。
+- **新增的语义候选补充**：FTS 候选不足时用暴力余弦找补，补入候选标 `semOnly`，其 `lex` 视为**缺失**（不是 0），`relevance()` 对缺失 lex 做 α=0、β/γ 重归一化。否则纯语义候选的 C 上限只有 0.35，永远过不了 0.30 门槛。
+- **依赖口径**（用户 2026-11-18 定）：`optionalDependencies: onnxruntime-node`，`dependencies` 仍为 `{}`；未装时 ability 探测失败 → β=0 且诊断如实标注（`embedding.status()` / `coverage().reason`）。
+- **风险**：`relevance()` 的 lex 缺失分支意味着「纯语义命中」与「词法命中」的权重口径不同（前者 0.7×sem，后者 0.5×lex+0.15×ctx）。这是有意的补偿，但必须在文档里写清，避免被当成同一个尺度比较。
+
+## D-024 · 附录 G 只做了「15 golden 场景 + 自建 recall@k A/B」（2026-11-18）
+
+- **文档要求**：附录 G 列了五项——714 题集、15 golden 场景（逐字节比对）、生成行为评测、公共基准（LoCoMo / LongMemEval / PersonaMem v2 / HaluMem）、性能指标。
+- **已做**：15 个 golden 场景（`test/fixtures/golden/scenarios.json` → `scenarios-expected.json`，逐字节比对三个哈希 + 段构成 + 裁剪），以及同一语料上的 recall@5 A/B（仅词法 vs 词法+向量：0.5 → 0.75）。基线能抓漂移（篡改一个哈希 → 报差异、退出码 1）。
+- **未做**：
+  - **714 题集**：没有金标证据 id 的数据来源；
+  - **生成行为评测**：需要真模型跑多轮对话，本仓库没有可注入的模型；
+  - **公共基准**：需下载数据集、固定模型版本与提示词/预算/随机种子，属于一次性大工程；
+  - **性能指标**：只有向量单条时延（≈0.9ms/条，CPU、量化模型、本机），召回与装配没有规模化压测，硬件/并发/缓存冷热口径未记。
+- **口径**：内部题集与 A/B 结果**分开报告**，不合成单一分数（`golden-scenarios.mjs --ab` 的输出即按此格式）。
+
+## D-025 · 输出 schema 不能依赖 `required`；替身必须做 DSL 转换（2026-11-18）
+
+- **触发**：`real-session.mjs` 用真实服务挂载时，替身路径整批工具注册失败：
+  `unsupported JSON schema: schema.properties.ok.required is not supported on type "boolean"`。
+- **实测事实**（三组对照）：
+  1. 替身 `defineTool`（直接透传 author schema）+ 真实 `ctx.tools.register` → **抛错**；
+  2. 真实 `defineTool`（会转换）+ 真实 `register` → 通过，**即使 author schema 里带按属性 `required`**；
+  3. 顶层 `required: [...]` 在 author schema 里 → 被 DSL 拒绝（`schema.required is not supported by the value schema DSL`）。
+- **结论修正**：先前「会让插件在真实 DSH 里装不上任何工具」的说法**过头**。真实路径能转换；只有「宿主包解析不到 → 退化为替身」这一组合才会整批失败。但该组合是可能发生的（包解析依赖安装布局），所以仍按 bug 处理。
+- **修法**：替身 `defineTool` 增加 `toDslSchema()` 转换（对象节点只留 `type`/`properties`/`additionalProperties` + 注解键，丢弃按属性 `required`，缺省补 `additionalProperties:false`）；author schema 同时去掉 `required`；新增 `DSH_MIND_TOOLS_MODULE` 便于指定真实模块。
+- **验证**：替身路径 `tools=8 / schemas=8`；真实路径 `tools=8 / schemas=8`；`host-mount` 增加 HOST-2b（`plugin.apply` 走真实服务 + 真实 `defineTool`）。
+
+## D-026 · cordis 的三条硬约束（真实 loader 实测，2026-11-18）
+
+只有把插件装进真实 profile 才会暴露，自测（直接 `apply(ctx, config)`）全部通不过：
+
+1. **inject 强制**：插件 fiber 内直接读未声明的服务属性会抛
+   `cannot get property "systemPrompt" without inject`。可选依赖必须走 `ctx.get(name)`。
+   → 新增 `service(ctx, name)` 统一取服务（真实 ctx 用 `get`，自测 ctx 退回属性访问）。
+2. **`ctx.effect` 只收生成器/执行器**：`ctx.effect(() => () => f)` → `TypeError: Invalid effect`。
+   → 改用 `ctx.on('dispose', ...)`；退回路径用 `function* () { yield disposer }`。
+3. **apply 的返回值被当作 effect 校验**（`safeCollect`）：返回普通对象 → `Invalid effect`。
+   → 返回幂等 disposer 函数，观测字段挂在函数上；`name` 是函数只读属性，改用 `pluginName`。
+
+另加两条打包约束：
+- `package.json` **不得带 BOM**，否则 `dsh plugin add` 的安装校验直接拒绝；
+- 要作为 profile 层加载，必须声明 `dsh.bundle.patch`（否则只算普通依赖）。
+
+## D-027 · 事故：`package.json` 被我写成 0 字节（2026-11-18）
+
+- **经过**：为去 BOM 用 `[IO.File]::ReadAllText` + `WriteAllText` 整文件覆写，结果文件变成 0 字节。
+- **发现**：紧随的 `node -e "JSON.parse(...)"` 报 `Unexpected end of JSON input`，`Get-Item` 显示 0 字节。
+- **处置**：按原内容重建（name/version/description/main/engines/keywords/license/peerDeps/14 个 scripts/`dependencies: {}`/`optionalDependencies`/`dsh.bundle.patch`），复核字节首部无 BOM、`JSON.parse` 通过、全部 9 个测试套件通过。
+- **教训**：改 JSON 一律走「解析 → 改对象 → 序列化」，不要读文本再整文件覆写；任何覆写前后都要验证字节数与可解析性。
+
+## D-028 · Energy 合成上限写成 0.9（文档是 [0,1.2]）（2026-11-18 审计发现）
+
+- **文档原文**（§7.4）：`Energy = noise + min(materialCap, Σ material(k))`，两项封顶后范围 `[0,1.2]`。
+- **实际实现**（`lib/presence/energy.js`）：`Math.min(e.cap, noise + material.total)`，**总和被 0.9 截断**。
+- **影响**：底噪接近 0.9 且有材料时，文档值 1.2、实现值 0.9。因为阈值是 0.8，**判定结果大多不变**，但数值本身与文档不符，且 §7.4 明确写了范围。
+- **风险**：若将来调高 `threshold` 或 `cap`，两者会开始分叉。
+- **处置**：按文档改为 `noise + min(materialCap, Σ材料)`，不再截断总和。
+
+- **状态**：**已修复**（2026-11-18），验收见 `test/accept/params-energy.mjs` 的 PE-1。
+## D-029 · 材料的三条规则未实现（72h 减半 / 按 id 去重 / 已消费剔除）（2026-11-18）
+
+- **文档原文**（§7.4）：材料按**稳定材料 id 去重**；同一材料 **72 小时后权重减半**（只作用一次）；**已消费或失效材料不计入**。
+- **实际实现**：`materialScore()` 只接收各类**计数**，没有 id、没有时间参数 → 三条都没实现（常量 `materialHalveAfterMs` 存在但未被使用）。
+- **后果**：旧材料可以反复触发主动性；同一材料被重复计数。这正是文档要防的「旧材料反复触发」。
+- **处置**：`materialScore` 支持「条目数组」（带 `id/at/consumed`）与「计数」两种输入；条目模式下实现去重、72h 减半、剔除已消费。
+
+- **状态**：**已修复**（2026-11-18），验收见 `test/accept/params-energy.mjs` 的 PE-2~PE-4。
+## D-030 · I 的提及加成未实现；缺 `source_missing` 标记（2026-11-18）
+
+- **文档原文**（§4.3）：`I = clamp01(max(来源权重, 显式强调 ? 1 : 0) + 0.05 × min(提及次数, 4))`；无来源时只能按未证实假设 0.2 计，并**标记 `source_missing`**。
+- **实际实现**：`importance({ ... mentions: 0 })` —— **提及次数恒为 0**，加成永不生效；`importance()` 只返回数值，**不返回缺失标记**。
+- **后果**：被反复提到的记忆不会因此更重要；trace 里也看不出"这条没有来源"。
+- **处置**：`importance()` 返回 `{ I, sourceMissing }`；`store` 传入真实提及次数（可取得时）并把 `source_missing` 写进命中项的 `reasons`。
+- **语义变化（必须知道）**：修正后 `I` 以 §4.3 公式为准，**存储的 salience 只在 ≥0.9 时作为「显式强调」生效**；小于 0.9 的 salience 不再直接抬高 I（它仍写入 `importance` 列、仍可被别的路径读取）。
+  golden 基线因此更新（3 条：I 1→0.9、0.7→0.8、1→0.9；C/A 未变）。
+
+- **状态**：**已修复**（2026-11-18），验收见 `test/accept/params-energy.mjs` 的 PE-5~PE-7。
+## D-031 · §13.5 参数治理四条全部未落地（2026-11-18）
+
+- **文档原文**（§13.5）：① 范围校验（越界夹到边界并告警）② 可追溯（记录 `algorithmVersion + configVersion`）③ 可覆盖（配置文件/环境变量可改）④ 可对比（重放报告 top-k 差异率）。
+- **实际实现**：只有 `lib/constants.js` 一处常量；`constants.js` 头部注释提到「见 params.js」，但**该文件不存在**；`trace` 里**没有**版本字段。
+- **后果**：调参只能改代码；任何结果都无法回答"这是哪一版参数算出来的"；复现与对比缺少前提。
+- **处置**：新增 `lib/params.js`（常量 + 环境变量/配置文件覆盖 + 范围夹取与告警 + 版本号），recall trace 增加 `algorithmVersion/configVersion`。
+
+- **状态**：**已修复**（2026-11-18，第二轮）。全部接入参数层：`scoring.*`（门槛/权重/分量/弱线索）、`presence.energy.*`、`materialWeights`、**`presence.wakeWindow`（由起止分钟合成）/ minGapMs / hotWindowMs / dailyDefault / weeklyDefault**；`runner.js` 与 `schedule.js` 已无 `PRESENCE.*` 直接读取（残留检查为 0）。
+- **未接的后果**：改这几项仍要改代码；但**版本号仍会随其它参数变化**，不会导致"改了却以为没生效"的静默错误。
+- **验收**：`test/accept/params-energy.mjs` 的 PE-8~PE-18（18 项，含时段/间隔/额度/热窗的覆盖与越界夹取）。
+## D-032 · 便条「无日期 → 7 天一提」未实现（2026-11-18）
+
+- **文档原文**（§13.5 固定常量）：便条无日期时 **7 天一提**。
+- **实际实现**：`notes.js` 里没有对应逻辑（grep 无命中）。
+- **后果**：无日期的便条会在每次装配时都可能出现，频率高于设计。
+- **处置**：装配便条时按"无到期日 → 距上次提及 ≥7 天才再提"过滤，并记录上次提及时间。
+
+- **状态**：**已修复**（2026-11-18），验收见 `test/accept/params-energy.mjs` 的 PE-13。
+## D-033 · §5.9「撤回前生命周期」未持久化（2026-11-18 第二轮审计）
+
+- **文档原文**（§5.9）：撤回要「**持久保存撤回前的生命周期及各用途约束**，不能只存一个 `withdrawn` 标记」；再授权只解除被引用的约束，**不自动恢复为 `active`**。
+- **实际实现**：`withdraw()` 直接把 `memories.lifecycle` 置为 `'withdrawn'`（`lifecycle.js`），**schema 里没有 `lifecycle_before` 之类的列**；各用途约束由账本的 `revoke` 记录承担（这部分是有的）。
+- **后果**：撤回后无法知道它原来是 `active` 还是 `archived`；若将来要"解除撤回"或按原状态恢复，信息已丢。
+- **风险**：低（当前没有恢复原状态的入口），但一旦加这个入口，就会变成"从 withdrawn 直接跳 active"，与文档冲突。
+- **处置（2026-11-18，已完成）**：
+  1. `memories` 新增列 `lifecycle_before TEXT`；`DB_SCHEMA_VERSION` 1 → 2；
+     `migrate()` 里加幂等 `ensureColumns()`（SQLite 的 `CREATE TABLE IF NOT EXISTS` 不会给老库补列，必须显式 ALTER）；
+  2. `withdraw()` 把撤回前的 L 轴写进 `lifecycle_before`（重复撤回时保留原值，不覆盖成 withdrawn）；
+  3. `reauthorize()` 回到 **`lifecycle_before`**（可能是 archived/dormant），**不再一律抬成 active**，并把记录清空消费掉；
+  4. `restore()` 对 withdrawn 条目按矩阵跳过（原因 `状态 withdrawn 不允许 restore`）。
+- **验收**：`test/accept/lifecycle-withdraw.mjs` **LW-1~LW-5**（5/5）：撤回前记录、active 往返、
+  **archived → withdrawn → archived 不被抬成 active**、老库（v1 无列）迁移自动补列、restore 跳过撤回。
+- **连带修正**：`appendix-h` 的 H.2 曾写死「1→2」合成迁移，版本号一升就空转；已改为跟随 `VERSIONS.DB_SCHEMA_VERSION`。
+- **状态**：**已修复**。
+
+## D-034 · §8 首启与导入基本未实现（2026-11-18 第二轮审计）
+
+- **文档要求**（§8）：① 首启三件事（起名写配置与审计、称呼写用户档案、导入只写 `seed` 事件）；② 第一句**可核对回执**；③ 导入三条边界；④ **三种导入模式**（A 交接单，正文 >2000 字符**整份拒收**；B1 全量本地抽取；B2 模型蒸馏必须显式勾选并提示会外发）；⑤ **导入报告**（读入/跳过条数、seed 片段、候选条数、丢弃原因分布、未迁移清单）。
+- **实际实现**：只有 `identity.js` 的**身份携带**（导出/导入/交接页，对应 §11），**没有任何聊天记录导入**：无 `seed` 事件写入、无 2000 字符拒收、无 B1/B2 模式、无导入报告。
+- **影响范围**：§8.2 的第一句回执也未实现（`remember` 只返回信封，没有"我记住了：<原话片段>（<时间>）"这种可核对回执）。
+- **处置（2026-11-18，已完成）**：
+  1. 新增 `lib/port/import.js`：三种模式（A 交接单 / B1 本地抽取 / B2 模型蒸馏）+ 三条边界 + 导入报告；
+     A 模式正文 **> 2000 字符整份拒收**；B2 未显式确认外发 → `external_not_acknowledged`，
+     确认但没有蒸馏器 → `model_unavailable`（**不假装成功**）。
+  2. 正文去向遵守 §5.10：seed 正文落 `<数据根>/seeds.json`，事件流只写 `type:'seed'` + `refs`（事件行禁止正文）。
+     新登记事件类型 `seed`。
+  3. 判断候选写成 L-Sem 记忆（`origin=imported`、`epistemic=hypothesis`、`review=quarantined`），**审批前不参与召回**；
+     为支持这一点，`store.encode` 允许覆盖 `review`（此前硬编码 'none'）。
+  4. §8.1 首启三件事的「起名/称呼」：新增 `memory.onboard`，写 `identity.json` + 审计事件，**不冒充她的 utterance**。
+  5. §8.2 可核对回执：`memory.remember` 返回 `receipt`（`我记住了：<原话片段>（<时间>）`，带 `first` 标记），
+     失败路径不产出回执，可用 `receipt:false` 关闭。
+- **API**：`METHODS` 增加 `memory.import` 与 `memory.onboard`（16 → 18，与附录 A「14 内部 + 4 契约」数量对齐）。
+- **验收**：`test/accept/import-onboard.mjs` **OB-1~OB-3 / IM-1~IM-7**（10/10）。
+- **状态**：**已修复**。
+
+## D-035 · §9.1 观测台（设置页）未实现（2026-11-18 第二轮审计）
+
+- **文档要求**（§9.1）：设置页里有一块**只读观测台**，展示成长阶段卡在哪一项、投影 lag、账本链头、最近失败原因等。
+- **实际实现**：相关数据都能算（`self.report` / `selfcheck` / `diagnostics` / `presence.plan`），但**没有页面**；设置页只有宿主根据 `Config` 自动生成的表单（见 D-022）。
+- **现状替代**：模型可通过 `mind_report` / `mind_selfcheck` 取到，人要靠工具或读诊断文本。
+- **处置（2026-11-18，已完成）**：
+  1. Host 新增只读路由 `/api/dsh-mind/status`，聚合：成长阶段与证据、投影 `ok/lag`、账本条数与最后一条、
+     卡片总/可用/绑定、待删记忆清单、`schema 版本`、算法/配置版本；`selfcheck` 可按需附带（`{selfcheck:true}`）。
+  2. 客户端加第三个页签「运行状态」，用同一套只读卡片 + `ⓘ` 说明渲染；
+     **观测台不修改任何状态**（只调 GET 语义的只读接口）。
+- **验收**：`routes-http` **RH-7**（真实 HTTP 返回含 growth/projection/ledger/cards/pendingDeletes/schemaVersion/params，schema 版本 2）；
+  `client-dataflow` **CD-7**（点页签后渲染出成长/投影/账本/卡片概览）。
+- **状态**：**已修复**。
+
+## D-036 · 人物卡「表单页」卡在 Host→Client 通道的构建方式（2026-11-18）
+
+- **目标**：在 DSH 客户端里做卡列表 + 新建表单。
+- **已查明的事实**（逐个文件验证过）：
+  1. `conversation.composer.dock` 的组件**收不到 props**：`dsh-client-ui-conversation/src/client/skeleton/InputBar.tsx:598` 渲染时传的是 `{}`；
+  2. 客户端契约里**有** `InputActions`（`setDraft` / `insertText` / `submit`，见 `src/client/contract/input.ts:264`），但**没有暴露给 slot 组件**；
+  3. 浏览器模块表里**有** `@deepseek-ai/dsh-api-gateway/client`（13 个可 `require` 的键之一），即 Host↔Client 的 RPC 通道；
+  4. 该通道是 **Typert Remote**：Host 侧写 `class X extends TypertRemoteService` + `@Remote('name')` 装饰器（模板见 `dsh-api-job-controller/src/index.ts:75,90`），客户端通过 `ctx.remote.<namespace>.<method>` 调用。
+- **卡点**：`@Remote` 是**新式装饰器**（`Remote(name)` 返回 `(value, context) => …`，见 `dsh-typert-protocol/lib/index.js`），要求 TypeScript 编译或手写 `addInitializer` 装饰器上下文；而本包是**无构建步骤的纯 ESM**（`package.json` 里 `dependencies: {}`，没有 tsc/rollup）。
+- **现在能用的替代**：`/card` 命令（`/card list`、`/card new <json>`）+ 输入区 `❀ 她` 面板提示。二者都是真实现、有验收（W13）。
+- **进展（2026-11-18 当天实测）**：②**可行**。手工应用新式装饰器后，在真实 cordis Context 下远程方法确实被登记：
+
+```
+Remote('cards') 返回: function
+dec(proto.cards, { kind:'method', name:'cards', static:false, private:false, addInitializer }) → addInitializer 调用 1 次
+new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
+跑 initializer 后 remoteMethods(instance) → [{"method":"cards","invocation":{"kind":"direct"}}]
+调用一次 → {"ok":true,"cards":["小樱"]}
+```
+
+- **客户端调用形状（同样实测于宿主源码）**：`dsh-api-job-controller/lib/client.js` 里是 `remote.job.list` / `remote.job.kill`，
+  即 `ctx.remote.<服务名>.<方法名>`；slot 组件虽收不到 props，但客户端插件可以在 `apply(ctx)` 作用域里**闭包捕获 ctx**，组件内调用 `ctx.remote.mind.cards()`。
+- **改用更简单的通道（2026-11-18 当天，参照 `dsh-context` 的实现）**：不需要 Typert Remote。宿主 `connection.fetch.register({path, methods:['POST'], requestBody:'buffered', fetch})` 注册普通 HTTP 路由，客户端同源 `fetch('api/dsh-mind/…')`；页面挂 `sidebar.panellist`（`ctx.slots.register({name,id,order,label}, Component)`）。
+- **已实现**：Host 两条路由 `/api/dsh-mind/cards`（list/create）与 `/api/dsh-mind/params`；客户端左侧「心智」面板（人物卡列表 + 新建表单 + 参数查看）。验收 W14。
+- **两处致命细节（第二轮自查发现并修正）**：
+  1. `sidebar.panellist` 的条目是**图标**，不是页面；页面必须同时注册到 **keyed 的 `main`**，且 `main.key` 与 `panellist.id` 一致（否则点开是空页）。已按 `dsh-context` 的 `Mu()` 与 `plugin-manager` 的写法修正。
+  2. `dsh.client.inject` 必须包含**声明这些 slot 的包**：`@deepseek-ai/dsh-client-ui-sidebar`（sidebar.panellist）、`@deepseek-ai/dsh-client-ui-layout`（main）、`@deepseek-ai/dsh-client-ui-conversation`（composer.dock）；缺一个 slot 就还不存在，注册会静默失败。
+  这两条现已由 **`test/accept/client-bundle.mjs`**（CB-1~CB-6，含「客户端 fetch 路径 ↔ Host 路由」交叉核对）守住。
+- **已验收（2026-11-18）**：用户重启后左侧出现「人物卡管理」，卡列表（含绑定状态与绑定时间）、新建/编辑/删除/解绑、参数页 20 条带 `ⓘ` 说明，均在真实界面上可用；卡库显示「小樱」绑定到真实会话、其预设行随领卡从模式列表消失。
+- **状态**：**已实现并通过真机验收**。（此前缺的顶层 insert 行与路由注册问题分别见 D-038、D-039。）
+- **原计划（保留备查）**：
+  1. Host 侧把卡库包成 `TypertRemoteService`（服务名 `mind`，方法 `cards` / `create`），用上述手工装饰器注册；
+  2. 客户端 `client.js` 在 `apply(ctx)` 里注册组件，组件内 `ctx.remote.mind.cards()` 取数据、表单提交调 `ctx.remote.mind.create()`；
+  3. 重启 DSH 验收（列表能出、新建能生效、模式列表随之更新）。
+
+## D-037 · 事故：删一张卡会把整个 cards 目录清空（2026-11-18，已修）
+
+- **经过**：为客户端加「删除卡」能力时，`remove()` 里用 `fs.rmSync(path.dirname(file))` 清理记忆目录。
+  `file` 是 `cards/<id>.md`，所以 `path.dirname(file)` 得到的是 **`cards/`** 而不是 `cards/<id>/` —— 删一张卡会把**所有卡的 .md 一起删掉**。
+- **发现**：写路由后跑探针，`lib.brief()` 报「卡文件不存在」，才意识到目录被删空。
+- **影响面**：当时只在**临时数据根**（`$TEMP/crud-*`）跑过，**用户真实卡库未受影响**（事后核对 `~/.dsh-mind/cards.json` 仍是 3 张）。
+- **修法**：改为只删 `path.join(cardsDir, cardId)`，并加一道 `resolve(cardDir) !== resolve(cardsDir)` 的护栏，防住同类写法。
+- **回归**：`test/accept/cards.mjs` **C11**（删一张后其余卡文件必须都在；卡文件数 = 剩余卡数）、**C12**（绑定中的卡拒删）。
+- **教训**：凡「删目录」，路径必须由**已知 id 拼接**，不得用某个文件的 `dirname` 反推；且必须有一条"删一个不动其他"的回归。
+
+## D-038 · profile 里缺「顶层插件行」，客户端面板与路由本不会加载（2026-11-18，已修）
+
+- **发现过程**：准备让用户重启验收时，去核对 profile 的 `cordis.patch.yml`，发现 `dsh-mind` **只出现在 3 个 preset 卡的 `plugins` 列表里**，
+  **没有顶层 `insert` 行**。`dsh-context`（上下文洞察）的 `cordis.patch.yml` 恰恰有顶层行。
+- **后果**：顶层没有这行，插件的 Host 半边只在「用某张卡的 preset 开会话」时才被加载——
+  普通会话里 **左侧面板不会出现、`/card` 不存在、`/api/dsh-mind/*` 不注册**（面板点开就是「请求失败」）。
+- **修法**：在 profile patch 里加顶层行：
+
+  ```yaml
+  - insert:
+      - id: dsh-mind
+        name: dsh-mind
+  ```
+
+  并用宿主的 `js-yaml` 校验：顶层 10 个条目，`insert` 的 id 为 `dsh-mind` + 3 个 `preset-card-*`。
+- **裸加载验证**：空配置、`ctx.get()` 全 undefined 的情况下 `apply()` 不抛错，`mounted.cards.enabled=true, seeded=3, total=3`。
+- **状态**：**已修复**（profile 配置）。
+
+## D-039 · 路由/命令注册失败：同步 `ctx.get()` 拿未声明的服务（2026-11-18，已修）
+
+- **现象**：用户重启后面板**出现了**，但报 `Unexpected token 'o', "not found" is not valid JSON`
+  ——客户端拿到的是 404 的**纯文本** `not found`。
+- **根因（实测修正版）**：用宿主自带 cordis 做了对照实验（`test/accept/cordis-host.mjs` 的 CH-3）——
+  **`connection` 在插件 `apply` 时还没被 `provide`**，此时 `ctx.get('connection')` 返回 **`undefined`**（不是抛错）。
+  原代码只做一次同步读取，读到 undefined 就直接跳过注册，**没有任何补注册路径**，于是路由永远不存在。
+  （我最初以为会抛 `cannot get property without inject`；CH-3 证明不抛错，但结论一致：必须等就绪。）
+- **判别过程**：
+  - 主进程在 14:51:08 重启（晚于配置 14:47:30）→ 配置生效、插件已加载；
+  - 直接 POST `/api/dsh-mind/cards` 与 `/api/dsh-context/snapshot` 都返回 **401**（鉴权在路由之前），
+    说明外部探测区分不出「路径不存在」，只能从**客户端报错正文**判断。
+- **修法**：改成运行期依赖注入 `ctx.inject(['connection'], (c) => registerRoutes(c))`、
+  `ctx.inject(['commands'], (c) => registerCommand(c))`（`dsh-context` 也是这么写的）。
+  不把这两个写进插件级 `inject`，是为了不在无 web/无命令服务的环境里阻塞整个插件加载。
+- **顺带**：客户端 `call()` 现在会在响应不是 JSON 时，把**状态码与正文**带进报错，
+  不再只抛出 `Unexpected token 'o'`。
+- **回归**：`cards-wiring` **W19**（模拟服务晚就绪，走 inject 仍能注册 2 路由 + 1 命令）。
+- **状态**：**已修复**，待用户再重启一次验证。
+
+## D-040 · 编辑人物卡走「整体重建」，改称呼不生效且会冲掉内容（2026-11-18，已修）
+
+- **用户报告**：在面板里改「怎么称呼」，提示失败。
+- **复现**：按客户端 `submit()` 的拼法走 `op:'update'`，返回 **`ok:true`**，但重建后的卡只有 **228 字**（原 526 字）：
+  「称呼你」为空、「一句话」为空，全名/昵称/外形/穿着/体态/语气词/口头习惯/关系表**整段丢失**。
+- **根因**：`update` 用 `buildCardMarkdown(spec)` **从表单字段整体重建** Markdown，
+  而卡里大量内容（全名、外形、口头习惯、关系表……）根本不在表单里；
+  另外客户端提交的字段名是 `one_line`，builder 读的是 `oneLine`，两者对不上。
+- **修法**：新增 `patchCardMarkdown(text, patch)` **定向补丁**——只改 patch 里给出的项
+  （名字/称呼你/一句话/年龄/学校/六维/行为规则/禁用词），其余行**逐字保留**；
+  `update` 路由改为「读原文 → 打补丁 → 写回」，并同时接受 `one_line`/`oneLine`、`form`/`voice.address`。
+  称呼行不存在时（例如只写在「说话方式」表里）插到「自称」行后，而不是整表重建。
+- **实测**：只改称呼 → **仅 1 行动**，字数 526 → 512（少了被替换那行的 `**` 标记），一句话/规则原样保留。
+- **用户真实卡未受损**：`~/.dsh-mind/cards/card_mwlpvfib8whwt.md` 仍是 3548 字节、mtime 停在播种时刻，
+  说明那次失败发生在写盘之前，没有把内容冲掉。
+- **验收**：`test/accept/card-patch.mjs` **CP-1~CP-6**（6/6）：只改一行、多字段互不破坏、空补丁逐字节不变、
+  改名同步标题与身份卡、未知字段忽略、端到端 update 后口径一致。
+- **状态**：**已修复**（Host 侧改动，需重启 DSH 生效）。
+
+## D-041 · 真机反馈三连：卡被截短、解绑不粘、浮层偏移（2026-11-18，已修）
+
+用户重启后报三件事，逐条查证与修复。
+
+### ① 编辑后卡被截短（最严重）
+- **现象**：改「知世」的称呼后提示失败，但文件其实被写了：**3700 → 1055 字节**，
+  「时间锚点 / 喜欢讨厌 / 关系」整段消失。
+- **证据**：注册表该条 `updatedAt=07:34:34Z`（只有 `library.update` 会写），文件 mtime 同在重启之后——
+  说明确实走了 update，但写进去的是**重建**结果。
+- **处置**：
+  1. 用种子恢复知世卡（被截短的原文件备份为 `*.bak-truncated-*`）；
+  2. update 路由加**缩水护栏**：结果 < 原文 60% 直接拒绝，并说明「疑似被整体重建」；
+  3. 补 `card-patch` **CP-7**：7 种补丁下最小保留比例 **88%**（护栏是兜底，正常永不触发）。
+- **遗留（如实说）**：那次为什么仍走重建路径，我**没有查到确证**——代码已是补丁版、
+  profile 是指向源码的 junction、进程重启时间晚于代码修改时间。护栏保证它不会再无声发生。
+
+### ② 解绑不粘：重启又被领回
+- **现象**：先前解绑过小樱，重启后又被同一窗口领走（`boundAt=07:34:03Z`）。
+- **根因**：`release()` 只清 `sessionId`，模式会话下次开工照常 `claim({cardId})`。
+- **处置**：`release()` 记下 `detachedSession`；`claim()` 对**同一会话**拒绝领回（除非 `force`）；
+  新增 `library.attach` 与接口 `op:'attach'`；面板对已解绑的卡显示「这个窗口不会再自动领回」并可一键解除。
+- **验收**：`cards` **C13**。
+
+### ③ 底部「她/小樱」浮层偏移
+- **根因**：dock 在输入区内，`position: fixed` 会被 transform 祖先当作参照系
+  （宿主文档明确要求浮层 portal 到 body）。
+- **处置**：`client.js` 取 `react-dom` 做 `createPortal(node, document.body)`，
+  **两处**浮层（dock 面板、`ⓘ` 说明）都走 portal；测试替身没有 react-dom 时自动退回内联渲染。
+- **验收**：`client-bundle` **CB-7**（portal ≥2 处）；CB-6 改为「不得**直接改** body，portal 目标除外」。
+
+## D-042 · 「最近失败」缺失（2026-11-18，已实现）
+
+- **缺口**：§9.1 观测台要求能看到「最近失败原因」，此前面板只弹一句「请求失败」，事后无法追溯。
+- **实现**：
+  1. 新增 `lib/sys/failures.js` 台账：最多 **20 条**、最新在前、message 截断 200、损坏自动自愈；
+  2. 路由注册处统一包一层：任何 `ok:false` 的响应记 `{where, code, message, at}`（含 `already_has_origin`、`handoff_too_long` 等业务拒绝）；
+  3. `/api/dsh-mind/status` 增加 `recentFailures`（最近 5 条）；
+  4. 客户端「运行状态」页新增「最近失败」卡片（时间 · 路径 · 错误码 — 说明），并带 `ⓘ` 解释「只记位置与错误码，不记正文」。
+- **验收**：`failures.mjs` **FL-1~FL-4**（4/4）、`routes-http` **RH-9**、`client-dataflow` **CD-9**。
+- **边界**：只记**路由层**失败（面板能触发的那些），不记内部业务分支；台账写失败不影响调用方。
+
+## D-043 · 导入界面与首启向导（2026-11-18，已实现）
+
+此前 §8 只有 API（`memory.import` / `memory.onboard`），面板上没有入口。
+
+- **导入页**：新增路由 `/api/dsh-mind/import`；客户端「导入」页支持
+  目标（默认记忆 / 某张卡）、三种模式（A/B1/B2）、A 模式实时字数与超限红字、
+  B2 必须勾选「内容会发送给模型」、导入报告回显（读入/跳过、种子、候选、丢弃分布、未迁移、种子片段）、
+  已有起点/超长/未确认的直接原因提示。
+- **首启页**：新增路由 `/api/dsh-mind/onboard`；客户端「首启」页做 §8.1 的起名与称呼，
+  显示已保存的名字/称呼/时间与「写入者是用户，不是她自己的话」，并给出「去导入」的下一步；
+  说明 §8.2 的第一句回执会在首次真实写入时出现。
+- **路由数**：3 → **5**（cards / import / onboard / params / status）。
+- **验收**：`routes-http` **RH-8 / RH-10**、`client-dataflow` **CD-8 / CD-10**；全量 104 文件 0 失败。
+- **边界**：B2 仍需要蒸馏器，未配置时报 `model_unavailable`（见 D-044 的后续实现）。
+
+## D-044 · §1 判据 2「会淡」：detail→gist→模糊 的降档阶梯未实现（2026-11-18 补审）
+
+- **文档要求**（§1.2 判据 2）：细节随时间「降档（detail→gist→模糊）」，但**不消失**。
+- **实际实现**：`memories` 同时存 `detail` 与 `gist`，但**没有降档过程**——
+  时间只影响新鲜度 `A`（半衰期），不改内容层级；也没有「模糊」这一档。
+- **影响**：召回时细节一直原样保留，长期后仍会原封不动返回，与「会淡」不符。
+- **处置（2026-11-18，已实现）**：
+  1. 新增 `FADE`（`detailHalflives: 1`、`hazyHalflives: 3`）；召回时为每条算 `halflives` 与 `tier`；
+  2. 呈现按档位：**detail** 给完整细节（≤1 个半衰期）、**gist** 只给摘要（1–3）、
+     **hazy** 只给「（记得有这么回事，细节模糊了：…）」（>3）；`pinned` 恒为 detail；
+  3. **只改呈现不改数据**：`detail` 原样保留，档位随年龄重算；档位不参与准入，命中数不变；
+  4. 命中项与 `/api/dsh-mind/recall` 响应都带 `fade:{tier,halflives}` 与 `detail`；「查记忆」页显示档位。
+- **基线变更（已确认是有意改动）**：新鲜记忆此前一律注入 gist，现在注入 detail → golden 装配哈希变了，已更新基线。
+- **验收**：`test/accept/fade.mjs` **FD-1~FD-5**（5/5）：三档与 pinned、三档命中数不变。
+- **状态**：**已修复**。
+
+## D-045 · §1 判据 4「有脾气」：情绪影响表达参数未实现（2026-11-18 补审）
+
+- **文档要求**（§1.2 判据 4）：情绪影响表达参数，并且**可观测**（句长 / 语气词 / 主动性）。
+- **实际实现**：代码里**没有情绪/心情模块**（`mood` / `emotion` 零命中）。
+  主动性由 `presence` 的「劲儿」决定，但那是**想做事的强度**，不是情绪；
+  句长/语气词来自人物卡的静态设定，不随状态变化。
+- **影响**：判据 4 目前只有「主动性能观测」，其余两项没有实现依据。
+- **处置（2026-11-18，已实现）**：
+  1. 新增 `lib/self/mood.js`：**从事件推导**情绪（不存 mood 状态，避免又造一个可伪造的状态）。
+     窗口 7 天；正向 `utterance/reunion/evidence_link`，负向 `refusal/scar_candidate/revise/user_correction`；
+     `valence = clamp((pos-neg)/(pos+neg+2), -1, 1)`，`arousal = clamp(count/20, 0, 1)`。
+  2. 表达参数三档：`low`（句长短、语气词少、主动性 <1）/ `mid` / `high`（语气词多、主动性 >1）；
+     主动性 = `clamp(1 + valence×0.2 + arousal×0.2, 0.7, 1.4)`。
+  3. 接入：`self.report` 返回 `mood`（含 `expression`）；装配状态卡加一行「现在心情：…」；
+     `/api/dsh-mind/status` 返回 mood/expression；「运行状态」页显示心情与主动性倍数。
+  4. **边界**：只影响呈现（句长/语气词/主动性），**不触碰**安全闸、权限与召回准入。
+- **验收**：`test/accept/mood.mjs` **EM-1~EM-7**（7/7）：中性、正/负向三档、7 天窗口、密度上限、
+  report 与状态卡可见、moodLine 短而稳定。
+- **状态**：**已实现**。
+
+## D-046 · §14 评测与验收基础设施缺失（2026-11-18 补审）
+
+逐条比对 §14：
+
+| 小节 | 要求 | 实际 |
+|---|---|---|
+| 14.1 | 11 个内部指标（evidence-recall@5、fabrication_rate、archive_hit_rate、p95 延迟…） | **没有计算**；只有 golden 15 场景与自建 recall@k A/B（见 D-024） |
+| 14.2 | 每个指标写全七项（定义/分子/分母/样本集版本/排除规则/置信区间/运行命令） | **未写**任何一个指标的七项定义 |
+| 14.3 | 三类 CI：对账（文档数字/工具名/包名/事件类型）、golden 快照、契约（4 方法） | 只有 **golden 快照**；**对账测试与契约测试不存在**（现有套件是自建验收，不是这两类） |
+| 14.4 | 发布门脚本（安全门/正确性门/体验门，三态 pass/fail/blocked） | **不存在**发布门脚本 |
+| 14.5 | 证据规范（命令 + 原始输出 + 退出码） | **已遵守**（ACCEPTANCE 与各套件输出） |
+
+- **处置（2026-11-18，已实现可落地部分）**：
+  1. **对账 CI**（`scripts/check-docs.mjs`）：把文档权威值写成断言表，运行时读代码常量/清单比对；
+     覆盖门槛/权重/分量/新鲜度/弱线索、半衰期 5 值、名额、两处预算、人格文档、在场三个参数、
+     八个版本号、13 个错误码、八个工具名、包名=模块 id、事件类型、方法数（18 或已登记 21）。19 项，~90ms。
+  2. **契约 CI**（`scripts/check-contract.mjs`）：METHODS 21/21 可解析、四个只读方法信封、
+     缺参数明确报错、`turn.end` 幂等、只读模式拒写。8 项，~280ms。
+  3. **发布门**（`scripts/eval-gates.mjs`）：三态 `pass/fail/blocked`，**没有 skip**。
+     甲组 5 项（证据 = §16.5 L2 套件）；乙组可测三项（注入开销 184/2650、装配 p95 1.9ms、召回 p95 0.7ms）；
+     乙组 7 项缺基线 → `blocked:no-baseline`，**不编数值**。P0 放行（退出 0），P1 有 blocked 即阻断（退出 1）。
+  4. golden 快照沿用既有 `golden.mjs`。
+- **验收**：`test/accept/eval-ci.mjs` **EV-1~EV-4**（4/4）。
+- **仍缺（如实登记）**：
+  - §14.1 里 7 个乙组指标**没有基线**（blocked），要真跑需要 714 题集与标注样本；
+  - §14.2 的「每个指标七项定义」只做了一部分（发布门里写了依据与命令，没有逐项写置信区间与排除规则）；
+  - 甲组五项是用「§16.5 L2 全绿」作证据，**不是独立指标计器**产出。
+- **补记（2026-11-18）**：新增 `scripts/proxy-metrics.mjs`（`npm run metrics:proxy`）——
+  7 项**代理**指标（evidence-recall@5、可核对率、生命周期过滤损失、重启可召回、三档年龄仍召回、压缩后仍召回、改口占比），
+  每项都标 `kind:'proxy'` / `baseline:'none'`，**不作发布门**、**不冒充基线**；
+  验收 `test/accept/proxy.mjs` **PM-1~PM-4**（4/4），其中 PM-4 专门断言发布门不引用它。
+- **状态**：**部分实现**（对账/契约/发布门 + 代理指标落地；正式基线仍是 blocked）。
+- **说明**：这四项是「评测设施」，不影响现功能可用性，但**不能**据此宣称达到 §14 的发布门。
+
+## D-047 · §2 闭环②「落选理由可见」缺少界面（2026-11-18 补审）
+
+- **文档要求**（§2.2 闭环②）：任意一次「她没想起来」都能**看到落选理由**。
+- **实际实现**：召回 trace 里有 `rejects`（含 reasons），但**没有界面**展示；
+  只能通过 `memory.recall` 的返回体看到。
+- **影响**：能力在，可见性缺一半。
+- **处置（2026-11-18，已完成）**：
+  1. 新增只读路由 `/api/dsh-mind/recall`：`recall({recordAccess:false})`——面板查看**不记访问日志**；
+     返回命中（gist/P/C/A/I/weak）、落选（id、原因码、**人话解释**、gist）、概览（门槛/候选/合格/名额/最高 C/意图门）。
+  2. 客户端新增「查记忆」页：输入查询 → 显示命中与落选；落选逐条给「人话原因（原因码）」。
+- **验收**：`routes-http` **RH-11**（9 条同线索 → 命中 6 / 落选 3，`not_selected → 这次没排上`）、
+  `client-dataflow` **CD-11**（查询后命中/落选与原因都显示）。
+- **状态**：**已修复**。
+
+## D-048 · §5.1「承诺」作为 L-Self 实体未实现（2026-11-18 全章复核）
+
+- **文档要求**（§5.1）：L-Self 真源包含「判断、改口、拒绝、疤、规矩、**承诺**、证据链接」。
+- **实际实现**：没有 `promise` 相关的表、API、事件类型或装配段；
+  代码里出现「承诺」的地方只是文案（`identity.js` 讲删除的密码学承诺、`restore.js` 讲撤销 A 级承诺）。
+- **影响**：她不能对用户作出可核对、可追踪的承诺；§5.1 的实体清单缺一项。
+- **处置（2026-11-18，已实现）**：
+  1. 新表 `promises`（id/text/due_at/state/source_id/created_at/settled_at），schema 3 → **4**；
+     事件类型新登记 `promise`。
+  2. `lib/self/promises.js`：`makePromise` / `settlePromise`（open → kept/broken/dropped，一次性终态）/ `openPromises` / `listPromises` / `promiseSummary` / `promiseLine`。
+  3. API：`self.promise` / `self.promises` / `self.settlePromise`（METHODS 18 → **21**）。
+  4. 装配：状态卡（【现在】）带一行「答应过：<承诺>（<月-日> 前）」，最多 3 条，按截止升序。
+  5. 观测：`/api/dsh-mind/status` 返回 `promises` 计数（open/kept/broken/dropped/total）。
+- **取舍（如实）**：正文落在 `promises` 投影表，事件只写 `type:'promise'` + `refs:[id]` + `note`。
+  与「事件是真源」的严格版本有差距——原因是我们没有为承诺单独开外置载荷仓（§5.10 禁止正文进事件行）。
+- **验收**：`test/accept/promises.mjs` **PR-1~PR-5**（5/5）：写入与事件、列表排序、终态与拒绝、装配可见、汇总计数。
+- **状态**：**已实现**。
+
+## D-049 · §7.9 交付语义有四处缺口（2026-11-18 全章复核）
+
+逐条比对 §7.9 五条路径：
+
+| # | 要求 | 实际 |
+|---|---|---|
+| 1 | 首次同意询问必须发生在用户回合内 | 符合（`consent.js`，同意前系统发起消息 = 0 有验收） |
+| 2 | 预约受全部约束，不满足时记 `appointment_skipped`（带原因码） | **缺 `appointment_skipped`**（代码零命中）；约束检查本身存在 |
+| 3 | 重启后错过预约默认过期不补，`graceMin` 0–30 内补一次 | 部分：`graceMin` 与宽限逻辑在 `notes.js`，但**没有「补发计入额度」的串联** |
+| 4 | 工具副作用两阶段：先写 `intent(op_id, tool, args_hash)` → 调工具 → 写 `did`；崩溃后 `unknown_delivery` 为一等状态 | **未实现**：`ops` 表只用于**记忆写入**幂等（pending/orphan/persisted/failed），不是工具副作用记账；`unknown_delivery` 只是一个回执字段值 |
+| 5 | 撤回同意后清空队列、在途消息有审计 | 部分：`consent_epoch` 有，队列清空的串联审计未见 |
+
+- **另外**：「发送额度必须在写 `intent` 前按日/周**原子预留**、跨渠道共享」——`预留`/`reserve` 零命中，额度是计数器，不是原子预留。
+- **处置（2026-11-18）**：新增 `lib/presence/delivery.js` 并接进 runner：
+  1. **额度原子预留**：`reserveQuota`/`commitQuota`/`releaseQuota`——日/周两个计数器在**同一事务**内校验并自增，
+     跨渠道共享；投递成功提交、`unknown_delivery` **保守占额**（不自动返还）。runner 在发送前预留，预留失败**不投递**。
+  2. **预约跳过**：`skipAppointment` 标 `skipped` + `skip_reason` 并写 `appointment_skipped:<原因>` 审计；
+     runner 在约束不满足且存在到期预约时逐条标记。
+  3. **副作用两阶段**：新表 `side_effect_ops`（schema 3）+`beginSideEffect`/`completeSideEffect`/`reconcileSideEffects`；
+     只有 intent 且超时 → `unknown_delivery`，**不自动重发**；`unknown_delivery` 是一等状态（可列出）。
+  4. **跳过原因**：`recordSkip` 写审计 + 按当地日计数（`skipCounts` 供观测台用）。
+- **验收**：`test/accept/delivery.mjs` **DL-1~DL-6**（6/6，含 runner 级「预留失败不发 / 不确定则占额」）。
+- **三项残留已补齐（2026-11-18 追加）**：
+  1. **发送后复查同意**：投递成功后立刻再读 `consent`；期间撤回（status 变化或 epoch 递增）
+     → 结果标 `delivery:'delivered_inflight_revoked'` + `inflightRevoked:true`，写 `consent_revoked_inflight` 审计，
+     并清空预约（`clearAppointments`）。
+  2. **在途消息独立审计**：`proactive_inflight:start / done / unknown / not_sent` 四类事件，
+     由 `io.audit` 写入 `system_audit`。
+  3. **额度自动对账**：`reconcileReservations` 在 runner 创建时调用——
+     有 `presence.delivered.<intentId>` 的预留**提交**；超期（默认 24h）无标记的判 `unknown_delivery`
+     并挪到 `presence.quota.unknown.*`（**保守占额，不返还**）；明确「根本没发出去」(`definitelyNotSent`) 才释放。
+- **验收**：`delivery` 套件扩到 **DL-1~DL-10**（10/10）。
+- **状态**：**已修复**（三项残留已关闭）。
+
+## D-050 · §13.6 双记录规则：只有 `audit_logs`，缺 `policy_versions`（2026-11-18 全章复核）
+
+- **文档要求**：创建或批准策略/参数版本的动作必须**同时**写 `policy_versions`（内容、批准人、日期、理由、生效范围、内容哈希）与 `audit_logs`（流水，引用 `policy_version_id`）；只有其一视为不合规。
+- **实际实现**：`policy_versions` **零命中**；`audit_logs` 有（restore 等操作会写），但没有策略版本表，也没有「从审计取回 policy_version 行」的判据。
+- **影响**：参数/策略变更无法回答「现在生效的是哪一版、凭什么」。
+- **更正（2026-11-18）**：此前写「`policy_versions` 零命中」是指**代码引用**零命中；表其实已在 `schema.sql` 里
+  （含 `content_hash / approved_by / approved_at / reason / scope`，正是文档要求的列）。
+  准确说法是：**表在，但没有任何写入路径**，也没有「从审计流水取回 policy_version」的判据实现。
+- **处置（2026-11-18，已实现）**：新增 `lib/sys/policy.js`：
+  1. `recordPolicyVersion` 同事务写两表——`policy_versions`（内容 + 内容哈希 + 批准人/时间/理由/范围）
+     与 `audit_logs`（流水，引用 `policy_version_id`）；
+  2. **内容幂等**：同 key+scope 同哈希 → 不建新版本，只留一条 `policy_version_confirm` 流水；
+  3. 提供 `latestPolicyVersion` / `versionOfAudit` / `hasAuditReference`，满足 §13.6 的两条判据；
+  4. 插件启动时对生效参数记一版（`key:'params'`），`/api/dsh-mind/status` 暴露最新版本 id 与哈希。
+- **验收**：`test/accept/policy.mjs` **PV-1~PV-5**（5/5）：两表同写、幂等、内容变化建新版、每个版本都有审计引用、哈希对键顺序不敏感。
+- **状态**：**已修复**。
+
+## D-051 · §2 闭环①「我记住了」回执未接入界面（2026-11-18，已修复）
+
+- **缺口**：`memory.remember` 早已返回可核对回执（§8.2），但**界面上看不到**——
+  闭环①的终点「装完 → 她说出『我记住了：……』」在 UI 上不成立。
+- **处置**：
+  1. 新增路由 `/api/dsh-mind/remember`：写入并返回 `receipt`（空文本直接报错，不产生回执）；
+  2. 客户端「首启」页加「对她说一句」：输入 → 写入 → 显示 **回执原文**（`我记住了：<片段>（<时间>）`），
+     首次写入额外标注「这是她第一次记住东西」；写入失败显示错误、不显示回执。
+- **验收**：`routes-http` **RH-12**（回执格式与原文一致、失败无回执）、
+  `client-dataflow` **CD-12**（首启页显示「我记住了：我叫小澄…」）。
+- **状态**：**已修复**。
+
+## D-052 · §9.5/§12.5 表现层只读接口未实现（2026-11-18，已实现，默认关闭）
+
+- **缺口**：§9.5 明确「表现层：只读扩展」，§12.5 给了六项安全验收；实现侧完全没有这个接口。
+- **裁决**：补最小只读接口，**默认关闭**（只有显式 `expose.enabled` 才启动）。
+- **实现**：`lib/expose/state.js`（`startStateServer`）——
+  1. 只绑 `127.0.0.1` / `::1`，传其它 host 直接拒绝启动；
+  2. 校验 `Host` 头（`127.0.0.1:<port>` / `localhost:<port>` / `[::1]:<port>`），不符 → 421；
+  3. 启动生成一次性令牌（`x-dsh-mind-token`），缺失 → 401；
+  4. 只允许 GET（其它 → 405）；`content-length` > 8KB → 413；
+  5. 只挂 `/state`，其余 404；不挂 WebSocket、不读文件、无调试端点；
+  6. 令牌到期（默认 10 分钟）→ 401 `token_expired`；`rotate()` 作废旧令牌；`stop()` 后连接拒绝。
+- **输出白名单**：`at / stage / mood{band,initiative} / promises{open} / presence{lastSilentReason,consecutiveSilent} / uptimeMs`。
+  **不含**记忆正文、id、身份名。
+- **验收**：`test/accept/expose.mjs` **EX-1~EX-8**（8/8）：默认关闭、只绑回环、401、421、405/413、白名单、到期与 rotate、404 与 stop。
+- **状态**：**已实现**（默认关闭；§12.5 六项逐条有测试）。
+
+## D-053 · 卡片页看不到用量与待删操作（2026-11-18，已实现）
+
+- **缺口**：卡片列表只有名字/绑定/字数；「每张卡有多少记忆、最后活动何时」看不到；
+  待删清单只有运行状态页的只读计数，没有「立即清理 / 取消」按钮。
+- **实现**：
+  1. `lib/cards/library.js` 新增 `cardStats()`（按卡开只读库数 `memories`，取卡文件/事件流/主库最新 mtime）、
+     `purgePendingDeletes()`（跳过又绑定的卡）、`cancelPendingDelete(id)`；
+  2. `remove()` 删目录失败时**写入待删清单**（原来静默忽略，导致孤儿目录没人清）；
+  3. 路由 `cards` 的 list 返回 `cardStats` 与 `pending`；新增 `op:'purge'` / `op:'cancel'`；
+  4. 客户端卡片行显示 `记忆 N 条 · 最后活动 X`，待删卡显示「待删」徽标与「取消删除」；列表上方显示「待删除 N 张」与「立即清理」。
+- **验收**：`cards` **C14~C16**、`routes-http` **RH-13**、`client-dataflow` **CD-13**。
+- **状态**：**已实现**。
+
+## D-054 · 查记忆不能按卡过滤 / 导入无预览 / 观察台无「待采集」清单（2026-11-18，已实现）
+
+- **缺口**：
+  1. 「查记忆」只能查默认记忆，查不到人物卡的记忆；
+  2. 导入只有「开始导入」，没有不落盘的预览；
+  3. 观察台只有计数，没有「哪七项指标还缺基线、怎么采」。
+- **实现**：
+  1. `/api/dsh-mind/recall` 接受 `cardId`：打开该卡记忆库召回，响应带 `card:{id,name}`；
+     客户端加「查哪张卡」选择器，结果概览显示查询范围。
+  2. `memory.import` 透传 `preview`；`runImport` 预览分支**不写 seeds、不写事件、不写记忆**，
+     返回 `outcome:'preview'` 与 `preview:true`；客户端加「只看预览」，报告标题标「导入预览（未落盘）」。
+  3. `status` 返回 `pendingMetrics`（B-1~B-7 与采集方法）；「运行状态」页展示「待采集指标（不作发布门）」。
+- **验收**：`routes-http` **RH-14**、`client-dataflow` **CD-14**。
+- **状态**：**已实现**。
+
+## D-055 · B2 无内置近似 / 删卡不立即清理 / 面板文案不统一（2026-11-18，已实现）
+
+- **缺口**：
+  1. B2（模型蒸馏）没配蒸馏器时只有 `model_unavailable`，没有任何「本地近似」可用；
+  2. 删卡后记忆目录只能等下次启动清理，句柄空闲时也不立即清；
+  3. 面板文案混用：「这台机器的默认记忆 / 默认记忆」「待删除记忆 / 待删除」。
+- **实现**：
+  1. `runImport` 增 `localFallback`：**只有显式请求**才降级到本地规则，报告带
+     `distillation:{mode:'local-rules', isModelDistillation:false, note:'不是模型蒸馏…'}`，
+     `outcome:'imported_local_fallback'`；不显式请求仍然 `model_unavailable`（不冒充成功）。
+     客户端 B2 下加勾选「没有蒸馏器时，用本地规则近似（不是模型蒸馏）」。
+  2. 删除路由在 `remove` 返回 `pendingDelete` 时立即调一次 `purgePendingDeletes()`，把能清的当场清掉。
+  3. 文案统一为「默认记忆」「待删除」；去掉字面量里的 `**` 标记。
+- **验收**：`routes-http` **RH-15/RH-16**、`client-dataflow` **CD-15**。
+- **状态**：**已实现**。
+
+## 待登记（实现中持续追加）
+
+- 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
+- 若向量检索在无 embedding 模型时不可用 → 按 §4.3 缺失分量策略（`β=0`）处理并登记。

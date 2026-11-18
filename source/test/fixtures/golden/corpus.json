@@ -1,0 +1,22 @@
+{
+  "format": "dsh-mind-golden",
+  "version": 1,
+  "note": "固定语料 + 固定时间点 → 装配与召回结果必须逐字节稳定。任何实现变更导致这里变化，都必须是有意的并在此处更新。",
+  "nowMs": 1794931200000,
+  "identity": {
+    "name": "豆豆",
+    "form": "你",
+    "taboos": ["搬家"],
+    "agreements": ["先问再做"]
+  },
+  "memories": [
+    { "text": "我家猫叫豆豆，是一只三花猫", "gist": "猫叫豆豆", "title": "猫", "sensitivity": "normal", "importance": 0.9, "salience": 0.9, "type": "semantic" },
+    { "text": "我更喜欢安静的晚上，不喜欢吵闹", "gist": "喜欢安静", "sensitivity": "normal", "importance": 0.8, "salience": 0.8, "type": "semantic" },
+    { "text": "豆豆最近不爱吃猫粮，爱吃冻干", "gist": "豆豆爱吃冻干", "sensitivity": "personal", "importance": 0.6, "salience": 0.8, "type": "episodic" },
+    { "text": "用户住在杭州，工作在西湖区", "gist": "住杭州", "sensitivity": "personal", "importance": 0.7, "salience": 0.8, "type": "semantic" },
+    { "text": "用户说过讨厌被追问细节", "gist": "讨厌被追问", "sensitivity": "normal", "importance": 0.85, "salience": 0.85, "type": "social" },
+    { "text": "周五要交季度报告", "gist": "周五交报告", "sensitivity": "normal", "importance": 0.9, "salience": 0.9, "type": "prospective" }
+  ],
+  "queries": ["豆豆", "安静", "杭州", "报告"],
+  "k": 3
+}

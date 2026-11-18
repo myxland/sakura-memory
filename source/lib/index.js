@@ -1,0 +1,1428 @@
+/**
+ * DSH 插件入口：按宿主**真实契约**挂载（工具 + 提示词段落）。
+ *
+ * 设计依据：v4.0 §6.7（注入点：稳定前缀 + 动态尾部，永不写进系统提示词中段）、
+ * §9.5（表现层只读：不给模型任何自改入口）、§13.1（工具暴露面）、§7.5（主动性默认关闭）。
+ *
+ * 宿主契约（2026-11-18 实测，来源 `@deepseek-ai` 官方包源码）：
+ * - 工具：`ctx.tools.register(defineTool({ name, description, parameters, output, execute, presentCall }))`
+ *   `defineTool` 来自 `@deepseek-ai/dsh-tools`，会校验并转换参数/输出 schema。
+ * - 提示词：`ctx.systemPrompt.section({ name, order, text })`；
+ *   order 必须有限，取 `ctx.systemPrompt.getSectionOrder(name)`；
+ *   已知槽位：`DEPLOYMENT_PERSONA_PREFIX = 0`、`DEPLOYMENT_PERSONA_SUFFIX = 10200`。
+ * - 插件导出：`{ name, inject, apply }`（`inject` 为服务名数组）。
+ *
+ * 约束：
+ * - **不得**占用 `deployment:persona-prefix` / `deployment:persona-suffix` 这两个段名
+ *   （那是部署人格自己的槽位，同名同层会冲突），改用 `mind:` 前缀。
+ * - 宿主包用**动态导入**，使 `npm test` / CLI 在没有 DSH 的环境下仍可运行。
+ * - 不提供任何改人格 / 改数值 / 改宪法的工具。
+ */
+
+import { createMind, METHODS } from './api.js'
+import { createBackup } from './port/backup.js'
+import { BUDGET } from './constants.js'
+import { buildConfig } from './config-schema.js'
+import { resolveHome, layout } from './sys/paths.js'
+import { recordFailure, readFailures } from './sys/failures.js'
+import { recordPolicyVersion, latestPolicyVersion } from './sys/policy.js'
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { createCardLibrary } from './cards/library.js'
+import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
+import { schemaVersion } from './db/db.js'
+import { getParams, describeParams } from './params.js'
+import { promiseSummary } from './self/promises.js'
+import { startStateServer } from './expose/state.js'
+import { readEvents } from './self/eventlog.js'
+import { deriveMood, expressionOf } from './self/mood.js'
+import { humanizeReason } from './sem/recall.js'
+import { queueCounts } from './sem/queue.js'
+import { syncPresetBlock, profilePatchPath } from './cards/presets.js'
+
+export const name = 'mind'
+
+/** 服务依赖：只强依赖 tools；systemPrompt 缺失时降级为不注册提示词段 */
+export const inject = ['tools']
+
+/**
+ * Config schema：宿主据此自动生成设置页（只有部署字段，没有行为旋钮）。
+ * 没有宿主时（`@deepseek-ai/schemastery` 不可解析）为 undefined，宿主即不显示表单。
+ */
+export let Config
+try {
+  const { default: z } = await import('@deepseek-ai/schemastery')
+  Config = buildConfig(z)
+} catch {
+  Config = undefined
+}
+
+/** 我们自己占用的段名（不与他人冲突） */
+export const SECTIONS = Object.freeze({
+  prefix: 'mind:persona-prefix',
+  tail: 'mind:context-tail',
+})
+
+/**
+ * 工具的**参数规格**（DSH `ParameterSchemaSpec`：每个字段自带 required/description）。
+ * 返回纯数据，便于在任何环境下校验。
+ * @param {{mind:object}} args
+ */
+export function toolSpecs(args) {
+  const { mind } = args
+  const envelope = (fn) => async (input, exec) => {
+    try {
+      const res = await fn(input ?? {})
+      const text = typeof res === 'string' ? res : JSON.stringify(res.data ?? res)
+      return { ok: true, text }
+    } catch (error) {
+      return { ok: false, text: `失败：${error.message}（${error.code ?? 'INTERNAL'}）` }
+    }
+  }
+  const out = {
+    // 输出 schema 必须符合宿主的 **value schema DSL**（`@deepseek-ai/dsh-tools/schema`）：
+    // 对象节点只允许 `type` / `properties` / `additionalProperties`（+ description/title/default/examples）。
+    // 实测（2026-11-18）：
+    //   `properties: { ok: { required: true } }` → 「required is not supported on type "boolean"」
+    //   顶层 `required: [...]`                → 「schema.required is not supported by the value schema DSL」
+    // 因此这里**不声明 required**，两个字段都可选。
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        ok: { type: 'boolean', description: '是否成功' },
+        text: { type: 'string', description: '给模型看的文本' },
+      },
+    },
+    render: (argsIn, value) => [{ type: 'text', text: String(value?.text ?? '') }],
+  }
+
+  const list = [
+    {
+      name: 'mind_recall',
+      description:
+        '检索她的长期记忆。返回命中的条目与她“想起来”的片段；被她撤回或已删除的内容不会出现。',
+      parameters: {
+        query: { type: 'string', required: true, description: '检索线索（自然语言）' },
+        k: { type: 'integer', description: '想要几条，默认 5' },
+      },
+      output: out,
+      execute: envelope((input) => mind.memory.recall({ query: input.query, k: input.k ?? 5 })),
+      presentCall: (input) => ({ card: 'generic', title: `回忆：${input.query}`, kind: 'other', rawInput: input }),
+    },
+    {
+      name: 'mind_remember',
+      description:
+        '记住一件事。重复内容会合并；敏感内容需要用户确认；原文里的一句话可用 quote 精确锚定。',
+      parameters: {
+        text: { type: 'string', required: true, description: '要记住的正文' },
+        gist: { type: 'string', description: '一句话概括（可选）' },
+        quote: { type: 'string', description: '原文中的一句话（必须是原文子串）' },
+        sensitivity: {
+          type: 'string',
+          enum: ['normal', 'personal', 'sensitive', 'restricted'],
+          description: '敏感级别，默认 personal',
+        },
+        fact_key: { type: 'string', description: '事实键，形如「对象.方面」' },
+        value: { type: 'string', description: '事实值（配合 fact_key）' },
+      },
+      output: out,
+      execute: envelope((input) =>
+        mind.memory.remember({
+          text: input.text,
+          gist: input.gist,
+          quote: input.quote,
+          sensitivity: input.sensitivity ?? 'personal',
+          factKey: input.fact_key,
+          value: input.value,
+        }),
+      ),
+      presentCall: (input) => ({ card: 'generic', title: '记住一件事', kind: 'other', rawInput: { text: input.text } }),
+    },
+    {
+      name: 'mind_correct',
+      description: '纠正一条旧记忆：旧条目标为「已被取代」，新建一条，两条都留痕。必须给证据引用。',
+      parameters: {
+        old_id: { type: 'string', required: true, description: '要纠正的记忆 id' },
+        text: { type: 'string', required: true, description: '新的说法' },
+        evidence: { type: 'array', required: true, description: '证据引用（记忆 id 数组）', items: { type: 'string' } },
+      },
+      output: out,
+      execute: envelope((input) =>
+        mind.memory.correct({ oldId: input.old_id, text: input.text, evidence: input.evidence }),
+      ),
+      presentCall: (input) => ({ card: 'generic', title: '纠正一条记忆', kind: 'other', rawInput: input }),
+    },
+    {
+      name: 'mind_forget',
+      description:
+        '忘记一条记忆。默认归档（可恢复）；hard=true 为删除（终态，不可恢复）。删除是她的隐私权，不需要理由。',
+      parameters: {
+        id: { type: 'string', required: true, description: '记忆 id' },
+        hard: { type: 'boolean', description: '是否物理删除（终态）' },
+        reason: { type: 'string', description: '原因（仅记录，不参与判定）' },
+      },
+      output: out,
+      execute: envelope((input) => mind.memory.forget({ id: input.id, hard: Boolean(input.hard), reason: input.reason })),
+      presentCall: (input) => ({
+        card: 'generic',
+        title: input.hard ? '彻底删除一条记忆' : '归档一条记忆',
+        kind: 'other',
+        rawInput: { id: input.id },
+      }),
+    },
+    {
+      name: 'mind_report',
+      description: '关于她自己的简报：成长阶段、立场、规矩、疤、主动性同意状态、投影是否一致。只读。',
+      parameters: {},
+      output: out,
+      execute: envelope(() => mind.self.report({})),
+      presentCall: () => ({ card: 'generic', title: '她的自述', kind: 'other', rawInput: {} }),
+    },
+    {
+      name: 'mind_persona',
+      description: '读取人格视图（19 维、可注入项、立场、规矩、人格文档字数）。只读，不能改。',
+      parameters: {},
+      output: out,
+      execute: envelope(() => mind.persona.get({})),
+      presentCall: () => ({ card: 'generic', title: '人格视图', kind: 'other', rawInput: {} }),
+    },
+    {
+      name: 'mind_selfcheck',
+      description: '自检：事件流/账本/数据库/密钥/指针/容量是否可信。只读；发现问题会给下一步。',
+      parameters: {
+        tier: { type: 'string', enum: ['L0', 'L1', 'L2'], description: '新鲜度档位，默认 L1' },
+      },
+      output: out,
+      execute: envelope((input) => mind.health.check({ tier: input.tier ?? 'L1', diagnose: true })),
+      presentCall: () => ({ card: 'generic', title: '自检', kind: 'other', rawInput: {} }),
+    },
+    {
+      name: 'mind_backup',
+      description: '生成一份备份（不含密钥与明文载荷）。返回包路径与三个切点。',
+      parameters: { label: { type: 'string', description: '可选标签，用于区分多次备份' } },
+      output: out,
+      execute: envelope((input) => {
+        const b = createBackup({
+          dataDir: mind.dataDir,
+          label: input.label,
+          freshnessTier: 'L1',
+          anchorPath: mind.anchorPath ?? undefined,
+        })
+        return {
+          ok: b.ok,
+          text: b.ok
+            ? `备份完成：${b.dir}（${b.manifest.files.length} 个文件，events=${b.manifest.cut.events_last_sequence}，sem=${b.manifest.cut.sem_commit_seq}）`
+            : `备份失败：${b.error}`,
+          warnings: b.warnings,
+        }
+      }),
+      presentCall: () => ({ card: 'generic', title: '生成备份', kind: 'other', rawInput: {} }),
+    },
+  ]
+  if (args.cards) {
+    list.push(...cardTools(args.cards, out, envelope, args.onCardsChanged))
+  }
+  return list
+}
+
+/**
+ * 人物卡工具（只在卡模式下存在）。
+ *
+ * 造卡是**多轮对话**：模型先把信息问清楚，再一次性提交；
+ * 本函数只负责"把字段写成卡 + 落库 + 回预览"，不替模型发问。
+ *
+ * @param {object} lib 卡库实例（createCardLibrary）
+ * @param {object} out 共用输出 schema
+ * @param {Function} envelope 统一执行信封
+ */
+function cardTools(lib, out, envelope, onCardsChanged) {
+  return [
+    {
+      name: 'mind_card_create',
+      description:
+        '新建一张人物卡。一张卡只能绑一个聊天窗口，所以先把信息问清楚再提交：名字、她怎么称呼你、一句话性格、六维（0-100）、行为规则、说话方式与禁用词、喜欢讨厌、和你的关系。提交后卡是"未绑定"，下一个新窗口会领走它。',
+      parameters: {
+        name: { type: 'string', required: true, description: '卡的名字（她叫什么）' },
+        one_line: { type: 'string', description: '一句话性格（她最核心的那一点）' },
+        form: { type: 'string', description: '她怎么称呼你（如"你"）' },
+        age: { type: 'string', description: '年龄（如"17 岁"）' },
+        school: { type: 'string', description: '学校/身份' },
+        warmth: { type: 'number', description: '温度 0-100（对人多热）' },
+        rationality: { type: 'number', description: '理性 0-100' },
+        initiative: { type: 'number', description: '主动 0-100' },
+        humor: { type: 'number', description: '幽默 0-100' },
+        patience: { type: 'number', description: '耐心 0-100' },
+        verbosity: { type: 'number', description: '话量 0-100' },
+        rules: { type: 'array', items: { type: 'string' }, description: '行为规则（她怎么做事）' },
+        self_voice: { type: 'string', description: '自称（如"我"）' },
+        address: { type: 'string', description: '她称呼你（如"文俊"）' },
+        sentence_length: { type: 'string', description: '句长习惯（如"很短，一句一个意思"）' },
+        banned: { type: 'array', items: { type: 'string' }, description: '禁用词（她绝不说的话）' },
+        examples: { type: 'string', description: '例句（语感基准）' },
+        likes: { type: 'array', items: { type: 'string' }, description: '喜欢的东西' },
+        dislikes: { type: 'array', items: { type: 'string' }, description: '讨厌的东西' },
+        relation_you: { type: 'string', description: '你和她的关系（如"朋友，认识三年"）' },
+      },
+      output: out,
+      execute: envelope(async (input) => {
+        const traits = {}
+        for (const k of ['warmth', 'rationality', 'initiative', 'humor', 'patience', 'verbosity']) {
+          if (input[k] !== undefined) traits[k] = input[k]
+        }
+        const markdown = buildCardMarkdown({
+          name: input.name,
+          form: input.form,
+          age: input.age,
+          school: input.school,
+          oneLine: input.one_line,
+          traits,
+          rules: input.rules ?? [],
+          voice: {
+            self: input.self_voice,
+            address: input.address,
+            length: input.sentence_length,
+            banned: input.banned ?? [],
+            examples: input.examples,
+          },
+          likes: input.likes ?? [],
+          dislikes: input.dislikes ?? [],
+          relationYou: input.relation_you,
+        })
+        const made = lib.create({ markdown })
+        // 新卡 → 立刻出现在模式列表（HMR 热重载，不用重启）
+        let preset = null
+        try {
+          preset = typeof onCardsChanged === 'function' ? onCardsChanged() : null
+        } catch (error) {
+          preset = { error: error.message }
+        }
+        const brief = lib.brief(made.id, { maxChars: 1400 })
+        return {
+          ok: true,
+          data: {
+            id: made.id,
+            name: made.name,
+            briefChars: brief.chars,
+            preview: brief.text.slice(0, 320),
+            preset,
+            next: '新开一个聊天窗口即可领到这张卡；同一张卡不能再给第二个窗口',
+          },
+        }
+      }),
+      presentCall: (input) => ({ card: 'generic', title: '新建人物卡', kind: 'other', rawInput: { name: input.name } }),
+    },
+    {
+      name: 'mind_card_list',
+      description: '列出卡库里的人物卡：哪些已绑定（对应哪个会话）、哪些还空着。只读。',
+      parameters: {},
+      output: out,
+      execute: envelope(() => {
+        const cards = lib.list().map((c) => ({
+          id: c.id,
+          name: c.name,
+          bound: Boolean(c.sessionId),
+          session: c.sessionId ?? null,
+          briefChars: lib.brief(c.id).chars,
+        }))
+        return { ok: true, data: { stats: lib.stats(), cards } }
+      }),
+      presentCall: () => ({ card: 'generic', title: '人物卡列表', kind: 'other', rawInput: {} }),
+    },
+  ]
+}
+
+
+/**
+ * 稳定前缀：宪法 + 身份锚（逐字节稳定，不随时间变化）。
+ * @param {object} mind
+ * @param {object} identity
+ */
+export function personaPrefix(mind, identity) {
+  try {
+    const p = mind.persona.get({ identity })
+    return p.data?.doc?.text ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 动态尾部：状态卡 + 记忆包（每轮重算）。
+ */
+export function tailContext(mind, { identity, query, k } = {}) {
+  try {
+    const parts = []
+    const st = mind.self.report({})
+    if (st.data?.stage?.current) parts.push(`【阶段】${st.data.stage.current}`)
+    if (query) {
+      const rec = mind.memory.recall({ query, k: k ?? 8 })
+      if (rec.data?.injected) parts.push(`【你记得的事】\n${rec.data.injected}`)
+    }
+    return parts.join('\n\n')
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 非 DSH 环境的最小 defineTool 替身。
+ *
+ * 它必须**产出与宿主 DSL 兼容的 schema**，否则在「宿主包解析不到、但 `ctx.tools.register`
+ * 是真实实现」的组合下会直接抛错（2026-11-18 实测：author schema 里的按属性 `required`
+ * 被 `assertSupportedJsonSchema` 拒绝，导致整批工具注册失败）。
+ *
+ * 转换规则（对齐 `@deepseek-ai/dsh-tools` 的 value schema DSL）：
+ * - 对象节点只保留 `type` / `properties` / `additionalProperties`（+ description/title/default/examples）；
+ * - 按属性的 `required: true` → 丢弃（DSL 不声明必填）；
+ * - 缺 `additionalProperties` 时补 `false`。
+ *
+ * @param {object} node author schema
+ * @returns {object} DSL 兼容 schema
+ */
+function toDslSchema(node) {
+  if (!node || typeof node !== 'object') return { type: 'string' }
+  const out = {}
+  for (const key of ['description', 'title', 'default', 'examples']) {
+    if (Object.hasOwn(node, key)) out[key] = node[key]
+  }
+  switch (node.type) {
+    case 'object': {
+      out.type = 'object'
+      out.additionalProperties = typeof node.additionalProperties === 'boolean' ? node.additionalProperties : false
+      if (node.properties && typeof node.properties === 'object') {
+        out.properties = {}
+        for (const [k, v] of Object.entries(node.properties)) out.properties[k] = toDslSchema(v)
+      }
+      break
+    }
+    case 'array': {
+      out.type = 'array'
+      out.items = toDslSchema(node.items ?? { type: 'string' })
+      break
+    }
+    default: {
+      out.type = node.type ?? 'string'
+      if (node.type === 'integer' || node.type === 'number') {
+        for (const key of ['minimum', 'maximum']) if (Object.hasOwn(node, key)) out[key] = node[key]
+      }
+      if (Array.isArray(node.enum)) out.enum = [...node.enum]
+    }
+  }
+  return out
+}
+
+const SHIM = {
+  defineTool(options) {
+    const tool = { ...options }
+    if (options?.output?.schema) {
+      tool.output = { ...options.output, schema: toDslSchema(options.output.schema) }
+    }
+    if (options?.parameters) {
+      // 参数是 ParameterSchemaSpec（每个字段自带 required），宿主的 defineTool 会转成 JSON Schema；
+      // 替身没有这条路，至少要保证形状可用。
+      const props = {}
+      for (const [k, v] of Object.entries(options.parameters)) {
+        const { required: _req, ...rest } = v ?? {}
+        props[k] = toDslSchema(rest)
+      }
+      tool.parameters = { type: 'object', additionalProperties: false, properties: props }
+    }
+    return tool
+  },
+}
+
+/**
+ * 安全取服务。
+ *
+ * cordis 会**强制 inject**：在插件 fiber 里直接读 `ctx.systemPrompt` 会抛
+ * 「cannot get property "systemPrompt" without inject」（实测 2026-11-18）。
+ * 未声明 inject 的可选依赖必须走 `ctx.get(name)`，它返回 undefined 而不抛。
+ * 自测用的普通对象上下文没有 `get`，此时退回属性访问。
+ *
+ * @param {object} ctx cordis 上下文或自测上下文
+ * @param {string} name 服务名
+ * @returns {any} 服务或 undefined
+ */
+export function service(ctx, name) {
+  if (!ctx) return undefined
+  if (typeof ctx.get === 'function') {
+    try {
+      return ctx.get(name)
+    } catch {
+      return undefined
+    }
+  }
+  try {
+    return ctx[name]
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 插件挂载（宿主契约）。
+ * @param {object} ctx Cordis 上下文
+ * @param {object} config 部署配置
+ */
+export async function apply(ctx, config = {}) {
+  // presence 配置：模型与投递通道都由宿主注入（本插件不内置模型）
+  const presenceConfig = config.presence
+    ? {
+        ...config.presence,
+        model: config.presence.compose ? { compose: config.presence.compose } : undefined,
+      }
+    : undefined
+
+  // 模式实例（profile 里每张卡一条 preset）：直接用它自己那张卡的目录，
+  // 绝不去开全局库——否则多个模式实例会抢同一个 dataDir 的写锁（实测会 POLICY_DENIED）。
+  const presetCardId = config.cards?.cardId ?? null
+  const cardRootEarly = config.cards?.root ?? resolveHome().dir
+  const mindDataDir = presetCardId ? path.join(cardRootEarly, 'cards', presetCardId, 'data') : config.dataDir
+
+  const mind = createMind({
+    dataDir: mindDataDir,
+    keystore: config.keystore,
+    tz: config.tz,
+    coreId: config.coreId,
+    readOnly: Boolean(config.readOnly),
+    anchorPath: config.anchorPath,
+    presence: presenceConfig,
+  })
+
+  const mounted = { tools: 0, sections: 0, promptService: false, defineTool: 'shim', dispose: false, l2: null, presence: null }
+  const disposers = []
+
+    // 0e) 只读状态接口（§9.5 / §12.5）：默认关闭；只绑回环、要令牌、只 GET
+    if (!presetCardId && config.expose?.enabled) {
+      try {
+        let cached = null
+        let cachedAt = 0
+        const stateProvider = () => {
+          const now = Date.now()
+          if (cached && now - cachedAt < 500) return cached
+          let stage = null
+          let promisesOpen = 0
+          try {
+            stage = mind.self.report({}).data?.stage?.current ?? null
+          } catch {
+            stage = null
+          }
+          try {
+            promisesOpen = promiseSummary(mind.db).open
+          } catch {
+            promisesOpen = 0
+          }
+          let lastSilentReason = null
+          let consecutiveSilent = 0
+          let mood = null
+          try {
+            const events = readEvents(path.join(mind.dataDir, 'events.jsonl')).events
+            for (let i = events.length - 1; i >= 0; i -= 1) {
+              const note = String(events[i].note ?? '')
+              if (note.startsWith('proactive-silent:')) {
+                lastSilentReason = note.slice('proactive-silent:'.length)
+                break
+              }
+            }
+            const row = mind.db.prepare("SELECT v FROM meta WHERE k = 'presence.consecutive_silent'").get()
+            consecutiveSilent = Number(row?.v ?? 0) || 0
+            mood = expressionOf(deriveMood({ events, nowMs: now }))
+          } catch {
+            lastSilentReason = null
+          }
+          let queue = { pending: 0, failed: 0 }
+          try {
+            const qc = queueCounts(mind.db)
+            queue = { pending: qc.pending, failed: qc.failed }
+          } catch {
+            queue = { pending: 0, failed: 0 }
+          }
+          cached = { stage, mood, promises: { open: promisesOpen }, lastSilentReason, consecutiveSilent, queue }
+          cachedAt = now
+          return cached
+        }
+        const started = await startStateServer({
+          port: config.expose.port ?? 0,
+          tokenTtlMs: config.expose.tokenTtlMs,
+          stateProvider,
+        })
+        if (started.ok) {
+          mounted.expose = { enabled: true, host: started.host, port: started.port, url: started.url, token: started.token, expiresAt: started.expiresAt }
+          disposers.push(() => started.stop())
+        } else {
+          mounted.expose = { enabled: false, error: started.reason }
+        }
+      } catch (error) {
+        mounted.expose = { enabled: false, error: error.message }
+      }
+    }
+
+  // 0a) 在场循环（只有宿主同时给了 compose 与 deliver 才启动；缺一个就不启动并说明原因）
+  if (config.presence?.enabled) {
+    const hasCompose = typeof config.presence.compose === 'function'
+    const hasDeliver = typeof config.presence.deliver === 'function'
+    if (!hasCompose || !hasDeliver) {
+      mounted.presence = { running: false, error: !hasCompose ? 'missing_compose' : 'missing_deliver' }
+    } else {
+      try {
+        const started = mind.presence.loopStart()
+        mounted.presence = { running: started.data?.ok === true, intervalMs: mind.presence.runnerState().data.intervalMs }
+        disposers.push(() => mind.presence.loopStop())
+      } catch (error) {
+        mounted.presence = { running: false, error: error.message }
+      }
+    }
+  }
+
+  // 0) L2 协调服务（按配置在进程内启动；状态与私钥在 keystore 目录）
+  if (config.l2?.enabled) {
+    try {
+      const { createEmbeddedL2 } = await import('./freshness/l2/index.js')
+      const svc = await createEmbeddedL2({
+        ksDir: config.l2.ksDir ?? config.keystore ?? path.join(process.env.USERPROFILE ?? process.cwd(), '.dsh-mind-keystore'),
+        dataDir: mind.dataDir,
+        port: config.l2.port ?? 0,
+        serviceVersion: config.l2.version,
+      })
+      mind.l2Service = svc
+      mounted.l2 = { url: svc.url, port: svc.port, keyId: svc.keyId, kind: svc.kind }
+      disposers.push(() => svc.close())
+    } catch (error) {
+      mounted.l2 = { error: error.message }
+    }
+  }
+
+  // 1) 工具
+  let defineTool = SHIM.defineTool
+  // 解析顺序：显式模块路径（验收/自测用）→ 裸包名（DSH 内）→ 替身（其他环境）
+  const candidates = [process.env.DSH_MIND_TOOLS_MODULE, '@deepseek-ai/dsh-tools'].filter(Boolean)
+  for (const spec of candidates) {
+    try {
+      const target = spec.startsWith('@') ? spec : pathToFileURL(spec).href
+      const mod = await import(target)
+      if (typeof mod.defineTool === 'function') {
+        defineTool = mod.defineTool
+        mounted.defineTool = 'host'
+        break
+      }
+    } catch {
+      // 继续下一个候选
+    }
+  }
+  const specs = toolSpecs({ mind, config })
+  const toolsSvc = service(ctx, 'tools')
+
+  /**
+   * 卡模式（默认开启）：一张人物卡 = 一个会话 = 她。
+   *
+   * 依据用户 2026-11-18 的决定：
+   * - 一个聊天窗口长期养一个她；卡绑过会话就**拒绝复用**；
+   * - **卡用完了就什么都不注册**（B 方案），不自动造空白人；
+   * - 每张卡有自己的记忆目录，互不污染。
+   *
+   * 注册全部发生在 `agent.ctx` 上（宿主文档指定的 per-agent 做法），
+   * 随 agent 销毁而移除；插件卸载时由下面的 disposer 兜底。
+   */
+  const cardsEnabled = config.cards?.enabled !== false
+  if (cardsEnabled) {
+    try {
+      const libRoot = config.cards?.root ?? (presetCardId ? cardRootEarly : mind.dataDir)
+      const lib = createCardLibrary({ root: libRoot })
+      const pluginDir = path.dirname(fileURLToPath(import.meta.url))
+      const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
+      const seeded = lib.stats().total === 0 ? lib.seedFrom({ dir: seedDir }) : { added: 0, skipped: 0, ids: [] }
+
+      const cardMinds = new Map() // cardId → mind
+      const bound = new Map() // sessionId → { card, disposers }
+
+      /**
+       * 把"未绑定的卡"同步成 profile 里的模式声明。
+       *
+       * 依据：dsh-hmr 监听 profile 的 cordis.patch.yml 并 recomposeProfile，
+       * 所以写这个文件**不用重启**就生效；卡被领走后把它从块里撤掉，
+       * 选择器里就再也看不到这个模式了。
+       */
+      const presetSync = () => {
+        if (config.cards?.syncPresets === false) return { skipped: 'disabled_by_config' }
+        try {
+          const patchPath =
+            config.cards?.profilePatch ??
+            process.env.DSH_MIND_PROFILE_PATCH ??
+            profilePatchPath(config.cards?.profile ?? 'desktop')
+          if (!fs.existsSync(path.dirname(patchPath))) return { skipped: 'no_profile_dir', patchPath }
+          const free = lib.freeCards().map((c) => {
+            let oneLine = ''
+            try {
+              oneLine = lib.parse(c.id).oneLine ?? ''
+            } catch {
+              oneLine = ''
+            }
+            return { id: c.id, name: c.name, oneLine }
+          })
+          const r = syncPresetBlock({ patchPath, cards: free })
+          return { ok: true, changed: r.changed, free: free.length, patchPath }
+        } catch (error) {
+          return { error: error.message }
+        }
+      }
+
+      // ── 供客户端面板取数的 HTTP 路由（与 dsh-context 同一机制）──
+      // 宿主 `connection.fetch.register({path, methods, requestBody, fetch})`；
+      // 客户端同源 `fetch('api/dsh-mind/cards')`。比 Typert Remote 简单，且不需要构建步骤。
+      //
+      // 只在「非卡模式实例」注册：profile 顶层会加载一份全局实例负责路由；
+      // 卡模式会话会再加载一份 agent 作用域实例，重复注册同一路径没有意义（还可能互相覆盖）。
+      //
+      // 关键：`connection` 是**别的插件提供的服务**，apply 时未必已就绪。
+      // 同步 `ctx.get('connection')` 拿不到就会静默跳过 → 客户端拿到 404 的纯文本 "not found"。
+      // 必须用 `ctx.inject([...], cb)`（dsh-context 也是这么写的）。
+      let routedCount = 0
+      const registerRoutes = (c) => {
+        if (routedCount > 0) return // 幂等：同步与 inject 两条路径只生效一次
+        const conn = c && typeof c.get === 'function' ? c.get('connection') : service(c, 'connection')
+        if (!conn || !conn.fetch || typeof conn.fetch.register !== 'function') return
+        const json = (obj) => new Response(JSON.stringify(obj), {
+          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+        })
+        const cardRoutes = [
+          {
+            path: '/api/dsh-mind/cards',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              const op = String(body?.op ?? 'list')
+              if (op === 'list') {
+                return json({
+                  ok: true,
+                  cards: lib.list().map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                    bound: Boolean(c.sessionId),
+                    session: c.sessionId ?? null,
+                    boundAt: c.boundAt ?? null,
+                    detachedSession: c.detachedSession ?? null,
+                    chars: lib.brief(c.id).chars,
+                  })),
+                  stats: lib.stats(),
+                  cardStats: lib.cardStats(),
+                  pending: lib.pendingDeletes(),
+                })
+              }
+              if (op === 'purge') {
+                const res = lib.purgePendingDeletes()
+                return json({ ok: true, removed: res.removed, kept: res.kept, failed: res.failed, sync: presetSync() })
+              }
+              if (op === 'cancel') {
+                const res = lib.cancelPendingDelete(String(body?.id ?? ''))
+                return json(res.ok ? { ok: true } : { ok: false, error: res.reason })
+              }
+              if (op === 'create') {
+                try {
+                  const markdown = buildCardMarkdown(body?.spec ?? {})
+                  const made = lib.create({ markdown })
+                  const sync = presetSync()
+                  return json({ ok: true, id: made.id, name: made.name, chars: lib.brief(made.id).chars, sync })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
+              if (op === 'get') {
+                try {
+                  const card = lib.parse(String(body?.id ?? ''))
+                  return json({
+                    ok: true,
+                    card: {
+                      id: body.id,
+                      name: card.name ?? '',
+                      oneLine: card.oneLine ?? '',
+                      traits: card.traits ?? {},
+                      rules: card.rules ?? [],
+                      voice: {
+                        self: card.voice?.['自称'] ?? '',
+                        address: card.voice?.['称呼你'] ?? '',
+                        length: card.voice?.['句长'] ?? '',
+                        banned: card.banned ?? [],
+                        examples: card.voice?.['例句'] ?? '',
+                      },
+                      likes: card.likes ?? [],
+                      dislikes: card.dislikes ?? [],
+                    },
+                  })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
+              if (op === 'update') {
+                try {
+                  // 定向补丁：只改 spec 里给出的项，其它行逐字保留。
+                  // （旧实现用 buildCardMarkdown 整体重建，会把表单表达不了的内容全冲掉）
+                  const spec = body?.spec ?? {}
+                  const patch = {
+                    name: spec.name,
+                    form: spec.form ?? spec.voice?.address,
+                    oneLine: spec.oneLine ?? spec.one_line,
+                    age: spec.age,
+                    school: spec.school,
+                    traits: spec.traits,
+                    rules: spec.rules,
+                    banned: spec.voice?.banned ?? spec.banned,
+                  }
+                  for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]
+                  const raw = lib.read(String(body?.id ?? ''))
+                  const markdown = patchCardMarkdown(raw, patch)
+                  // 护栏：补丁不该让卡大幅缩水。缩水说明选到了错误的写入路径（会把表单表达不了的内容冲掉）。
+                  const beforeBytes = Buffer.byteLength(raw, 'utf8')
+                  const afterBytes = Buffer.byteLength(markdown, 'utf8')
+                  if (beforeBytes > 200 && afterBytes < beforeBytes * 0.6) {
+                    return json({
+                      ok: false,
+                      error: `保存被拒绝：结果只有原卡的 ${Math.round((afterBytes / beforeBytes) * 100)}%（${beforeBytes} → ${afterBytes} 字节），疑似被整体重建`,
+                    })
+                  }
+                  const res = lib.update(String(body?.id ?? ''), markdown)
+                  if (!res.ok) return json({ ok: false, error: res.reason })
+                  const sync = presetSync()
+                  return json({ ok: true, id: res.id, name: res.name, chars: lib.brief(res.id).chars, sync })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
+              if (op === 'delete') {
+                const res = lib.remove(String(body?.id ?? ''))
+                if (!res.ok) {
+                  return json({
+                    ok: false,
+                    error: res.reason === 'bound' ? '这张卡已绑定到某个会话，先解绑再删' : res.reason,
+                  })
+                }
+                // 删完立刻再清一次：句柄已释放时就不留待删账
+                const purged = res.pendingDelete ? lib.purgePendingDeletes() : null
+                const sync = presetSync()
+                return json({ ok: true, sync, purged })
+              }
+              if (op === 'attach') {
+                const res = lib.attach(String(body?.id ?? ''))
+                if (!res.ok) return json({ ok: false, error: res.reason })
+                const sync = presetSync()
+                return json({ ok: true, sync })
+              }
+              if (op === 'release') {
+                const res = lib.release(String(body?.id ?? ''))
+                if (!res.ok) return json({ ok: false, error: res.reason })
+                const sync = presetSync()
+                return json({ ok: true, already: Boolean(res.already), sync })
+              }
+              return json({ ok: false, error: `unknown op: ${op}` })
+            },
+          },
+          {
+            path: '/api/dsh-mind/onboard',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const r = mind.memory.onboard({ name: body?.name, address: body?.address })
+                return json({ ok: Boolean(r.ok), data: r.data ?? null, error: r.error ?? null })
+              } catch (error) {
+                return json({ ok: false, error: { reason_code: 'onboard_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/import',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const cardId = body?.cardId ? String(body.cardId) : null
+                let target = mind
+                if (cardId) {
+                  const card = lib.list().find((c) => c.id === cardId)
+                  if (!card) return json({ ok: false, error: { reason_code: 'card_not_found', message: '没有这张卡' } })
+                  target = mindFor(card)
+                }
+                const r = await target.memory.import({
+                  mode: body?.mode,
+                  text: body?.text,
+                  preview: body?.preview === true,
+                  localFallback: body?.localFallback === true,
+                  acknowledgeExternal: body?.acknowledgeExternal === true,
+                })
+                return json({ ok: Boolean(r.ok), data: r.data ?? null, error: r.error ?? null })
+              } catch (error) {
+                return json({ ok: false, error: { reason_code: 'import_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/remember',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const text = String(body?.text ?? '').trim()
+                if (!text) return json({ ok: false, error: { reason_code: 'missing_text', message: '请说一句要她记住的话' } })
+                const r = mind.memory.remember({
+                  text,
+                  gist: body?.gist ? String(body.gist) : undefined,
+                  salience: Number.isFinite(body?.salience) ? Number(body.salience) : 0.8,
+                  sensitivity: 'normal',
+                })
+                if (!r.ok) {
+                  return json({ ok: false, error: r.error ?? { reason_code: 'remember_failed', message: '没记住' } })
+                }
+                return json({ ok: true, receipt: r.data?.receipt ?? null, id: r.data?.id ?? null })
+              } catch (error) {
+                return json({ ok: false, error: { reason_code: 'remember_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/recall',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const query = String(body?.query ?? '').trim()
+                if (!query) {
+                  return json({ ok: false, error: { reason_code: 'missing_query', message: '请输入查询内容' } })
+                }
+                // 可选按卡过滤：查哪张卡，就打开那张卡的记忆库
+                let target = mind
+                let cardInfo = null
+                if (body?.cardId) {
+                  const card = lib.list().find((c) => c.id === String(body.cardId))
+                  if (!card) return json({ ok: false, error: { reason_code: 'card_not_found', message: '没有这张卡' } })
+                  target = mindFor(card)
+                  cardInfo = { id: card.id, name: card.name }
+                }
+                // 面板查看 ≠ 她想起：不记 access_log
+                const r = target.memory.recall({ query, k: Number(body?.k ?? 6), recordAccess: false })
+                if (!r.ok) return json({ ok: false, error: r.error ?? { reason_code: 'recall_failed', message: '召回失败' } })
+                const d = r.data ?? {}
+                const rejects = (d.trace?.rejects ?? []).map((x) => ({
+                  id: x.id,
+                  reason: x.reason,
+                  human: humanizeReason(x.reason),
+                }))
+                // 落选条目的正文摘要：面板要能看懂「落选的是哪条」
+                try {
+                  const ids = rejects.map((x) => x.id).filter(Boolean)
+                  if (ids.length > 0) {
+                    const ph = ids.map(() => '?').join(',')
+                    const rows = mind.db.prepare(`SELECT id, gist FROM memories WHERE id IN (${ph})`).all(...ids)
+                    const gistOf = new Map(rows.map((row) => [row.id, row.gist]))
+                    for (const x of rejects) x.gist = gistOf.get(x.id) ?? null
+                  }
+                } catch {
+                  /* 取摘要失败不影响原因展示 */
+                }
+                return json({
+                  ok: true,
+                  card: cardInfo,
+                  hits: (d.hits ?? []).map((h) => ({
+                    id: h.id,
+                    gist: h.gist,
+                    detail: h.detail ?? null,
+                    fade: h.fade ?? null,
+                    P: h.P,
+                    C: h.C,
+                    A: h.A,
+                    I: h.I,
+                    weak: Boolean(h.weak),
+                    reasons: Array.isArray(h.reasons) ? h.reasons : [],
+                  })),
+                  weak: d.weak ?? [],
+                  rejects,
+                  summary: {
+                    threshold: d.trace?.threshold ?? null,
+                    candidates: d.trace?.candidates ?? 0,
+                    eligible: d.trace?.eligible ?? 0,
+                    quota: d.trace?.quota ?? 0,
+                    maxC: d.trace?.maxC ?? 0,
+                    gated: d.trace?.gate ?? null,
+                  },
+                })
+              } catch (error) {
+                return json({ ok: false, error: { reason_code: 'recall_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/status',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const rep = mind.self.report()
+                const d = rep.data ?? rep
+                // 账本：条数 + 最后一条（只读，不改任何东西）
+                let ledger = { entries: 0, lastAt: null, lastAction: null }
+                try {
+                  const f = layout(mind.dataDir ?? libRoot).ledger
+                  if (fs.existsSync(f)) {
+                    const lines = fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.trim())
+                    ledger.entries = lines.length
+                    const last = JSON.parse(lines[lines.length - 1])
+                    ledger.lastAt = last.at ?? last.ts ?? null
+                    ledger.lastAction = last.action ?? null
+                  }
+                } catch {
+                  ledger.note = '账本读取失败'
+                }
+                const cards = lib.stats()
+                const out = {
+                  ok: true,
+                  growth: {
+                    stage: d.stage?.current ?? null,
+                    completed: d.stage?.completed ?? null,
+                    dirty: Boolean(d.stage?.dirty),
+                    evidence: d.evidence ?? {},
+                  },
+                  projection: d.projection ?? null,
+                  consent: d.consent ?? null,
+                  counts: d.counts ?? null,
+                  ledger,
+                  cards,
+                  pendingDeletes: Object.keys(lib.pendingDeletes()),
+                  recentFailures: readFailures(mind.dataDir ?? libRoot, 5),
+                  pendingMetrics: [
+                    { id: 'B-1', name: 'evidence-recall@5', how: '需 714 题集基线；当前只有代理指标（npm run metrics:proxy）' },
+                    { id: 'B-2', name: 'lifecycle-filter-loss@5', how: '需独立对照实验' },
+                    { id: 'B-3', name: 'fabrication_rate', how: '需标注样本判断' },
+                    { id: 'B-4', name: 'cross_session_consistency', how: '需换会话/换模型一致性基线' },
+                    { id: 'B-5', name: 'decay_robustness', how: '需三项对照（三档年龄）' },
+                    { id: 'B-6', name: 'compaction_recall', how: '需压缩三次对照' },
+                    { id: 'B-7', name: 'self_flip_rate', how: '需人工标注改口是否合理' },
+                  ],
+                  promises: promiseSummary(mind.db),
+                  queue: queueCounts(mind.db),
+                  policy: latestPolicyVersion(mind.db, 'params')
+                    ? {
+                        id: latestPolicyVersion(mind.db, 'params').id,
+                        contentHash: latestPolicyVersion(mind.db, 'params').content_hash,
+                        approvedBy: latestPolicyVersion(mind.db, 'params').approved_by,
+                        at: latestPolicyVersion(mind.db, 'params').created_at,
+                      }
+                    : null,
+                  mood: d.mood
+                    ? {
+                        valence: d.mood.valence,
+                        arousal: d.mood.arousal,
+                        band: d.mood.expression?.band ?? null,
+                        initiative: d.mood.expression?.initiative ?? null,
+                      }
+                    : null,
+                  schemaVersion: mind.db ? schemaVersion(mind.db) : null,
+                  params: getParams({ root: libRoot }).versions,
+                }
+                if (body.selfcheck === true) {
+                  try {
+                    const { runSelfCheck } = await import('./port/selfcheck.js')
+                    out.selfcheck = runSelfCheck({ dataDir: mind.dataDir ?? libRoot, level: 'L1' })
+                  } catch (error) {
+                    out.selfcheck = { ok: false, error: error.message }
+                  }
+                }
+                return json(out)
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/params',
+            fetch: async () => {
+              try {
+                const p = getParams({ root: libRoot })
+                return json({
+                  ok: true,
+                  versions: p.versions,
+                  warnings: p.warnings,
+                  sources: p.sources,
+                  descriptors: describeParams(p),
+                  scoring: {
+                    threshold: p.scoring.threshold,
+                    weights: p.scoring.weights,
+                    components: p.scoring.components,
+                  },
+                  presence: {
+                    wakeWindow: p.presence.wakeWindow,
+                    minGapMs: p.presence.minGapMs,
+                    hotWindowMs: p.presence.hotWindowMs,
+                    dailyDefault: p.presence.dailyDefault,
+                    weeklyDefault: p.presence.weeklyDefault,
+                    energy: p.presence.energy,
+                  },
+                })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+        ]
+        let routed = 0
+        for (const route of cardRoutes) {
+          try {
+            // 统一包一层：任何返回 ok:false 的路由响应都记进「最近失败」台账（面板可见）
+            const fetchWithLog = async (req) => {
+              const res = await route.fetch(req)
+              try {
+                const body = await res.clone().json()
+                if (body && body.ok === false) {
+                  const code = body.error?.reason_code ?? body.error?.code ?? (typeof body.error === 'string' ? 'error' : 'unknown')
+                  const message = body.error?.message ?? (typeof body.error === 'string' ? body.error : '')
+                  recordFailure(mind.dataDir ?? libRoot, { where: route.path, code, message })
+                }
+              } catch {
+                /* 非 JSON 响应不记 */
+              }
+              return res
+            }
+            const dispose = conn.fetch.register({
+              path: route.path,
+              methods: ['POST'],
+              requestBody: 'buffered',
+              fetch: fetchWithLog,
+            })
+            if (typeof dispose === 'function') disposers.push(dispose)
+            routed += 1
+          } catch {
+            /* 路由注册失败不影响插件其它能力 */
+          }
+        }
+        routedCount = routed
+      }
+      // connection 就绪可能晚于 apply：先同步试一次，再用 ctx.inject 兜底（幂等，只生效一次）
+      if (!presetCardId) {
+        registerRoutes(ctx)
+        if (routedCount === 0 && typeof ctx.inject === 'function') {
+          const disposeRoutes = ctx.inject(['connection'], (c) => registerRoutes(c))
+          if (typeof disposeRoutes === 'function') disposers.push(disposeRoutes)
+        }
+      }
+
+      // 启动时先对账一次：让模式列表与卡库现状一致
+      const initialSync = presetSync()
+      // §13.6 双记录：参数生效即记一版（内容不变则只留一条确认流水）
+      let policyRecord = null
+      if (!presetCardId && mind && mind.db) {
+        try {
+          const eff = getParams({ root: libRoot })
+          const rec = recordPolicyVersion(mind.db, {
+            key: 'params',
+            value: { scoring: eff.scoring, presence: eff.presence },
+            scope: 'global',
+            reason: `sources: ${(eff.sources ?? []).join(' → ')}`,
+            approvedBy: 'user',
+            actor: 'user',
+          })
+          const latest = latestPolicyVersion(mind.db, 'params') ?? null
+          policyRecord = rec.ok ? { id: rec.id, contentHash: rec.contentHash, existing: Boolean(rec.existing), at: latest?.created_at ?? null, scope: latest?.scope ?? 'global' } : { error: rec.reason }
+        } catch (error) {
+          policyRecord = { error: error.message }
+        }
+      }
+      // 清理上次标记、但当时被占用的卡记忆目录（DSH 占着 SQLite 时会 EBUSY）
+      let swept = null
+      if (!presetCardId) {
+        try {
+          swept = lib.sweepPendingDeletes()
+        } catch (error) {
+          swept = { removed: 0, kept: [], failed: [{ id: '*', error: error.message }] }
+        }
+      }
+
+      // ── 人用入口：/card 命令（Host 侧命令，不依赖任何 Client 数据通道）──
+      let commandState = false
+      // 同上：命令是全局入口，卡模式实例不重复注册
+      const registerCommand = (c) => {
+        if (commandState === true) return // 幂等
+        const cmdSvc = c && typeof c.get === 'function' ? c.get('commands') : service(c, 'commands')
+        if (cmdSvc && typeof cmdSvc.register === 'function') {
+        const renderList = () => {
+          const st = lib.stats()
+          const rows = lib.list().map((c) => {
+            const brief = (() => {
+              try {
+                return lib.brief(c.id).chars
+              } catch {
+                return 0
+              }
+            })()
+            return `${c.sessionId ? '●' : '○'} ${c.name}（${brief} 字）${c.sessionId ? ' · 已绑定' : ' · 可选' }`
+          })
+          return `人物卡 ${st.total} 张：可用 ${st.free} / 已绑定 ${st.bound}\n${rows.join('\n')}\n\n新建：/card new {"name":"...","one_line":"..."}`
+        }
+        try {
+          const disposeCmd = cmdSvc.register({
+            name: 'card',
+            description: '查看人物卡列表，或从 JSON 新建一张（一张卡只能绑一个聊天窗口）',
+            input: { hint: '[list | new <json>]' },
+            handler: (invocation) => {
+              try {
+                const raw = String(
+                  invocation?.args ?? invocation?.input ?? invocation?.text ?? invocation?.raw ?? '',
+                ).trim()
+                if (raw === '' || raw === 'list') return { kind: 'success', text: renderList() }
+                if (raw.startsWith('new')) {
+                  const json = raw.slice(3).trim()
+                  if (!json) return { kind: 'error', text: '用法：/card new {"name":"阿岚","one_line":"话不多"}' }
+                  let spec
+                  try {
+                    spec = JSON.parse(json)
+                  } catch (error) {
+                    return { kind: 'error', text: `JSON 解析失败：${error.message}` }
+                  }
+                  const markdown = buildCardMarkdown(spec)
+                  const made = lib.create({ markdown })
+                  presetSync()
+                  const brief = lib.brief(made.id, { maxChars: 1400 })
+                  return {
+                    kind: 'success',
+                    text: `已新建「${made.name}」（${brief.chars} 字）。它现在出现在模式列表里，新开一个窗口即可领走。`,
+                  }
+                }
+                return { kind: 'error', text: '用法：/card 或 /card list 或 /card new {json}' }
+              } catch (error) {
+                return { kind: 'error', text: `人物卡操作失败：${error.message}` }
+              }
+            },
+          })
+          if (typeof disposeCmd === 'function') disposers.push(disposeCmd)
+          commandState = true
+        } catch (error) {
+          commandState = `error:${error.message}`
+        }
+      }
+      }
+      // 同 connection：先同步试，再 inject 兜底（幂等）
+      if (!presetCardId) {
+        registerCommand(ctx)
+        if (commandState !== true && typeof ctx.inject === 'function') {
+          const disposeCommand = ctx.inject(['commands'], (c) => registerCommand(c))
+          if (typeof disposeCommand === 'function') disposers.push(disposeCommand)
+        }
+      }
+
+      const mindFor = (card) => {
+        const cached = cardMinds.get(card.id)
+        if (cached) return cached
+        const m = createMind({
+          dataDir: lib.dataDirOf(card.id),
+          keystore: config.keystore,
+          tz: config.tz,
+          coreId: config.coreId,
+        })
+        cardMinds.set(card.id, m)
+        return m
+      }
+
+      const onCreated = (payload) => {
+        try {
+          const agent = payload?.agent ?? payload
+          const sessionId = agent?.id ?? agent?.session?.id ?? null
+          if (!sessionId) return
+          // 同一会话重复触发时不要重复注册（否则工具会重名）
+          if (bound.has(sessionId)) return
+          // 领卡规则（2026-11-18 用户定）：**只有选中的模式才领卡**。
+          // - 预设实例（config.cards.cardId 有值）→ 认这张卡；
+          // - host 级实例没有 cardId，默认**不领**（否则模式会被自动占用，选不出人）；
+          // - 需要旧的自动分配时显式开 cards.autoClaim。
+          if (!presetCardId && config.cards?.autoClaim !== true) return
+          const card = lib.claim(sessionId, { cardId: presetCardId })
+          if (!card) {
+            mounted.cards.skipped += 1
+            return // B 方案：没有卡 → 这个会话没有记忆/人格
+          }
+          // 卡被领走 → 从模式列表撤掉（HMR 会重载，不用重启）
+          const claimSync = presetSync()
+          const agentCtx = agent?.ctx ?? ctx
+          const cardMind = mindFor(card)
+          const local = []
+
+          const tSvc = service(agentCtx, 'tools')
+          if (tSvc && typeof tSvc.register === 'function') {
+            // 卡模式下额外带 2 个卡工具（create / list）
+            const agentSpecs = toolSpecs({ mind, config, cards: lib, onCardsChanged: presetSync })
+            for (const spec of agentSpecs) local.push(tSvc.register(defineTool(spec)))
+          }
+
+          const sSvc = service(agentCtx, 'systemPrompt')
+          if (sSvc && typeof sSvc.section === 'function') {
+            const orderOf = (n, fallback) => {
+              const v = typeof sSvc.getSectionOrder === 'function' ? sSvc.getSectionOrder(n) : undefined
+              return Number.isFinite(v) ? v : fallback
+            }
+            const brief = lib.brief(card.id, { maxChars: config.cards?.briefMaxChars ?? 1400 })
+            const identity = { name: card.name, form: config.cards?.form ?? '你' }
+            local.push(
+              sSvc.section({
+                name: SECTIONS.prefix,
+                order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
+                text: personaPrefix(cardMind, identity) + '\n' + brief.text,
+              }),
+            )
+          }
+
+          bound.set(sessionId, { card, disposers: local })
+          mounted.cards.bound += 1
+        } catch (error) {
+          mounted.cards.error = error.message
+        }
+      }
+
+      if (typeof ctx?.on === 'function') ctx.on('agent/created', onCreated, { global: true })
+
+      disposers.push(() => {
+        for (const entry of bound.values()) {
+          for (const d of entry.disposers) {
+            try {
+              if (typeof d === 'function') {
+                // 宿主的 connection.fetch.register 返回的是 `() => Promise<void>`；
+                // 直接调用不 catch 会产生未处理拒绝（卸载时崩日志）
+                const maybe = d()
+                if (maybe && typeof maybe.catch === 'function') maybe.catch(() => {})
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+        bound.clear()
+        for (const m of cardMinds.values()) {
+          try {
+            m.close()
+          } catch {
+            /* ignore */
+          }
+        }
+        cardMinds.clear()
+      })
+
+      mounted.cards = { enabled: true, root: libRoot, seeded: seeded.added, ...lib.stats(), bound: 0, skipped: 0, presetCardId: config.cards?.cardId ?? null, presetSync: initialSync, command: commandState, routes: routedCount, swept, policy: policyRecord }
+    } catch (error) {
+      mounted.cards = { enabled: false, error: error.message }
+    }
+  }
+
+  // 单一记忆模式（旧行为）：只有显式关掉卡模式时才注册到 Host 级
+  if (!cardsEnabled) {
+    if (toolsSvc && typeof toolsSvc.register === 'function') {
+      for (const spec of specs) {
+        toolsSvc.register(defineTool(spec))
+        mounted.tools += 1
+      }
+    }
+  }
+
+  // 2) 提示词段落：稳定前缀 + 动态尾部（仅单一记忆模式；卡模式在 agent 作用域里注册）
+  const sp = service(ctx, 'systemPrompt')
+  if (!cardsEnabled && sp && typeof sp.section === 'function' && typeof sp.getSectionOrder === 'function') {
+    mounted.promptService = true
+    const orderOf = (n, fallback) => {
+      const v = sp.getSectionOrder(n)
+      return Number.isFinite(v) ? v : fallback
+    }
+    const disposePrefix = sp.section({
+      name: SECTIONS.prefix,
+      order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
+      text: personaPrefix(mind, config.identity),
+    })
+    if (typeof disposePrefix === 'function') disposers.push(disposePrefix)
+    mounted.sections += 1
+
+    // 尾部初始为空；每轮由调用方通过 refreshTail() 替换（同一段名重新注册即替换）
+    let tailDispose = sp.section({
+      name: SECTIONS.tail,
+      order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 10200),
+      text: '',
+    })
+    if (typeof tailDispose === 'function') disposers.push(() => tailDispose?.())
+    mounted.sections += 1
+
+    /** 每轮刷新尾部（先撤销旧段再注册新段，避免同层重复） */
+    mind.refreshTail = (input = {}) => {
+      try {
+        if (typeof tailDispose === 'function') tailDispose()
+      } catch {
+        /* ignore */
+      }
+      tailDispose = sp.section({
+        name: SECTIONS.tail,
+        order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 10200),
+        text: tailContext(mind, input),
+      })
+    }
+  }
+
+  // 3) 生命周期
+  // 实测（2026-11-18）两条 cordis 约束：
+  //   a) ctx.effect 只接受生成器/执行器形式，`ctx.effect(() => () => f)` 会抛 Invalid effect；
+  //   b) **apply 的返回值会被当作 effect 校验**（safeCollect）：普通对象既非函数也非迭代器 → Invalid effect。
+  // 因此：close 做成幂等；注册到 ctx.on('dispose')；并**返回一个函数**（合法 disposer），
+  // 需要观测的字段挂在函数上，自测仍可读 applied.mind / applied.mounted。
+  let closed = false
+  const dispose = () => {
+    if (closed) return
+    closed = true
+    try {
+      mind.close()
+    } catch {
+      /* 幂等：重复关闭不抛 */
+    }
+  }
+  try {
+    if (typeof ctx?.on === 'function') {
+      ctx.on('dispose', dispose)
+      mounted.dispose = true
+    } else if (typeof ctx?.effect === 'function') {
+      ctx.effect(function* disposeMind() {
+        yield dispose
+      })
+      mounted.dispose = true
+    }
+  } catch {
+    mounted.dispose = false
+  }
+
+  try {
+    if (typeof ctx?.set === 'function') ctx.set('mind', mind)
+  } catch {
+    /* 只读 ctx 上不挂 */
+  }
+
+  // 挂载摘要写日志（便于运维确认插件真的起来了；无 logger 时静默）
+  try {
+    service(ctx, 'logger')?.info?.(
+      'mind: mounted tools=%d sections=%d l2=%s presence=%s',
+      mounted.tools,
+      mounted.sections,
+      mounted.l2 ? (mounted.l2.error ? 'error' : 'on') : 'off',
+      mounted.presence ? (mounted.presence.running ? 'running' : mounted.presence.error ?? 'off') : 'off',
+    )
+  } catch {
+    /* 无 logger 不影响挂载 */
+  }
+
+  // 挂载戳：给运维一个可验证的「她什么时候被挂上来」的证据（best-effort，失败不阻断挂载）
+  try {
+    const stamp = {
+      at: new Date().toISOString(),
+      pid: process.pid,
+      tools: mounted.tools,
+      sections: mounted.sections,
+      defineTool: mounted.defineTool,
+      l2: mounted.l2 ? (mounted.l2.error ? 'error' : 'on') : 'off',
+      presence: mounted.presence ? (mounted.presence.running ? 'running' : mounted.presence.error ?? 'off') : 'off',
+    }
+    fs.writeFileSync(path.join(mind.dataDir, 'mount.json'), JSON.stringify(stamp, null, 2) + '\n')
+  } catch {
+    /* 只读文件系统等情况下忽略 */
+  }
+
+  // 返回值必须是**函数**（合法 disposer）；观测字段挂在函数上（cordis 只校验返回值形态）。
+  // 注意：函数的 `name` 是只读属性，不能 Object.assign，故用 `pluginName`。
+  return Object.assign(dispose, { pluginName: name, mind, mounted, methods: METHODS, budget: BUDGET })
+}
+
+export default { name, inject, apply, toolSpecs, personaPrefix, tailContext, SECTIONS }
+
+export { createMind }

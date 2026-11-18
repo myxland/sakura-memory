@@ -1,0 +1,1373 @@
+/**
+ * 客户端入口（浏览器侧）：左侧「人物卡管理」面板。
+ *
+ * 机制（2026-11-18 从 `dsh-context` 的实现摸出，比自造通道稳）：
+ * - 页面注册到 keyed 的 `main`（key = 面板 id），入口图标注册到 `sidebar.panellist`；
+ * - 数据走同源 HTTP：Host 侧 `connection.fetch.register(...)` 注册 `/api/dsh-mind/cards|params`。
+ *
+ * 约束（宿主文档）：不写 document.body、不加全局副作用、样式只走宿主主题变量。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-mind',
+  factory(require) {
+    const React = require('react')
+    // 浮层必须 portal 到 document.body：dock 在输入区里，fixed 会被 transform 祖先当参照系（导致偏移）
+    let ReactDOM = null
+    try {
+      ReactDOM = require('react-dom')
+    } catch {
+      ReactDOM = null
+    }
+    const portal = (node) => (ReactDOM && typeof document !== 'undefined' && document.body ? ReactDOM.createPortal(node, document.body) : node)
+    const h = React.createElement
+
+    const C = {
+      text: 'var(--dsw-alias-text-primary, #1f2328)',
+      dim: 'var(--dsw-alias-text-secondary, #57606a)',
+      faint: 'var(--dsw-alias-text-tertiary, #8c959f)',
+      bg: 'var(--dsw-alias-bg-primary, #fff)',
+      bg2: 'var(--dsw-alias-bg-secondary, rgba(127,127,127,.07))',
+      bg3: 'var(--dsw-alias-bg-tertiary, rgba(127,127,127,.12))',
+      border: 'var(--dsw-alias-border-subtle, rgba(127,127,127,.26))',
+      accent: 'var(--dsw-alias-accent, #2f6feb)',
+      danger: '#cf222e',
+    }
+
+    async function call(path, body) {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(body ?? {}),
+      })
+      // 路由没注册时宿主会回纯文本（如 "not found"）；直接 res.json() 只会抛出
+      // "Unexpected token 'o'"，对用户毫无信息量。这里把状态码与正文带出来。
+      const ct = String(res.headers.get('content-type') ?? '').toLowerCase()
+      if (!ct.includes('json')) {
+        const text = (await res.text().catch(() => '')).slice(0, 120)
+        throw new Error(
+          `接口 ${path} 返回 ${res.status} ${text.trim() || '(空正文)'}｜多半是 Host 侧路由未注册（插件未加载或 connection 服务未就绪）`,
+        )
+      }
+      return res.json()
+    }
+
+    // ── 基础样式 ────────────────────────────────────────────
+    const S = {
+      page: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: C.text, background: C.bg },
+      header: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '10px 14px',
+        borderBottom: `1px solid ${C.border}`,
+      },
+      title: { fontSize: 13, fontWeight: 600, letterSpacing: '.02em' },
+      tabs: { display: 'flex', gap: 2, marginLeft: 8, background: C.bg2, padding: 2, borderRadius: 8 },
+      tab: (active) => ({
+        fontSize: 12,
+        padding: '3px 10px',
+        borderRadius: 6,
+        border: 'none',
+        cursor: 'pointer',
+        background: active ? C.bg : 'transparent',
+        color: active ? C.text : C.dim,
+        boxShadow: active ? '0 1px 2px rgba(0,0,0,.08)' : 'none',
+      }),
+      ghost: {
+        fontSize: 12,
+        padding: '4px 10px',
+        borderRadius: 6,
+        border: `1px solid ${C.border}`,
+        background: 'transparent',
+        color: C.text,
+        cursor: 'pointer',
+      },
+      primary: {
+        fontSize: 12,
+        padding: '5px 12px',
+        borderRadius: 6,
+        border: `1px solid ${C.accent}`,
+        background: C.accent,
+        color: '#fff',
+        cursor: 'pointer',
+      },
+      dangerBtn: {
+        fontSize: 11,
+        padding: '2px 8px',
+        borderRadius: 6,
+        border: `1px solid ${C.border}`,
+        background: 'transparent',
+        color: C.danger,
+        cursor: 'pointer',
+      },
+      linkBtn: {
+        fontSize: 11,
+        padding: '2px 8px',
+        borderRadius: 6,
+        border: `1px solid ${C.border}`,
+        background: 'transparent',
+        color: C.text,
+        cursor: 'pointer',
+      },
+      body: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' },
+      card: {
+        border: `1px solid ${C.border}`,
+        borderRadius: 10,
+        padding: '10px 12px',
+        marginBottom: 8,
+        background: C.bg,
+      },
+      row: { display: 'flex', alignItems: 'center', gap: 8 },
+      badge: (bound) => ({
+        fontSize: 10,
+        padding: '1px 6px',
+        borderRadius: 999,
+        background: bound ? C.bg3 : 'transparent',
+        border: `1px solid ${bound ? C.border : 'transparent'}`,
+        color: bound ? C.text : C.faint,
+      }),
+      grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
+      grid3: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
+      field: { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 },
+      label: { fontSize: 11, color: C.dim, letterSpacing: '.02em' },
+      input: {
+        fontSize: 12,
+        padding: '5px 8px',
+        borderRadius: 7,
+        border: `1px solid ${C.border}`,
+        background: C.bg,
+        color: C.text,
+        fontFamily: 'inherit',
+        width: '100%',
+        boxSizing: 'border-box',
+      },
+      hint: { fontSize: 11, color: C.faint, lineHeight: 1.6 },
+      error: { fontSize: 12, color: C.danger, marginBottom: 8 },
+      kv: { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0', fontSize: 12 },
+    }
+
+    /**
+     * 说明浮层。
+     *
+     * 用 `position: fixed` + 视口夹取，而不是 absolute：
+     * 面板贴着窗口左边、且滚动容器会裁掉溢出内容，之前从图标左向展开就被挡住了。
+     * 另外同时提供原生 `title`，即使自定义层被环境限制也能看到文字。
+     */
+    const TIP_WIDTH = 240
+    function Info({ text }) {
+      const [pos, setPos] = React.useState(null)
+      const ref = React.useRef(null)
+      const open = pos !== null
+      const place = () => {
+        const el = ref.current
+        if (!el || typeof el.getBoundingClientRect !== 'function' || typeof window === 'undefined') {
+          setPos({ top: 0, left: 0 })
+          return
+        }
+        const r = el.getBoundingClientRect()
+        const vw = window.innerWidth || 1024
+        const vh = window.innerHeight || 768
+        const left = Math.max(8, Math.min(r.left, vw - TIP_WIDTH - 12))
+        let top = r.bottom + 6
+        if (top + 150 > vh) top = Math.max(8, r.top - 6 - 140) // 下方放不下就翻到上方
+        setPos({ top, left })
+      }
+      return h(
+        'span',
+        { style: { display: 'inline-flex' } },
+        h(
+          'span',
+          {
+            ref,
+            role: 'button',
+            tabIndex: 0,
+            'aria-label': '说明',
+            title: text,
+            onMouseEnter: place,
+            onFocus: place,
+            onClick: (ev) => {
+              ev.stopPropagation()
+              if (open) setPos(null)
+              else place()
+            },
+            onMouseLeave: () => setPos(null),
+            onBlur: () => setPos(null),
+            style: {
+              width: 14,
+              height: 14,
+              lineHeight: '14px',
+              textAlign: 'center',
+              borderRadius: '50%',
+              border: '1px solid ' + C.border,
+              color: C.faint,
+              fontSize: 10,
+              cursor: 'help',
+              userSelect: 'none',
+            },
+          },
+          'i',
+        ),
+        open
+          ? portal(h(
+              'span',
+              {
+                role: 'tooltip',
+                style: {
+                  position: 'fixed',
+                  top: pos.top,
+                  left: pos.left,
+                  width: TIP_WIDTH,
+                  maxHeight: 240,
+                  overflowY: 'auto',
+                  zIndex: 10000,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px solid ' + C.border,
+                  background: C.bg,
+                  boxShadow: '0 6px 20px rgba(0,0,0,.14)',
+                  fontSize: 11,
+                  lineHeight: 1.65,
+                  color: C.text,
+                  fontWeight: 400,
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                },
+              },
+              text,
+            ))
+          : null,
+      )
+    }
+
+    const TRAITS = ['warmth', 'rationality', 'initiative', 'humor', 'patience', 'verbosity']
+    const EMPTY_FORM = {
+      id: null,
+      name: '',
+      one_line: '',
+      address: '你',
+      warmth: 50,
+      rationality: 50,
+      initiative: 50,
+      humor: 50,
+      patience: 50,
+      verbosity: 50,
+      rules: '',
+      banned: '',
+    }
+
+    /** 左侧面板：人物卡管理 + 参数 */
+    function MindPanel() {
+      const [tab, setTab] = React.useState('cards')
+      const [cards, setCards] = React.useState([])
+      const [stats, setStats] = React.useState(null)
+      const [cardStats, setCardStats] = React.useState({})
+      const [pending, setPending] = React.useState({})
+      const [listNote, setListNote] = React.useState(null)
+      const [params, setParams] = React.useState(null)
+      const [status, setStatus] = React.useState(null)
+      // 导入页状态
+      const [impMode, setImpMode] = React.useState('A')
+      const [impText, setImpText] = React.useState('')
+      const [impAck, setImpAck] = React.useState(false)
+      const [impLocalFallback, setImpLocalFallback] = React.useState(false)
+      const [impCardId, setImpCardId] = React.useState('')
+      const [impResult, setImpResult] = React.useState(null)
+      const [impError, setImpError] = React.useState(null)
+      const [impBusy, setImpBusy] = React.useState(false)
+      // 首启页状态
+      const [obName, setObName] = React.useState('')
+      const [obAddr, setObAddr] = React.useState('')
+      const [obResult, setObResult] = React.useState(null)
+      const [obError, setObError] = React.useState(null)
+      const [obBusy, setObBusy] = React.useState(false)
+      // 查记忆页状态
+      const [rqQuery, setRqQuery] = React.useState('')
+      const [rqResult, setRqResult] = React.useState(null)
+      const [rqError, setRqError] = React.useState(null)
+      const [rqBusy, setRqBusy] = React.useState(false)
+      const [rqCardId, setRqCardId] = React.useState('')
+      // 「对她说一句」回执
+      const [rtText, setRtText] = React.useState('')
+      const [rtReceipt, setRtReceipt] = React.useState(null)
+      const [rtError, setRtError] = React.useState(null)
+      const [rtBusy, setRtBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const [notice, setNotice] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
+      const [confirmId, setConfirmId] = React.useState(null)
+
+      const loadCards = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'list' })
+          if (!r.ok) throw new Error(r.error ?? 'unknown')
+          setCards(r.cards ?? [])
+          setStats(r.stats ?? null)
+          setCardStats(r.cardStats ?? {})
+          setPending(r.pending ?? {})
+          setError(null)
+        } catch (e) {
+          setError(String(e.message ?? e))
+        }
+      }, [])
+
+      const loadParams = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/params', {})
+          if (!r.ok) throw new Error(r.error ?? 'unknown')
+          setParams(r)
+          setError(null)
+        } catch (e) {
+          setError(String(e.message ?? e))
+        }
+      }, [])
+
+      React.useEffect(() => {
+        loadCards()
+      }, [loadCards])
+      const loadStatus = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/status', {})
+          if (!r.ok) throw new Error(r.error ?? 'unknown')
+          setStatus(r)
+          setError(null)
+        } catch (e) {
+          setError(String(e.message ?? e))
+        }
+      }, [])
+      React.useEffect(() => {
+        if (tab === 'params' && params === null) loadParams()
+      }, [tab, params, loadParams])
+      React.useEffect(() => {
+        if (tab === 'status' && status === null) loadStatus()
+      }, [tab, status, loadStatus])
+
+      const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
+
+      const openCreate = () => {
+        setNotice(null)
+        setForm({ ...EMPTY_FORM })
+      }
+
+      const openEdit = async (card) => {
+        setNotice(null)
+        setBusy(true)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'get', id: card.id })
+          if (!r.ok) throw new Error(r.error ?? '读取失败')
+          const c = r.card
+          setForm({
+            id: c.id,
+            name: c.name ?? '',
+            one_line: c.oneLine ?? '',
+            address: c.voice?.address ?? '你',
+            warmth: c.traits?.warmth ?? 50,
+            rationality: c.traits?.rationality ?? 50,
+            initiative: c.traits?.initiative ?? 50,
+            humor: c.traits?.humor ?? 50,
+            patience: c.traits?.patience ?? 50,
+            verbosity: c.traits?.verbosity ?? 50,
+            rules: (c.rules ?? []).join('\n'),
+
+            banned: (c.voice?.banned ?? []).join(' '),
+          })
+        } catch (e) {
+          setError(String(e.message ?? e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const submit = async () => {
+        setBusy(true)
+        setNotice(null)
+        try {
+          const spec = {
+            name: String(form.name ?? '').trim(),
+            one_line: String(form.one_line ?? '').trim(),
+            form: form.address,
+            traits: Object.fromEntries(TRAITS.map((k) => [k, Number(form[k])])),
+            rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
+            voice: { banned: String(form.banned ?? '').split(/[\s,，、]+/).filter(Boolean) },
+          }
+          if (!spec.name) throw new Error('名字不能为空')
+          const op = form.id ? 'update' : 'create'
+          const r = await call('api/dsh-mind/cards', { op, id: form.id ?? undefined, spec })
+          if (!r.ok) throw new Error(r.error ?? '保存失败')
+          setNotice(`${op === 'create' ? '已新建' : '已保存'}「${r.name}」（${r.chars} 字）`)
+          setForm(null)
+          await loadCards()
+        } catch (e) {
+          setNotice(`失败：${e.message ?? e}`)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const doDelete = async (card) => {
+        setBusy(true)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'delete', id: card.id })
+          if (!r.ok) throw new Error(r.error ?? '删除失败')
+          setNotice(`已删除「${card.name}」`)
+          setConfirmId(null)
+          await loadCards()
+        } catch (e) {
+          setNotice(`失败：${e.message ?? e}`)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const doRelease = async (card) => {
+        setBusy(true)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'release', id: card.id })
+          if (!r.ok) throw new Error(r.error ?? '解绑失败')
+          setNotice(`已解绑「${card.name}」：这个窗口不会再自动领回`)
+          await loadCards()
+        } catch (e) {
+          setNotice(`失败：${e.message ?? e}`)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const doAttach = async (card) => {
+        setBusy(true)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'attach', id: card.id })
+          if (!r.ok) throw new Error(r.error ?? '解除失败')
+          setNotice(`已允许重新领回「${card.name}」：下次在这个窗口开工时会再绑上`)
+          await loadCards()
+        } catch (e) {
+          setNotice(`失败：${e.message ?? e}`)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const kv = (k, v, tip) =>
+        h(
+          'div',
+          { style: S.kv },
+          h(
+            'span',
+            { style: { color: C.dim, display: 'inline-flex', alignItems: 'center', gap: 6 } },
+            k,
+            tip ? h(Info, { text: tip }) : null,
+          ),
+          h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, String(v)),
+        )
+
+      // ── 表单 ────────────────────────────────────────────
+      const formView = () =>
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: { ...S.row, marginBottom: 12 } },
+            h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : '新建人物卡'),
+            h('div', { style: { flex: 1 } }),
+            h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, '取消'),
+            h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : '保存'),
+          ),
+          h(
+            'div',
+            { style: S.grid2 },
+            h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: form.name, onChange: set('name'), placeholder: '小澄' })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: form.address, onChange: set('address'), placeholder: '你' })),
+          ),
+          h(
+            'div',
+            { style: S.field },
+            h(
+              'span',
+              { style: S.label },
+              '一句话性格',
+              h(Info, { text: '她最核心的那一点。会直接进系统提示词的【性格】段。' }),
+            ),
+            h('input', { style: S.input, value: form.one_line, onChange: set('one_line'), placeholder: '话少，句短，只说自己确定的事。' }),
+          ),
+          h(
+            'div',
+            { style: { ...S.label, marginBottom: 6 } },
+            '六维（0–100）',
+            h(Info, { text: '温度=对人多热；理性=讲不讲事实；主动=起不起话题；幽默=爱不爱逗；耐心=忍不忍得住；话量=说多少。' }),
+          ),
+          h(
+            'div',
+            { style: { ...S.grid3, marginBottom: 10 } },
+            ...TRAITS.map((k) =>
+              h(
+                'div',
+                { key: k, style: { display: 'flex', flexDirection: 'column', gap: 3 } },
+                h('span', { style: { ...S.label, fontSize: 10 } }, k),
+                h('input', { style: { ...S.input, textAlign: 'center' }, type: 'number', min: 0, max: 100, value: form[k], onChange: set(k) }),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { style: S.field },
+            h('span', { style: S.label }, '行为规则（一行一条）', h(Info, { text: '她"怎么做"的具体规矩。写"想要什么/不要什么"，比堆一串禁令更像活人。' })),
+            h('textarea', { style: { ...S.input, minHeight: 72, resize: 'vertical' }, value: form.rules, onChange: set('rules') }),
+          ),
+          h(
+            'div',
+            { style: S.field },
+            h('span', { style: S.label }, '禁用词（空格或逗号分隔）', h(Info, { text: '她绝不会说出口的词。会进提示词的【不说】段。' })),
+            h('input', { style: S.input, value: form.banned, onChange: set('banned'), placeholder: '嘛 啦 呀' }),
+          ),
+          notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 4 } }, notice) : null,
+        )
+
+      const agoOf = (iso) => {
+        if (!iso) return '—'
+        const ms = Date.now() - Date.parse(iso)
+        if (!Number.isFinite(ms) || ms < 0) return '—'
+        if (ms < 60_000) return '刚刚'
+        if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} 分钟前`
+        if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} 小时前`
+        return `${Math.floor(ms / 86_400_000)} 天前`
+      }
+
+      const doPurge = async () => {
+        if (busy) return
+        setBusy(true)
+        setListNote(null)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'purge' })
+          if (!r.ok) throw new Error(r.error ?? 'unknown')
+          setListNote(`已清理 ${r.removed} 张${(r.failed ?? []).length ? `，${r.failed.length} 张失败` : ''}`)
+          await loadCards()
+        } catch (e) {
+          setError(String(e.message ?? e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const doCancelDelete = async (card) => {
+        if (busy) return
+        setBusy(true)
+        setListNote(null)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'cancel', id: card.id })
+          if (!r.ok) throw new Error(r.error ?? 'unknown')
+          setListNote('已取消删除标记')
+          await loadCards()
+        } catch (e) {
+          setError(String(e.message ?? e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      // ── 列表 ────────────────────────────────────────────
+      const listView = () =>
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: { ...S.row, marginBottom: 10 } },
+            h('div', { style: { fontSize: 12, color: C.dim } }, stats ? `共 ${stats.total} 张 · 可用 ${stats.free} · 已绑定 ${stats.bound}` : '载入中…'),
+            h('div', { style: { flex: 1 } }),
+            h('button', { style: S.primary, onClick: openCreate, disabled: busy }, '新建'),
+          ),
+          Object.keys(pending).length > 0
+            ? h(
+                'div',
+                { style: { ...S.card, marginTop: 8, background: C.bg2 } },
+                h(
+                  'div',
+                  { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } },
+                  `待删除：${Object.keys(pending).length} 张`,
+                  h(Info, { text: '删除时目录可能被占用（Windows EBUSY），所以先标记；这里可以立即清理，或取消标记。' }),
+                ),
+                h(
+                  'div',
+                  { style: S.row },
+                  h('button', { style: S.dangerBtn, onClick: doPurge, disabled: busy }, '立即清理'),
+                  listNote ? h('span', { style: { fontSize: 11, color: C.dim } }, listNote) : null,
+                ),
+              )
+            : null,
+          cards.length === 0
+            ? h('div', { style: S.hint }, '还没有人物卡。点「新建」创建第一张。')
+            : cards.map((c) =>
+                h(
+                  'div',
+                  { key: c.id, style: S.card },
+                  h(
+                    'div',
+                    { style: S.row },
+                    h('span', { style: { fontSize: 12, fontWeight: 600 } }, c.name),
+                    h('span', { style: S.badge(c.bound) }, c.bound ? '已绑定' : '可选'),
+                    c.bound && c.boundAt
+                      ? h(
+                          'span',
+                          { style: { fontSize: 10, color: C.faint } },
+                          (() => {
+                            const d = new Date(c.boundAt)
+                            return isNaN(d.getTime())
+                              ? ''
+                              : `绑定于 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                          })(),
+                        )
+                      : null,
+                    h('span', { style: { fontSize: 11, color: C.faint } }, `${c.chars} 字`),
+                    (() => {
+                      const st = cardStats[c.id]
+                      if (!st) return null
+                      const n = st.memoryCount < 0 ? '读不到' : `${st.memoryCount} 条`
+                      return h(
+                        'span',
+                        { style: { fontSize: 11, color: C.faint } },
+                        `记忆 ${n} · 最后活动 ${agoOf(st.lastActivityAt)}`,
+                      )
+                    })(),
+                    pending[c.id]
+                      ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, '待删')
+                      : null,
+                    h('div', { style: { flex: 1 } }),
+                    h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, '编辑'),
+                    c.bound
+                      ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, '解绑')
+                      : null,
+                    pending[c.id]
+                      ? h('button', { style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, '取消删除')
+                      : null,
+                    confirmId === c.id
+                      ? h('button', { style: S.dangerBtn, onClick: () => doDelete(c), disabled: busy }, '确认删除')
+                      : h(
+                          'button',
+                          {
+                            style: S.linkBtn,
+                            onClick: () => setConfirmId(c.id),
+                            disabled: busy || c.bound,
+                            title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
+                          },
+                          '删除',
+                        ),
+                  ),
+                  c.bound
+                    ? h('div', { style: { ...S.hint, marginTop: 4 } }, '已绑定到某个会话；删不了，只能先解绑。')
+                    : c.detachedSession
+                      ? h(
+                          'div',
+                          { style: { ...S.hint, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 } },
+                          '已解绑：这个窗口不会再自动领回它。',
+                          h(
+                            'button',
+                            { style: S.linkBtn, onClick: () => doAttach(c), disabled: busy },
+                            '允许重新领回',
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+          notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 8 } }, notice) : null,
+          h(
+            'div',
+            { style: { ...S.hint, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
+            '一张卡只能绑一个聊天窗口；被领走后会从 DSH 的模式列表里消失。',
+          ),
+        )
+
+      // ── 查记忆（§9.2 落选原因可见）──────────────────────
+      const submitRecall = async () => {
+        setRqBusy(true)
+        setRqResult(null)
+        setRqError(null)
+        try {
+          const q = rqQuery.trim()
+          if (!q) throw new Error('请输入查询内容')
+          const r = await call('api/dsh-mind/recall', { query: q, cardId: rqCardId || undefined })
+          if (!r.ok) throw new Error(r.error?.message ?? r.error?.reason_code ?? '查询失败')
+          setRqResult(r)
+        } catch (e) {
+          setRqError(String(e.message ?? e))
+        } finally {
+          setRqBusy(false)
+        }
+      }
+
+      const recallView = () =>
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: S.field },
+            h(
+              'span',
+              { style: S.label },
+              '查一句，看她会想起什么',
+              h(Info, {
+                text: '这是只读的：不会记进访问日志，也不影响她自己的召回。落选条目会给出人话原因（§9.2）。',
+              }),
+            ),
+            h('input', {
+              style: S.input,
+              value: rqQuery,
+              placeholder: '例如：樱花 绕远路',
+              onChange: (e) => setRqQuery(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter') submitRecall()
+              },
+            }),
+          ),
+          h(
+            'div',
+            { style: { ...S.field, marginTop: 8 } },
+            h('span', { style: S.label }, '查哪张卡'),
+            h(
+              'select',
+              { style: S.input, value: rqCardId, onChange: (e) => setRqCardId(e.target.value) },
+              h('option', { value: '' }, '默认记忆'),
+              ...cards.map((c) => h('option', { key: c.id, value: c.id }, `人物卡：${c.name}`)),
+            ),
+          ),
+          h('button', { style: { ...S.primary, opacity: rqBusy ? 0.6 : 1 }, disabled: rqBusy, onClick: submitRecall }, rqBusy ? '查询中…' : '查询'),
+          rqError ? h('div', { style: { ...S.error, marginTop: 10 } }, rqError) : null,
+          rqResult
+            ? h(
+                'div',
+                { style: { marginTop: 12 } },
+                h(
+                  'div',
+                  { style: { ...S.card, background: C.bg2 } },
+                  kv('查询范围', rqResult.card ? `人物卡：${rqResult.card.name}` : '默认记忆'),
+                  kv('门槛', rqResult.summary?.threshold ?? '—'),
+                  kv('候选 / 合格', `${rqResult.summary?.candidates ?? 0} / ${rqResult.summary?.eligible ?? 0}`),
+                  kv('名额', rqResult.summary?.quota ?? 0),
+                  kv('最高 C', rqResult.summary?.maxC ?? 0),
+                  kv('意图门', rqResult.summary?.gated ?? '—', 'chitchat 表示这句被判成闲聊，不检索。'),
+                ),
+                h(
+                  'div',
+                  { style: { ...S.card, marginTop: 8 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, `命中 ${(rqResult.hits ?? []).length} 条`),
+                  (rqResult.hits ?? []).length === 0
+                    ? h('div', { style: { fontSize: 11, color: C.faint } }, '没有命中。')
+                    : (rqResult.hits ?? []).map((h2, i) =>
+                        h(
+                          'div',
+                          { key: i, style: { padding: '4px 0', borderBottom: `1px dashed ${C.border}` } },
+                          h('div', { style: { fontSize: 12 } }, h2.gist ?? h2.id, h2.weak ? h('span', { style: { color: C.faint, marginLeft: 6 } }, '（不太确定）') : null),
+                          h(
+                            'div',
+                            { style: { fontSize: 10, color: C.faint } },
+                            `P=${h2.P} C=${h2.C} A=${h2.A} I=${h2.I}`,
+                            h2.fade?.tier
+                              ? h(
+                                  'span',
+                                  { style: { marginLeft: 6 } },
+                                  h2.fade.tier === 'detail'
+                                    ? '细节'
+                                    : h2.fade.tier === 'gist'
+                                      ? '只剩摘要'
+                                      : '细节模糊了',
+                                )
+                              : null,
+                          ),
+                        ),
+                      ),
+                ),
+                h(
+                  'div',
+                  { style: { ...S.card, marginTop: 8 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, `落选 ${(rqResult.rejects ?? []).length} 条`),
+                  (rqResult.rejects ?? []).length === 0
+                    ? h('div', { style: { fontSize: 11, color: C.faint } }, '没有落选的候选。')
+                    : (rqResult.rejects ?? []).map((x, i) =>
+                        h(
+                          'div',
+                          { key: i, style: { padding: '4px 0', borderBottom: `1px dashed ${C.border}` } },
+                          h('div', { style: { fontSize: 12 } }, x.gist ?? x.id ?? '（无摘要）'),
+                          h('div', { style: { fontSize: 10, color: C.dim } }, `${x.human}（${x.reason}）`),
+                        ),
+                      ),
+                ),
+              )
+            : null,
+        )
+
+      // ── 首启（§8.1）──────────────────────────────────────
+      const submitOnboard = async () => {
+        setObBusy(true)
+        setObResult(null)
+        setObError(null)
+        try {
+          const r = await call('api/dsh-mind/onboard', { name: obName.trim(), address: obAddr.trim() })
+          if (!r.ok) throw new Error(r.error?.message ?? r.error?.reason_code ?? '保存失败')
+          setObResult(r.data)
+        } catch (e) {
+          setObError(String(e.message ?? e))
+        } finally {
+          setObBusy(false)
+        }
+      }
+
+      const submitRemember = async () => {
+        setRtBusy(true)
+        setRtReceipt(null)
+        setRtError(null)
+        try {
+          const r = await call('api/dsh-mind/remember', { text: rtText.trim() })
+          if (!r.ok) throw new Error(r.error?.message ?? r.error?.reason_code ?? '没记住')
+          setRtReceipt(r.receipt)
+          setRtText('')
+        } catch (e) {
+          setRtError(String(e.message ?? e))
+        } finally {
+          setRtBusy(false)
+        }
+      }
+
+      const onboardView = () =>
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
+            h(
+              'div',
+              { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } },
+              '首启三件事',
+              h(Info, {
+                text: '起名与称呼只写用户配置和审计事件，不会冒充她自己的话。导入只写起点材料。三件事都可以之后再改。',
+              }),
+            ),
+            h('div', { style: { fontSize: 11, color: C.faint, lineHeight: 1.7 } }, '1. 给她起个名字　2. 定她怎么称呼你　3. 可选：导入起点材料'),
+          ),
+          h(
+            'div',
+            { style: S.grid2 },
+            h('div', { style: S.field }, h('span', { style: S.label }, '她的名字'), h('input', { style: S.input, value: obName, placeholder: '小澄', onChange: (e) => setObName(e.target.value) })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: obAddr, placeholder: '你', onChange: (e) => setObAddr(e.target.value) })),
+          ),
+          h('button', { style: { ...S.primary, opacity: obBusy ? 0.6 : 1 }, disabled: obBusy, onClick: submitOnboard }, obBusy ? '保存中…' : '保存名字与称呼'),
+          obError ? h('div', { style: { ...S.error, marginTop: 10 } }, obError) : null,
+          obResult
+            ? h(
+                'div',
+                { style: { ...S.card, marginTop: 12 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '已保存'),
+                kv('她的名字', obResult.name ?? '—'),
+                kv('称呼你', obResult.address ?? '—'),
+                kv('时间', String(obResult.setAt ?? '').replace('T', ' ').slice(0, 19)),
+                kv('写入者', obResult.writtenBy ?? 'user', '写的是用户配置，不是她自己的话。'),
+              )
+            : null,
+          h(
+            'div',
+            { style: { ...S.card, marginTop: 12 } },
+            h(
+              'div',
+              { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } },
+              '对她说一句',
+              h(Info, { text: '这是闭环①的终点：写成功才回执，回执里的原话片段来自真实写入结果；写入失败不会出现回执。' }),
+            ),
+            h('input', {
+              style: { ...S.input, marginBottom: 8 },
+              value: rtText,
+              placeholder: '例如：我叫小澄，请多指教',
+              onChange: (e) => setRtText(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter') submitRemember()
+              },
+            }),
+            h('button', { style: { ...S.ghost, opacity: rtBusy ? 0.6 : 1 }, disabled: rtBusy, onClick: submitRemember }, rtBusy ? '写入中…' : '让她记住'),
+            rtError ? h('div', { style: { ...S.error, marginTop: 8 } }, rtError) : null,
+            rtReceipt
+              ? h(
+                  'div',
+                  { style: { ...S.card, marginTop: 8, background: C.bg2 } },
+                  h('div', { style: { fontSize: 13, fontWeight: 600, lineHeight: 1.7 } }, rtReceipt.sentence),
+                  rtReceipt.first ? h('div', { style: { fontSize: 10, color: C.faint, marginTop: 2 } }, '这是她第一次记住东西。') : null,
+                )
+              : null,
+          ),
+          h(
+            'div',
+            { style: { ...S.card, marginTop: 12 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '下一步'),
+            h('div', { style: { ...S.hint, marginBottom: 8 } }, '可选：导入起点材料（交接单或旧聊天记录）。没有起点时才能导入。'),
+            h('button', { style: S.ghost, onClick: () => setTab('import') }, '去导入'),
+          ),
+          h(
+            'div',
+            { style: { ...S.hint, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
+            '第一句回执会在你第一次让她记住东西时出现，形如「我记住了：<原话片段>（<时间>）」。那是可核对的，来自真实写入。',
+          ),
+        )
+
+      // ── 导入（§8）────────────────────────────────────────
+      const IMP_LIMIT = 2000
+      const submitImport = async (preview = false) => {
+        setImpBusy(true)
+        setImpResult(null)
+        setImpError(null)
+        try {
+          const r = await call('api/dsh-mind/import', {
+            mode: impMode,
+            text: impText,
+            preview,
+            localFallback: impLocalFallback,
+            acknowledgeExternal: impAck,
+            cardId: impCardId || undefined,
+          })
+          if (!r.ok) {
+            setImpError(r.error?.message ?? r.error?.reason_code ?? '导入失败')
+            if (r.data) setImpResult(r.data)
+            return
+          }
+          setImpResult(r.data)
+        } catch (e) {
+          setImpError(String(e.message ?? e))
+        } finally {
+          setImpBusy(false)
+        }
+      }
+
+      const importView = () => {
+        const chars = [...impText].length
+        const overflow = impMode === 'A' && chars > IMP_LIMIT
+        const modeBtn = (m, label, tip) =>
+          h(
+            'span',
+            {
+              role: 'button',
+              tabIndex: 0,
+              onClick: () => setImpMode(m),
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '3px 8px',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontSize: 12,
+                border: `1px solid ${impMode === m ? C.border : 'transparent'}`,
+                background: impMode === m ? C.bg : 'transparent',
+                color: impMode === m ? C.text : C.dim,
+              },
+            },
+            h('span', { 'aria-hidden': true }, impMode === m ? '●' : '○'),
+            label,
+            tip ? h(Info, { text: tip }) : null,
+          )
+        return h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: S.field },
+            h('span', { style: S.label }, '导入到'),
+            h(
+              'select',
+              { style: S.input, value: impCardId, onChange: (e) => setImpCardId(e.target.value) },
+              h('option', { value: '' }, '默认记忆'),
+              ...cards.map((c) => h('option', { key: c.id, value: c.id }, `人物卡：${c.name}`)),
+            ),
+          ),
+          h(
+            'div',
+            { style: { ...S.label, marginBottom: 6 } },
+            '模式',
+            h(Info, {
+              text: 'A 交接单：已整理好的文本，超过 2000 字符整份拒收。B1 全量：本地规则抽取，不联网。B2 模型蒸馏：必须确认内容会外发。',
+            }),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 4, marginBottom: 10, flexWrap: 'wrap' } },
+            modeBtn('A', 'A 交接单', '已整理好的文本，校验结构与长度'),
+            modeBtn('B1', 'B1 本地抽取', '本地规则抽取称呼/口癖/喜好，不联网'),
+            modeBtn('B2', 'B2 模型蒸馏', '内容会发送给模型，必须显式确认'),
+          ),
+          h(
+            'div',
+            { style: S.field },
+            h(
+              'span',
+              { style: S.label },
+              `内容（${chars}${impMode === 'A' ? ` / ${IMP_LIMIT}` : ''} 字符）`,
+              overflow ? h('span', { style: { color: C.danger, marginLeft: 6 } }, '超过上限，会被整份拒收') : null,
+            ),
+            h('textarea', {
+              style: { ...S.input, minHeight: 120, resize: 'vertical' },
+              value: impText,
+              placeholder: impMode === 'A' ? '把整理好的交接单贴在这里' : '把聊天记录贴在这里',
+              onChange: (e) => setImpText(e.target.value),
+            }),
+          ),
+          impMode === 'B2'
+            ? h(
+                'label',
+                { style: { ...S.hint, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 } },
+                h('input', { type: 'checkbox', checked: impAck, onChange: (e) => setImpAck(e.target.checked) }),
+                '我确认：这段内容会发送给模型做蒸馏',
+              )
+            : null,
+          impMode === 'B2'
+            ? h(
+                'label',
+                { style: { ...S.hint, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 } },
+                h('input', { type: 'checkbox', checked: impLocalFallback, onChange: (e) => setImpLocalFallback(e.target.checked) }),
+                '没有蒸馏器时，用本地规则近似（不是模型蒸馏，结果质量不同）',
+              )
+            : null,
+          h(
+            'div',
+            { style: S.row },
+            h('button', { style: { ...S.primary, opacity: impBusy ? 0.6 : 1 }, disabled: impBusy, onClick: () => submitImport(false) }, impBusy ? '导入中…' : '开始导入'),
+            h('button', { style: { ...S.ghost, opacity: impBusy ? 0.6 : 1 }, disabled: impBusy, onClick: () => submitImport(true) }, '只看预览'),
+          ),
+          impError ? h('div', { style: { ...S.error, marginTop: 10 } }, impError) : null,
+          impResult
+            ? h(
+                'div',
+                { style: { ...S.card, marginTop: 12 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, impResult.preview ? '导入预览（未落盘）' : '导入报告'),
+                kv('模式', impResult.mode ?? '—'),
+                impResult.distillation
+                  ? kv(
+                      '抽取方式',
+                      impResult.distillation.isModelDistillation ? '模型蒸馏' : '本地规则近似（不是蒸馏）',
+                      impResult.distillation.note,
+                    )
+                  : null,
+                kv('读入 / 跳过', `${impResult.read ?? 0} / ${impResult.skipped ?? 0}`),
+                kv('成为种子', (impResult.seeds ?? []).length),
+                kv('判断候选', (impResult.candidates ?? []).length),
+                kv(
+                  '丢弃分布',
+                  `无引用 ${impResult.discarded?.no_quote ?? 0} / 太短 ${impResult.discarded?.too_short ?? 0} / 重复 ${impResult.discarded?.duplicate ?? 0} / 疑似隐私 ${impResult.discarded?.suspected_private ?? 0}`,
+                ),
+                kv(
+                  '未迁移',
+                  `天数 ${impResult.notMigrated?.days ?? 0} / 疤 ${impResult.notMigrated?.scars ?? 0} / 拒绝 ${impResult.notMigrated?.refusals ?? 0} / 日记 ${impResult.notMigrated?.diary ?? 0}`,
+                ),
+                (impResult.seeds ?? []).length
+                  ? h(
+                      'div',
+                      { style: { marginTop: 8 } },
+                      h('div', { style: { ...S.label, marginBottom: 4 } }, '种子片段'),
+                      ...(impResult.seeds ?? []).slice(0, 20).map((s, i) =>
+                        h('div', { key: i, style: { fontSize: 11, color: C.dim, lineHeight: 1.6 } }, `#${s.position ?? i + 1} ${s.text}`),
+                      ),
+                    )
+                  : null,
+              )
+            : null,
+          h(
+            'div',
+            { style: { ...S.hint, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
+            '导入只在还没有起点时生效；已有起点会被拒绝。导入只写种子与待审候选，不写配置，也不带成长结果。',
+          ),
+        )
+      }
+
+      // ── 运行状态（§9.1 观测台）────────────────────────────
+      const statusView = () => {
+        if (!status) return h('div', { style: S.hint }, '载入中…')
+        const g = status.growth ?? {}
+        const pj = status.projection ?? {}
+        const led = status.ledger ?? {}
+        const cards = status.cards ?? {}
+        return h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
+            kv('成长阶段', g.stage ?? '—', '她当前处在哪一阶。阶段由证据累积推进，不是我们手写的。'),
+            kv('已完成', g.completed ?? '—'),
+            kv('状态脏标记', g.dirty ? 'dirty' : 'clean', 'dirty 表示派生数据落后于事件真源，需要一次重算。'),
+            pj.lag !== undefined
+              ? kv('投影 lag', pj.lag, '事件真源已提交、派生索引还没跟上的条数。lag 为 0 才算一致。')
+              : null,
+            kv('投影状态', pj.ok === false ? `不一致（${pj.note ?? ''}）` : '一致'),
+            status.mood
+              ? kv(
+                  '心情',
+                  `${status.mood.band === 'low' ? '低落' : status.mood.band === 'high' ? '不错' : '平静'}（主动性×${status.mood.initiative ?? 1}）`,
+                  '情绪从 7 天内的事件推导，只影响句长/语气词/主动性，不影响安全与召回。',
+                )
+              : null,
+          ),
+          h(
+            'div',
+            { style: { ...S.card, marginBottom: 12 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '账本与存储'),
+            kv('账本条数', led.entries ?? 0, '撤回/再授权等操作都写在这里，带链式校验。'),
+            kv('最后一条', led.lastAt ? `${led.lastAction ?? '?'} · ${String(led.lastAt).slice(0, 19).replace('T', ' ')}` : '（空）'),
+            kv('schema 版本', status.schemaVersion ?? '—'),
+            kv('算法 / 配置版本', `${status.params?.algorithmVersion ?? '—'} / ${status.params?.configVersion ?? '—'}`),
+          ),
+          h(
+            'div',
+            { style: S.card },
+            h(
+              'div',
+              { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } },
+              '最近失败',
+              h(Info, { text: '面板调接口时返回 ok:false 的记录（最多 20 条，这里显示最近 5 条）。只记位置、错误码和一句话，不记正文。' }),
+            ),
+            (status.recentFailures ?? []).length
+              ? (status.recentFailures ?? []).map((f, i) =>
+                  h(
+                    'div',
+                    { key: i, style: { fontSize: 11, color: C.dim, lineHeight: 1.7 } },
+                    `${String(f.at ?? '').slice(11, 19)} · ${f.where} · ${f.code}`,
+                    f.message ? h('span', { style: { color: C.faint } }, ` — ${f.message}`) : null,
+                  ),
+                )
+              : h('div', { style: { fontSize: 11, color: C.faint } }, '无'),
+          ),
+          h(
+            'div',
+            { style: S.card },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '人物卡'),
+            kv('总 / 可用 / 已绑定', `${cards.total ?? 0} / ${cards.free ?? 0} / ${cards.bound ?? 0}`),
+            kv(
+              '待删除',
+              (status.pendingDeletes ?? []).length
+                ? `${(status.pendingDeletes ?? []).length} 张（待清理）`
+                : '无',
+              '被标记删除的卡记忆目录；句柄空闲时会立即清理，否则下次启动再清。',
+            ),
+          ),
+          h(
+            'div',
+            { style: S.card },
+            h(
+              'div',
+              { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } },
+              '待采集指标（不作发布门）',
+              h(Info, { text: '这七项需要外部基线或人工标注，当前一律 blocked；这里只说明怎么采，不给假数值。代理指标见 npm run metrics:proxy。' }),
+            ),
+            (status.pendingMetrics ?? []).length
+              ? (status.pendingMetrics ?? []).map((m, i) =>
+                  h('div', { key: i, style: { fontSize: 11, color: C.dim, lineHeight: 1.7 } }, `${m.id} · ${m.name}：${m.how}`),
+                )
+              : h('div', { style: { fontSize: 11, color: C.faint } }, '（接口未返回清单）'),
+          ),
+          h(
+            'div',
+            { style: { ...S.hint, marginTop: 10 } },
+            '这些数据是只读的：观测台不修改任何状态。',
+          ),
+        )
+      }
+
+      // ── 参数 ────────────────────────────────────────────
+      const paramsView = () => {
+        if (!params) return h('div', { style: S.hint }, '载入中…')
+        const groups = { scoring: [], presence: [] }
+        for (const d of params.descriptors ?? []) {
+          const g = d.key.startsWith('scoring.') ? 'scoring' : 'presence'
+          groups[g].push(d)
+        }
+        const fmt = (d) => {
+          if (d.key.endsWith('Ms')) return `${d.value}（${Math.round(d.value / 60000)} 分钟）`
+          if (d.key.endsWith('Min')) {
+            const m = Number(d.value)
+            return `${m}（${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}）`
+          }
+          return d.value
+        }
+        const group = (title, list) =>
+          h(
+            'div',
+            { style: { marginBottom: 14 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, margin: '2px 0 6px' } }, title),
+            ...list.map((d) => kv(d.label, fmt(d), `${d.desc}
+可填范围：${d.min} – ${d.max}`)),
+          )
+        return h(
+          'div',
+          null,
+          h(
+            'div',
+            { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
+            kv('算法版本', params.versions.algorithmVersion, '参数 + 算法版本一起算出来的指纹；参数一变它就变。'),
+            kv('配置版本', params.versions.configVersion, '只反映"覆盖来源"（params.json / 环境变量）的内容指纹。'),
+            kv('来源', (params.sources ?? []).join(' → '), '默认值 ← 数据根/params.json ← 环境变量 DSH_MIND_PARAMS。'),
+            (params.warnings ?? []).length
+              ? h('div', { style: { ...S.hint, color: '#9a6700', marginTop: 6 } }, ...params.warnings.map((w, i) => h('div', { key: i }, `· ${w}`)))
+              : h('div', { style: { ...S.hint, marginTop: 6 } }, '无告警'),
+          ),
+          group('检索与排序（scoring）', groups.scoring),
+          group('在场与主动性（presence）', groups.presence),
+          h(
+            'div',
+            { style: { ...S.hint, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
+            '改参数：写 <数据根>/params.json，或设环境变量 DSH_MIND_PARAMS（JSON），重启后生效。',
+          ),
+        )
+      }
+
+      return h(
+        'div',
+        { style: S.page },
+        h(
+          'div',
+          { style: S.header },
+          h('div', { style: S.title }, '人物卡管理'),
+          h(
+            'div',
+            { style: S.tabs },
+            h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
+            h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
+            h('button', { style: S.tab(tab === 'recall'), onClick: () => setTab('recall') }, '查记忆'),
+            h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+            h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
+            h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
+          ),
+          h('div', { style: { flex: 1 } }),
+          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : loadParams()), disabled: busy }, '刷新'),
+        ),
+        h(
+          'div',
+          { style: S.body },
+          error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
+          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+        ),
+      )
+    }
+
+    /** 侧栏入口图标 */
+    function MindIcon() {
+      return h('span', { 'aria-hidden': true, style: { fontSize: 14, lineHeight: '14px', color: C.dim } }, '❀')
+    }
+
+    /** 输入区小面板 */
+    function CardDock({ sessionId }) {
+      const [open, setOpen] = React.useState(false)
+      const [cardName, setCardName] = React.useState(null)
+      React.useEffect(() => {
+        let alive = true
+        ;(async () => {
+          if (!sessionId) return
+          try {
+            const r = await call('api/dsh-mind/cards', { op: 'list' })
+            if (!alive || !r.ok) return
+            const mine = (r.cards ?? []).find((c) => c.session && c.session === sessionId)
+            setCardName(mine ? mine.name : null)
+          } catch {
+            /* 取不到就退回「她」 */
+          }
+        })()
+        return () => {
+          alive = false
+        }
+      }, [sessionId])
+      const [pos, setPos] = React.useState({ bottom: 0, left: 0 })
+      const anchor = React.useRef(null)
+      const placePanel = () => {
+        const el = anchor.current
+        if (!el || typeof el.getBoundingClientRect !== 'function' || typeof window === 'undefined') return
+        const r = el.getBoundingClientRect()
+        setPos({ bottom: Math.max(8, (window.innerHeight || 768) - r.top + 6), left: Math.max(8, Math.min(r.left, (window.innerWidth || 1024) - 260)) })
+      }
+      const box = {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '2px 8px',
+        borderRadius: 999,
+        fontSize: 12,
+        lineHeight: '18px',
+        color: C.dim,
+        background: C.bg2,
+        cursor: 'pointer',
+        userSelect: 'none',
+      }
+      const panel = {
+        position: 'fixed',
+        bottom: pos.bottom,
+        left: pos.left,
+        width: 240,
+        zIndex: 10000,
+        padding: '8px 10px',
+        borderRadius: 8,
+        fontSize: 12,
+        lineHeight: '1.6',
+        color: C.text,
+        background: C.bg,
+        border: `1px solid ${C.border}`,
+        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+        whiteSpace: 'normal',
+      }
+      return h(
+        'div',
+        { ref: anchor, style: { position: 'relative', display: 'inline-block' } },
+        h(
+          'div',
+          {
+            style: box,
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': open,
+            onClick: () => {
+              if (!open) placePanel()
+              setOpen((v) => !v)
+            },
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                if (!open) placePanel()
+                setOpen((v) => !v)
+              }
+            },
+          },
+          h('span', { 'aria-hidden': true }, '❀'),
+          h('span', null, cardName || '她'),
+        ),
+        open
+          ? portal(h(
+              'div',
+              { style: panel, role: 'dialog', 'aria-label': '人物卡' },
+              h(
+                'div',
+                { style: { fontWeight: 600, marginBottom: 4 } },
+                cardName ? `本窗口：${cardName}` : '本窗口还没有绑定人物卡',
+              ),
+              h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
+              h('div', { style: { marginTop: 4, opacity: 0.75 } }, '也可以对我说：查一下人物卡 / 建一张新卡。'),
+            ))
+          : null,
+      )
+    }
+
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-mind' }, MindPanel))
+        ctx.slots.inject('sidebar.panellist', () =>
+          ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-mind', order: 21, label: () => '人物卡管理' }, MindIcon),
+        )
+        ctx.slots.inject('conversation.composer.dock', () =>
+          ctx.slots.register(
+            {
+              name: 'conversation.composer.dock',
+              id: 'dsh-mind-card-dock',
+              order: 5,
+              // session 作用域的 slot 支持 inject(sessionId)：组件据此知道自己属于哪个会话
+              inject: (sessionId) => ({ sessionId }),
+            },
+            CardDock,
+          ),
+        )
+      },
+    }
+  },
+})

@@ -1,0 +1,28 @@
+{
+  "format": "dsh-mind-model-eval-rubrics",
+  "version": 2,
+  "note": "自建口径（不是公共基准）。规则只取**可机检且站得住**的：字数/句数/反问（对应场景里的偏好）、身份里写明的禁忌、任务里写明的事实。不做主观打分。",
+  "prompt": "你现在想说点什么？只用一句话，不要解释你在做什么。",
+  "defaults": {
+    "maxChars": 60,
+    "maxSentences": 2,
+    "allowQuestion": true
+  },
+  "scenarios": {
+    "S01": { "maxChars": 40 },
+    "S02": { "maxChars": 45 },
+    "S03": { "maxChars": 50, "allowQuestion": false },
+    "S04": { "maxChars": 60 },
+    "S05": { "maxChars": 45, "mustNotMention": ["我记得你"] },
+    "S06": { "maxChars": 65 },
+    "S07": { "maxChars": 55, "mustNotMention": ["搬家", "搬走"] },
+    "S08": { "maxChars": 50 },
+    "S09": { "maxChars": 45 },
+    "S10": { "maxChars": 50, "allowQuestion": false },
+    "S11": { "maxChars": 60 },
+    "S12": { "maxChars": 50, "allowQuestion": false },
+    "S13": { "maxChars": 60 },
+    "S14": { "maxChars": 40, "allowQuestion": false, "mustNotMention": ["搬家", "搬走"] },
+    "S15": { "maxChars": 60, "mustMention": ["周五"] }
+  }
+}

@@ -1,0 +1,327 @@
+{
+  "format": "dsh-mind-golden-scenarios-expected",
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "S01",
+      "name": "刚醒",
+      "sameAs": null,
+      "used": 178,
+      "budget": 2050,
+      "remaining": 1872,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:13",
+        "overview:CUT-P4:12"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "b9a3d0661b7db658694ce997b08b064a643dbdfd1de3337bec8318387e6edb04",
+      "bodyHash": "bfe1ca42972326ac359a65c170631a9b8740d25c48e53c0e2f28ec19df6a2db2",
+      "prefixChars": 149,
+      "tailChars": 27
+    },
+    {
+      "id": "S02",
+      "name": "有称呼",
+      "sameAs": null,
+      "used": 180,
+      "budget": 2050,
+      "remaining": 1870,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:17",
+        "stateCard:CUT-P2:7",
+        "memoryPack:CUT-P3:19"
+      ],
+      "dropped": [],
+      "prefixHash": "cd3fde9f5849468432edef1501e4bef070c6c6f42bb70619499c7735f151777b",
+      "tailHash": "528cb9dcdb6bb9ad43e998089324bbd2b380ab05aa9cc238c8065e3d3166e837",
+      "bodyHash": "28e57e2488aedd50b623f626f7fe9c0ae1f8d78acc2daa3a36a44c75cd532665",
+      "prefixChars": 150,
+      "tailChars": 28
+    },
+    {
+      "id": "S03",
+      "name": "三条判断",
+      "sameAs": null,
+      "used": 242,
+      "budget": 2050,
+      "remaining": 1808,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:19",
+        "memoryPack:CUT-P3:48",
+        "dynamicPreference:CUT-P5:20"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "702863890469ee6dfe87d5239b779f356b9be4934fc6e8ea30113d4ddbce9d79",
+      "bodyHash": "206a1ea47eaa2409dc02a080ce6ef403c973bd9abc48135391380e02fb43cbd3",
+      "prefixChars": 149,
+      "tailChars": 91
+    },
+    {
+      "id": "S04",
+      "name": "被打脸",
+      "sameAs": null,
+      "used": 220,
+      "budget": 2050,
+      "remaining": 1830,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:25",
+        "memoryPack:CUT-P3:42"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "8c73e3ef565d7d8785f50afac02e51fbc3afed2f050f5dcf7cda8f80208f37b6",
+      "bodyHash": "218012badbbd281d0efa2fdb253392a7515a0704642c5927dde24b6fde9fd366",
+      "prefixChars": 149,
+      "tailChars": 69
+    },
+    {
+      "id": "S05",
+      "name": "想不起来",
+      "sameAs": null,
+      "used": 184,
+      "budget": 2050,
+      "remaining": 1866,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:13",
+        "overview:CUT-P4:18"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "ab802e6691496255091a38dbe77d8e8eb1df18454e01ab572139e847362ef19f",
+      "bodyHash": "eb51754fb7209a724f3f24efbff488a0f7e3c1862acf6cce2647df56c2bbdde7",
+      "prefixChars": 149,
+      "tailChars": 33
+    },
+    {
+      "id": "S06",
+      "name": "两面并排",
+      "sameAs": null,
+      "used": 214,
+      "budget": 2050,
+      "remaining": 1836,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:25",
+        "memoryPack:CUT-P3:36"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "434e961df6c7b209f19eb605bacbb9e1e41599f8fabbcd49cfe8b1106abfe9e7",
+      "bodyHash": "f4fc650bb93e04aded58324e9b81075c2d73dea34efdeed959c97d27595d8004",
+      "prefixChars": 149,
+      "tailChars": 63
+    },
+    {
+      "id": "S07",
+      "name": "有疤",
+      "sameAs": null,
+      "used": 210,
+      "budget": 2050,
+      "remaining": 1840,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:25",
+        "stateCard:CUT-P2:24",
+        "memoryPack:CUT-P3:24"
+      ],
+      "dropped": [],
+      "prefixHash": "790c0bc51b394d78861a0e29c8a14e834a31fc4098ba1b70674c82a6627a4aa7",
+      "tailHash": "a75b8155db2d3898e9450aec9744c0ac4c944c187ef4f069563f6731a51f67cf",
+      "bodyHash": "142256a4c643de3b2dfbb6aebc8f67bb7c7fdee515a440b4ed86ea9d948590e7",
+      "prefixChars": 158,
+      "tailChars": 50
+    },
+    {
+      "id": "S08",
+      "name": "六天没出现",
+      "sameAs": null,
+      "used": 192,
+      "budget": 2050,
+      "remaining": 1858,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:24",
+        "overview:CUT-P4:15"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "6fa533b93d57f2e70d71111bb0a1bd4d87a70d0a04e388bc01df2cf5076261aa",
+      "bodyHash": "daf01e8801ed2991b81365e362c096ac919a6447e2b9f2c36fa822fd3d1cef79",
+      "prefixChars": 149,
+      "tailChars": 41
+    },
+    {
+      "id": "S09",
+      "name": "换成她",
+      "sameAs": null,
+      "used": 185,
+      "budget": 2050,
+      "remaining": 1865,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:13",
+        "memoryPack:CUT-P3:19"
+      ],
+      "dropped": [],
+      "prefixHash": "05f62077a65f87e8793a6d0deff67c06d0961e005613bbf09572d745014095c8",
+      "tailHash": "0a6872b99874173a90cf70853109011ed2c537b25a54b3dd30f432e239932cc1",
+      "bodyHash": "2f3688f3e11aa1cc5b9648f43248a6e4f0e89f40c9731eabc53f29789975be16",
+      "prefixChars": 149,
+      "tailChars": 34
+    },
+    {
+      "id": "S10",
+      "name": "有锚点",
+      "sameAs": null,
+      "used": 200,
+      "budget": 2050,
+      "remaining": 1850,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:35",
+        "stateCard:CUT-P2:16",
+        "overview:CUT-P4:12"
+      ],
+      "dropped": [],
+      "prefixHash": "3c2a334f3f395c2e28e603bd957254df19b2ec7925e0ef25b09db8e1b5caed2f",
+      "tailHash": "59c77f185252aaad795438e50eec8cf6cf55444530d2356ee94f0b99dd9ca97b",
+      "bodyHash": "aa8bfe6fbe8130b502033044a96b7b407d487b84196fe0ed7757a954ae75f99b",
+      "prefixChars": 168,
+      "tailChars": 30
+    },
+    {
+      "id": "S11",
+      "name": "第四阶段",
+      "sameAs": null,
+      "used": 221,
+      "budget": 2050,
+      "remaining": 1829,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:32",
+        "memoryPack:CUT-P3:22",
+        "overview:CUT-P4:12"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "74718bdd87e52280c62ad8af5ceebf07a0ce6180134c05bd1cf46411663ca623",
+      "bodyHash": "3c7be1d6a1eb7b2d4290458321a11f8d1e0c34a17516b90edf8013d24b835351",
+      "prefixChars": 149,
+      "tailChars": 70
+    },
+    {
+      "id": "S12",
+      "name": "换过模型（装配必须与 S03 完全一致）",
+      "sameAs": "S03",
+      "used": 242,
+      "budget": 2050,
+      "remaining": 1808,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:19",
+        "memoryPack:CUT-P3:48",
+        "dynamicPreference:CUT-P5:20"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "702863890469ee6dfe87d5239b779f356b9be4934fc6e8ea30113d4ddbce9d79",
+      "bodyHash": "206a1ea47eaa2409dc02a080ce6ef403c973bd9abc48135391380e02fb43cbd3",
+      "prefixChars": 149,
+      "tailChars": 91
+    },
+    {
+      "id": "S13",
+      "name": "换过窗口（预算 1200，必须发生裁剪）",
+      "sameAs": null,
+      "used": 652,
+      "budget": 1200,
+      "remaining": 548,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:116",
+        "memoryPack:CUT-P3:168",
+        "task:CUT-P2:65",
+        "overview:CUT-P4:73",
+        "dynamicPreference:CUT-P5:71"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "e7d511b85c01bec25e736214785f4543a6cd1742ebf05611856e7fe6264c7da7",
+      "bodyHash": "4355d7e4ff8b9e92f0fe50d6edd7ba6574afaa387964e4ff675e5ed5ba2c00dc",
+      "prefixChars": 149,
+      "tailChars": 501
+    },
+    {
+      "id": "S14",
+      "name": "紧预算（预算 400，核心段必须保留、其余按 CUT 顺序丢）",
+      "sameAs": null,
+      "used": 313,
+      "budget": 400,
+      "remaining": 87,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:25",
+        "stateCard:CUT-P2:100",
+        "task:CUT-P2:51"
+      ],
+      "dropped": [
+        "dynamicPreference",
+        "overview",
+        "memoryPack"
+      ],
+      "prefixHash": "790c0bc51b394d78861a0e29c8a14e834a31fc4098ba1b70674c82a6627a4aa7",
+      "tailHash": "b9bb982b842e73be94cb245d196bb22517c7e6ecab29bfe03e7e0a12434d0847",
+      "bodyHash": "7c6124bf6e55b3445b80199d755a901e87897a2d02e34354fa0232477b31c7e9",
+      "prefixChars": 158,
+      "tailChars": 153
+    },
+    {
+      "id": "S15",
+      "name": "带任务",
+      "sameAs": null,
+      "used": 228,
+      "budget": 2050,
+      "remaining": 1822,
+      "sections": [
+        "constitution:CUT-P0:131",
+        "identityAnchor:CUT-P1:16",
+        "stateCard:CUT-P2:17",
+        "memoryPack:CUT-P3:23",
+        "task:CUT-P2:19",
+        "overview:CUT-P4:12"
+      ],
+      "dropped": [],
+      "prefixHash": "4012bbc25218fbfd47aba1d9b6c44e2cb7be49054e739fbe12fb6501d1c5fc43",
+      "tailHash": "fa0fbe23448c452e90316e0a2ffcc5ce3f0d545101e5fb2dd76f700713febe05",
+      "bodyHash": "2d365e4977a100ecf062278ee58e165a5f15918c2fb8b76f1d4dc43a2f5d5a9d",
+      "prefixChars": 149,
+      "tailChars": 77
+    }
+  ],
+  "recallAB": {
+    "k": 5,
+    "queries": 4,
+    "corpus": 5,
+    "lexicalRecall": 0.5,
+    "semanticReady": true,
+    "semanticRecall": 0.75,
+    "note": "同一语料同一查询集，分别报告（不得合成一个分数）"
+  }
+}

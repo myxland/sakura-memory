@@ -1,0 +1,368 @@
+#!/usr/bin/env node
+/**
+ * 路由的**真实 HTTP** 验收（RH 系列）。
+ *
+ * 为什么还要这一层：前面的用例都是「直接调用 handler」，而 handler 里用了
+ * `await req.json()` 与 `Response.json(...)`。这两个只有拿**真实的 Request/Response**
+ * 才验得准；浏览器路径（同源 fetch）正是这么走的。
+ *
+ * 做法：把插件注册的路由挂到一个临时 http 服务器上，用 node 的 fetch 真发请求。
+ *
+ * 用法：node test/accept/routes-http.mjs
+ * 退出码：0 全过；1 有失败。
+ */
+
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createMind } from '../../lib/api.js'
+import * as plugin from '../../lib/index.js'
+import { VERSIONS } from '../../lib/constants.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const rows = []
+async function check(id, name, fn) {
+  try {
+    const detail = await fn()
+    rows.push({ id, name, status: 'pass', detail: String(detail ?? 'ok') })
+  } catch (error) {
+    rows.push({ id, name, status: 'fail', detail: error.message })
+  }
+}
+const assert = (c, m) => {
+  if (!c) throw new Error(m)
+}
+const eq = (a, b, m) => {
+  if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)}，实际 ${JSON.stringify(a)}`)
+}
+
+/** 起一个把宿主路由转成真实 HTTP 的服务器 */
+function startServer(routeMap) {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://127.0.0.1')
+      const handler = routeMap.get(url.pathname)
+      if (!handler) {
+        res.statusCode = 404
+        res.end('not found')
+        return
+      }
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const body = Buffer.concat(chunks)
+      const request = new Request('http://127.0.0.1' + url.pathname, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: body.length > 0 ? body : undefined,
+      })
+      const out = await handler.fetch(request)
+      res.statusCode = out.status ?? 200
+      out.headers.forEach((v, k) => res.setHeader(k, v))
+      res.end(await out.text())
+    } catch (error) {
+      res.statusCode = 500
+      res.end(JSON.stringify({ ok: false, error: error.message }))
+    }
+  })
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
+  })
+}
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rh-'))
+const routes = new Map()
+const fakeCtx = {
+  get: (n) =>
+    n === 'connection'
+      ? {
+          fetch: {
+            register: (def) => {
+              routes.set(def.path, def)
+              return () => {}
+            },
+          },
+        }
+      : undefined,
+  on: () => () => {},
+  effect: () => () => {},
+  set: () => {},
+}
+
+const applied = await plugin.apply(fakeCtx, {
+  dataDir: path.join(root, 'd'),
+  keystore: path.join(root, 'k'),
+  cards: { profilePatch: path.join(root, 'patch.yml') },
+})
+
+const { server, port } = await startServer(routes)
+const base = `http://127.0.0.1:${port}`
+const post = async (p, body) => {
+  const res = await fetch(base + p, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  return { status: res.status, json: await res.json() }
+}
+
+await check('RH-1', '真实 HTTP：cards list 返回 200 与 JSON', async () => {
+  const r = await post('/api/dsh-mind/cards', { op: 'list' })
+  eq(r.status, 200, 'HTTP 状态')
+  assert(r.json.ok, 'ok 应为 true')
+  eq(r.json.cards.length, 3, '初始 3 张卡')
+  return `200 / ${r.json.cards.length} 张`
+})
+
+await check('RH-2', '真实 HTTP：create 后 list 增加到 4', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '阿岚', one_line: '话不多' } })
+  eq(made.status, 200, '状态')
+  assert(made.json.ok, 'create 应成功：' + JSON.stringify(made.json))
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  eq(list.json.cards.length, 4, '新建后 4 张')
+  return `create → ${made.json.name}；list → ${list.json.cards.length} 张`
+})
+
+await check('RH-3', '真实 HTTP：get / update 往返', async () => {
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  const id = list.json.cards.find((c) => c.name === '阿岚').id
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id })
+  assert(got.json.ok, 'get 应成功')
+  eq(got.json.card.name, '阿岚', '名字')
+  const up = await post('/api/dsh-mind/cards', { op: 'update', id, spec: { name: '阿岚二', one_line: '更少话' } })
+  assert(up.json.ok, 'update 应成功：' + JSON.stringify(up.json))
+  eq(up.json.name, '阿岚二', '更新后的名字')
+  return 'get 预填字段 → update 改名成功'
+})
+
+await check('RH-4', '真实 HTTP：delete 生效，卡数回落', async () => {
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  const target = list.json.cards.find((c) => c.name === '阿岚二')
+  const del = await post('/api/dsh-mind/cards', { op: 'delete', id: target.id })
+  assert(del.json.ok, 'delete 应成功：' + JSON.stringify(del.json))
+  const after = await post('/api/dsh-mind/cards', { op: 'list' })
+  eq(after.json.cards.length, list.json.cards.length - 1, '卡数 -1')
+  return `${list.json.cards.length} → ${after.json.cards.length}`
+})
+
+await check('RH-5', '真实 HTTP：params 返回 20 条描述且带版本', async () => {
+  const r = await post('/api/dsh-mind/params', {})
+  eq(r.status, 200, '状态')
+  assert(r.json.ok, 'ok 应为 true')
+  eq(r.json.descriptors.length, 20, '描述条数')
+  assert(/^v1-[0-9a-f]{8}$/.test(r.json.versions.algorithmVersion), '算法版本格式')
+  const minGap = r.json.descriptors.find((d) => d.key === 'presence.minGapMs')
+  assert(minGap && minGap.desc.length > 10, 'minGapMs 应有说明')
+  return `20 条描述 / ${r.json.versions.algorithmVersion}`
+})
+
+await check('RH-7', '真实 HTTP：status 返回成长/投影/账本/卡片概览', async () => {
+  const r = await post('/api/dsh-mind/status', {})
+  eq(r.status, 200, '状态')
+  assert(r.json.ok, 'ok 应为 true')
+  for (const k of ['growth', 'projection', 'ledger', 'cards', 'pendingDeletes', 'schemaVersion', 'params']) {
+    assert(k in r.json, `status 应含 ${k}`)
+  }
+  assert(['trust', 'curiosity', 'care', 'integration', 'familiar', 'autonomy', 'proactive', ''].includes(r.json.growth.stage ?? '') || typeof r.json.growth.stage === 'string', 'stage 应是字符串')
+  eq(r.json.schemaVersion, VERSIONS.DB_SCHEMA_VERSION, 'schema 版本应与常量一致')
+  return `growth=${r.json.growth.stage} / lag=${r.json.projection.lag} / 账本 ${r.json.ledger.entries} 条 / 卡 ${r.json.cards.total} 张`
+})
+
+await check('RH-8', '真实 HTTP：import 三种边界（超长拒收 / 正常 / 已有起点）', async () => {
+  const tooLong = await post('/api/dsh-mind/import', { mode: 'A', text: '啊'.repeat(2001) })
+  eq(tooLong.status, 200, 'HTTP 状态')
+  assert(!tooLong.json.ok, '超长应拒收')
+  assert(String(tooLong.json.error?.reason_code ?? '').startsWith('handoff_too_long'), '拒收原因')
+  const ok = await post('/api/dsh-mind/import', { mode: 'A', text: '她喜欢在放学后绕远路回家。\n\n她说那样能多看一眼樱花。' })
+  assert(ok.json.ok, '正常导入应成功：' + JSON.stringify(ok.json).slice(0, 120))
+  assert((ok.json.data?.seeds ?? []).length >= 2, '应有种子')
+  const again = await post('/api/dsh-mind/import', { mode: 'A', text: '再来一次' })
+  assert(!again.json.ok, '已有起点应拒绝')
+  assert(String(again.json.error?.reason_code ?? '').startsWith('already_has_origin'), '拒绝原因')
+  return `超长拒收 / 正常 ${ok.json.data.seeds.length} 种子 / 再导入被拒`
+})
+
+await check('RH-9', '最近失败：失败的调用会被记进 status.recentFailures', async () => {
+  await post('/api/dsh-mind/cards', { op: 'no-such-op' })
+  const st = await post('/api/dsh-mind/status', {})
+  eq(st.status, 200, '状态')
+  const list = st.json.recentFailures ?? []
+  assert(list.length >= 1, '应至少 1 条失败记录')
+  const top = list[0]
+  assert(top.where && top.code && typeof top.at === 'string', '记录应含 where/code/at：' + JSON.stringify(top))
+  assert(String(top.message).includes('no-such-op') || top.code === 'error', '记录应带可读信息')
+  return `${list.length} 条，最新: ${top.where} · ${top.code}`
+})
+
+await check('RH-10', '真实 HTTP：onboard 写名字/称呼，空参数报错', async () => {
+  const ok = await post('/api/dsh-mind/onboard', { name: '小澄', address: '你' })
+  eq(ok.status, 200, '状态')
+  assert(ok.json.ok, 'onboard 应成功：' + JSON.stringify(ok.json).slice(0, 120))
+  eq(ok.json.data.name, '小澄', '名字')
+  eq(ok.json.data.address, '你', '称呼')
+  assert(typeof ok.json.data.setAt === 'string', '应有时间')
+  const bad = await post('/api/dsh-mind/onboard', {})
+  assert(!bad.json.ok, '空参数应失败')
+  return `名字=${ok.json.data.name} 称呼=${ok.json.data.address}`
+})
+
+await check('RH-11', '真实 HTTP：recall 给出命中与落选的人话原因', async () => {
+  // 造 9 条同线索记忆，k=6 → 应有落选
+  for (let i = 0; i < 9; i += 1) {
+    applied.mind.memory.remember({ text: `樱花相关的第 ${i} 条：公园 ${i} 号位置`, gist: `樱花${i}`, salience: 0.9, sensitivity: 'normal' })
+  }
+  const r = await post('/api/dsh-mind/recall', { query: '樱花', k: 6 })
+  eq(r.status, 200, '状态')
+  assert(r.json.ok, '应成功：' + JSON.stringify(r.json).slice(0, 120))
+  eq((r.json.hits ?? []).length, 6, '应命中 6 条')
+  assert((r.json.rejects ?? []).length >= 1, '应有落选条目')
+  for (const x of r.json.rejects) {
+    assert(x.reason, '落选应带原因码')
+    assert(x.human && x.human.length > 0, '落选应带人话解释')
+  }
+  const empty = await post('/api/dsh-mind/recall', { query: '' })
+  assert(!empty.json.ok, '空查询应报错')
+  const first = r.json.rejects[0]
+  return `命中 ${r.json.hits.length} / 落选 ${r.json.rejects.length}（${first.reason} → ${first.human}）`
+})
+
+await check('RH-12', '真实 HTTP：remember 返回可核对回执（首次标记 / 失败无回执）', async () => {
+  const first = await post('/api/dsh-mind/remember', { text: '测试回执用的记忆：周三图书室值班' })
+  eq(first.status, 200, '状态')
+  assert(first.json.ok, '写入应成功：' + JSON.stringify(first.json).slice(0, 120))
+  const rc = first.json.receipt
+  assert(rc && typeof rc.sentence === 'string', '应带回执')
+  assert(rc.sentence.startsWith('我记住了：'), `回执格式：${rc.sentence}`)
+  assert(rc.sentence.includes('周三图书室值班'), '回执必须来自真实写入的原话')
+  eq(rc.id, first.json.id, '回执应指向真实写入的那条')
+  const empty = await post('/api/dsh-mind/remember', { text: '   ' })
+  assert(!empty.json.ok, '空文本应失败')
+  assert(!empty.json.receipt, '失败时不得出现回执')
+  return `「${rc.sentence}」`
+})
+
+await check('RH-13', '真实 HTTP：list 带卡统计与待删；cancel / purge 可用', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '统计卡', one_line: '安静' } })
+  assert(made.json.ok, '创建应成功：' + JSON.stringify(made.json))
+  const id = made.json.id
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  assert(list.json.cardStats, 'list 应带 cardStats')
+  const st = list.json.cardStats[id]
+  assert(st, '应有这张卡的统计')
+  eq(st.memoryCount, 0, '新卡记忆条数应为 0')
+  assert(st.lastActivityAt, '应有最后活动时间')
+  assert(list.json.pending && typeof list.json.pending === 'object', 'list 应带 pending')
+  const pendingFile = path.join(root, 'd', 'pending-deletes.json')
+  fs.writeFileSync(pendingFile, JSON.stringify({ version: 1, ids: { [id]: new Date().toISOString() } }))
+  const list2 = await post('/api/dsh-mind/cards', { op: 'list' })
+  assert(list2.json.pending[id], '应显示待删')
+  const cancel = await post('/api/dsh-mind/cards', { op: 'cancel', id })
+  assert(cancel.json.ok, 'cancel 应成功：' + JSON.stringify(cancel.json))
+  const list3 = await post('/api/dsh-mind/cards', { op: 'list' })
+  assert(!list3.json.pending[id], '取消后不应挂账')
+  const purge = await post('/api/dsh-mind/cards', { op: 'purge' })
+  assert(purge.json.ok, 'purge 应成功')
+  return 'cardStats 0 条 · 待删 → 取消 → purge'
+})
+
+await check('RH-14', '真实 HTTP：recall 可按卡过滤；import 预览不落盘', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '过滤卡', one_line: '安静' } })
+  assert(made.json.ok, '建卡应成功')
+  const rec = await post('/api/dsh-mind/recall', { query: '随便问问', cardId: made.json.id })
+  assert(rec.json.ok, '按卡召回应成功：' + JSON.stringify(rec.json).slice(0, 120))
+  eq(rec.json.card?.name, '过滤卡', '应回带卡名')
+  const text = '我叫阿岚。\n\n我最喜欢猫。'
+  // 预览要挑一个还没有起点的目标：新建一张空卡
+  const fresh = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '预览卡', one_line: '安静' } })
+  assert(fresh.json.ok, '预览卡应建成功')
+  const seedsFile = path.join(root, 'd', 'cards', fresh.json.id, 'data', 'seeds.json')
+  const pv = await post('/api/dsh-mind/import', { mode: 'A', text, preview: true, cardId: fresh.json.id })
+  assert(pv.json.ok, '预览应成功：' + JSON.stringify(pv.json).slice(0, 140))
+  eq(pv.json.data?.outcome, 'preview', '预览结果')
+  assert(pv.json.data?.preview === true, '应标 preview')
+  assert(!fs.existsSync(seedsFile), '预览不得写 seeds.json')
+  const real = await post('/api/dsh-mind/import', { mode: 'A', text, cardId: fresh.json.id })
+  assert(real.json.ok, '正式导入应成功')
+  eq(real.json.data?.outcome, 'imported', '正式导入结果')
+  assert(fs.existsSync(seedsFile), '正式导入应写 seeds.json')
+  return `预览 ${pv.json.data.seeds.length} 个种子（不落盘）→ 正式导入成功`
+})
+
+await check('RH-15', '真实 HTTP：B2 无蒸馏器时，只有显式本地近似才降级且标清楚', async () => {
+  const text = '我叫阿岚。\n\n我最喜欢猫。'
+  // 用空卡做目标：默认记忆已经有起点了，会先被 already_has_origin 拦下
+  const mk = async (name) => (await post('/api/dsh-mind/cards', { op: 'create', spec: { name, one_line: '安静' } })).json.id
+  const cardA = await mk('近似甲')
+  const cardB = await mk('近似乙')
+  // 1) 没确认外发 → 拒绝
+  const noAck = await post('/api/dsh-mind/import', { mode: 'B2', text, cardId: cardA })
+  assert(!noAck.json.ok, '未确认外发应拒绝')
+  eq(noAck.json.error?.reason_code, 'external_not_acknowledged', '原因')
+  // 2) 已确认但没蒸馏器、也不要求本地近似 → model_unavailable（不冒充成功）
+  const noDistill = await post('/api/dsh-mind/import', { mode: 'B2', text, acknowledgeExternal: true, cardId: cardA })
+  assert(!noDistill.json.ok, '没有蒸馏器应失败')
+  eq(noDistill.json.error?.reason_code, 'model_unavailable', '原因')
+  // 3) 显式本地近似 → 成功，但必须标「不是模型蒸馏」
+  const local = await post('/api/dsh-mind/import', {
+    mode: 'B2',
+    text,
+    acknowledgeExternal: true,
+    localFallback: true,
+    cardId: cardB,
+  })
+  assert(local.json.ok, '本地近似应成功：' + JSON.stringify(local.json).slice(0, 140))
+  eq(local.json.data?.outcome, 'imported_local_fallback', '结果应标本地近似')
+  eq(local.json.data?.distillation?.isModelDistillation, false, '必须标不是模型蒸馏')
+  assert(String(local.json.data?.distillation?.note ?? '').includes('不是'), '说明里应写明不是蒸馏')
+  return '拒外发 → model_unavailable → 本地近似（已标注）'
+})
+
+await check('RH-16', '真实 HTTP：删卡后记忆目录立即清理（句柄空闲时）', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '清理卡', one_line: '安静' } })
+  const id = made.json.id
+  const dir = path.join(root, 'd', 'cards', id)
+  fs.mkdirSync(dir, { recursive: true })
+  const del = await post('/api/dsh-mind/cards', { op: 'delete', id })
+  assert(del.json.ok, '删除应成功：' + JSON.stringify(del.json).slice(0, 120))
+  assert(!fs.existsSync(dir), '记忆目录应已立即删除')
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  assert(!list.json.pending[id], '不应留下待删账')
+  return '目录删除 + 无挂账'
+})
+
+await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
+  const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
+  assert(!badOp.json.ok, '未知 op 应 ok=false')
+  const missing = await fetch(base + '/api/dsh-mind/none', { method: 'POST', body: '{}' })
+  eq(missing.status, 404, '未知路径应 404')
+  return `unknown op → ok=false；未知路径 → 404`
+})
+
+// 清理
+await new Promise((resolve) => server.close(resolve))
+try {
+  applied.mind?.close?.()
+} catch {
+  /* ignore */
+}
+try {
+  fs.rmSync(root, { recursive: true, force: true })
+} catch {
+  /* ignore */
+}
+
+const summary = { total: rows.length, pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length }
+console.log('# 路由的真实 HTTP 验收')
+console.log('')
+console.log('| 项 | 内容 | 结果 | 说明 |')
+console.log('|---|---|---|---|')
+for (const r of rows) {
+  console.log(`| ${r.id} | ${r.name} | ${r.status === 'pass' ? '✅ pass' : '❌ fail'} | ${String(r.detail).replace(/\|/g, '\\|').slice(0, 170)} |`)
+}
+console.log('')
+console.log(`合计 ${summary.total} 项：pass ${summary.pass} / fail ${summary.fail}`)
+console.log('')
+console.log('局限：这里用的是 node 的 HTTP 服务器 + Request/Response，验证的是 handler 契约；')
+console.log('不证明 DSH 的 web 层如何挂载这条路由（那需要真机）。')
+process.exit(summary.fail > 0 ? 1 : 0)
