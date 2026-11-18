@@ -40,7 +40,7 @@ import { promiseSummary } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
-import { listPersons, getPerson, addFact, resolvePerson } from './self/persons.js'
+import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1043,7 +1043,34 @@ export async function apply(ctx, config = {}) {
                 if (op === 'list') return json({ ok: true, persons: listPersons(mind.db) })
                 if (op === 'get') {
                   const person = getPerson(mind.db, String(body?.id ?? body?.name ?? ''))
-                  return json(person ? { ok: true, person } : { ok: false, error: 'person_not_found' })
+                  if (!person) return json({ ok: false, error: 'person_not_found' })
+                  return json({
+                    ok: true,
+                    person: { ...person, impressions: impressionOf(mind.db, person.id), episodes: episodesFor(mind.db, person.id) },
+                  })
+                }
+                if (op === 'impression') {
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const up = applyImpression(mind.db, {
+                    personId: r.id,
+                    dim: String(body?.dim ?? ''),
+                    delta: Number(body?.delta ?? 0),
+                    evidenceRef: body?.evidenceRef ?? null,
+                  })
+                  return json(up.ok ? { ok: true, value: up.value, impressions: impressionOf(mind.db, r.id) } : { ok: false, error: up.reason })
+                }
+                if (op === 'episode') {
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const add = addEpisode(mind.db, { personId: r.id, summary: body?.summary, at: body?.at, refs: body?.refs ?? [] })
+                  return json(add.ok ? { ok: true, id: add.id, episodes: episodesFor(mind.db, r.id) } : { ok: false, error: add.reason })
+                }
+                if (op === 'delete') {
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const del = deletePerson(mind.db, { personId: r.id })
+                  return json(del.ok ? { ok: true, removed: del.removed } : { ok: false, error: del.reason })
                 }
                 if (op === 'fact') {
                   const r = resolvePerson(mind.db, String(body?.person ?? ''), { create: true })

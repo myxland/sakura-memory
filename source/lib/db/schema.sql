@@ -414,3 +414,31 @@ CREATE TABLE IF NOT EXISTS identity_imports (
   approved_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_identity_imports_status ON identity_imports(status);
+
+-- ── 人物印象 / 经历（P1）────────────────────────────────────
+CREATE TABLE IF NOT EXISTS person_impressions (
+  person_id     TEXT NOT NULL,
+  dim           TEXT NOT NULL,
+  value         REAL NOT NULL,
+  evidence_refs TEXT NOT NULL DEFAULT '[]',
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (person_id, dim)
+);
+CREATE TABLE IF NOT EXISTS person_impression_log (
+  id           TEXT PRIMARY KEY,
+  person_id    TEXT NOT NULL,
+  dim          TEXT NOT NULL,
+  delta        REAL NOT NULL,
+  evidence_ref TEXT,
+  at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_impression_log_at ON person_impression_log(person_id, dim, at);
+CREATE TABLE IF NOT EXISTS person_episodes (
+  id         TEXT PRIMARY KEY,
+  person_id  TEXT NOT NULL,
+  at         TEXT NOT NULL,
+  summary    TEXT NOT NULL,
+  event_refs TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_person_episodes ON person_episodes(person_id, at);

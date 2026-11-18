@@ -159,3 +159,155 @@ export function linkMemory(db, personId, memoryId, relation = 'about') {
     return { ok: false, reason: error.message }
   }
 }
+
+﻿// ── 印象与经历（P1）──────────────────────────────────────────
+
+export const IMPRESSION_DIMS = Object.freeze(['trust', 'closeness', 'respect', 'attraction', 'resentment'])
+export const IMPRESSION_BUDGET = Object.freeze({ trust: 0.3, closeness: 0.3, respect: 0.2, attraction: 0.2, resentment: 0.3 })
+const DIM_LABEL = Object.freeze({ trust: '信任', closeness: '亲近', respect: '敬重', attraction: '心动', resentment: '怨气' })
+
+const clamp11 = (v) => Math.max(-1, Math.min(1, v))
+
+/** 当前印象（{dim: {value, evidence, updatedAt}}） */
+export function impressionOf(db, personId) {
+  const out = {}
+  try {
+    for (const row of db.prepare('SELECT dim, value, evidence_refs, updated_at FROM person_impressions WHERE person_id = ?').all(String(personId))) {
+      out[row.dim] = { value: Number(row.value), evidence: safeParse(row.evidence_refs, []), updatedAt: row.updated_at }
+    }
+  } catch {
+    /* ignore */
+  }
+  return out
+}
+
+/**
+ * 更新一个印象维度：带 30 天预算与证据。
+ * @returns {{ok:boolean, value?:number, reason?:string}}
+ */
+export function applyImpression(db, { personId, dim, delta, evidenceRef = null, nowMs, windowMs } = {}) {
+  const pid = String(personId ?? '')
+  if (!pid || !IMPRESSION_DIMS.includes(dim)) return { ok: false, reason: 'invalid_dim' }
+  const d = clamp11(Number(delta ?? 0))
+  if (!Number.isFinite(d) || d === 0) return { ok: false, reason: 'invalid_delta' }
+  if (Math.abs(d) > 0.2) return { ok: false, reason: 'delta_too_large' }
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const win = Number.isFinite(windowMs) ? windowMs : 30 * 24 * 3600 * 1000
+  const cutoff = new Date(now - win).toISOString()
+  try {
+    const used = Number(
+      db.prepare('SELECT COALESCE(SUM(ABS(delta)),0) AS s FROM person_impression_log WHERE person_id = ? AND dim = ? AND at >= ?').get(pid, dim, cutoff)?.s ?? 0,
+    )
+    const budget = IMPRESSION_BUDGET[dim] ?? 0.2
+    if (used + Math.abs(d) > budget + 1e-9) return { ok: false, reason: 'impression_budget_exceeded' }
+    const cur = db.prepare('SELECT value, evidence_refs FROM person_impressions WHERE person_id = ? AND dim = ?').get(pid, dim)
+    const next = clamp11((cur ? Number(cur.value) : 0) + d)
+    const evidence = [...safeParse(cur?.evidence_refs, []), evidenceRef].filter(Boolean).slice(-20)
+    db.prepare(
+      `INSERT INTO person_impressions(person_id, dim, value, evidence_refs, updated_at)
+       VALUES(?,?,?,?,?)
+       ON CONFLICT(person_id, dim) DO UPDATE SET value=excluded.value, evidence_refs=excluded.evidence_refs, updated_at=excluded.updated_at`,
+    ).run(pid, dim, next, JSON.stringify(evidence), new Date(now).toISOString())
+    db.prepare('INSERT INTO person_impression_log(id, person_id, dim, delta, evidence_ref, at) VALUES(?,?,?,?,?,?)').run(
+      `il_${ulid(now)}`, pid, dim, d, evidenceRef == null ? null : String(evidenceRef).slice(0, 120), new Date(now).toISOString(),
+    )
+    return { ok: true, value: next }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+/** 记一段共同经历 */
+export function addEpisode(db, { personId, summary, at, refs = [], nowMs } = {}) {
+  const pid = String(personId ?? '')
+  const text = String(summary ?? '').trim()
+  if (!pid || !text) return { ok: false, reason: 'missing_person_or_summary' }
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const id = `pe_${ulid(now)}`
+  try {
+    db.prepare('INSERT INTO person_episodes(id, person_id, at, summary, event_refs, created_at) VALUES(?,?,?,?,?,?)').run(
+      id, pid, String(at ?? new Date(now).toISOString()), text.slice(0, 300), JSON.stringify(refs.slice(0, 20)), new Date(now).toISOString(),
+    )
+    return { ok: true, id }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+/** 某人的经历（最近 N 条） */
+export function episodesFor(db, personId, { limit = 10 } = {}) {
+  try {
+    return db.prepare('SELECT id, at, summary, event_refs FROM person_episodes WHERE person_id = ? ORDER BY at DESC LIMIT ?').all(String(personId), Math.max(1, Math.min(50, Number(limit) || 10)))
+  } catch {
+    return []
+  }
+}
+
+/** 注入用的一行（≤120 字）：称呼 + 3 条事实 + 一句印象 */
+export function personBrief(db, personId) {
+  try {
+    const person = db.prepare('SELECT name, role FROM persons WHERE id = ?').get(String(personId))
+    if (!person) return ''
+    const facts = db.prepare("SELECT fact_key, value FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY last_seen DESC LIMIT 3").all(String(personId))
+    const imp = impressionOf(db, String(personId))
+    const parts = []
+    if (facts.length) parts.push(facts.map((f) => f.value).join('、'))
+    const top = Object.entries(imp).sort((a, b) => Math.abs(b[1].value) - Math.abs(a[1].value))[0]
+    if (top) {
+      const [dim, v] = top
+      parts.push(`${DIM_LABEL[dim] ?? dim}${v.value >= 0 ? '偏高' : '偏低'}`)
+    }
+    if (!parts.length) return ''
+    return `关于${person.name ?? '他'}：${parts.join('；')}`
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 删除一个人（owner 不可删）；默认硬删，返回各表删除条数。
+ * @returns {{ok:boolean, removed?:object, reason?:string}}
+ */
+export function deletePerson(db, { personId, nowMs } = {}) {
+  const pid = String(personId ?? '')
+  try {
+    const person = db.prepare('SELECT id, role FROM persons WHERE id = ?').get(pid)
+    if (!person) return { ok: false, reason: 'person_not_found' }
+    if (person.role === 'owner') return { ok: false, reason: 'owner_cannot_be_deleted' }
+    const removed = {}
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      removed.facts = Number(db.prepare('DELETE FROM person_facts WHERE person_id = ?').run(pid).changes ?? 0)
+      removed.impressions = Number(db.prepare('DELETE FROM person_impressions WHERE person_id = ?').run(pid).changes ?? 0)
+      removed.episodes = Number(db.prepare('DELETE FROM person_episodes WHERE person_id = ?').run(pid).changes ?? 0)
+      removed.memories = Number(db.prepare('DELETE FROM person_memories WHERE person_id = ?').run(pid).changes ?? 0)
+      removed.person = Number(db.prepare('DELETE FROM persons WHERE id = ?').run(pid).changes ?? 0)
+      db.exec('COMMIT')
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK')
+      } catch {
+        /* ignore */
+      }
+      throw error
+    }
+    try {
+      db.prepare('INSERT INTO audit_logs(id, at, actor, action, target, payload_hash) VALUES(?,?,?,?,?,?)').run(
+        `au_${ulid(nowMs)}`, new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString(), 'user', 'person_delete', pid, null,
+      )
+    } catch {
+      /* ignore */
+    }
+    return { ok: true, removed }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+function safeParse(text, fallback) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return fallback
+  }
+}

@@ -395,6 +395,23 @@ await check('RH-20', '真实 HTTP：identity 导入待审、批准后生效', as
   return `候选 ${imp.json.candidates.length} / 批准 ${approve.json.approved}`
 })
 
+await check('RH-21', '真实 HTTP：人物印象/经历/删除', async () => {
+  const made = await post('/api/dsh-mind/persons', { op: 'fact', person: '小樱', factKey: 'person.sakura.city', value: '杭州' })
+  assert(made.json.ok, '建档应成功')
+  const imp = await post('/api/dsh-mind/persons', { op: 'impression', person: '小樱', dim: 'trust', delta: 0.1, evidenceRef: 'ev-1' })
+  assert(imp.json.ok, '印象应成功：' + JSON.stringify(imp.json).slice(0, 120))
+  assert(Number(imp.json.value) > 0, '印象值应 > 0')
+  const ep = await post('/api/dsh-mind/persons', { op: 'episode', person: '小樱', summary: '一起看书' })
+  assert(ep.json.ok, '经历应成功')
+  const got = await post('/api/dsh-mind/persons', { op: 'get', name: '小樱' })
+  assert((got.json.person.impressions ?? []).length !== 0 || got.json.person.impressions.trust, 'get 应带印象')
+  assert((got.json.person.episodes ?? []).length === 1, 'get 应带经历')
+  const del = await post('/api/dsh-mind/persons', { op: 'delete', name: '小樱' })
+  assert(del.json.ok, '删除应成功')
+  assert(del.json.removed.person === 1, '应删除 person 行')
+  return `印象 ${imp.json.value}；经历 1；删除 ok`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

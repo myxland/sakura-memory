@@ -825,6 +825,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/identity-import.mjs` **II-1~II-6**（6/6）、`routes-http` **RH-20**。
 - **状态**：**已实现**。
 
+## D-066 · 人物层只有事实，没有印象与经历（2026-11-18，P1 核心已实现）
+
+- **缺口**：persons 骨架只有事实与记忆关联；态度/印象、共同经历、删除都没有。
+- **实现**：
+  1. 新表 `person_impressions`（按维度当前值）+ `person_impression_log`（30 天预算账）+ `person_episodes`（schema 10，迁移 v10）；
+  2. `applyImpression`：单次 ≤0.2、按维度 30 天预算（trust/closeness 0.3，respect/attraction 0.2，resentment 0.3），
+     每次带证据并留 log；`impressionOf`、`addEpisode`、`episodesFor`、`personBrief`（≤120 字注入行）；
+  3. `deletePerson`：非 owner 硬删（事实/印象/经历/关联/person 行），写审计；
+  4. 路由 `persons` 增 `impression / episode / delete`，`get` 带印象与经历。
+- **验收**：`test/accept/person-layer.mjs` **PL-1~PL-5**（5/5）、`routes-http` **RH-21**。
+- **仍未做（如实）**：人物页 UI（P1-5）、字段级加密与导出脱敏（P1-6）、印象注入到真实提示词（需要先确定"当前对话涉及谁"）。
+- **状态**：**部分实现（P1 核心）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

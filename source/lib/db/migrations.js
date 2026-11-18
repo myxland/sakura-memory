@@ -61,6 +61,40 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 10,
+    name: '人物印象与经历（person_impressions / person_episodes）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS person_impressions (
+  person_id     TEXT NOT NULL,
+  dim           TEXT NOT NULL,
+  value         REAL NOT NULL,
+  evidence_refs TEXT NOT NULL DEFAULT '[]',
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (person_id, dim)
+);
+CREATE TABLE IF NOT EXISTS person_impression_log (
+  id           TEXT PRIMARY KEY,
+  person_id    TEXT NOT NULL,
+  dim          TEXT NOT NULL,
+  delta        REAL NOT NULL,
+  evidence_ref TEXT,
+  at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_impression_log_at ON person_impression_log(person_id, dim, at);
+CREATE TABLE IF NOT EXISTS person_episodes (
+  id         TEXT PRIMARY KEY,
+  person_id  TEXT NOT NULL,
+  at         TEXT NOT NULL,
+  summary    TEXT NOT NULL,
+  event_refs TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_person_episodes ON person_episodes(person_id, at);
+`)
+    },
+  },
+  {
     version: 9,
     name: '身份导入审批（identity_imports）',
     up(db) {
