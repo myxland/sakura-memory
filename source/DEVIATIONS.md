@@ -1339,6 +1339,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 房间模式会议创建的房间名从「房间 HH:mm」改为固定「聊天广场」。
 - 验收：`cards-wiring` **W26**（返回的房间名为 聊天广场）。
 
+## D-112 · 预设守卫把一切拦死（2026-11-18，已修）
+
+- **现象**：上一版（D-110）加守卫后，创建人物卡/房间**全部失败**。
+- **根因**：守卫拿 `session.header.agentPreset` 比。实测**卡会话的 header 永远是 `standard`**——模式是建会话后通过
+  `agent-preset/selected` 事件选上去的；header 不更新。于是所有卡实例都认为"不是我的会话"，全部 return。
+- **修复**：改为按宿主投影 `agentPresets.composedPreset(agent.ctx)` 判定，并且**延迟一拍**（`setTimeout 0`）再处理；
+  另外监听 `agent-preset/selected`，选中之后补处理已存在的会话；激活时也扫一遍已在跑的 agent。
+- **验证**：新增 `cards-wiring` **W35**（选择晚于创建仍认领）、**W36**（切换事件后补认领）；调试日志确认
+  `active === expectedPreset` 后才动作。相关套件 0 失败。
+- **live**：再次确认 0 绑定、0 房间；测试产生的 `_preset-log.jsonl` 已清掉。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

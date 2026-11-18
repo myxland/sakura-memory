@@ -724,6 +724,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const onCreated = fake.handlers.get('agent/created')
   // 新会话的预设是 standard，不应被卡实例认领
   onCreated({ agent: { id: 'sess-std-33' } })
+  await new Promise((r) => setTimeout(r, 30))
   eq(lib.list().find((c) => c.id === cardId).sessionId, null, '非本预设会话不应绑卡')
   fake.disposeAll()
   out.mind?.close?.()
@@ -744,11 +745,75 @@ await check('W34', '房间实例：非 room-mode 会话不建房', async () => {
   })
   const onCreated = fake.handlers.get('agent/created')
   onCreated({ agent: { id: 'sess-std-34' } })
+  await new Promise((r) => setTimeout(r, 30))
   const { listRooms } = await import('../../lib/world/rooms.js')
   eq(listRooms(root).length, 0, 'standard 会话不应建房')
   fake.disposeAll()
   out.mind?.close?.()
   return '不串房'
+})
+
+﻿await check('W35', '选模式晚于创建：composedPreset 到位后仍能认领', async () => {
+  const root = path.join(env.root, 'd35')
+  const fake = makeCtx()
+  let active = 'standard'
+  fake.services.agentPresets = { composedPreset: () => active }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k35'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-35.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const cardId = lib.list()[0].id
+  const presetId = 'card-' + cardId.replace(/^card_/, '')
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k35'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-35.yml'), cardId, presetId },
+  })
+  active = presetId
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-late-35' } })
+  await new Promise((r) => setTimeout(r, 30))
+  eq(lib.list().find((c) => c.id === cardId).sessionId, 'sess-late-35', '应正常认领')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return 'composedPreset 到位后认领'
+})
+
+await check('W36', '切换预设事件：agent-preset/selected 后补认领', async () => {
+  const root = path.join(env.root, 'd36')
+  const fake = makeCtx()
+  let active = 'standard'
+  const agentObj = { id: 'sess-switch-36' }
+  fake.services.agentPresets = { composedPreset: () => active }
+  fake.services.agents = { list: () => [], get: (id) => (id === agentObj.id ? agentObj : undefined) }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k36'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-36.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const cardId = lib.list()[0].id
+  const presetId = 'card-' + cardId.replace(/^card_/, '')
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k36'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-36.yml'), cardId, presetId },
+  })
+  active = presetId
+  const onSelected = fake.handlers.get('agent-preset/selected')
+  assert(typeof onSelected === 'function', '应监听预设切换事件')
+  onSelected('sess-switch-36')
+  await new Promise((r) => setTimeout(r, 30))
+  eq(lib.list().find((c) => c.id === cardId).sessionId, 'sess-switch-36', '切换后应认领')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return '选中后补认领'
 })
 
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {

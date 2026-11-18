@@ -1947,22 +1947,12 @@ export async function apply(ctx, config = {}) {
         return m
       }
 
-      const onCreated = (payload) => {
+      const handleAgent = (payload) => {
         try {
           const agent = payload?.agent ?? payload
           const sessionId = agent?.id ?? agent?.session?.id ?? null
           if (!sessionId) return
-          // 预设插件实例是共享激活的：只处理「当前会话确实选了本预设」的 agent，否则所有会话都会被改
-          try {
-            const ap = ctx.get('agentPresets')
-            const active = ap && typeof ap.composedPreset === 'function' ? ap.composedPreset(agent?.ctx ?? ctx) : undefined
-            const expected = config.presetId ?? (presetCardId ? 'card-' + String(presetCardId).replace(/^card_/, '') : null)
-            if (active !== undefined) {
-              if (expected ? active !== expected : active !== 'standard') return
-            }
-          } catch {
-            /* 没有 agentPresets 服务（旧宿主/测试）就按旧行为 */
-          }
+          // 预设插件实例是共享激活的：只处理「当前会话确实选了本预设」的 agent
           // 同一会话重复触发时不要重复注册（否则工具会重名）
           if (bound.has(sessionId)) return
           // 领卡规则（2026-11-18 用户定）：**只有选中的模式才领卡**。
@@ -2147,6 +2137,50 @@ export async function apply(ctx, config = {}) {
         }
       }
 
+      const expectedPreset = config.presetId ?? (presetCardId ? 'card-' + String(presetCardId).replace(/^card_/, '') : null)
+      const onCreated = (payload) => {
+        const agent = payload?.agent ?? payload
+        const run = () => {
+          try {
+            const ap = ctx.get('agentPresets')
+            const active = ap && typeof ap.composedPreset === 'function' ? ap.composedPreset(agent?.ctx ?? ctx) : undefined
+            try {
+              fs.appendFileSync(path.join(libRoot, '_preset-log.jsonl'), JSON.stringify({ at: new Date().toISOString(), sessionId: agent?.id ?? null, expectedPreset, active }) + '\n')
+            } catch {
+              /* 日志失败不影响 */
+            }
+            if (typeof active === 'string' && (expectedPreset ? active !== expectedPreset : active !== 'standard')) return
+            handleAgent(payload)
+          } catch {
+            handleAgent(payload)
+          }
+        }
+        const ap = (() => { try { return ctx.get('agentPresets') } catch { return undefined } })()
+        if (ap && typeof ap.composedPreset === 'function') setTimeout(run, 0)
+        else run()
+      }
+      // 预设插件激活时，已经在跑的会话也要补处理（选模式晚于建会话的情况）
+      try {
+        const ap0 = ctx.get('agentPresets')
+        if (ap0 && typeof ap0.composedPreset === 'function') {
+          const live = ctx.get('agents')
+          if (live && typeof live.list === 'function') for (const a of live.list()) setTimeout(() => onCreated({ agent: a }), 0)
+        }
+      } catch {
+        /* ignore */
+      }
+      try {
+        if (typeof ctx?.on === 'function') ctx.on('agent-preset/selected', (sid) => {
+          try {
+            const a = ctx.get('agents')?.get?.(sid)
+            if (a) onCreated({ agent: a })
+          } catch {
+            /* ignore */
+          }
+        })
+      } catch {
+        /* ignore */
+      }
       if (typeof ctx?.on === 'function') ctx.on('agent/created', onCreated, { global: true })
 
       // 会话/agent 结束 → 释放这张卡并同步预设（否则删掉聊天后卡一直显示"已绑定"）
