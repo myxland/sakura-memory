@@ -528,6 +528,23 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return '活会话保留 / 死会话释放'
 })
 
+﻿await check('W25', '预设里有"房间模式"，且房间会话不领卡', async () => {
+  const fake = makeCtx()
+  const patchPath = path.join(env.root, 'patch-25.yml')
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: path.join(env.root, 'd25'),
+    keystore: path.join(env.root, 'k25'),
+    cards: { profilePatch: patchPath },
+  })
+  const text = fs.readFileSync(patchPath, 'utf8')
+  assert(text.includes('preset-room-mode'), '预设块应包含房间模式')
+  assert(text.includes('room-mode'), '房间模式 id')
+  assert(text.includes('roomMode: true'), '应带 roomMode 配置')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '预设含房间模式'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

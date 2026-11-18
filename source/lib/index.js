@@ -635,6 +635,7 @@ export async function apply(ctx, config = {}) {
   // 模式实例（profile 里每张卡一条 preset）：直接用它自己那张卡的目录，
   // 绝不去开全局库——否则多个模式实例会抢同一个 dataDir 的写锁（实测会 POLICY_DENIED）。
   const presetCardId = config.cards?.cardId ?? null
+  const roomMode = config.roomMode === true || config.room?.mode === 'room'
   const cardRootEarly = config.cards?.root ?? resolveHome().dir
   const mindDataDir = presetCardId ? path.join(cardRootEarly, 'cards', presetCardId, 'data') : config.dataDir
 
@@ -1890,6 +1891,47 @@ export async function apply(ctx, config = {}) {
           // - host 级实例没有 cardId，默认**不领**（否则模式会被自动占用，选不出人）；
           // - 需要旧的自动分配时显式开 cards.autoClaim。
           if (!presetCardId && config.cards?.autoClaim !== true) return
+          if (roomMode) {
+            // 房间模式：这个会话本身就是一个房间；不领卡
+            const agentCtx0 = agent?.ctx ?? ctx
+            let room = listRooms(mind.dataDir).find((r) => r.sessionId === sessionId)
+            if (!room) {
+              const made = createRoom(mind.dataDir, { name: '房间 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), participants: [] })
+              if (made.ok) {
+                try {
+                  const rf = path.join(mind.dataDir, 'rooms.json')
+                  const raw = JSON.parse(fs.readFileSync(rf, 'utf8'))
+                  raw.rooms[made.room.id].sessionId = sessionId
+                  fs.writeFileSync(rf, JSON.stringify(raw, null, 2))
+                } catch {
+                  /* 绑定失败不影响会话 */
+                }
+                room = { ...made.room, sessionId }
+              }
+            }
+            if (room) {
+              if (!mind.roomOfSession) mind.roomOfSession = new Map()
+              mind.roomOfSession.set(String(sessionId), { roomId: room.id, cardId: '' })
+              if (typeof agentCtx0.on === 'function') {
+                agentCtx0.on('agent/inbox/claimed', (payload) => {
+                  try {
+                    const text = textOfUserMessage(payload?.message)
+                    if (!text) return
+                    const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text })
+                    if (!msg.ok) return
+                    const rawAgents = ctx.get('agents') ?? null
+                    const cardList = lib.list()
+                    const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
+                    relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
+                  } catch {
+                    /* 投递失败不影响会话 */
+                  }
+                })
+              }
+            }
+            mounted.cards.bound += 1
+            return
+          }
           const card = lib.claim(sessionId, { cardId: presetCardId })
           if (!card) {
             mounted.cards.skipped += 1
@@ -2119,6 +2161,24 @@ export async function apply(ctx, config = {}) {
             const text = assistantTextOf(event)
             if (!text) return
             appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
+            // 房间模式：把卡的回话尽量同步进房间会话（开发者消息；失败就只留在房间页）
+            try {
+              const roomForView = getRoom(mind.dataDir, binding.roomId)
+              if (roomForView?.sessionId) {
+                const ra = ctx.get('agents')?.get?.(roomForView.sessionId)
+                const cardName = lib.list().find((c) => c.id === binding.cardId)?.name ?? binding.cardId
+                ra?.session?.append?.('developer/message', {
+                  message: {
+                    id: 'room_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    role: 'developer',
+                    source: { kind: 'room-card', cardId: binding.cardId },
+                    content: [{ type: 'text', text: '【' + cardName + '】' + text }],
+                  },
+                })
+              }
+            } catch {
+              /* 显示同步失败不影响房间 */
+            }
             // 房间开了"自动接力"：把这条回复继续投给其他卡（有轮次上限与停止词兜底）
             const room = getRoom(mind.dataDir, binding.roomId)
             if (room?.auto) {

@@ -53,8 +53,27 @@ export function presetYamlFor(card, opts = {}) {
  * @param {Array<{id:string,name:string,oneLine?:string}>} cards 未绑定的卡
  * @returns {string}
  */
+/** 房间模式预设（固定一条；不跟卡走） */
+export function roomModePresetYaml() {
+  return [
+    '- insert:',
+    '    - id: preset-room-mode',
+    "      name: '@deepseek-ai/dsh-agent-preset'",
+    '      config:',
+    '        id: room-mode',
+    "        name: '房间模式'",
+    "        description: '把已经创建过聊天的卡拉进同一个房间，一起说话'",
+    '        order: 99',
+    '        plugins:',
+    '          - id: mind-room',
+    '            name: dsh-mind',
+    '            config:',
+    '              roomMode: true',
+  ].join('\n')
+}
+
 export function buildManagedBlock(cards) {
-  const body = cards.map((c) => presetYamlFor(c)).join('\n')
+    const body = [...cards.map((c) => presetYamlFor(c)), roomModePresetYaml()].join('\n')
   return `${BEGIN_MARK}\n${body}${body ? '\n' : ''}${END_MARK}`
 }
 
