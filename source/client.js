@@ -332,6 +332,8 @@ window.__ModuleLoader__.load({
       const [roomNotice, setRoomNotice] = React.useState(null)
       const [roomConfirm, setRoomConfirm] = React.useState(null)
       const [roomAddCard, setRoomAddCard] = React.useState('')
+      const [roomAuto, setRoomAuto] = React.useState(false)
+      const [roomCap, setRoomCap] = React.useState('0')
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -425,6 +427,8 @@ window.__ModuleLoader__.load({
             if (!r.ok) throw new Error(r.error ?? 'unknown')
             setRoomId(id)
             setRoomData(r.room)
+            setRoomAuto(Boolean(r.room.auto))
+            setRoomCap(String(r.room.cap ?? 0))
             setRoomError(null)
           } catch (e) {
             setRoomError(String(e.message ?? e))
@@ -509,6 +513,20 @@ window.__ModuleLoader__.load({
             setRoomError(String(e.message ?? e))
           }
         }, [roomId, roomData, loadRooms])
+        const saveRoomOptions = React.useCallback(async () => {
+          if (!roomId) return
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'setOptions', id: roomId, auto: roomAuto, cap: Number(roomCap) || 0 })
+            if (!r.ok) throw new Error(r.error === 'auto_requires_cap' ? '自动接力需要先设轮次上限（≥1）' : (r.error ?? '保存失败'))
+            setRoomData(r.room)
+            setRoomAuto(Boolean(r.room.auto))
+            setRoomCap(String(r.room.cap ?? 0))
+            setRoomNotice('房间选项已保存')
+            await loadRooms()
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [roomId, roomAuto, roomCap, loadRooms])
 
         const roomsView = () => {
           if (!rooms) return h('div', { style: S.hint }, '载入中…')
@@ -569,6 +587,14 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { style: { marginBottom: 6 } },
+                    h('div', { style: { ...S.row, marginBottom: 6 } },
+                      h('label', { style: { fontSize: 11, color: C.dim } },
+                        h('input', { type: 'checkbox', checked: roomAuto, onChange: (ev) => setRoomAuto(Boolean(ev.target.checked)) }),
+                        ' 自动接力（卡与卡互投）',
+                      ),
+                      h('input', { style: { ...S.input, width: 64 }, type: 'number', min: 0, value: roomCap, onChange: (ev) => setRoomCap(ev.target.value) }),
+                      h('button', { style: S.ghost, onClick: saveRoomOptions }, '保存选项'),
+                    ),
                     h('div', { style: { ...S.hint, marginBottom: 2 } }, '参与者（只有绑定了会话的卡能真的回话）：'),
                     (roomData.participants ?? []).map((id) =>
                       h(

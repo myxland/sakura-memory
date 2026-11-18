@@ -640,6 +640,19 @@ await check('RH-34', '真实 HTTP：token 统计与每日预算', async () => {
   return '0 → 500，列表带摘要'
 })
 
+await check('RH-35', '真实 HTTP：房间自动接力选项校验', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '自动', participants: ['card_a', 'card_b'] })
+  const id = made.json.room.id
+  const bad = await post('/api/dsh-mind/rooms', { op: 'setOptions', id, auto: true })
+  eq(bad.json.ok, false, '无上限应拒绝')
+  eq(bad.json.error, 'auto_requires_cap', '原因')
+  const ok = await post('/api/dsh-mind/rooms', { op: 'setOptions', id, auto: true, cap: 3 })
+  assert(ok.json.ok, '有上限应成功')
+  eq(ok.json.room.auto, true, 'auto')
+  eq(ok.json.room.cap, 3, 'cap')
+  return '拒绝/通过 都对'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

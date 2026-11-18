@@ -745,6 +745,39 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return 'Token 区块 + 保存预算'
 })
 
+﻿await check('CD-25', '房间选项：自动接力开关 + 轮次上限保存', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const nameInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('房间名'))
+  nameInput.props.onChange({ target: { value: '选项房' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const createBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '造房')
+  createBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('自动接力'), `房间详情应有自动接力开关：${text.slice(0, 220)}`)
+  const box = findElement(tree, (el) => el.type === 'input' && el.props?.type === 'checkbox')
+  assert(box, '应有复选框')
+  box.props.onChange({ target: { checked: true } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const num = findElement(tree, (el) => el.type === 'input' && el.props?.type === 'number' && String(el.props.value) === '0')
+  assert(num, '应有轮次上限输入')
+  num.props.onChange({ target: { value: '3' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const save = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保存选项')
+  assert(save, '应有保存选项按钮')
+  save.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const after = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(after.includes('房间选项已保存') || after.includes('自动接力'), `保存应有反馈：${after.slice(0, 220)}`)
+  return '开关 + 上限 + 保存'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

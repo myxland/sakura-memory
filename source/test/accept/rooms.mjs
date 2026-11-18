@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -331,6 +331,20 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   eq(r2.room.participants.join(','), 'card_b', '应可减')
   e.cleanup()
   return '增/减/去重'
+})
+
+﻿await check('RO-18', '房间选项：自动接力必须配轮次上限', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '选项', participants: ['card_a'], nowMs: T0 })
+  const bad = setRoomOptions(e.dir, room.id, { auto: true })
+  eq(bad.ok, false, '没上限应拒绝')
+  eq(bad.reason, 'auto_requires_cap', '原因')
+  const ok = setRoomOptions(e.dir, room.id, { auto: true, cap: 3 })
+  assert(ok.ok, '给上限应成功')
+  eq(ok.room.auto, true, 'auto 开')
+  eq(ok.room.cap, 3, 'cap 3')
+  e.cleanup()
+  return '无上限拒绝 / 有上限通过'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

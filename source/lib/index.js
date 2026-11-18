@@ -47,7 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1313,6 +1313,14 @@ export async function apply(ctx, config = {}) {
                   const room = getRoom(dir, String(body?.id ?? ''))
                   return json(room ? { ok: true, room: viewForUser(room) } : { ok: false, error: 'room_not_found' })
                 }
+                if (op === 'setOptions') {
+                  const r = setRoomOptions(dir, String(body?.id ?? ''), {
+                    auto: body?.auto,
+                    cap: body?.cap,
+                    stopWords: body?.stopWords,
+                  })
+                  return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
+                }
                 if (op === 'delete') {
                   const r = deleteRoom(dir, String(body?.id ?? ''))
                   return json(r.ok ? { ok: true, removedMessages: r.removedMessages } : { ok: false, error: r.reason })
@@ -2065,6 +2073,15 @@ export async function apply(ctx, config = {}) {
             const text = assistantTextOf(event)
             if (!text) return
             appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
+            // 房间开了"自动接力"：把这条回复继续投给其他卡（有轮次上限与停止词兜底）
+            const room = getRoom(mind.dataDir, binding.roomId)
+            if (room?.auto) {
+              const last = room.messages[room.messages.length - 1]
+              const rawAgents = ctx.get('agents') ?? null
+              const cardList = lib.list()
+              const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
+              if (last && last.sender?.kind === 'card') autoRelay(mind.dataDir, binding.roomId, last, { agents: mapped })
+            }
           } catch {
             /* 回收失败不影响会话 */
           }

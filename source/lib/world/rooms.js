@@ -54,7 +54,7 @@ export function resolveAgentTarget(participantId, { cards = [], agents = null } 
 }
 
 /** 造房 */
-export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], nowMs } = {}) {
+export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, nowMs } = {}) {
   const doc = load(dataDir)
   const id = `room_${ulid(nowMs)}`
   const at = nowIso(nowMs)
@@ -65,6 +65,7 @@ export function createRoom(dataDir, { name, participants = [], cap = 0, stopWord
     participants: participants.map(String).slice(0, 10),
     cap: Math.max(0, Number(cap) || 0), // 0 = 不设上限
     stop_words: stopWords.map(String).filter(Boolean).slice(0, 10),
+    auto: Boolean(auto) && Math.max(0, Number(cap) || 0) > 0, // 自动接力必须有轮次上限，否则会互投到死
     rounds: 0,
     messages: [],
     pending: [],
@@ -107,6 +108,21 @@ export function setParticipants(dataDir, roomId, participants = []) {
   const room = doc.rooms[String(roomId)]
   if (!room) return { ok: false, reason: "room_not_found" }
   room.participants = [...new Set(participants.map(String).filter(Boolean))].slice(0, 10)
+  save(dataDir, doc)
+  return { ok: true, room }
+}
+
+/** 改房间选项（自动接力必须配轮次上限；不配就拒绝） */
+export function setRoomOptions(dataDir, roomId, { auto, cap, stopWords } = {}) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: "room_not_found" }
+  if (cap !== undefined) room.cap = Math.max(0, Number(cap) || 0)
+  if (stopWords !== undefined) room.stop_words = stopWords.map(String).filter(Boolean).slice(0, 10)
+  if (auto !== undefined) {
+    if (auto && !(Number(room.cap) > 0)) return { ok: false, reason: "auto_requires_cap" }
+    room.auto = Boolean(auto)
+  }
   save(dataDir, doc)
   return { ok: true, room }
 }
