@@ -932,6 +932,21 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   未在活体会话上投递过；`sessions.flush` 未接。若宿主拒收，需改为动态加载 `@deepseek-ai/dsh-llm`。
 - **状态**：**部分实现（P5-6）**。
 
+## D-075 · §16.4 F1/F2 未做（2026-11-18，已补齐）
+
+- **缺口**：方法契约表只有 14 条旧口径、无逐表审计；表数从 34 涨到 41 后一直没核。
+- **实现**：
+  1. `scripts/gen-f1f2.mjs` 生成 `F1-F2-契约与逐表审计.md`：
+     F1 = 21 个方法 × 六项（输入/输出/主要错误码/副作用/权限/幂等）；
+     F2 = 41 张表 × 五项（用途/写入方/读取方/敏感级别/生命周期），写入方与读取方**由代码扫描**得出；
+  2. `scripts/check-f1f2.mjs` 校验覆盖与无占位（5 项）。
+- **审计发现（如实）**：
+  - 未被任何代码引用的表 8 张：deletion_jobs / approval_requests / persona_versions / milestones / narratives / intentions / evaluation_runs / parameter_versions；
+  - 只写不读的表 4 张：memory_events / quarantine / context_snapshots / learning_sources；
+  - 这两组都写进文档「差异与待办」，不藏。
+- **验收**：`node scripts/check-f1f2.mjs` → **pass 5 / fail 0**；全量 321 项、对账 19、契约 8、发布门 12/0/7。
+- **状态**：**已实现**（文档 + 机器校验）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
