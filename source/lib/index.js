@@ -45,6 +45,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, takePending, appendReply, closeRoom, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1134,6 +1135,64 @@ export async function apply(ctx, config = {}) {
             },
           },
           {
+            path: '/api/dsh-mind/rooms',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                const dir = mind.dataDir
+                if (op === 'list') return json({ ok: true, rooms: listRooms(dir) })
+                if (op === 'create') {
+                  const r = createRoom(dir, { name: body?.name, participants: body?.participants ?? [], cap: body?.cap ?? 0 })
+                  return json({ ok: r.ok, room: r.room })
+                }
+                if (op === 'get') {
+                  const room = getRoom(dir, String(body?.id ?? ''))
+                  return json(room ? { ok: true, room: viewForUser(room) } : { ok: false, error: 'room_not_found' })
+                }
+                if (op === 'close') {
+                  const r = closeRoom(dir, String(body?.id ?? ''))
+                  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
+                }
+                if (op === 'post') {
+                  const r = postMessage(dir, {
+                    roomId: String(body?.id ?? ''),
+                    sender: { kind: body?.senderKind === 'card' ? 'card' : 'user', id: body?.senderId ?? 'user' },
+                    text: body?.text,
+                    visibility: body?.visibility,
+                    to: body?.to ?? [],
+                  })
+                  return json(r.ok ? { ok: true, message: r.message } : { ok: false, error: r.reason })
+                }
+                if (op === 'relay') {
+                  const room = getRoom(dir, String(body?.id ?? ''))
+                  if (!room) return json({ ok: false, error: 'room_not_found' })
+                  const msg = room.messages.find((m) => m.id === body?.messageId)
+                  if (!msg) return json({ ok: false, error: 'message_not_found' })
+                  const agents = ctx.get('agents') ?? null
+                  const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : agents })
+                  return json(r)
+                }
+                if (op === 'pending') {
+                  const r = takePending(dir, String(body?.id ?? ''), String(body?.cardId ?? ''))
+                  return json(r)
+                }
+                if (op === 'reply') {
+                  const r = appendReply(dir, String(body?.id ?? ''), {
+                    cardId: body?.cardId,
+                    text: body?.text,
+                    visibility: body?.visibility,
+                    to: body?.to ?? [],
+                  })
+                  return json(r.ok ? { ok: true, message: r.message } : { ok: false, error: r.reason })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
             path: '/api/dsh-mind/growth',
             fetch: async (req) => {
               const body = await req.json().catch(() => ({}))
@@ -1684,6 +1743,20 @@ export async function apply(ctx, config = {}) {
         ctx.on('agent/inbox/claimed', (payload) => {
           const text2 = textOfUserMessage(payload?.message)
           if (text2) mind.observeUserQuery(text2)
+        }, { global: true })
+        // P5：卡在房间里说完话 → 收回消息（session → room 映射由 attach 建立）
+        ctx.on('assistant/message', (payload) => {
+          try {
+            const sid = payload?.sessionId ?? payload?.session?.id ?? payload?.agent?.sessionId ?? payload?.session_id ?? null
+            if (!sid || !mind.roomOfSession) return
+            const binding = mind.roomOfSession.get(String(sid))
+            if (!binding) return
+            const text = textOfUserMessage(payload?.message) || String(payload?.text ?? '').trim()
+            if (!text) return
+            appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
+          } catch {
+            /* 回收失败不影响会话 */
+          }
         }, { global: true })
       }
     } catch {

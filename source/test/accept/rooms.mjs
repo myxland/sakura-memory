@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * 房间中继验收（RO 系列，P5 最小闭环）。
+ *
+ * 验证：造房、公开发言、私密对用户遮蔽、投递（在线/离线）、待取、回复归属、轮次上限。
+ *
+ * 用法：node test/accept/rooms.mjs
+ */
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, takePending, appendReply, closeRoom } from '../../lib/world/rooms.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try {
+    const detail = await fn()
+    rows.push({ id, name, status: 'pass', detail: String(detail ?? 'ok') })
+  } catch (error) {
+    rows.push({ id, name, status: 'fail', detail: error.message })
+  }
+}
+const assert = (c, m) => {
+  if (!c) throw new Error(m)
+}
+const eq = (a, b, m) => {
+  if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)}，实际 ${JSON.stringify(a)}`)
+}
+
+const T0 = Date.parse('2026-11-18T12:00:00+08:00')
+function env() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-'))
+  return {
+    dir: root,
+    cleanup() {
+      try {
+        fs.rmSync(root, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+    },
+  }
+}
+
+await check('RO-1', '造房：参与者与默认值', async () => {
+  const e = env()
+  const r = createRoom(e.dir, { name: '图书室', participants: ['card_a', 'card_b'], nowMs: T0 })
+  assert(r.ok, '应成功')
+  eq(r.room.participants.length, 2, '参与者')
+  eq(r.room.cap, 0, '默认无轮次上限')
+  eq(listRooms(e.dir).length, 1, '列表可见')
+  e.cleanup()
+  return r.room.id
+})
+
+await check('RO-2', '公开发言：用户与卡都能看见', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '你们好', nowMs: T0 + 1000 })
+  assert(p.ok, '应成功')
+  const view = viewForUser(getRoom(e.dir, room.id))
+  eq(view.messages.length, 1, '消息数')
+  eq(view.messages[0].text, '你们好', '文字')
+  eq(view.messages[0].masked, false, '不遮蔽')
+  e.cleanup()
+  return '公开可见'
+})
+
+await check('RO-3', '私密消息：用户看到 ***，房里仍是原文', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], nowMs: T0 })
+  postMessage(e.dir, { roomId: room.id, sender: { kind: 'card', id: 'card_a' }, text: '悄悄话', visibility: 'private_between', to: ['card_b'], nowMs: T0 + 1000 })
+  const view = viewForUser(getRoom(e.dir, room.id))
+  eq(view.messages[0].text, '***', '用户视图遮蔽')
+  eq(view.messages[0].masked, true, '标记遮蔽')
+  eq(getRoom(e.dir, room.id).messages[0].text, '悄悄话', '房里原文还在')
+  e.cleanup()
+  return '*** 遮蔽 / 原文保留'
+})
+
+await check('RO-4', '投递：在线卡收到，离线卡进 pending', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '你们好', nowMs: T0 + 1000 })
+  const calls = []
+  const agents = { get: (id) => (id === 'card_b' ? { followup: (m) => calls.push([id, m.text]) } : null) }
+  const r = relayMessage(e.dir, room.id, p.message, { agents, nowMs: T0 + 2000 })
+  eq(r.delivered.join(','), 'card_b', '在线卡收到')
+  eq(r.queued.join(','), 'card_a', '离线卡排队')
+  eq(calls.length, 1, 'followup 一次')
+  e.cleanup()
+  return '1 投递 / 1 排队'
+})
+
+await check('RO-5', '离线取件：上线后拉走自己的 pending', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '在吗', nowMs: T0 + 1000 })
+  relayMessage(e.dir, room.id, p.message, { agents: null })
+  const pend = takePending(e.dir, room.id, 'card_a')
+  eq(pend.messages.length, 1, '应取到 1 条')
+  eq(takePending(e.dir, room.id, 'card_a').messages.length, 0, '取走后清空')
+  e.cleanup()
+  return '离线消息 1 条'
+})
+
+await check('RO-6', '回复归属：卡说话记在卡名下', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], nowMs: T0 })
+  appendReply(e.dir, room.id, { cardId: 'card_b', text: '嗯，知道了。', nowMs: T0 + 1000 })
+  const view = viewForUser(getRoom(e.dir, room.id))
+  eq(view.messages[0].sender.kind, 'card', '发送者类型')
+  eq(view.messages[0].sender.id, 'card_b', '发送者')
+  e.cleanup()
+  return 'card_b 回复'
+})
+
+await check('RO-7', '轮次上限：cap=1 时第二次中继被拒', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a', 'card_b'], cap: 1, nowMs: T0 })
+  const p1 = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '一', nowMs: T0 + 1000 })
+  const r1 = relayMessage(e.dir, room.id, p1.message, { agents: null, nowMs: T0 + 2000 })
+  assert(r1.ok, '第一次应成功')
+  // 同一用户消息的第二轮中继（没有新的用户发言）应被 cap 挡住
+  const r2 = relayMessage(e.dir, room.id, p1.message, { agents: null, nowMs: T0 + 4000 })
+  eq(r2.ok, false, '第二次应被拒')
+  eq(r2.reason, 'round_cap_reached', '原因')
+  e.cleanup()
+  return 'cap 生效'
+})
+
+await check('RO-8', '关房：关后不能再发言', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: 'r', participants: ['card_a'], nowMs: T0 })
+  closeRoom(e.dir, room.id)
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '还在吗', nowMs: T0 + 1000 })
+  eq(p.ok, false, '应拒绝')
+  eq(p.reason, 'room_closed', '原因')
+  e.cleanup()
+  return '关房拒绝发言'
+})
+
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 房间中继验收（P5 最小闭环）')
+console.log('')
+console.log('| 项 | 内容 | 结果 | 说明 |')
+console.log('|---|---|---|---|')
+for (const r of rows) {
+  console.log(`| ${r.id} | ${r.name} | ${r.status === 'pass' ? '✅ pass' : '❌ fail'} | ${String(r.detail).replace(/\|/g, '\\|').slice(0, 150)} |`)
+}
+console.log('')
+console.log(`合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length > 0 ? 1 : 0)

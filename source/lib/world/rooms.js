@@ -1,0 +1,192 @@
+/**
+ * 房间（P5）：卡片之间的会话中继，不是复制一份人格，也不是第二个模型实例。
+ *
+ * 设计（2026-11-18 裁决）：
+ * - 每张卡用自己的会话/上下文/记忆；房间只做**投递与收回**；
+ * - 用户看到的是「公开消息」；两张卡之间的私密消息在用户接口里显示为 `***`（界面遮蔽）；
+ * - 离线时消息进 pending，卡上线后拉取；不做默认轮次上限（可配）。
+ */
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { writeJsonAtomic, statSafe } from '../util/atomic.js'
+import { ulid } from '../util/ids.js'
+
+const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
+export const MASK = '***'
+
+/** 房间文件路径（全局，不按卡隔离） */
+export function roomsPath(dataDir) {
+  return path.join(String(dataDir), 'rooms.json')
+}
+
+function load(dataDir) {
+  const f = roomsPath(dataDir)
+  if (!statSafe(f)) return { version: 1, rooms: {} }
+  try {
+    const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
+    return { version: 1, rooms: raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {} }
+  } catch {
+    return { version: 1, rooms: {} }
+  }
+}
+
+function save(dataDir, doc) {
+  const f = roomsPath(dataDir)
+  fs.mkdirSync(path.dirname(f), { recursive: true })
+  writeJsonAtomic(f, { version: 1, rooms: doc.rooms })
+  return { ok: true }
+}
+
+/** 造房 */
+export function createRoom(dataDir, { name, participants = [], cap = 0, nowMs } = {}) {
+  const doc = load(dataDir)
+  const id = `room_${ulid(nowMs)}`
+  const at = nowIso(nowMs)
+  doc.rooms[id] = {
+    id,
+    name: String(name ?? '房间').slice(0, 40) || '房间',
+    created_at: at,
+    participants: participants.map(String).slice(0, 10),
+    cap: Math.max(0, Number(cap) || 0), // 0 = 不设上限
+    rounds: 0,
+    messages: [],
+    pending: [],
+  }
+  save(dataDir, doc)
+  return { ok: true, room: doc.rooms[id] }
+}
+
+export function listRooms(dataDir) {
+  return Object.values(load(dataDir).rooms).map((r) => ({
+    id: r.id,
+    name: r.name,
+    created_at: r.created_at,
+    participants: r.participants,
+    messages: r.messages.length,
+    pending: r.pending.length,
+    rounds: r.rounds,
+  }))
+}
+
+export function getRoom(dataDir, roomId) {
+  return load(dataDir).rooms[String(roomId)] ?? null
+}
+
+/** 关房（只标记，不删历史） */
+export function closeRoom(dataDir, roomId) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  room.closed_at = nowIso()
+  save(dataDir, doc)
+  return { ok: true }
+}
+
+/**
+ * 发一条消息（写进房间日志）。
+ * @returns {{ok:boolean, message?:object, reason?:string}}
+ */
+export function postMessage(dataDir, { roomId, sender, text, visibility = 'public', to = [], nowMs } = {}) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  if (room.closed_at) return { ok: false, reason: 'room_closed' }
+  const content = String(text ?? '').trim()
+  if (!content) return { ok: false, reason: 'empty_text' }
+  const kind = sender?.kind === 'card' ? 'card' : 'user'
+  const msg = {
+    id: `msg_${ulid(nowMs)}`,
+    at: nowIso(nowMs),
+    sender: { kind, id: String(sender?.id ?? (kind === 'user' ? 'user' : 'card')) },
+    text: content.slice(0, 2000),
+    visibility: visibility === 'private_between' ? 'private_between' : 'public',
+    to: visibility === 'private_between' ? to.map(String).slice(0, 5) : [],
+  }
+  room.messages.push(msg)
+  room.rounds = 0
+  save(dataDir, doc)
+  return { ok: true, message: msg }
+}
+
+/** 用户接口视图：private_between → ***；其余原样 */
+export function viewForUser(room) {
+  return {
+    id: room.id,
+    name: room.name,
+    participants: room.participants,
+    closed_at: room.closed_at ?? null,
+    messages: room.messages.map((m) =>
+      m.visibility === 'private_between'
+        ? { ...m, text: MASK, masked: true, between: m.to }
+        : { ...m, masked: false },
+    ),
+  }
+}
+
+/**
+ * 中继一条消息给参与的卡。
+ * @param {{agents:{get:(id:string)=>any}|null, follow?:Function}} deps
+ * @returns {{ok:boolean, delivered:string[], queued:string[], reason?:string}}
+ */
+export function relayMessage(dataDir, roomId, message, { agents = null, nowMs } = {}) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, delivered: [], queued: [], reason: 'room_not_found' }
+  if (room.cap > 0 && room.rounds >= room.cap) {
+    return { ok: false, delivered: [], queued: [], reason: 'round_cap_reached' }
+  }
+  const targets = (message.to?.length ? message.to : room.participants).filter((id) => id !== message.sender.id)
+  const delivered = []
+  const queued = []
+  for (const cardId of targets) {
+    const agent = agents && typeof agents.get === 'function' ? agents.get(cardId) : null
+    if (!agent) {
+      room.pending.push({ cardId, message_id: message.id, text: message.text, at: nowIso(nowMs) })
+      queued.push(cardId)
+      continue
+    }
+    try {
+      if (typeof agent.followup === 'function') agent.followup({ text: message.text })
+      else if (typeof agent.send === 'function') agent.send(message.text)
+      delivered.push(cardId)
+    } catch {
+      room.pending.push({ cardId, message_id: message.id, text: message.text, at: nowIso(nowMs) })
+      queued.push(cardId)
+    }
+  }
+  room.rounds += 1
+  save(dataDir, doc)
+  return { ok: true, delivered, queued }
+}
+
+/** 卡上线：取走 pending（按卡） */
+export function takePending(dataDir, roomId, cardId) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, messages: [] }
+  const mine = room.pending.filter((p) => p.cardId === String(cardId))
+  room.pending = room.pending.filter((p) => p.cardId !== String(cardId))
+  save(dataDir, doc)
+  return { ok: true, messages: mine }
+}
+
+/** 追加一条卡的回复（由宿主 assistant/message 事件驱动） */
+export function appendReply(dataDir, roomId, { cardId, text, nowMs, visibility = 'public', to = [] } = {}) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  const content = String(text ?? '').trim()
+  if (!content) return { ok: false, reason: 'empty_text' }
+  const msg = {
+    id: `msg_${ulid(nowMs)}`,
+    at: nowIso(nowMs),
+    sender: { kind: 'card', id: String(cardId) },
+    text: content.slice(0, 2000),
+    visibility: visibility === 'private_between' ? 'private_between' : 'public',
+    to: visibility === 'private_between' ? to.map(String).slice(0, 5) : [],
+  }
+  room.messages.push(msg)
+  save(dataDir, doc)
+  return { ok: true, message: msg }
+}

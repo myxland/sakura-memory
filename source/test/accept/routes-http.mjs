@@ -474,6 +474,28 @@ await check('RH-24', '真实 HTTP：growth 漂移/历史/回滚/习惯', async (
   return `warmth ${before} → ${drift.json.to} → 回滚 ${rev.json.reverted}`
 })
 
+await check('RH-25', '真实 HTTP：房间造/发/看（遮蔽）/中继/关', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '图书室', participants: ['card_a', 'card_b'] })
+  assert(made.json.ok, '造房应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const id = made.json.room.id
+  const pub = await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '你们好' })
+  assert(pub.json.ok, '公开发言应成功')
+  const priv = await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'card', senderId: 'card_a', text: '悄悄话', visibility: 'private_between', to: ['card_b'] })
+  assert(priv.json.ok, '私密发言应成功')
+  const view = await post('/api/dsh-mind/rooms', { op: 'get', id })
+  assert(view.json.ok, 'get 应成功')
+  eq(view.json.room.messages.length, 2, '两条消息')
+  eq(view.json.room.messages[1].text, '***', '私密对用户遮蔽')
+  const relay = await post('/api/dsh-mind/rooms', { op: 'relay', id, messageId: pub.json.message.id })
+  assert(relay.json.ok, '中继应成功')
+  assert((relay.json.queued ?? []).length >= 1, '没有在线卡时应排队')
+  const closed = await post('/api/dsh-mind/rooms', { op: 'close', id })
+  assert(closed.json.ok, '关房应成功')
+  const after = await post('/api/dsh-mind/rooms', { op: 'post', id, text: '还在吗' })
+  eq(after.json.ok, false, '关房后应拒发')
+  return `房 ${id}；2 条消息；遮蔽 ok`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

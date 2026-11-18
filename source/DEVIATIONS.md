@@ -877,6 +877,20 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **仍未做（如实）**：自动触发源（哪类证据累计到阈值自动漂移）尚未接；成长页 UI；习惯如何影响表达层。
 - **状态**：**已实现（P4 核心）**。
 
+## D-070 · 房间是复制的上下文，不是会话中继（2026-11-18，P5 最小闭环已实现）
+
+- **缺口**：多角色只能各说各的；没有房间、没有消息归属、没有公开/私密、没有离线投递。
+- **实现**：
+  1. `lib/world/rooms.js`：造房/关房、发言、用户视图（私密 → `***`）、
+     `relayMessage`（在线 `agent.followup` 投递、离线进 pending）、`takePending`、`appendReply`、可配轮次上限；
+  2. 插件挂 `/api/dsh-mind/rooms`（list/create/get/post/relay/pending/attach/reply/close），
+     `ctx.get('agents')` 可用时用真实 agent 投递，否则排队；
+  3. 全局 `assistant/message` 监听 + `attach`（session→room 映射）把卡的回复收回房间。
+- **验收**：`test/accept/rooms.mjs` **RO-1~RO-8**（8/8）、`routes-http` **RH-25**。
+- **仍未做（如实）**：真实宿主会话的 `assistant/message` 载荷形状只做了防御式提取，未在活体会话验证；
+  群聊/双人自由对话（卡与卡互投）尚未开放；房间页 UI；`AgentRegistry.resume` 唤醒未验证。
+- **状态**：**部分实现（P5 最小闭环）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
