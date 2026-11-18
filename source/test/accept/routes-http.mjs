@@ -457,6 +457,23 @@ await check('RH-23', '真实 HTTP：learn 学习/巩固/兴趣/提升', async ()
   return `兴趣 ${list.json.interests.length}；候选 ${(list.json.candidates ?? []).length}`
 })
 
+await check('RH-24', '真实 HTTP：growth 漂移/历史/回滚/习惯', async () => {
+  const list = await post('/api/dsh-mind/growth', { op: 'list' })
+  assert(list.json.ok, 'list 应成功')
+  const before = Number(list.json.traits.warmth.value)
+  const drift = await post('/api/dsh-mind/growth', { op: 'drift', dim: 'warmth', delta: 2, evidence: 'rh-24' })
+  assert(drift.json.ok, '漂移应成功：' + JSON.stringify(drift.json).slice(0, 140))
+  eq(Number(drift.json.to), before + 2, '目标值')
+  const hist = await post('/api/dsh-mind/growth', { op: 'history', dim: 'warmth' })
+  assert((hist.json.history ?? []).length >= 1, '应有历史')
+  const at = new Date(Date.now() - 60_000).toISOString()
+  const rev = await post('/api/dsh-mind/growth', { op: 'revert', at })
+  assert(rev.json.ok && rev.json.reverted >= 1, '回滚应成功：' + JSON.stringify(rev.json))
+  const hab = await post('/api/dsh-mind/growth', { op: 'recordHabit', kind: 'topic', key: '樱花' })
+  assert(hab.json.ok && hab.json.count === 1, '习惯应记录')
+  return `warmth ${before} → ${drift.json.to} → 回滚 ${rev.json.reverted}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

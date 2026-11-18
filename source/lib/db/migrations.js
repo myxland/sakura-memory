@@ -61,6 +61,23 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 12,
+    name: '习惯（habits）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS habits (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  key        TEXT NOT NULL,
+  count      INTEGER NOT NULL DEFAULT 1,
+  first_seen TEXT NOT NULL,
+  last_seen  TEXT NOT NULL,
+  UNIQUE(kind, key)
+);
+`)
+    },
+  },
+  {
     version: 11,
     name: '学习入口（learning_sources / learning_candidates / interests）',
     up(db) {

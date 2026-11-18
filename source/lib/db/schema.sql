@@ -482,3 +482,14 @@ CREATE TABLE IF NOT EXISTS interests (
   status       TEXT NOT NULL DEFAULT 'candidate',  -- candidate|active|retired
   updated_at   TEXT NOT NULL
 );
+
+-- ── 习惯（P4-5）──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS habits (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  key        TEXT NOT NULL,
+  count      INTEGER NOT NULL DEFAULT 1,
+  first_seen TEXT NOT NULL,
+  last_seen  TEXT NOT NULL,
+  UNIQUE(kind, key)
+);

@@ -865,6 +865,18 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **仍未做（如实）**：习惯表与表达层（P4）、学习页 UI、B2 蒸馏聚合（当前只本地抽取）。
 - **状态**：**已实现（P3 核心）**。
 
+## D-069 · 人格漂移只有校验，没有触发动线（2026-11-18，P4 已实现）
+
+- **缺口**：`driftTrait` 有预算/弧线校验，但无调用方；漂移不落事件流；没有回滚；习惯没有落点。
+- **实现**：
+  1. `lib/persona/drift.js`：`applyDrift`（调 `driftTrait` + 写事件流 `drift`，note 只记 dim:from->to）；
+     `traitHistory`、`revertTo`（反向重放历史）、`recordHabit` / `listHabits`；
+  2. 事件类型加 `drift`（EVENT_TYPES 13 种）；习惯表 `habits`（schema 12，迁移 v12）；
+  3. 路由 `/api/dsh-mind/growth`（list/history/drift/revert/habits/recordHabit），**漂移不弹确认**（按裁决）。
+- **验收**：`test/accept/drift.mjs` **DR-1~DR-6**（6/6）、`routes-http` **RH-24**。
+- **仍未做（如实）**：自动触发源（哪类证据累计到阈值自动漂移）尚未接；成长页 UI；习惯如何影响表达层。
+- **状态**：**已实现（P4 核心）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

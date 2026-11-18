@@ -11,7 +11,7 @@
 export const VERSIONS = Object.freeze({
   EVENT_SCHEMA_VERSION: 1,
   SEMANTIC_SCHEMA_VERSION: 1,
-  DB_SCHEMA_VERSION: 11,
+  DB_SCHEMA_VERSION: 12,
   PERSONA_SCHEMA_VERSION: 1,
   ASSEMBLY_FORMAT_VERSION: 1,
   POLICY_VERSION: 1,
@@ -228,6 +228,7 @@ export const EVENT_TYPES = Object.freeze([
   'system_audit',
   'seed',
   'promise',
+  'drift',
 ])
 
 /** 派生实体（§5.3，可重建） */

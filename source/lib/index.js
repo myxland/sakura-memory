@@ -43,6 +43,8 @@ import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
+import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
+import { getTraits } from './persona/traits.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1124,6 +1126,42 @@ export async function apply(ctx, config = {}) {
                 if (op === 'promote') {
                   const r = promoteCandidate(mind.db, { id: body?.id, memory: mind.memory, nowMs: Date.now() })
                   return json(r.ok ? { ok: true, memoryId: r.memoryId } : { ok: false, error: r.reason })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/growth',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                if (op === 'list') {
+                  return json({ ok: true, traits: getTraits(mind.db), history: traitHistory(mind.db, { limit: body?.limit ?? 10 }), habits: listHabits(mind.db) })
+                }
+                if (op === 'history') return json({ ok: true, history: traitHistory(mind.db, { dim: body?.dim ?? null, limit: body?.limit ?? 20 }) })
+                if (op === 'drift') {
+                  const r = applyDrift(mind.db, {
+                    eventsFile: layout(mind.dataDir).events,
+                    dim: String(body?.dim ?? ''),
+                    delta: Number(body?.delta ?? 0),
+                    evidence: body?.evidence ?? null,
+                    reason: body?.reason ?? null,
+                    nowMs: Date.now(),
+                  })
+                  return json(r.ok ? { ok: true, from: r.from, to: r.to, eventOk: r.eventOk } : { ok: false, error: r.reason, code: r.code })
+                }
+                if (op === 'revert') {
+                  const r = revertTo(mind.db, { at: body?.at ?? null, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, reverted: r.reverted } : { ok: false, error: r.reason })
+                }
+                if (op === 'habits') return json({ ok: true, habits: listHabits(mind.db, { limit: body?.limit ?? 20 }) })
+                if (op === 'recordHabit') {
+                  const r = recordHabit(mind.db, { kind: body?.kind, key: body?.key, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, count: r.count } : { ok: false, error: r.reason })
                 }
                 return json({ ok: false, error: `unknown op: ${op}` })
               } catch (error) {
