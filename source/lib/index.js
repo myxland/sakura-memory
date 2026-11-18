@@ -34,6 +34,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
+import { composeCardPrefix } from './cards/card.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
@@ -1662,7 +1663,7 @@ export async function apply(ctx, config = {}) {
               sSvc.section({
                 name: SECTIONS.prefix,
                 order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
-                text: (cardInj0.prefix || personaPrefix(cardMind, identity)) + '\n' + brief.text,
+                text: composeCardPrefix(cardInj0.prefix || personaPrefix(cardMind, identity), brief.text),
               }),
             )
             // 尾部：状态 + 记忆包（函数提供者，每次装配重算）

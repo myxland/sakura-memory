@@ -963,6 +963,18 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   恢复后的投影一致性复验沿用既有步骤 6，没有新增独立用例。
 - **状态**：**已实现（核心）**。
 
+## D-077 · 卡时间锚点未解析、卡前缀【我的样子】重复（2026-11-18，已实现）
+
+- **缺口**：卡里的「时间锚点」表从未解析、也没进注入；卡模式前缀 = persona 前缀 + 卡简介，
+  两处都带【我的样子】，同一段出现两次。
+- **实现**：
+  1. `parseCard` 解析「时间锚点 / 时间线」表 → `card.timeAnchor`；
+  2. `renderCardBrief` 注入 `【时间锚点】现在/出生`（在【我是谁】之后）；
+  3. 新增 `composeCardPrefix(prefix, brief)`：组合时删掉简介里的【我的样子】，保留 persona 前缀那一份；
+  4. 卡模式注入改用 `composeCardPrefix`。
+- **验收**：`test/accept/card-anchor.mjs` **CA-1~CA-4**（4/4）。
+- **状态**：**已实现**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

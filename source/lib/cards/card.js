@@ -126,6 +126,9 @@ export function parseCard(markdown) {
   const relLines = pick('关系')
   const relTable = tableRows(relLines)
 
+  // 时间锚点（故事"现在"/出生；写进注入，避免她算错年份）
+  const timeAnchor = tableRows(pick('时间锚点', '时间线'))
+
   // 禁用词（说话方式里的一行）
   const banned = splitList(String(voice['禁用'] ?? '').replace(/\//g, '、'))
 
@@ -134,6 +137,7 @@ export function parseCard(markdown) {
     title,
     name,
     identity,
+    timeAnchor,
     traits,
     oneLine,
     rules,
@@ -186,6 +190,18 @@ function excerptSections(card, maxChars) {
  * @param {{maxChars?:number}} [opts]
  * @returns {{text:string, chars:number, truncated:boolean}}
  */
+/**
+ * 卡模式前缀 = persona 前缀 + 卡简介。两处都可能带【我的样子】，
+ * 这里只保留 persona 前缀那份（六维以 traits 为准），避免同段出现两次。
+ */
+export function composeCardPrefix(prefix, briefText) {
+  const text = String(briefText ?? '')
+    .replace(/^【我的样子】.*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return String(prefix ?? '') + (text ? '\n' + text : '')
+}
+
 export function renderCardBrief(card, opts = {}) {
   const maxChars = opts.maxChars ?? 1400
   const parts = []
@@ -198,6 +214,10 @@ export function renderCardBrief(card, opts = {}) {
   }
   if (who.length) parts.push('【我是谁】' + who.join('；') + '。')
 
+  const anchor = card.timeAnchor ?? {}
+  if (Object.keys(anchor).length) {
+    parts.push('【时间锚点】' + Object.entries(anchor).map(([k, v]) => `${k}：${v}`).join('；'))
+  }
   if (card.oneLine) parts.push('【性格】' + card.oneLine)
   const traitKeys = Object.keys(card.traits)
   if (traitKeys.length) parts.push('【我的样子】' + traitKeys.map((k) => `${k}:${card.traits[k]}`).join('，'))
