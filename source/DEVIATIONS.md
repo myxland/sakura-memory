@@ -1291,6 +1291,14 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`cards-wiring` **W28/W29**；预设块已重新同步（4 个未绑定卡各带唯一 id）。
 - **待验证**：需要重启 DSH 让宿主重新加载预设；若仍复现，要抓宿主加载器的 preset→plugin 配置映射（可能还有一层按 `id` 去重）。
 
+## D-107 · 成长状态里还有英文维度（2026-11-18，已修）
+
+- **现象**：成长状态页部分维度显示英文键（affect_display、clinginess、expressiveness、orderliness、self_deprecation、sharpness）。
+- **根因**：DIM_LABEL 只覆盖了早期 19 维，实际库里多出 6 个新维度，fallback 到英文。
+- **修复**：补齐 6 个中文标签（情绪外显/依恋/表达欲/条理/自嘲/锋利）；记忆页的来源/敏感级也一并中文化
+  （对话/手动/导入/初始/系统/插件/事实；普通/个人/敏感/受限）。
+- **验收**：`client-dataflow` **CD-35**（至少 19 个中文维度，六个新键都在）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

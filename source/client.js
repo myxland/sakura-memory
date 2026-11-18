@@ -311,7 +311,9 @@ window.__ModuleLoader__.load({
 
       const TRAIT_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量' }
       const VOICE_LABEL = { address: '称呼', form: '自称', length: '句长', tone: '语气词', exclamation: '感叹号', emoji: 'emoji', examples: '例句', banned: '禁用' }
-      const DIM_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量', calmness: '冷静', curiosity: '好奇', discipline: '自律', empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: '习惯' }
+      const ORIGIN_LABEL = { conversation: '对话', manual: '手动', import: '导入', seed: '初始', system: '系统', plugin: '插件', fact: '事实' }
+        const SENSITIVITY_LABEL = { normal: '普通', personal: '个人', sensitive: '敏感', restricted: '受限' }
+        const DIM_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量', calmness: '冷静', curiosity: '好奇', discipline: '自律', empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: '习惯', affect_display: '情绪外显', clinginess: '依恋', expressiveness: '表达欲', orderliness: '条理', self_deprecation: '自嘲', sharpness: '锋利' }
     const EMPTY_FORM = {
       id: null,
       name: '',
@@ -1286,7 +1288,7 @@ window.__ModuleLoader__.load({
             ),
             !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,
             memData && (memData.items ?? []).length
-              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${m.origin ?? '—'}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + m.sensitivity : ''}`)))
+              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`)))
               : memData ? h('div', { style: S.hint }, '没有符合条件的记忆。') : null,
             memData
               ? h(

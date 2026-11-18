@@ -958,6 +958,17 @@ await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async
   return '开关可见'
 })
 
+﻿await check('CD-35', '成长状态的 19 维全部有中文标签（不露英文键）', async () => {
+  const src = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8')
+  const keys = ['affect_display', 'clinginess', 'expressiveness', 'orderliness', 'self_deprecation', 'sharpness']
+  for (const k of keys) assert(src.includes(k + ":"), `DIM_LABEL 缺少 ${k}`)
+  const m = src.match(/const DIM_LABEL = \{([^}]+)\}/)
+  assert(m, '找不到 DIM_LABEL')
+  const pairs = [...m[1].matchAll(/([a-z_]+):\s*'/g)].map((x) => x[1])
+  assert(pairs.length >= 19, `中文标签至少 19 个，实际 ${pairs.length}`)
+  return `${pairs.length} 个中文维度`
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
