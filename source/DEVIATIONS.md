@@ -990,6 +990,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   恢复（restore）没有面板入口，只有 CLI；交接页/身份包只能预览，不能从面板下载文件。
 - **状态**：**部分实现（4/5 页）**。
 
+## D-079 · 交接页/身份包只能预览，§9.1 缺插件页（2026-11-18，已补齐）
+
+- **实现**：
+  1. diagnostics 增 `writeHandover` / `writeIdentity`（写入 `<dataDir>/export/`，0600，返回文件名/字节/摘要）与 `listExports`；
+  2. 数据页加「写交接页文件 / 写身份包文件」，写出后列出 export 目录；
+  3. 新增「插件」页（`diagnostics op=plugin`）：接口/schema 版本、注册路由数、工具数、卡数、卡模式、数据目录。
+- **验收**：`routes-http` **RH-29**、`client-dataflow` **CD-18**。
+- **边界（如实）**：插件页只是**本插件挂载状态**，不是宿主插件市场（装/卸/启停请走宿主设置）；导出文件只能从磁盘拿，
+  面板不提供浏览器下载；restore 仍只有 CLI。
+- **状态**：**已实现**（§9.1 五页齐；身份导出/交接页写文件齐）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

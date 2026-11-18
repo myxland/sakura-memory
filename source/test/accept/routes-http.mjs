@@ -546,6 +546,24 @@ await check('RH-28', '真实 HTTP：diagnostics 自检/人格/在场/备份/交�
   return `自检 ok / 19 维 / 备份 ${after.json.items.length} / 交接 ${String(hand.json.text).length} 字`
 })
 
+await check('RH-29', '真实 HTTP：交接页/身份包写文件 + 插件状态', async () => {
+  const h = await post('/api/dsh-mind/diagnostics', { op: 'writeHandover' })
+  assert(h.json.ok, '写交接页应成功：' + JSON.stringify(h.json).slice(0, 120))
+  assert(String(h.json.file).endsWith('.md'), '应是 .md 文件')
+  assert((h.json.exports ?? []).length >= 1, '应能列出导出文件')
+  const i = await post('/api/dsh-mind/diagnostics', { op: 'writeIdentity' })
+  assert(i.json.ok, '写身份包应成功：' + JSON.stringify(i.json).slice(0, 120))
+  assert(String(i.json.file).endsWith('.json'), '应是 .json 文件')
+  assert(i.json.digest, '应带摘要')
+  const ex = await post('/api/dsh-mind/diagnostics', { op: 'listExports' })
+  assert(ex.json.ok && (ex.json.items ?? []).length >= 2, '应列出 2 个文件')
+  const pl = await post('/api/dsh-mind/diagnostics', { op: 'plugin' })
+  assert(pl.json.ok, '插件状态应成功')
+  assert(pl.json.info.routes === 14, '路由数 14')
+  assert(pl.json.info.tools >= 9, '工具数 ≥9')
+  return `导出 2 个文件；路由 ${pl.json.info.routes} / 工具 ${pl.json.info.tools}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

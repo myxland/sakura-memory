@@ -21,7 +21,7 @@
 
 import { createMind, METHODS } from './api.js'
 import { createBackup, listBackups } from './port/backup.js'
-import { BUDGET } from './constants.js'
+import { BUDGET, VERSIONS, INTERFACE_VERSION } from './constants.js'
 import { assemble } from './persona/assemble.js'
 import { buildConfig } from './config-schema.js'
 import { resolveHome, layout } from './sys/paths.js'
@@ -554,6 +554,25 @@ export function service(ctx, name) {
  * @param {object} ctx Cordis 上下文
  * @param {object} config 部署配置
  */
+function listExports(dataDir) {
+  try {
+    const dir = path.join(String(dataDir), 'export')
+    if (!fs.existsSync(dir)) return []
+    return fs
+      .readdirSync(dir)
+      .filter((n) => n.endsWith('.md') || n.endsWith('.json'))
+      .sort()
+      .reverse()
+      .slice(0, 20)
+      .map((n) => {
+        const st = fs.statSync(path.join(dir, n))
+        return { name: n, bytes: st.size, at: st.mtime.toISOString() }
+      })
+  } catch {
+    return []
+  }
+}
+
 export async function apply(ctx, config = {}) {
   // presence 配置：模型与投递通道都由宿主注入（本插件不内置模型）
   const presenceConfig = config.presence
@@ -1164,6 +1183,42 @@ export async function apply(ctx, config = {}) {
                   const memories = Number(mind.db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
                   const r = handoverPage({ db: mind.db, identity: config.identity, counts: { memories } })
                   return json({ ok: r.ok, text: r.text })
+                }
+                if (op === 'writeHandover') {
+                  const memories = Number(mind.db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
+                  const r = handoverPage({ db: mind.db, identity: config.identity, counts: { memories } })
+                  if (!r.ok) return json({ ok: false, error: '生成失败' })
+                  const dir = path.join(mind.dataDir, 'export')
+                  fs.mkdirSync(dir, { recursive: true })
+                  const file = path.join(dir, 'handover-' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + '.md')
+                  fs.writeFileSync(file, r.text, { mode: 0o600 })
+                  return json({ ok: true, file, bytes: Buffer.byteLength(r.text), exports: listExports(mind.dataDir) })
+                }
+                if (op === 'writeIdentity') {
+                  const r = exportIdentity({ db: mind.db, identity: config.identity })
+                  if (!r.ok) return json({ ok: false, error: '导出失败' })
+                  const dir = path.join(mind.dataDir, 'export')
+                  fs.mkdirSync(dir, { recursive: true })
+                  const file = path.join(dir, 'identity-' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + '.json')
+                  fs.writeFileSync(file, r.json, { mode: 0o600 })
+                  return json({ ok: true, file, bytes: Buffer.byteLength(r.json), digest: r.bundle?.digest ?? null, exports: listExports(mind.dataDir) })
+                }
+                if (op === 'listExports') {
+                  return json({ ok: true, items: listExports(mind.dataDir) })
+                }
+                if (op === 'plugin') {
+                  return json({
+                    ok: true,
+                    info: {
+                      interfaceVersion: INTERFACE_VERSION,
+                      schemaVersion: VERSIONS.DB_SCHEMA_VERSION,
+                      routes: 14,
+                      tools: toolSpecs({ mind, config, cards: lib, onCardsChanged: presetSync() }).length,
+                      cards: lib.list().length,
+                      cardsEnabled: config.cards?.enabled === true,
+                      dataDir: mind.dataDir,
+                    },
+                  })
                 }
                 if (op === 'exportIdentity') {
                   const r = exportIdentity({ db: mind.db, identity: config.identity })

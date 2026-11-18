@@ -577,6 +577,30 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '四页均渲染'
 })
 
+﻿await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
+  const open = async (label) => {
+    const t0 = renderer.mount(page.component, {})
+    const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `找不到「${label}」页签`)
+    btn.props.onClick()
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  }
+  const plugin = await open('插件')
+  assert(plugin.includes('注册路由'), `插件页应含注册路由：${plugin.slice(0, 160)}`)
+  assert(plugin.includes('工具数'), '插件页应含工具数')
+  const data = await open('数据')
+  const writeBtn = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '写交接页文件')
+  assert(writeBtn, '数据页应有「写交接页文件」')
+  writeBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('交接页已写入') || text.includes('.md'), `应有写入提示或文件列表：${text.slice(0, 220)}`)
+  return '插件页 + 写文件'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -277,6 +277,8 @@ window.__ModuleLoader__.load({
         const [diagBusy, setDiagBusy] = React.useState(false)
         const [diagError, setDiagError] = React.useState(null)
         const [diagNote, setDiagNote] = React.useState(null)
+        const [diagPlugin, setDiagPlugin] = React.useState(null)
+        const [diagExports, setDiagExports] = React.useState(null)
         // 房间页状态（P5）
       const [rooms, setRooms] = React.useState(null)
       const [roomId, setRoomId] = React.useState('')
@@ -1236,6 +1238,8 @@ window.__ModuleLoader__.load({
             else if (kind === 'presence') setDiagPresence(r.presence)
             else if (kind === 'selfcheck') setDiagCheck(r.report)
             else if (kind === 'backups') setDiagBackups(r.items ?? [])
+            else if (kind === 'exports') setDiagExports(r.items ?? [])
+            else if (kind === 'plugin') setDiagPlugin(r.info ?? null)
             setDiagError(null)
           } catch (e) {
             setDiagError(String(e.message ?? e))
@@ -1278,11 +1282,38 @@ window.__ModuleLoader__.load({
             setDiagBusy(false)
           }
         }, [])
+        const writeHandoverFile = React.useCallback(async () => {
+          setDiagBusy(true)
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'writeHandover' })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setDiagNote('交接页已写入：' + String(r.file ?? '').split(/[\\/]/).slice(-2).join('/'))
+            setDiagExports(r.exports ?? [])
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          } finally {
+            setDiagBusy(false)
+          }
+        }, [])
+        const writeIdentityFile = React.useCallback(async () => {
+          setDiagBusy(true)
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'writeIdentity' })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setDiagNote('身份包已写入：' + String(r.file ?? '').split(/[\\/]/).slice(-2).join('/'))
+            setDiagExports(r.exports ?? [])
+          } catch (e) {
+            setDiagError(String(e.message ?? e))
+          } finally {
+            setDiagBusy(false)
+          }
+        }, [])
         React.useEffect(() => {
           if (tab === 'persona' && diagPersona === null) loadDiag('persona')
           else if (tab === 'presence' && diagPresence === null) loadDiag('presence')
           else if (tab === 'checkup' && diagCheck === null) loadDiag('selfcheck')
           else if (tab === 'data' && diagBackups === null) loadDiag('backups')
+          else if (tab === 'plugin' && diagPlugin === null) loadDiag('plugin')
         }, [tab, diagPersona, diagPresence, diagCheck, diagBackups, loadDiag])
 
         const diagPersonaView = () => {
@@ -1381,8 +1412,20 @@ window.__ModuleLoader__.load({
               'div',
               { style: { ...S.row, marginTop: 10 } },
               h('button', { style: S.ghost, onClick: loadHandover, disabled: diagBusy }, '生成交接页'),
+              h('button', { style: S.ghost, onClick: writeHandoverFile, disabled: diagBusy }, '写交接页文件'),
+              h('button', { style: S.ghost, onClick: writeIdentityFile, disabled: diagBusy }, '写身份包文件'),
               h('button', { style: S.ghost, onClick: doExport, disabled: diagBusy }, '导出身份包'),
             ),
+              (diagExports ?? []).length
+                ? h(
+                    'div',
+                    { style: { marginTop: 8 } },
+                    h('div', { style: { fontSize: 11, color: C.dim, marginBottom: 4 } }, '已写出的文件'),
+                    (diagExports ?? []).map((f) =>
+                      h('div', { key: f.name, style: S.kv }, h('span', null, f.name), h('span', { style: { color: C.dim } }, String(f.bytes) + ' 字节')),
+                    ),
+                  )
+                : null,
             diagHand
               ? h('textarea', { readOnly: true, value: diagHand, style: { ...S.input, marginTop: 8, height: 160, resize: 'vertical' } })
               : null,
@@ -1391,6 +1434,27 @@ window.__ModuleLoader__.load({
               : null,
           )
         }
+
+      const diagPluginView = () => {
+        if (!diagPlugin) return h('div', { style: S.hint }, diagError ?? '载入中…')
+        const i = diagPlugin
+        return h(
+          'div',
+          null,
+          h(Info, { text: '这里只展示本插件的挂载状态，不是宿主插件市场；装/卸插件请走宿主设置。' }),
+          h(
+            'div',
+            { style: { ...S.card, marginTop: 8 } },
+            kv('接口版本', i.interfaceVersion ?? '—'),
+            kv('schema 版本', i.schemaVersion ?? '—'),
+            kv('注册路由', i.routes ?? '—'),
+            kv('工具数', i.tools ?? '—'),
+            kv('人物卡', i.cards ?? '—'),
+            kv('卡模式', i.cardsEnabled ? '已启用' : '未启用（需要 profile 配置）'),
+          ),
+          h('div', { style: { ...S.hint, marginTop: 6 } }, '数据目录：' + String(i.dataDir ?? '—')),
+        )
+      }
 
       // ── 运行状态（§9.1 观测台）────────────────────────────
       const statusView = () => {
@@ -1555,6 +1619,7 @@ window.__ModuleLoader__.load({
               h('button', { style: S.tab(tab === 'presence'), onClick: () => setTab('presence') }, '在场'),
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
               h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
+              h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
@@ -1566,7 +1631,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }
