@@ -38,7 +38,7 @@ import { composeCardPrefix } from './cards/card.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
-import { getParams, describeParams } from './params.js'
+import { getParams, describeParams, resetParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport, exportIdentity, handoverPage } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
@@ -1713,7 +1713,38 @@ export async function apply(ctx, config = {}) {
           },
           {
             path: '/api/dsh-mind/params',
-            fetch: async () => {
+            fetch: async (req) => {
+              let body = {}
+              try {
+                body = await req.json()
+              } catch {
+                body = {}
+              }
+              if (String(body?.op ?? '') === 'set') {
+                try {
+                  const key = String(body?.key ?? '')
+                  const spec = describeParams(getParams({ root: libRoot })).find((d) => d.key === key)
+                  if (!spec) return json({ ok: false, error: 'unknown_param' })
+                  const num = Number(body?.value)
+                  if (!Number.isFinite(num)) return json({ ok: false, error: 'not_a_number' })
+                  if (num < spec.min || num > spec.max) return json({ ok: false, error: 'out_of_range', min: spec.min, max: spec.max })
+                  const filePath = path.join(libRoot, 'params.json')
+                  let cur = {}
+                  try {
+                    cur = JSON.parse(fs.readFileSync(filePath, 'utf8')) ?? {}
+                  } catch {
+                    cur = {}
+                  }
+                  cur[key] = num
+                  fs.writeFileSync(filePath, JSON.stringify(cur, null, 2))
+      resetParams()
+                  const after = getParams({ root: libRoot })
+                  const eff = describeParams(after).find((d) => d.key === key)?.value
+                  return json({ ok: true, key, value: eff, envLocked: Number(eff) !== num, warnings: after.warnings ?? [] })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
               try {
                 const p = getParams({ root: libRoot })
                 return json({

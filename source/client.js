@@ -281,6 +281,8 @@ window.__ModuleLoader__.load({
       const [pending, setPending] = React.useState({})
       const [listNote, setListNote] = React.useState(null)
       const [params, setParams] = React.useState(null)
+      const [paramEdit, setParamEdit] = React.useState({})
+      const [paramNotice, setParamNotice] = React.useState('')
       const [status, setStatus] = React.useState(null)
         // 观测页状态（§9.1）
         const [diagPersona, setDiagPersona] = React.useState(null)
@@ -432,6 +434,18 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'params' && params === null) loadParams()
       }, [tab, params, loadParams])
+        const saveParam = async (d) => {
+          try {
+            const raw = paramEdit[d.key] ?? String(d.value)
+            const r = await call('api/dsh-mind/params', { op: 'set', key: d.key, value: Number(raw) })
+            if (!r.ok) throw new Error(r.error === 'out_of_range' ? `范围 ${d.min} – ${d.max}` : (r.error ?? '失败'))
+            setParamNotice(`已保存：${d.label} = ${r.value}${r.envLocked ? '（但被环境变量覆盖）' : ''}`)
+            setParamEdit((x) => ({ ...x, [d.key]: undefined }))
+            await loadParams()
+          } catch (e) {
+            setParamNotice(`失败：${e.message ?? e}`)
+          }
+        }
       React.useEffect(() => {
         if (tab === 'status' && status === null) loadStatus()
       }, [tab, status, loadStatus])
@@ -2151,8 +2165,13 @@ window.__ModuleLoader__.load({
             'div',
             { style: { marginBottom: 14 } },
             h('div', { style: { fontSize: 12, fontWeight: 600, margin: '2px 0 6px' } }, title),
-            ...list.map((d) => kv(d.label, fmt(d), `${d.desc}
-可填范围：${d.min} – ${d.max}`)),
+            ...list.map((d) => h('div', { key: d.key, style: { ...S.row, padding: '4px 0', alignItems: 'center', borderBottom: `1px solid ${C.border}` } },
+              h('div', { style: { flex: 1, minWidth: 0 } },
+                h('div', { style: { fontSize: 12 } }, d.label, ' ', h(Info, { text: d.desc + '\n可填范围：' + d.min + ' – ' + d.max })),
+                h('div', { style: S.hint }, `当前 ${fmt(d)}；范围 ${d.min} – ${d.max}`)),
+              h('input', { style: { ...S.input, width: 84 }, type: 'number', value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
+              h('button', { style: S.ghost, onClick: () => saveParam(d) }, '保存'),
+            )),
           )
         return h(
           'div',
@@ -2167,12 +2186,13 @@ window.__ModuleLoader__.load({
               ? h('div', { style: { ...S.hint, color: '#9a6700', marginTop: 6 } }, ...params.warnings.map((w, i) => h('div', { key: i }, `· ${w}`)))
               : h('div', { style: { ...S.hint, marginTop: 6 } }, '无告警'),
           ),
+          paramNotice ? h('div', { style: { ...S.hint, marginBottom: 8, color: C.accent } }, paramNotice) : null,
           group('检索与排序（scoring）', groups.scoring),
           group('在场与主动性（presence）', groups.presence),
           h(
             'div',
             { style: { ...S.hint, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
-            '改参数：写 <数据根>/params.json，或设环境变量 DSH_MIND_PARAMS（JSON），重启后生效。',
+            '改参数：在上面直接填数字保存（写入 <数据根>/params.json）；环境变量 DSH_MIND_PARAMS 优先级更高，会盖过面板。',
           ),
         )
       }

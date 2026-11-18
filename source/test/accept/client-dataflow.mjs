@@ -881,6 +881,27 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '五个页签 + 中文标签'
 })
 
+﻿await check('CD-31', '参数页可编辑：改数值 → 保存 → 回执', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数')
+  assert(tab, '应有参数页签')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && el.props?.type === 'number')
+  assert(input, `参数页应有可编辑输入：${textOf(tree).join(' ').slice(0, 200)}`)
+  input.props.onChange({ target: { value: '0.7' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const save = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保存')
+  assert(save, '应有保存按钮')
+  save.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  const after = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(after.includes('已保存'), `保存后应有回执：${after.slice(0, 240)}`)
+  return '参数可改'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

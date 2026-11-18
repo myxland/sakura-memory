@@ -1225,6 +1225,14 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **边界**：这里拉的是"同聊"，不是宿主聊天窗口里的多 agent UI——其他卡的回话能否显示成气泡仍取决于客户端是否渲染 developer/message；
   插件侧房间页一定能看到。取消/移除：调 attachRoom 传更少的人即可，暂时没有单独"踢人"按钮。
 
+## D-100 · 参数页只读，无法调整（2026-11-18，已实现）
+
+- **面板**：参数页每行「当前值 + 范围 + 数字输入 + 保存」，保存后写 `<数据根>/params.json` 并刷新回执。
+- **接口**：`POST /api/dsh-mind/params {op:'set', key, value}`：未知键拒绝、非数字拒绝、越界拒绝（返回 min/max）。
+- **缓存**：写后 `resetParams()`，避免读到旧的有效参数。
+- **优先级**：环境变量 `DSH_MIND_PARAMS` 仍高于文件；被盖过时回执会提示"但被环境变量覆盖"。
+- **验收**：`client-dataflow` **CD-5/CD-31**、`routes-http` **RH-40**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

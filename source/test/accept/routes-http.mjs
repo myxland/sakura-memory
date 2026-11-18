@@ -738,6 +738,19 @@ await check('RH-39', '真实 HTTP：卡聊天拉人（attachRoom/bySession）只
   return '拉人 + 按会话找'
 })
 
+await check('RH-40', '真实 HTTP：参数可写（校验范围、读回生效）', async () => {
+  const bad = await post('/api/dsh-mind/params', { op: 'set', key: 'scoring.threshold', value: 99 })
+  eq(bad.json.ok, false, '越界应拒绝')
+  eq(bad.json.error, 'out_of_range', '原因')
+  const ok = await post('/api/dsh-mind/params', { op: 'set', key: 'scoring.threshold', value: 0.5 })
+  assert(ok.json.ok, '写入应成功：' + JSON.stringify(ok.json).slice(0, 160))
+  eq(ok.json.value, 0.5, '生效值')
+  const list = await post('/api/dsh-mind/params', {})
+  const d = (list.json.descriptors ?? []).find((x) => x.key === 'scoring.threshold')
+  eq(d.value, 0.5, '读回 0.5')
+  return '越界拒绝 / 0.5 生效'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
