@@ -284,6 +284,7 @@ window.__ModuleLoader__.load({
         const [learnData, setLearnData] = React.useState(null)
         const [peopleData, setPeopleData] = React.useState(null)
         const [personDetail, setPersonDetail] = React.useState(null)
+        const [personMemories, setPersonMemories] = React.useState(null)
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -294,7 +295,16 @@ window.__ModuleLoader__.load({
           try { const r = await call('api/dsh-mind/persons', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setPeopleData(r.persons ?? []) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
         const openPerson = React.useCallback(async (id) => {
-          try { const r = await call('api/dsh-mind/persons', { op: 'get', id }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setPersonDetail(r.person) } catch (e) { setError(String(e.message ?? e)) }
+          try {
+            const r = await call('api/dsh-mind/persons', { op: 'get', id })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            setPersonDetail(r.person)
+            setPersonMemories(null)
+            const m = await call('api/dsh-mind/persons', { op: 'memories', id })
+            if (m.ok) setPersonMemories(m.memories ?? [])
+          } catch (e) {
+            setError(String(e.message ?? e))
+          }
         }, [])
         const confirmInterest = React.useCallback(async (topic) => {
           try { await call('api/dsh-mind/learn', { op: 'confirm', topic }); await loadLearn() } catch (e) { setError(String(e.message ?? e)) }
@@ -320,6 +330,8 @@ window.__ModuleLoader__.load({
       const [roomBusy, setRoomBusy] = React.useState(false)
       const [roomError, setRoomError] = React.useState(null)
       const [roomNotice, setRoomNotice] = React.useState(null)
+      const [roomConfirm, setRoomConfirm] = React.useState(null)
+      const [roomAddCard, setRoomAddCard] = React.useState('')
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -455,17 +467,60 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           if (tab === 'rooms' && rooms === null) loadRooms()
         }, [tab, rooms, loadRooms])
+        const deleteRoomNow = React.useCallback(async (id) => {
+          if (roomConfirm !== id) {
+            setRoomConfirm(id)
+            setRoomNotice('再点一次确认删除（房间消息会一起删）')
+            return
+          }
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'delete', id })
+            if (!r.ok) throw new Error(r.error ?? '删除失败')
+            setRoomConfirm(null)
+            setRoomData(null)
+            setRoomNotice(`已删除房间（${r.removedMessages ?? 0} 条消息）`)
+            await loadRooms()
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [roomConfirm, loadRooms])
+        const addParticipant = React.useCallback(async (id) => {
+          if (!roomId || !id) return
+          const next = [...(roomData?.participants ?? []), id]
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'setParticipants', id: roomId, participants: next })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setRoomData(r.room)
+            setRoomAddCard('')
+            await loadRooms()
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [roomId, roomData, loadRooms])
+        const removeParticipant = React.useCallback(async (id) => {
+          if (!roomId) return
+          const next = (roomData?.participants ?? []).filter((x) => x !== id)
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'setParticipants', id: roomId, participants: next })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setRoomData(r.room)
+            await loadRooms()
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [roomId, roomData, loadRooms])
 
         const roomsView = () => {
           if (!rooms) return h('div', { style: S.hint }, '载入中…')
           const cardName = (id) => (cards.find((c) => c.id === id)?.name ?? id)
+          const bound = (id) => Boolean(cards.find((c) => c.id === id)?.bound)
           return h(
             'div',
             null,
             h(
               'div',
               { style: { ...S.card, background: C.bg2 } },
-              h(Info, { text: '房间里每张卡用自己的会话与记忆，房间只负责投递和收回。两张卡之间的私密消息在这里显示为 ***（接口遮蔽，不是删掉）。' }),
+              h(Info, { text: '房间里每张卡用自己的会话与记忆，房间只负责投递和收回。私密消息在用户视图里显示为 ***。' }),
               h(
                 'div',
                 { style: { ...S.row, marginTop: 6 } },
@@ -491,7 +546,16 @@ window.__ModuleLoader__.load({
                       'div',
                       { style: { ...S.row, justifyContent: 'space-between' } },
                       h('div', { style: { fontSize: 12, fontWeight: 600 } }, r.name),
-                      h('div', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${r.closed_at ? ' · 已关' : ''}`),
+                      h('div', { style: { ...S.row, gap: 6 } },
+                        h('span', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${r.closed_at ? ' · 已关' : ''}`),
+                        h('button', {
+                          style: S.dangerBtn,
+                          onClick: (ev) => {
+                            ev?.stopPropagation?.()
+                            deleteRoomNow(r.id)
+                          },
+                        }, roomConfirm === r.id ? '确认删除' : '删除'),
+                      ),
                     ),
                   ),
                 ),
@@ -502,6 +566,34 @@ window.__ModuleLoader__.load({
                   h('div', { style: { ...S.row, justifyContent: 'space-between', marginBottom: 6 } },
                     h('div', { style: { fontSize: 12, fontWeight: 600 } }, roomData.name),
                     h('div', { style: S.hint }, roomData.closed_at ? '已关房' : `第 ${roomData.rounds ?? 0} 轮`)),
+                  h(
+                    'div',
+                    { style: { marginBottom: 6 } },
+                    h('div', { style: { ...S.hint, marginBottom: 2 } }, '参与者（只有绑定了会话的卡能真的回话）：'),
+                    (roomData.participants ?? []).map((id) =>
+                      h(
+                        'div',
+                        { key: id, style: { ...S.row, justifyContent: 'space-between', padding: '2px 0' } },
+                        h('span', { style: { fontSize: 12 } }, `${cardName(id)}${bound(id) ? '' : '（未绑定，只会排队）'}`),
+                        h('button', { style: S.linkBtn, onClick: () => removeParticipant(id) }, '移除'),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { style: { ...S.row, marginTop: 4 } },
+                      h('select', {
+                        style: { ...S.input, flex: 1 },
+                        value: roomAddCard,
+                        onChange: (ev) => setRoomAddCard(ev.target.value),
+                      },
+                        h('option', { value: '' }, '选一张卡加进来…'),
+                        cards.filter((c) => !(roomData.participants ?? []).includes(c.id)).map((c) =>
+                          h('option', { key: c.id, value: c.id }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
+                        ),
+                      ),
+                      h('button', { style: S.ghost, onClick: () => addParticipant(roomAddCard), disabled: !roomAddCard }, '加入'),
+                    ),
+                  ),
                   (roomData.messages ?? []).length === 0
                     ? h('div', { style: S.hint }, '还没有消息。')
                     : (roomData.messages ?? []).map((m) =>
@@ -1583,30 +1675,86 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const peopleView = () => {
-        if (!peopleData) return h('div', { style: S.hint }, '载入中…')
-        const list = peopleData ?? []
-        return h(
-          'div',
-          null,
-          h(Info, { text: '人物档案：事实、印象、共同经历。删除是硬删（owner 不可删）；印象有 30 天预算。' }),
-          list.length
-            ? list.map((p) => h('div', { key: p.id, style: { ...S.card, marginTop: 8 } }, h('div', { style: { ...S.row, justifyContent: 'space-between' } }, h('div', { style: { fontSize: 12, fontWeight: 600 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`), h('div', { style: S.hint }, `${p.facts ?? 0} 条事实`)), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.linkBtn, onClick: () => openPerson(p.id) }, '查看'), p.role === 'owner' ? null : h('button', { style: S.dangerBtn, onClick: () => removePerson(p.id) }, '删除'))))
-            : h('div', { style: S.hint }, '还没有人物。'),
-          personDetail
-            ? h(
+        const peopleView = () => {
+          if (!peopleData) return h('div', { style: S.hint }, '载入中…')
+          if (personDetail) {
+            const p = personDetail
+            return h(
+              'div',
+              null,
+              h(
                 'div',
-                { style: { ...S.card, marginTop: 8 } },
-                h('div', { style: { fontSize: 12, fontWeight: 600 } }, personDetail.name ?? personDetail.id),
-                (personDetail.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', null, f.value ?? '—'))),
-                (personDetail.impressions ?? []).length
-                  ? h('div', { style: { ...S.hint, marginTop: 4 } }, '印象：' + Object.entries(personDetail.impressions).map(([d, v]) => `${d} ${Number(v.value).toFixed(2)}`).join('，'))
-                  : null,
-                (personDetail.episodes ?? []).length ? h('div', { style: { ...S.hint, marginTop: 4 } }, '经历：' + personDetail.episodes.map((e) => e.summary).join('；')) : null,
-              )
-            : null,
-        )
-      }
+                { style: { ...S.row, marginBottom: 8 } },
+                h('button', { style: S.ghost, onClick: () => { setPersonDetail(null); setPersonMemories(null) } }, '← 返回'),
+                h('div', { style: { flex: 1 } }),
+                p.role === 'owner' ? null : h('button', { style: S.dangerBtn, onClick: () => removePerson(p.id) }, '删除这个人'),
+              ),
+              h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`),
+              h(
+                'div',
+                { style: { ...S.card } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `事实（${(p.facts ?? []).length}）`),
+                (p.facts ?? []).length
+                  ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', null, f.value ?? '—')))
+                  : h('div', { style: S.hint }, '还没有事实。'),
+              ),
+              h(
+                'div',
+                { style: { ...S.card } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '印象'),
+                Object.keys(p.impressions ?? {}).length
+                  ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, d), h('span', null, Number(v.value).toFixed(2))))
+                  : h('div', { style: S.hint }, '还没有印象。'),
+              ),
+              h(
+                'div',
+                { style: { ...S.card } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `共同经历（${(p.episodes ?? []).length}）`),
+                (p.episodes ?? []).length
+                  ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, `· ${String(e.at ?? '').slice(0, 10)} ${e.summary}`))
+                  : h('div', { style: S.hint }, '还没有经历。'),
+              ),
+              h(
+                'div',
+                { style: { ...S.card } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `相关记忆（${(personMemories ?? []).length}）`),
+                personMemories === null
+                  ? h('div', { style: S.hint }, '载入中…')
+                  : (personMemories ?? []).length
+                    ? (personMemories ?? []).map((m) =>
+                        h(
+                          'div',
+                          { key: m.id, style: { fontSize: 12, lineHeight: 1.7, padding: '3px 0' } },
+                          h('span', { style: { color: C.dim, marginRight: 6 } }, String(m.at ?? '').slice(0, 10)),
+                          m.gist ?? m.title ?? m.quote ?? '(无摘要)',
+                          m.sensitivity && m.sensitivity !== 'normal' ? h('span', { style: { ...S.hint, marginLeft: 6 } }, `（${m.sensitivity}）`) : null,
+                        ),
+                      )
+                    : h('div', { style: S.hint }, '还没有关联记忆。'),
+              ),
+            )
+          }
+          const list = peopleData ?? []
+          return h(
+            'div',
+            null,
+            h(Info, { text: '人物档案：点开一个人看事实、印象、共同经历和相关记忆。删除是硬删（owner 不可删）。' }),
+            list.length
+              ? list.map((p) =>
+                  h(
+                    'div',
+                    { key: p.id, style: { ...S.card, marginTop: 8, cursor: 'pointer' }, onClick: () => openPerson(p.id) },
+                    h(
+                      'div',
+                      { style: { ...S.row, justifyContent: 'space-between' } },
+                      h('div', { style: { fontSize: 12, fontWeight: 600 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`),
+                      h('div', { style: S.hint }, `${p.facts ?? 0} 条事实 · 详情 →`),
+                    ),
+                  ),
+                )
+              : h('div', { style: S.hint }, '还没有人物。'),
+          )
+        }
 
       // ── 运行状态（§9.1 观测台）────────────────────────────
       const statusView = () => {

@@ -1097,6 +1097,16 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`cards-wiring.mjs` **W23**（disposed → 释放 + 预设恢复）、**W24**（活会话保留 / 死会话释放）。
 - **现状**：已手动释放澪的死绑定，预设块已包含 小葵 / 澪；需重启 DSH 让 Host 侧新代码生效。
 
+## D-087 · 房间不能删 / 人物没有详情页（2026-11-18，已实现）
+
+- **房间删除**：`deleteRoom`（房间与消息一起删），路由 `op=delete`；面板两步确认（删除 → 确认删除）。
+- **参与者管理**：`setParticipants`（去重、可增可减），路由 `op=setParticipants`；面板显示每张卡是否已绑定，未绑定的标注"只会排队"。
+- **人物详情页**：点人物进入全屏详情——事实 / 印象 / 共同经历 / 相关记忆（`persons op=memories`，敏感字段用 KEK 解）；可返回、可删除。
+- **顺带修**：`/api/dsh-mind/remember` 之前吞掉 person/quote/factKey/sensitivity，现在透传。
+- **验收**：`rooms.mjs` RO-16/17、`routes-http` RH-33、`client-dataflow` CD-21/22。
+- **仍未做（如实）**：**"房间模式"会话**（在宿主聊天窗口里选一个模式、把卡绑进来、直接在聊天里对话）没有实现；
+  现在房间只是面板里的一块对话面板。真做需要宿主允许插件把卡的回话注入房间会话（或做房间主持人 agent），属于架构级改动。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

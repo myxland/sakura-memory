@@ -603,6 +603,25 @@ await check('RH-32', '真实 HTTP：入房摘要写成隔离记忆', async () =>
   return '隔离记忆 ' + sum.json.memoryId
 })
 
+await check('RH-33', '真实 HTTP：删房 / 改参与者 / 人物相关记忆', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '待删', participants: ['card_a'] })
+  const id = made.json.room.id
+  await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '一句话' })
+  const del = await post('/api/dsh-mind/rooms', { op: 'delete', id })
+  assert(del.json.ok && del.json.removedMessages === 1, '删房应成功：' + JSON.stringify(del.json))
+  const list = await post('/api/dsh-mind/rooms', { op: 'list' })
+  assert(!(list.json.rooms ?? []).some((r) => r.id === id), '列表里不应再有')
+  const made2 = await post('/api/dsh-mind/rooms', { op: 'create', name: '改人', participants: ['card_a'] })
+  const sp = await post('/api/dsh-mind/rooms', { op: 'setParticipants', id: made2.json.room.id, participants: ['card_a', 'card_b', 'card_b'] })
+  assert(sp.json.ok, 'setParticipants 应成功')
+  eq(sp.json.room.participants.length, 2, '应去重')
+  await post('/api/dsh-mind/remember', { text: '档案记忆测试：她喜欢旧书', gist: '旧书', person: '档案甲' })
+  const pm = await post('/api/dsh-mind/persons', { op: 'memories', name: '档案甲' })
+  assert(pm.json.ok, 'memories 应成功：' + JSON.stringify(pm.json).slice(0, 120))
+  assert((pm.json.memories ?? []).length >= 1, '应有 1 条相关记忆')
+  return `删房 ok；参与者 2；人物记忆 ${pm.json.memories.length}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

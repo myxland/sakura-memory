@@ -43,10 +43,10 @@ import { importIdentity, listIdentityImports, getIdentityImport, approveIdentity
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
-import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
+import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1043,10 +1043,14 @@ export async function apply(ctx, config = {}) {
                 const r = mind.memory.remember({
                   text,
                   gist: body?.gist ? String(body.gist) : undefined,
+                  quote: body?.quote ? String(body.quote) : undefined,
+                  factKey: body?.factKey ? String(body.factKey) : undefined,
+                  value: body?.value === undefined ? undefined : String(body.value),
+                  person: body?.person ? String(body.person) : undefined,
                   salience: Number.isFinite(body?.salience) ? Number(body.salience) : 0.8,
-                  sensitivity: 'normal',
-                })
-                if (!r.ok) {
+                  sensitivity: ['normal', 'personal', 'sensitive', 'restricted'].includes(body?.sensitivity) ? body.sensitivity : 'normal',
+                  })
+                  if (!r.ok) {
                   return json({ ok: false, error: r.error ?? { reason_code: 'remember_failed', message: '没记住' } })
                 }
                 return json({ ok: true, receipt: r.data?.receipt ?? null, id: r.data?.id ?? null })
@@ -1276,6 +1280,14 @@ export async function apply(ctx, config = {}) {
                   const room = getRoom(dir, String(body?.id ?? ''))
                   return json(room ? { ok: true, room: viewForUser(room) } : { ok: false, error: 'room_not_found' })
                 }
+                if (op === 'delete') {
+                  const r = deleteRoom(dir, String(body?.id ?? ''))
+                  return json(r.ok ? { ok: true, removedMessages: r.removedMessages } : { ok: false, error: r.reason })
+                }
+                if (op === 'setParticipants') {
+                  const r = setParticipants(dir, String(body?.id ?? ''), body?.participants ?? [])
+                  return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
+                }
                 if (op === 'close') {
                   const r = closeRoom(dir, String(body?.id ?? ''))
                   return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
@@ -1430,6 +1442,11 @@ export async function apply(ctx, config = {}) {
                   if (!r.ok) return json({ ok: false, error: r.reason })
                   const add = addEpisode(mind.db, { personId: r.id, summary: body?.summary, at: body?.at, refs: body?.refs ?? [] })
                   return json(add.ok ? { ok: true, id: add.id, episodes: episodesFor(mind.db, r.id) } : { ok: false, error: add.reason })
+                }
+                if (op === 'memories') {
+                  const r = resolvePerson(mind.db, String(body?.id ?? body?.name ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  return json({ ok: true, memories: memoriesOf(mind.db, r.id, { limit: body?.limit ?? 20, kek: mind.kek }) })
                 }
                 if (op === 'delete') {
                   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })

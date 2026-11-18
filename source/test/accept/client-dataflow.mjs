@@ -619,7 +619,7 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   assert(learn.includes('待提升'), '学习页应含待提升候选')
   const people = await open('人物')
   assert(people.includes('你（你）') || people.includes('（你）'), `人物页应列出 owner：${people.slice(0, 160)}`)
-  assert(people.includes('查看'), '人物页应有查看按钮')
+  assert(people.includes('详情 →'), `人物页应有详情入口：${people.slice(0, 160)}`)
   return '三页均渲染'
 })
 
@@ -651,6 +651,71 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   if (cancel) cancel.props.onClick()
   renderer.renderAndFlush(page.component, {})
   return '加法/删除均生效'
+})
+
+﻿await check('CD-21', '房间：改参与者 + 两步删房', async () => {
+  const openTab = async (label) => {
+    const t0 = renderer.mount(page.component, {})
+    const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `找不到「${label}」`)
+    btn.props.onClick()
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  }
+  await openTab('房间')
+  let tree = renderer.renderAndFlush(page.component, {})
+  const nameInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('房间名'))
+  assert(nameInput, '应有房间名输入框')
+  nameInput.props.onChange({ target: { value: '删房测试' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const createBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '造房')
+  createBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('参与者'), `应显示参与者区：${text.slice(0, 200)}`)
+  const addBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '加入')
+  assert(addBtn, '应有「加入」按钮')
+  const selects = []
+  const walk = (el) => { if (!el) return; if (el.type === 'select') selects.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(selects.length >= 1, '应有添加卡的下拉')
+  const delBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '删除')
+  assert(delBtn, '房间列表应有删除按钮')
+  delBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
+  const confirmBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '确认删除')
+  assert(confirmBtn, '第一次点击后应变成「确认删除」')
+  confirmBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('已删除房间'), `应提示已删：${text.slice(0, 240)}`)
+  return '参与者可加；两步删房生效'
+})
+
+await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '人物')
+  btn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const row = findElement(tree, (el) => typeof el.props?.onClick === 'function' && textOf(el).join(' ').includes('详情 →'))
+  assert(row, '人物列表应有「详情 →」')
+  row.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('相关记忆'), `详情页应含相关记忆：${text.slice(0, 220)}`)
+  assert(text.includes('事实'), '详情页应含事实区')
+  assert(text.includes('印象'), '详情页应含印象区')
+  const back = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '← 返回')
+  assert(back, '应有返回按钮')
+  back.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  return '详情页三块齐 + 可返回'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

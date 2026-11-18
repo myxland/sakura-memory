@@ -141,6 +141,32 @@ export function addFact(db, { personId, factKey, value, quote = null, nowMs, evi
   }
 }
 
+/** 某个人关联的记忆（按时间倒序；敏感字段用 KEK 解） */
+export function memoriesOf(db, personId, { limit = 20, kek = null } = {}) {
+  try {
+    const rows = db
+      .prepare(
+        `SELECT m.id, m.gist, m.title, m.quote, m.origin, m.review, m.created_at, m.sensitivity
+         FROM person_memories pm JOIN memories m ON m.id = pm.memory_id
+         WHERE pm.person_id = ? AND m.lifecycle != 'deleted'
+         ORDER BY m.created_at DESC LIMIT ?`,
+      )
+      .all(String(personId), Math.max(1, Math.min(100, Number(limit) || 20)))
+    return rows.map((r) => ({
+      id: r.id,
+      gist: r.gist == null ? null : decField(r.gist, kek),
+      title: r.title == null ? null : decField(r.title, kek),
+      quote: r.quote == null ? null : decField(r.quote, kek),
+      origin: r.origin,
+      review: r.review,
+      sensitivity: r.sensitivity,
+      at: r.created_at,
+    }))
+  } catch {
+    return []
+  }
+}
+
 /** 人物列表（带事实条数） */
 export function listPersons(db) {
   try {

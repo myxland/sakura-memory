@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -307,6 +307,30 @@ await check('RW-4', '只取自己的 pending：唤醒 card_a 不影响 card_b', 
   eq(assistantTextOf({ type: 'turn/end', data: {} }), '', '其他事件不取')
   eq(assistantTextOf(null), '', '空值安全')
   return '形状对'
+})
+
+﻿await check('RO-16', '删房：房间与消息一起删', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '要删的', participants: ['card_a'], nowMs: T0 })
+  postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '留个念', nowMs: T0 })
+  const r = deleteRoom(e.dir, room.id)
+  assert(r.ok, '应成功')
+  eq(r.removedMessages, 1, '应删 1 条消息')
+  eq(getRoom(e.dir, room.id), null, '房间应不存在')
+  eq(listRooms(e.dir).length, 0, '列表应为空')
+  e.cleanup()
+  return '删 1 条消息'
+})
+
+await check('RO-17', '参与者：去重、可增可减', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '参与者', participants: ['card_a'], nowMs: T0 })
+  const r1 = setParticipants(e.dir, room.id, ['card_a', 'card_b', 'card_b'])
+  eq(r1.room.participants.join(','), 'card_a,card_b', '应去重')
+  const r2 = setParticipants(e.dir, room.id, ['card_b'])
+  eq(r2.room.participants.join(','), 'card_b', '应可减')
+  e.cleanup()
+  return '增/减/去重'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

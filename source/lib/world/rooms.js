@@ -89,6 +89,28 @@ export function getRoom(dataDir, roomId) {
   return load(dataDir).rooms[String(roomId)] ?? null
 }
 
+/** 删房（房间与消息一起删；返回删掉的条数） */
+export function deleteRoom(dataDir, roomId) {
+  const doc = load(dataDir)
+  const id = String(roomId)
+  const room = doc.rooms[id]
+  if (!room) return { ok: false, reason: "room_not_found" }
+  const messages = room.messages.length
+  delete doc.rooms[id]
+  save(dataDir, doc)
+  return { ok: true, removedMessages: messages }
+}
+
+/** 设置参与者（卡 id 列表；去重、最多 10 个） */
+export function setParticipants(dataDir, roomId, participants = []) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: "room_not_found" }
+  room.participants = [...new Set(participants.map(String).filter(Boolean))].slice(0, 10)
+  save(dataDir, doc)
+  return { ok: true, room }
+}
+
 /** 关房（只标记，不删历史） */
 export function closeRoom(dataDir, roomId) {
   const doc = load(dataDir)
