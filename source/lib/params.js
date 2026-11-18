@@ -28,6 +28,7 @@ const SPEC = Object.freeze({
   'scoring.components.alpha': { min: 0, max: 1, label: '分量 α（词法）', desc: '相关性内部：词法匹配分 lex 的权重。BM25 会先按 p95 或小库 min–max 归一化。' },
   'scoring.components.beta': { min: 0, max: 1, label: '分量 β（向量）', desc: '相关性内部：向量余弦 sem 的权重。没有向量提供者时 β=0，并把 α、γ 按比例放大到和=1。' },
   'scoring.components.gamma': { min: 0, max: 1, label: '分量 γ（上下文）', desc: '相关性内部：上下文线索 ctx 的权重（话题连续、任务命中、查询侧时间表达）。' },
+  'archive.allowEdit': { min: 0, max: 1, label: '编辑档案', desc: '0/1 开关。打开后允许在面板里改人物档案（加事实、记印象、加共同经历）；关闭时这些写入一律拒绝（edit_disabled）。' },
   'scoring.weakFactor': { min: 0, max: 1, label: '「差一点」系数', desc: '空召回时，C ≥ 门槛×该值 的候选只作提示线索（标 weak），不进事实证据集合。' },
   'presence.energy.threshold': { min: 0, max: 2, label: '劲儿阈值', desc: '能量 ≥ 它才允许主动开口。底下四个参数共同决定能量。' },
   'presence.energy.noisePerHour': { min: 0, max: 1, label: '底噪速度（每小时）', desc: '距上次行动每过 1 小时积累多少底噪。阶段越高实际速度越快（受下一项加成）。' },
@@ -129,7 +130,7 @@ export function getParams(opts = {}) {
 
   const warnings = []
   const sources = ['defaults']
-  const base = { scoring: clone(SCORING), presence: clone(PRESENCE), relation: clone(RELATION) }
+  const base = { scoring: clone(SCORING), presence: clone(PRESENCE), relation: clone(RELATION), archive: { allowEdit: 0 } }
 
   // ② 配置文件
   const filePath = path.join(root, 'params.json')
@@ -179,6 +180,7 @@ export function getParams(opts = {}) {
     scoring: base.scoring,
     presence: base.presence,
     relation: base.relation,
+    archive: base.archive,
     versions: {
       algorithmVersion: `v${VERSIONS.ALGORITHM_VERSION}-${fingerprint}`,
       configVersion: `v${VERSIONS.CONFIG_VERSION}-${configFingerprint}`,

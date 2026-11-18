@@ -176,7 +176,7 @@ await check('RH-5', '真实 HTTP：params 返回 21 条描述且带版本', asyn
   const r = await post('/api/dsh-mind/params', {})
   eq(r.status, 200, '状态')
   assert(r.json.ok, 'ok 应为 true')
-  eq(r.json.descriptors.length, 21, '描述条数')
+  eq(r.json.descriptors.length, 22, '描述条数')
   assert(/^v1-[0-9a-f]{8}$/.test(r.json.versions.algorithmVersion), '算法版本格式')
   const minGap = r.json.descriptors.find((d) => d.key === 'presence.minGapMs')
   assert(minGap && minGap.desc.length > 10, 'minGapMs 应有说明')
@@ -386,6 +386,7 @@ await check('RH-18', '真实 HTTP：status 带事件流容量与完整性摘要'
 })
 
 await check('RH-19', '真实 HTTP：persons 可列、可建档、可加事实', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
   const list = await post('/api/dsh-mind/persons', { op: 'list' })
   assert(list.json.ok, 'list 应成功')
   assert((list.json.persons ?? []).length >= 1, '至少应有 owner')
@@ -422,6 +423,7 @@ await check('RH-20', '真实 HTTP：identity 导入待审、批准后生效', as
 })
 
 await check('RH-21', '真实 HTTP：人物印象/经历/删除', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
   const made = await post('/api/dsh-mind/persons', { op: 'fact', person: '小樱', factKey: 'person.sakura.city', value: '杭州' })
   assert(made.json.ok, '建档应成功')
   const imp = await post('/api/dsh-mind/persons', { op: 'impression', person: '小樱', dim: 'trust', delta: 0.1, evidenceRef: 'ev-1' })
@@ -439,6 +441,7 @@ await check('RH-21', '真实 HTTP：人物印象/经历/删除', async () => {
 })
 
 await check('RH-22', '真实 HTTP：造卡时配关系 → 关系事件 → 注入行', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
   await post('/api/dsh-mind/persons', { op: 'fact', person: '小樱', factKey: 'person.sakura.city', value: '杭州' })
   const made = await post('/api/dsh-mind/cards', {
     op: 'create',
@@ -592,6 +595,7 @@ await check('RH-29', '真实 HTTP：交接页/身份包写文件 + 插件状态'
 })
 
 await check('RH-30', '真实 HTTP：敏感人物事实落库加密、读取解密', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
   const made = await post('/api/dsh-mind/persons', { op: 'fact', person: '加密测试甲', factKey: 'person.a.phone', value: '13812345678', sensitivity: 'sensitive' })
   assert(made.json.ok, '写敏感事实应成功：' + JSON.stringify(made.json).slice(0, 120))
   const got = await post('/api/dsh-mind/persons', { op: 'get', name: '加密测试甲' })
@@ -749,6 +753,18 @@ await check('RH-40', '真实 HTTP：参数可写（校验范围、读回生效�
   const d = (list.json.descriptors ?? []).find((x) => x.key === 'scoring.threshold')
   eq(d.value, 0.5, '读回 0.5')
   return '越界拒绝 / 0.5 生效'
+})
+
+await check('RH-41', '真实 HTTP：编辑档案开关（默认关，开后放行）', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 0 })
+  const blocked = await post('/api/dsh-mind/persons', { op: 'fact', person: 'person_owner', factKey: '测试', value: 'x' })
+  eq(blocked.json.ok, false, '默认应拒绝')
+  eq(blocked.json.error, 'edit_disabled', '原因')
+  const on = await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
+  assert(on.json.ok, '开开关应成功')
+  const ok = await post('/api/dsh-mind/persons', { op: 'fact', person: 'person_owner', factKey: '测试', value: 'x' })
+  assert(ok.json.ok, '开后应写入：' + JSON.stringify(ok.json).slice(0, 160))
+  return '默认拒绝 / 开后写入'
 })
 
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {

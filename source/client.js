@@ -184,17 +184,31 @@ window.__ModuleLoader__.load({
       }
       return h('div', { style: { ...S.card, background: C.bg2 } },
         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
+        archMsg ? null : (archiveAllow ? null : h('div', { style: { ...S.hint, color: '#9a6700', marginBottom: 4 } }, '编辑档案已关闭：到「参数 → 编辑档案」把 0 改成 1 并保存。')),
         msg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, msg) : null,
         h('div', { style: S.row },
           h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: factKey, onChange: (ev) => setFactKey(ev.target.value) }),
           h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: factValue, onChange: (ev) => setFactValue(ev.target.value) }),
-          h('button', { style: S.ghost, onClick: submitFact }, '加事实'),
+          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitFact }, '加事实'),
         ),
         h('div', { style: { ...S.row, marginTop: 6 } },
           h('select', { style: { ...S.input, width: 96 }, value: dim, onChange: (ev) => setDim(ev.target.value) },
             Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
           h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: delta, onChange: (ev) => setDelta(ev.target.value) }),
-          h('button', { style: S.ghost, onClick: submitImpression }, '记印象'),
+          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitImpression }, '记印象'),
+          h('div', { style: { ...S.row, marginTop: 6 } },
+            h('input', { style: { ...S.input, flex: 1 }, placeholder: '共同经历摘要', value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
+            h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
+              try {
+                if (!archSummary.trim()) throw new Error('先写摘要')
+                const r = await call('api/dsh-mind/persons', { op: 'episode', person: p.id, summary: archSummary.trim() })
+                if (!r.ok) throw new Error(r.error ?? '失败')
+                setArchMsg('经历已写入')
+                setArchSummary('')
+                onSaved?.()
+              } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+            } }, '加经历'),
+          ),
         ),
       )
     }
@@ -347,6 +361,8 @@ window.__ModuleLoader__.load({
         const [archDim, setArchDim] = React.useState('warmth')
         const [archDelta, setArchDelta] = React.useState('0.1')
         const [archMsg, setArchMsg] = React.useState('')
+        const [archiveAllow, setArchiveAllow] = React.useState(false)
+        const [archSummary, setArchSummary] = React.useState('')
         const [hostMemories, setHostMemories] = React.useState(null)
         const [relArchive, setRelArchive] = React.useState({})
         const [relArchiveMem, setRelArchiveMem] = React.useState({})
@@ -854,6 +870,8 @@ window.__ModuleLoader__.load({
           const m = await call('api/dsh-mind/persons', { op: 'memories', person: ref })
           if (m.ok) setRelArchiveMem((x) => ({ ...x, [ref]: m.memories ?? [] }))
         } catch (e) { setRelNotice(`档案载入失败：${e.message ?? e}`) }
+        const pp = await call('api/dsh-mind/params', {})
+        if (pp.ok) setArchiveAllow(Number((pp.descriptors ?? []).find((d) => d.key === 'archive.allowEdit')?.value ?? 0) >= 0.5)
       }, [])
       const saveCardRelations = React.useCallback(async (id, list) => {
         try {
@@ -2101,6 +2119,8 @@ window.__ModuleLoader__.load({
             setHostPerson(r.person)
             const m = await call('api/dsh-mind/persons', { op: 'memories', person: 'person_owner' })
             if (m.ok) setHostMemories(m.memories ?? [])
+            const pp = await call('api/dsh-mind/params', {})
+            if (pp.ok) setArchiveAllow(Number((pp.descriptors ?? []).find((d) => d.key === 'archive.allowEdit')?.value ?? 0) >= 0.5)
           } catch (e) { setError(String(e.message ?? e)) }
         }, [])
         const personArchiveBlocks = (p, memories, onSaved) => [
@@ -2332,11 +2352,11 @@ window.__ModuleLoader__.load({
       // ── 参数 ────────────────────────────────────────────
       const paramsView = () => {
         if (!params) return h('div', { style: S.hint }, '载入中…')
-        const groups = { scoring: [], presence: [] }
-        for (const d of params.descriptors ?? []) {
-          const g = d.key.startsWith('scoring.') ? 'scoring' : 'presence'
-          groups[g].push(d)
-        }
+        const groups = { scoring: [], presence: [], archive: [] }
+          for (const d of params.descriptors ?? []) {
+            const g = d.key.startsWith('scoring.') ? 'scoring' : d.key.startsWith('archive.') ? 'archive' : 'presence'
+            groups[g].push(d)
+          }
         const fmt = (d) => {
           if (d.key.endsWith('Ms')) return `${d.value}（${Math.round(d.value / 60000)} 分钟）`
           if (d.key.endsWith('Min')) {
@@ -2374,6 +2394,7 @@ window.__ModuleLoader__.load({
           paramNotice ? h('div', { style: { ...S.hint, marginBottom: 8, color: C.accent } }, paramNotice) : null,
           group('检索与排序（scoring）', groups.scoring),
           group('在场与主动性（presence）', groups.presence),
+          group('档案与编辑（archive）', groups.archive),
           h(
             'div',
             { style: { ...S.hint, paddingTop: 10, borderTop: `1px solid ${C.border}` } },

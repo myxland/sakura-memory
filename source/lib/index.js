@@ -1549,6 +1549,7 @@ export async function apply(ctx, config = {}) {
                   })
                 }
                 if (op === 'impression') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
                   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
                   if (!r.ok) return json({ ok: false, error: r.reason })
                   const up = applyImpression(mind.db, {
@@ -1560,6 +1561,7 @@ export async function apply(ctx, config = {}) {
                   return json(up.ok ? { ok: true, value: up.value, impressions: impressionOf(mind.db, r.id) } : { ok: false, error: up.reason })
                 }
                 if (op === 'episode') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
                   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
                   if (!r.ok) return json({ ok: false, error: r.reason })
                   const add = addEpisode(mind.db, { personId: r.id, summary: body?.summary, at: body?.at, refs: body?.refs ?? [] })
@@ -1577,6 +1579,7 @@ export async function apply(ctx, config = {}) {
                   return json(del.ok ? { ok: true, removed: del.removed } : { ok: false, error: del.reason })
                 }
                 if (op === 'fact') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
                   const r = resolvePerson(mind.db, String(body?.person ?? ''), { create: true })
                   if (!r.ok) return json({ ok: false, error: r.reason })
                   const f = addFact(mind.db, { personId: r.id, factKey: body?.factKey, value: body?.value, quote: body?.quote ?? null, sensitivity: body?.sensitivity ?? 'normal', kek: mind.kek })

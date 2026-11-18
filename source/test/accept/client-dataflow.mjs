@@ -915,6 +915,7 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
 })
 
 ﻿await check('CD-33', '宿主档案可就地加事实 / 记印象', async () => {
+  await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
   const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
@@ -943,6 +944,18 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
   const after = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   assert(after.includes('事实已写入') || after.includes('测试键'), `应写入事实：${after.slice(0, 260)}`)
   return '可就地加事实'
+})
+
+await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('编辑档案'), `参数页应有编辑档案开关：${text.slice(0, 240)}`)
+  assert(text.includes('档案与编辑'), '应有档案分组')
+  return '开关可见'
 })
 
 // ── 清理 ──────────────────────────────────────────────────
