@@ -279,6 +279,37 @@ window.__ModuleLoader__.load({
         const [diagNote, setDiagNote] = React.useState(null)
         const [diagPlugin, setDiagPlugin] = React.useState(null)
         const [diagExports, setDiagExports] = React.useState(null)
+        const [growData, setGrowData] = React.useState(null)
+        const [learnData, setLearnData] = React.useState(null)
+        const [peopleData, setPeopleData] = React.useState(null)
+        const [personDetail, setPersonDetail] = React.useState(null)
+        const loadGrowth = React.useCallback(async () => {
+          try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
+        }, [])
+        const loadLearn = React.useCallback(async () => {
+          try { const r = await call('api/dsh-mind/learn', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setLearnData(r) } catch (e) { setError(String(e.message ?? e)) }
+        }, [])
+        const loadPeople = React.useCallback(async () => {
+          try { const r = await call('api/dsh-mind/persons', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setPeopleData(r.persons ?? []) } catch (e) { setError(String(e.message ?? e)) }
+        }, [])
+        const openPerson = React.useCallback(async (id) => {
+          try { const r = await call('api/dsh-mind/persons', { op: 'get', id }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setPersonDetail(r.person) } catch (e) { setError(String(e.message ?? e)) }
+        }, [])
+        const confirmInterest = React.useCallback(async (topic) => {
+          try { await call('api/dsh-mind/learn', { op: 'confirm', topic }); await loadLearn() } catch (e) { setError(String(e.message ?? e)) }
+        }, [loadLearn])
+        const promoteFact = React.useCallback(async (id) => {
+          try { await call('api/dsh-mind/learn', { op: 'promote', id }); await loadLearn() } catch (e) { setError(String(e.message ?? e)) }
+        }, [loadLearn])
+        const removePerson = React.useCallback(async (id) => {
+          try { await call('api/dsh-mind/persons', { op: 'delete', id }); setPersonDetail(null); await loadPeople() } catch (e) { setError(String(e.message ?? e)) }
+        }, [loadPeople])
+        const revertLatest = React.useCallback(async () => {
+          const history = growData?.history ?? []
+          if (!history.length) return
+          const at = new Date(Date.parse(history[0].at) - 1).toISOString()
+          try { await call('api/dsh-mind/growth', { op: 'revert', at }); await loadGrowth() } catch (e) { setError(String(e.message ?? e)) }
+        }, [growData, loadGrowth])
         // 房间页状态（P5）
       const [rooms, setRooms] = React.useState(null)
       const [roomId, setRoomId] = React.useState('')
@@ -1314,6 +1345,9 @@ window.__ModuleLoader__.load({
           else if (tab === 'checkup' && diagCheck === null) loadDiag('selfcheck')
           else if (tab === 'data' && diagBackups === null) loadDiag('backups')
           else if (tab === 'plugin' && diagPlugin === null) loadDiag('plugin')
+          else if (tab === 'growth' && growData === null) loadGrowth()
+          else if (tab === 'learn' && learnData === null) loadLearn()
+          else if (tab === 'people' && peopleData === null) loadPeople()
         }, [tab, diagPersona, diagPresence, diagCheck, diagBackups, loadDiag])
 
         const diagPersonaView = () => {
@@ -1453,6 +1487,88 @@ window.__ModuleLoader__.load({
             kv('卡模式', i.cardsEnabled ? '已启用' : '未启用（需要 profile 配置）'),
           ),
           h('div', { style: { ...S.hint, marginTop: 6 } }, '数据目录：' + String(i.dataDir ?? '—')),
+        )
+      }
+
+      const growView = () => {
+        if (!growData) return h('div', { style: S.hint }, '载入中…')
+        const traits = growData.traits ?? {}
+        const history = growData.history ?? []
+        const habits = growData.habits ?? []
+        return h(
+          'div',
+          null,
+          h(Info, { text: '成长页只读：19 维当前值、最近漂移、习惯累计。漂移自动生效（不弹确认），回滚走 growth 接口。' }),
+          h(
+            'div',
+            { style: { ...S.card, marginTop: 8 } },
+            h('div', { style: { ...S.row, justifyContent: 'space-between', marginBottom: 4 } }, h('div', { style: { fontSize: 12, fontWeight: 600 } }, '最近变化'), history.length ? h('button', { style: S.linkBtn, onClick: revertLatest }, '撤销最近一次') : null),
+            history.length
+              ? history.map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, `${x.dim} ${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}`), h('span', { style: { color: C.dim } }, String(x.at ?? '').slice(0, 16).replace('T', ' '))))
+              : h('div', { style: S.hint }, '还没有漂移。'),
+          ),
+          h(
+            'div',
+            { style: { ...S.card } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '19 维'),
+            Object.entries(traits).map(([dim, t]) => h('div', { key: dim, style: S.kv }, h('span', null, dim), h('span', null, Number(t.value ?? 0).toFixed(0)))),
+          ),
+          habits.length
+            ? h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'), habits.map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.kind}: ${x.key}`), h('span', null, `${x.count} 次`))))
+            : null,
+        )
+      }
+
+      const learnView = () => {
+        if (!learnData) return h('div', { style: S.hint }, '载入中…')
+        const interests = learnData.interests ?? []
+        const candidates = learnData.candidates ?? []
+        const facts = candidates.filter((c) => c.kind === 'fact' && c.status !== 'promoted')
+        return h(
+          'div',
+          null,
+          h(Info, { text: '学习内容先隔离；同主题累计 ≥3 次且来源 ≥2 才升为兴趣。事实候选可以提升为隔离记忆（不进召回）。' }),
+          h(
+            'div',
+            { style: { ...S.card, marginTop: 8 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '兴趣'),
+            interests.length
+              ? interests.map((it) => h('div', { key: it.id, style: S.kv }, h('span', null, `${it.topic}（${it.status}）`), h('button', { style: S.linkBtn, onClick: () => confirmInterest(it.topic) }, '确认为兴趣')))
+              : h('div', { style: S.hint }, '还没有兴趣。'),
+          ),
+          h(
+            'div',
+            { style: { ...S.card } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '待提升的事实'),
+            facts.length
+              ? facts.map((c) => h('div', { key: c.id, style: S.kv }, h('span', null, c.text), h('button', { style: S.linkBtn, onClick: () => promoteFact(c.id) }, '提升')))
+              : h('div', { style: S.hint }, '没有待提升的候选。'),
+          ),
+        )
+      }
+
+      const peopleView = () => {
+        if (!peopleData) return h('div', { style: S.hint }, '载入中…')
+        const list = peopleData ?? []
+        return h(
+          'div',
+          null,
+          h(Info, { text: '人物档案：事实、印象、共同经历。删除是硬删（owner 不可删）；印象有 30 天预算。' }),
+          list.length
+            ? list.map((p) => h('div', { key: p.id, style: { ...S.card, marginTop: 8 } }, h('div', { style: { ...S.row, justifyContent: 'space-between' } }, h('div', { style: { fontSize: 12, fontWeight: 600 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`), h('div', { style: S.hint }, `${p.facts ?? 0} 条事实`)), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.linkBtn, onClick: () => openPerson(p.id) }, '查看'), p.role === 'owner' ? null : h('button', { style: S.dangerBtn, onClick: () => removePerson(p.id) }, '删除'))))
+            : h('div', { style: S.hint }, '还没有人物。'),
+          personDetail
+            ? h(
+                'div',
+                { style: { ...S.card, marginTop: 8 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600 } }, personDetail.name ?? personDetail.id),
+                (personDetail.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', null, f.value ?? '—'))),
+                (personDetail.impressions ?? []).length
+                  ? h('div', { style: { ...S.hint, marginTop: 4 } }, '印象：' + Object.entries(personDetail.impressions).map(([d, v]) => `${d} ${Number(v.value).toFixed(2)}`).join('，'))
+                  : null,
+                (personDetail.episodes ?? []).length ? h('div', { style: { ...S.hint, marginTop: 4 } }, '经历：' + personDetail.episodes.map((e) => e.summary).join('；')) : null,
+              )
+            : null,
         )
       }
 
@@ -1620,6 +1736,9 @@ window.__ModuleLoader__.load({
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
               h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
               h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
+              h('button', { style: S.tab(tab === 'growth'), onClick: () => setTab('growth') }, '成长'),
+              h('button', { style: S.tab(tab === 'learn'), onClick: () => setTab('learn') }, '学习'),
+              h('button', { style: S.tab(tab === 'people'), onClick: () => setTab('people') }, '人物'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
@@ -1631,7 +1750,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'growth' ? growView() : tab === 'learn' ? learnView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

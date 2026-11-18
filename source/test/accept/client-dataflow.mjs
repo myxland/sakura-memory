@@ -601,6 +601,28 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '插件页 + 写文件'
 })
 
+﻿await check('CD-19', '成长 / 学习 / 人物 三页可渲染', async () => {
+  const open = async (label) => {
+    const t0 = renderer.mount(page.component, {})
+    const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `找不到「${label}」页签`)
+    btn.props.onClick()
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  }
+  const growth = await open('成长')
+  assert(growth.includes('最近变化'), `成长页应含最近变化：${growth.slice(0, 160)}`)
+  assert(growth.includes('19 维'), '成长页应含 19 维')
+  const learn = await open('学习')
+  assert(learn.includes('兴趣'), `学习页应含兴趣：${learn.slice(0, 160)}`)
+  assert(learn.includes('待提升'), '学习页应含待提升候选')
+  const people = await open('人物')
+  assert(people.includes('你（你）') || people.includes('（你）'), `人物页应列出 owner：${people.slice(0, 160)}`)
+  assert(people.includes('查看'), '人物页应有查看按钮')
+  return '三页均渲染'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
