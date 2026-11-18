@@ -1952,6 +1952,17 @@ export async function apply(ctx, config = {}) {
           const agent = payload?.agent ?? payload
           const sessionId = agent?.id ?? agent?.session?.id ?? null
           if (!sessionId) return
+          // 预设插件实例是共享激活的：只处理「当前会话确实选了本预设」的 agent，否则所有会话都会被改
+          try {
+            const ap = ctx.get('agentPresets')
+            const active = ap && typeof ap.composedPreset === 'function' ? ap.composedPreset(agent?.ctx ?? ctx) : undefined
+            const expected = config.presetId ?? (presetCardId ? 'card-' + String(presetCardId).replace(/^card_/, '') : null)
+            if (active !== undefined) {
+              if (expected ? active !== expected : active !== 'standard') return
+            }
+          } catch {
+            /* 没有 agentPresets 服务（旧宿主/测试）就按旧行为 */
+          }
           // 同一会话重复触发时不要重复注册（否则工具会重名）
           if (bound.has(sessionId)) return
           // 领卡规则（2026-11-18 用户定）：**只有选中的模式才领卡**。

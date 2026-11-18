@@ -45,6 +45,7 @@ export function presetYamlFor(card, opts = {}) {
     '            config:',
     '              cards:',
     '                autoClaim: false',
+    `                presetId: card-${short}`,
     `                cardId: ${q(id)}`,
   ].join('\n')
 }
@@ -70,6 +71,7 @@ export function roomModePresetYaml() {
     '            name: dsh-mind',
     '            config:',
     '              roomMode: true',
+    '              presetId: room-mode',
   ].join('\n')
 }
 

@@ -704,6 +704,53 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   return '房间优先，卡绑定清掉'
 })
 
+﻿await check('W33', '卡预设实例：非本预设的会话不认领（共享激活隔离）', async () => {
+  const root = path.join(env.root, 'd33')
+  const fake = makeCtx()
+  fake.services.agentPresets = { composedPreset: () => 'standard' }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k33'),
+    cards: { profilePatch: path.join(env.root, 'patch-33.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const cardId = lib.list()[0].id
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k33'),
+    cards: { profilePatch: path.join(env.root, 'patch-33.yml'), cardId, presetId: 'card-' + cardId.replace(/^card_/, '') },
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  // 新会话的预设是 standard，不应被卡实例认领
+  onCreated({ agent: { id: 'sess-std-33' } })
+  eq(lib.list().find((c) => c.id === cardId).sessionId, null, '非本预设会话不应绑卡')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return 'standard 不被卡实例碰'
+})
+
+await check('W34', '房间实例：非 room-mode 会话不建房', async () => {
+  const root = path.join(env.root, 'd34')
+  const fake = makeCtx()
+  fake.services.agentPresets = { composedPreset: () => 'standard' }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k34'),
+    cards: { profilePatch: path.join(env.root, 'patch-34.yml') },
+    roomMode: true,
+    presetId: 'room-mode',
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-std-34' } })
+  const { listRooms } = await import('../../lib/world/rooms.js')
+  eq(listRooms(root).length, 0, 'standard 会话不应建房')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '不串房'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
