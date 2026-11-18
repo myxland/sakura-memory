@@ -519,9 +519,9 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '旧说法已统一'
 })
 
-﻿await check('CD-16', '房间页：造房 → 发言 → 消息可见', async () => {
+﻿await check('CD-16', '房间模式页：造房 → 发言 → 消息可见', async () => {
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间')
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间模式')
   assert(tabBtn, '找不到「房间」页签')
   tabBtn.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -653,7 +653,7 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '加法/删除均生效'
 })
 
-﻿await check('CD-21', '房间：改参与者 + 两步删房', async () => {
+﻿await check('CD-21', '房间模式：改参与者 + 两步删房', async () => {
   const openTab = async (label) => {
     const t0 = renderer.mount(page.component, {})
     const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
@@ -663,7 +663,7 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
     await new Promise((r) => setTimeout(r, 300))
     return textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   }
-  await openTab('房间')
+  await openTab('房间模式')
   let tree = renderer.renderAndFlush(page.component, {})
   const nameInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('房间名'))
   assert(nameInput, '应有房间名输入框')
@@ -747,7 +747,7 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
 
 ﻿await check('CD-25', '房间选项：自动接力开关 + 轮次上限保存', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间模式')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 300))
@@ -802,6 +802,30 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   assert(text.includes('Token 趋势'), '切换范围后仍应显示趋势')
   return '趋势图 + 范围切换'
+})
+
+﻿await check('CD-27', '房间模式：参与者只列已创建聊天的卡（未绑定不显示）', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间模式')
+  assert(tab, '应有「房间模式」页签')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const row = findElement(tree, (el) => typeof el.props?.onClick === 'function' && /人 · \d+ 条/.test(textOf(el).join(' ')))
+  assert(row, '应至少有一个房间可打开')
+  row.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('参与者'), `打开房间后应有参与者区：${text.slice(0, 200)}`)
+  const selects = []
+  const walk = (el) => { if (!el) return; if (el.type === 'select') selects.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(selects.length >= 1, '应有参与者下拉')
+  const opts = (selects[0].children ?? []).filter((c) => c && c.type === 'option')
+  eq(opts.length, 1, '未绑定的卡不应出现在下拉里（只有占位项）')
+  return '下拉只有占位项'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

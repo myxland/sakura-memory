@@ -47,7 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1348,7 +1348,10 @@ export async function apply(ctx, config = {}) {
                 const dir = mind.dataDir
                 if (op === 'list') return json({ ok: true, rooms: listRooms(dir) })
                 if (op === 'create') {
-                  const r = createRoom(dir, { name: body?.name, participants: body?.participants ?? [], cap: body?.cap ?? 0, stopWords: body?.stopWords ?? [] })
+                  const wanted = body?.participants ?? []
+                  const allowed = boundOnly(wanted, lib.list())
+                  const r = createRoom(dir, { name: body?.name, participants: allowed, cap: body?.cap ?? 0, stopWords: body?.stopWords ?? [] })
+                  if (Array.isArray(wanted) && wanted.length > 0 && allowed.length === 0) return json({ ok: false, error: 'no_bound_cards' })
                   return json({ ok: r.ok, room: r.room })
                 }
                 if (op === 'get') {
@@ -1368,7 +1371,8 @@ export async function apply(ctx, config = {}) {
                   return json(r.ok ? { ok: true, removedMessages: r.removedMessages } : { ok: false, error: r.reason })
                 }
                 if (op === 'setParticipants') {
-                  const r = setParticipants(dir, String(body?.id ?? ''), body?.participants ?? [])
+                  const allowed = boundOnly(body?.participants ?? [], lib.list())
+                  const r = setParticipants(dir, String(body?.id ?? ''), allowed)
                   return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
                 }
                 if (op === 'close') {

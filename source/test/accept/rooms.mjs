@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -345,6 +345,18 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   eq(ok.room.cap, 3, 'cap 3')
   e.cleanup()
   return '无上限拒绝 / 有上限通过'
+})
+
+﻿await check('RO-19', '只允许已绑定会话的卡进房间（未绑定被滤掉）', async () => {
+  const cards = [
+    { id: 'card_a', sessionId: 's1' },
+    { id: 'card_b', sessionId: null },
+    { id: 'card_c', sessionId: 's2' },
+  ]
+  const out = boundOnly(['card_a', 'card_b', 'card_a', 'card_c'], cards)
+  eq(out.join(','), 'card_a,card_c', '应去掉未绑定并去重')
+  eq(boundOnly(['card_b'], cards).length, 0, '全未绑定 → 空')
+  return 'a,c 两个'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

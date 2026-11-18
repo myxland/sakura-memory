@@ -99,6 +99,8 @@ const applied = await plugin.apply(fakeCtx, {
 const { server, port } = await startServer(routes)
 const base = `http://127.0.0.1:${port}`
 const post = async (p, body) => {
+
+
   const res = await fetch(base + p, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -106,6 +108,30 @@ const post = async (p, body) => {
   })
   return { status: res.status, json: await res.json() }
 }
+
+let boundCache = null
+async function bindCard(name) {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name, one_line: '房间测试' } })
+  if (!made.json?.ok) throw new Error('建卡失败：' + JSON.stringify(made).slice(0, 160))
+  const regPath = path.join(root, 'd', 'cards.json')
+  const reg = JSON.parse(fs.readFileSync(regPath, 'utf8'))
+  const card = reg.cards.find((c) => c.id === made.json.id)
+  card.sessionId = 'sess-' + made.json.id
+  card.boundAt = new Date().toISOString()
+  fs.writeFileSync(regPath, JSON.stringify(reg, null, 2))
+  return made.json.id
+}
+async function boundOne() {
+  if (!boundCache) boundCache = await bindCard('房间绑卡甲')
+  return boundCache
+}
+async function boundPair() {
+  const a = await boundOne()
+  if (!boundCache2) boundCache2 = await bindCard('房间绑卡乙')
+  return [a, boundCache2]
+}
+let boundCache2 = null
+
 
 await check('RH-1', '真实 HTTP：cards list 返回 200 与 JSON', async () => {
   const r = await post('/api/dsh-mind/cards', { op: 'list' })
@@ -475,7 +501,7 @@ await check('RH-24', '真实 HTTP：growth 漂移/历史/回滚/习惯', async (
 })
 
 await check('RH-25', '真实 HTTP：房间造/发/看（遮蔽）/中继/关', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '图书室', participants: ['card_a', 'card_b'] })
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '图书室', participants: await boundPair() })
   assert(made.json.ok, '造房应成功：' + JSON.stringify(made.json).slice(0, 120))
   const id = made.json.room.id
   const pub = await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '你们好' })
@@ -497,7 +523,7 @@ await check('RH-25', '真实 HTTP：房间造/发/看（遮蔽）/中继/关', a
 })
 
 await check('RH-26', '真实 HTTP：卡回复继续投（autoRelay）与停止词', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '双人', participants: ['card_a', 'card_b'], stopWords: ['晚安'] })
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '双人', participants: await boundPair(), stopWords: ['晚安'] })
   assert(made.json.ok, '造房应成功')
   const id = made.json.room.id
   const rep = await post('/api/dsh-mind/rooms', { op: 'reply', id, cardId: 'card_a', text: '你也来看书吗' })
@@ -511,15 +537,16 @@ await check('RH-26', '真实 HTTP：卡回复继续投（autoRelay）与停止�
 })
 
 await check('RH-27', '真实 HTTP：wake 在无 sessionController 时安全降级', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '唤醒', participants: ['card_a'] })
+  const bound = await boundOne()
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '唤醒', participants: [bound] })
   assert(made.json.ok, '造房应成功')
   const id = made.json.room.id
   const pub = await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '在吗' })
   await post('/api/dsh-mind/rooms', { op: 'relay', id, messageId: pub.json.message.id })
-  const wake = await post('/api/dsh-mind/rooms', { op: 'wake', id, cardId: 'card_a', sessionId: 'sess_a' })
+  const wake = await post('/api/dsh-mind/rooms', { op: 'wake', id, cardId: bound })
   eq(wake.json.ok, false, '宿主无 sessionController 时应降级')
   eq(wake.json.reason, 'host_unavailable', '原因')
-  const pend = await post('/api/dsh-mind/rooms', { op: 'pending', id, cardId: 'card_a' })
+  const pend = await post('/api/dsh-mind/rooms', { op: 'pending', id, cardId: bound })
   assert((pend.json.messages ?? []).length >= 1, 'pending 应保留')
   return 'host_unavailable，pending 保留'
 })
@@ -591,7 +618,7 @@ await check('RH-31', '真实 HTTP：建卡后补关系（表单保存路径）',
 })
 
 await check('RH-32', '真实 HTTP：入房摘要写成隔离记忆', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '摘要', participants: ['card_a'] })
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '摘要', participants: [await boundOne()] })
   const id = made.json.room.id
   await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '我们聊到樱花' })
   const sum = await post('/api/dsh-mind/rooms', { op: 'summarize', id, cardId: 'card_b' })
@@ -604,15 +631,15 @@ await check('RH-32', '真实 HTTP：入房摘要写成隔离记忆', async () =>
 })
 
 await check('RH-33', '真实 HTTP：删房 / 改参与者 / 人物相关记忆', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '待删', participants: ['card_a'] })
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '待删', participants: [await boundOne()] })
   const id = made.json.room.id
   await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '一句话' })
   const del = await post('/api/dsh-mind/rooms', { op: 'delete', id })
   assert(del.json.ok && del.json.removedMessages === 1, '删房应成功：' + JSON.stringify(del.json))
   const list = await post('/api/dsh-mind/rooms', { op: 'list' })
   assert(!(list.json.rooms ?? []).some((r) => r.id === id), '列表里不应再有')
-  const made2 = await post('/api/dsh-mind/rooms', { op: 'create', name: '改人', participants: ['card_a'] })
-  const sp = await post('/api/dsh-mind/rooms', { op: 'setParticipants', id: made2.json.room.id, participants: ['card_a', 'card_b', 'card_b'] })
+  const made2 = await post('/api/dsh-mind/rooms', { op: 'create', name: '改人', participants: [await boundOne()] })
+  const sp = await post('/api/dsh-mind/rooms', { op: 'setParticipants', id: made2.json.room.id, participants: [...(await boundPair()), 'card_never_bound'] })
   assert(sp.json.ok, 'setParticipants 应成功')
   eq(sp.json.room.participants.length, 2, '应去重')
   await post('/api/dsh-mind/remember', { text: '档案记忆测试：她喜欢旧书', gist: '旧书', person: '档案甲' })
@@ -641,7 +668,7 @@ await check('RH-34', '真实 HTTP：token 统计与每日预算', async () => {
 })
 
 await check('RH-35', '真实 HTTP：房间自动接力选项校验', async () => {
-  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '自动', participants: ['card_a', 'card_b'] })
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '自动', participants: await boundPair() })
   const id = made.json.room.id
   const bad = await post('/api/dsh-mind/rooms', { op: 'setOptions', id, auto: true })
   eq(bad.json.ok, false, '无上限应拒绝')
@@ -665,6 +692,19 @@ await check('RH-36', '真实 HTTP：人物卡详情（含统计/Token/关系）'
   assert(Array.isArray(d.json.relations), '应有关系数组')
   assert(d.json.card.timeAnchor !== undefined, '应有时间锚点字段')
   return `chars=${d.json.card.chars} memories=${d.json.db.memories}`
+})
+
+await check('RH-37', '真实 HTTP：未绑定的卡拉不进房间', async () => {
+  const bad = await post('/api/dsh-mind/rooms', { op: 'create', name: '不该有', participants: ['card_never_bound'] })
+  eq(bad.json.ok, false, '全未绑定应拒绝')
+  eq(bad.json.error, 'no_bound_cards', '原因')
+  const empty = await post('/api/dsh-mind/rooms', { op: 'create', name: '空房', participants: [] })
+  assert(empty.json.ok, '空房应允许：' + JSON.stringify(empty.json).slice(0, 120))
+  const id = empty.json.room.id
+  const sp = await post('/api/dsh-mind/rooms', { op: 'setParticipants', id, participants: ['card_never_bound'] })
+  assert(sp.json.ok, 'setParticipants 应成功')
+  eq(sp.json.room.participants.length, 0, '未绑定的应被滤掉')
+  return '拒绝全未绑定；加未绑定 → 0'
 })
 
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {

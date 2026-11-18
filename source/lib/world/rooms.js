@@ -53,6 +53,15 @@ export function resolveAgentTarget(participantId, { cards = [], agents = null } 
   return { sessionId, agent }
 }
 
+/**
+ * 只保留"已经创建过聊天"的卡（有绑定会话的）。
+ * 未绑定的卡不允许进房间：它们没有会话，拉进来也只会排队，还会让人以为房间坏了。
+ */
+export function boundOnly(participants = [], cards = []) {
+  const bound = new Set((cards ?? []).filter((c) => c && c.sessionId).map((c) => c.id))
+  return [...new Set((participants ?? []).map(String).filter((id) => bound.has(id)))]
+}
+
 /** 造房 */
 export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, nowMs } = {}) {
   const doc = load(dataDir)

@@ -443,7 +443,7 @@ window.__ModuleLoader__.load({
             const r = await call('api/dsh-mind/rooms', {
               op: 'create',
               name: roomDraftName.trim() || '房间',
-              participants: cards.slice(0, 2).map((c) => c.id),
+              participants: cards.filter((c) => c.bound).slice(0, 2).map((c) => c.id),
             })
             if (!r.ok) throw new Error(r.error ?? 'unknown')
             setRoomDraftName('')
@@ -541,7 +541,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { ...S.card, background: C.bg2 } },
-              h(Info, { text: '房间里每张卡用自己的会话与记忆，房间只负责投递和收回。私密消息在用户视图里显示为 ***。' }),
+              h(Info, { text: '房间模式：每张卡用自己的会话与记忆，房间只负责投递和收回。只有已经创建过聊天的卡（已绑定会话）才能拉进来，未绑定的卡不显示。' }),
               h(
                 'div',
                 { style: { ...S.row, marginTop: 6 } },
@@ -553,7 +553,7 @@ window.__ModuleLoader__.load({
                 }),
                 h('button', { style: S.primary, onClick: createRoom, disabled: roomBusy || cards.length === 0 }, '造房'),
               ),
-              cards.length === 0 ? h('div', { style: { ...S.hint, marginTop: 4 } }, '还没有人物卡；至少需要一张卡才能造房。') : null,
+              cards.filter((c) => c.bound).length === 0 ? h('div', { style: { ...S.hint, marginTop: 4 } }, '还没有已绑定的卡：先给一张卡开一个聊天窗口，它才会出现在这里。') : null,
             ),
             roomNotice ? h('div', { style: { ...S.hint, color: C.accent } }, roomNotice) : null,
             roomError ? h('div', { style: S.error }, `房间：${roomError}`) : null,
@@ -616,7 +616,7 @@ window.__ModuleLoader__.load({
                         onChange: (ev) => setRoomAddCard(ev.target.value),
                       },
                         h('option', { value: '' }, '选一张卡加进来…'),
-                        cards.filter((c) => !(roomData.participants ?? []).includes(c.id)).map((c) =>
+                        cards.filter((c) => c.bound && !(roomData.participants ?? []).includes(c.id)).map((c) =>
                           h('option', { key: c.id, value: c.id }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
                         ),
                       ),
@@ -2100,7 +2100,7 @@ window.__ModuleLoader__.load({
               h('button', { style: S.tab(tab === 'growth'), onClick: () => setTab('growth') }, '成长'),
               h('button', { style: S.tab(tab === 'learn'), onClick: () => setTab('learn') }, '学习'),
               h('button', { style: S.tab(tab === 'people'), onClick: () => setTab('people') }, '人物'),
-              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间'),
+              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
           ),
