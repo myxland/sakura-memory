@@ -1974,7 +1974,7 @@ export async function apply(ctx, config = {}) {
             const agentCtx0 = agent?.ctx ?? ctx
             let room = listRooms(mind.dataDir).find((r) => r.sessionId === sessionId)
             if (!room) {
-              const made = createRoom(mind.dataDir, { name: '房间 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), participants: [] })
+              const made = createRoom(mind.dataDir, { name: '聊天广场', participants: [] })
               if (made.ok) {
                 try {
                   const rf = path.join(mind.dataDir, 'rooms.json')
