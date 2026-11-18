@@ -1996,6 +1996,16 @@ export async function apply(ctx, config = {}) {
                 })
               }
             }
+            // 这个会话现在是房间（可能从卡模式切过来）：释放遗留的卡绑定
+            try {
+              const stale = lib.list().find((c) => c.sessionId === sessionId)
+              if (stale) {
+                lib.release(stale.id)
+                presetSync()
+              }
+            } catch {
+              /* 清理失败不影响房间 */
+            }
             mounted.cards.bound += 1
             return
           }
@@ -2013,6 +2023,8 @@ export async function apply(ctx, config = {}) {
             }
           }
           if (!presetCardId && config.cards?.autoClaim !== true) return
+          // 已经挂了房间的会话（房间模式/同聊）：房间优先，不允许卡预设再把它变成「<卡名>的家」
+          if (roomOfSession(mind.dataDir, sessionId)) return
           const card = lib.claim(sessionId, { cardId: presetCardId })
           if (!card) {
             mounted.cards.skipped += 1

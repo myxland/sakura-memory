@@ -651,6 +651,59 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   return '释放遗留绑定'
 })
 
+﻿await check('W31', '挂了房间的会话：卡预设不能再认领/改名', async () => {
+  const root = path.join(env.root, 'd31')
+  const fake = makeCtx()
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k31'),
+    cards: { profilePatch: path.join(env.root, 'patch-31.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { createRoom } = await import('../../lib/world/rooms.js')
+  const lib = createCardLibrary({ root })
+  const card = lib.list()[0]
+  const room = createRoom(root, { name: '房间X', participants: [], sessionId: 'sess-room-card', sessionCardId: null })
+  assert(room.ok, '先造一个挂会话的房间')
+  let renamed = null
+  fake.services.sessionTitle = { get: () => undefined, rename: (s, t) => { renamed = t } }
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k31'),
+    cards: { profilePatch: path.join(env.root, 'patch-31.yml'), cardId: card.id },
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-room-card', session: { id: 'sess-room-card' } } })
+  eq(lib.list().find((c) => c.id === card.id).sessionId, null, '不应认领卡')
+  eq(renamed, null, '不应改名')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return '房间优先'
+})
+
+﻿await check('W32', '房间模式启动：释放同会话遗留的卡绑定', async () => {
+  const root = path.join(env.root, 'd32')
+  const fake = makeCtx()
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k32'),
+    cards: { profilePatch: path.join(env.root, 'patch-32.yml') },
+    roomMode: true,
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const card = lib.list()[0]
+  lib.claim('sess-room32', { cardId: card.id })
+  eq(lib.list().find((c) => c.id === card.id).sessionId, 'sess-room32', '先绑上')
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-room32' } })
+  eq(lib.list().find((c) => c.id === card.id).sessionId, null, '房间模式应释放卡绑定')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '房间优先，卡绑定清掉'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
