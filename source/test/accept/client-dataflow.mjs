@@ -718,6 +718,16 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '详情页三块齐 + 可返回'
 })
 
+﻿await check('CD-23', '说明图标只保留自定义浮层（不再有原生 title 双提示）', async () => {
+  const src = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8')
+  const at = src.indexOf("'aria-label': '说明'")
+  assert(at >= 0, '找不到说明图标定义')
+  const nearby = src.slice(at, at + 400)
+  assert(!nearby.includes('title: text'), '说明图标不应再带原生 title')
+  assert(src.includes("role: 'tooltip'"), '应仍有自定义浮层')
+  return '无原生 title，保留自定义浮层'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

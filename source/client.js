@@ -184,7 +184,6 @@ window.__ModuleLoader__.load({
             role: 'button',
             tabIndex: 0,
             'aria-label': '说明',
-            title: text,
             onMouseEnter: place,
             onFocus: place,
             onClick: (ev) => {
