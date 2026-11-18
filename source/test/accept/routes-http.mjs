@@ -653,6 +653,20 @@ await check('RH-35', '真实 HTTP：房间自动接力选项校验', async () =>
   return '拒绝/通过 都对'
 })
 
+await check('RH-36', '真实 HTTP：人物卡详情（含统计/Token/关系）', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '详情卡', one_line: '安静', traits: { warmth: 72 } } })
+  assert(made.json.ok, '建卡应成功')
+  const d = await post('/api/dsh-mind/cards', { op: 'detail', id: made.json.id, days: 14 })
+  assert(d.json.ok, 'detail 应成功：' + JSON.stringify(d.json).slice(0, 140))
+  eq(d.json.card.name, '详情卡', '名字')
+  assert(typeof d.json.card.chars === 'number' && d.json.card.chars > 0, '字数')
+  assert(d.json.db && typeof d.json.db.memories === 'number', '应有记忆统计')
+  assert(d.json.token && d.json.token.stats && Array.isArray(d.json.token.stats.daily), '应有 token 日统计')
+  assert(Array.isArray(d.json.relations), '应有关系数组')
+  assert(d.json.card.timeAnchor !== undefined, '应有时间锚点字段')
+  return `chars=${d.json.card.chars} memories=${d.json.db.memories}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

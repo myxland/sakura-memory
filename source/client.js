@@ -285,6 +285,9 @@ window.__ModuleLoader__.load({
         const [personDetail, setPersonDetail] = React.useState(null)
         const [personMemories, setPersonMemories] = React.useState(null)
         const [tokenEdit, setTokenEdit] = React.useState(null)
+        const [cardDetail, setCardDetail] = React.useState(null)
+        const [cardDetailData, setCardDetailData] = React.useState(null)
+        const [chartDays, setChartDays] = React.useState('14')
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -704,6 +707,19 @@ window.__ModuleLoader__.load({
           setNotice(`失败：${e.message ?? e}`)
         }
       }, [form, tokenEdit])
+      const loadCardDetail = React.useCallback(async (id, days) => {
+        try {
+          const d = days ?? chartDays
+          const r = await call('api/dsh-mind/cards', { op: 'detail', id, days: Number(d) })
+          if (!r.ok) throw new Error(r.error ?? '载入失败')
+          if (days) setChartDays(String(days))
+          setCardDetailData(r)
+          setCardDetail(id)
+        } catch (e) {
+          setError(String(e.message ?? e))
+        }
+      }, [chartDays])
+      const openCardDetail = React.useCallback((id) => loadCardDetail(id), [loadCardDetail])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -953,6 +969,94 @@ window.__ModuleLoader__.load({
       }
 
       // ── 列表 ────────────────────────────────────────────
+              const cardDetailView = () => {
+                if (!cardDetailData) return h('div', { style: S.hint }, '载入中…')
+                const d = cardDetailData
+                const c = d.card
+                const stats = d.token.stats
+                const daily = [...(stats.daily ?? [])].reverse()
+                const max = Math.max(1, ...daily.map((x) => Number(x.total) || 0))
+                const W = 280
+                const H = 64
+                const PAD = 4
+                const pts = daily
+                  .map((x, i) => {
+                    const px = PAD + (i * (W - 2 * PAD)) / Math.max(1, daily.length - 1)
+                    const py = H - PAD - ((Number(x.total) || 0) / max) * (H - 2 * PAD)
+                    return `${px.toFixed(1)},${py.toFixed(1)}`
+                  })
+                  .join(' ')
+                return h(
+                  'div',
+                  null,
+                  h(
+                    'div',
+                    { style: { ...S.row, marginBottom: 8 } },
+                    h('button', { style: S.ghost, onClick: () => { setCardDetail(null); setCardDetailData(null) } }, '← 返回'),
+                    h('div', { style: { flex: 1 } }),
+                    h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
+                  ),
+                  h('div', { style: { ...S.title, fontSize: 13, marginBottom: 4 } }, c.name),
+                  h('div', { style: S.hint }, `${c.bound ? '已绑定会话' : '未绑定'} · 简介 ${c.chars} 字 · 记忆 ${d.db.memories} 条`),
+                  h(
+                    'div',
+                    { style: { ...S.card, marginTop: 8 } },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Token 趋势'),
+                    h('div', { style: S.hint }, `今日 ${stats.today.total} · 累计 ${stats.total.total} · 预算 ${d.token.budget > 0 ? d.token.budget + '/天' : '不限'}${d.token.muted ? ' · 已禁言' : ''}`),
+                    h(
+                      'div',
+                      { style: { ...S.row, marginTop: 4 } },
+                      ['7', '14', '30'].map((n) => h('button', { key: n, style: S.tab(String(chartDays) === n), onClick: () => loadCardDetail(d.card.id, n) }, `${n} 天`)),
+                    ),
+                    h(
+                      'svg',
+                      { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: 'block', marginTop: 6 } },
+                      daily.length
+                        ? h('polyline', { points: pts, fill: 'none', stroke: C.accent, strokeWidth: 2 })
+                        : h('line', { x1: PAD, y1: H - PAD, x2: W - PAD, y2: H - PAD, stroke: C.border, strokeWidth: 1 }),
+                    ),
+                    daily.length ? null : h('div', { style: { ...S.hint, marginTop: 4 } }, '这段时间没有用量。'),
+                    daily.length
+                      ? h('div', { style: { ...S.hint, marginTop: 2 } }, `${daily[0].day} – ${daily[daily.length - 1].day} · 峰值 ${max}`)
+                      : null,
+                  ),
+                  h(
+                    'div',
+                    { style: { ...S.card } },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '卡上的人格（六维）'),
+                    Object.entries(c.traits ?? {}).map(([k, v]) => h('div', { key: k, style: S.kv }, h('span', null, k), h('span', null, Number(v).toFixed(0)))),
+                    h('div', { style: { ...S.hint, marginTop: 4 } }, `时间锚点：${Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}=${v}`).join('；') || '—'}`),
+                  ),
+                  (d.db.traits ?? []).length
+                    ? h(
+                        'div',
+                        { style: { ...S.card } },
+                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '库里的成长状态'),
+                        (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, t.dim), h('span', null, Number(t.value).toFixed(0)))),
+                        (d.db.history ?? []).length
+                          ? h('div', { style: { ...S.hint, marginTop: 4 } }, '最近变化：' + (d.db.history ?? []).slice(0, 5).map((x) => `${x.dim} ${Number(x.from_value).toFixed(0)}→${Number(x.to_value).toFixed(0)}`).join('；'))
+                          : null,
+                      )
+                    : null,
+                  h(
+                    'div',
+                    { style: { ...S.card } },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `最近记忆（${(d.db.recent ?? []).length}）`),
+                    (d.db.recent ?? []).length
+                      ? (d.db.recent ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, `${String(m.created_at ?? '').slice(0, 10)} ${m.gist ?? m.title ?? '(无摘要)'}`))
+                      : h('div', { style: S.hint }, '还没有记忆。'),
+                  ),
+                  (d.relations ?? []).length
+                    ? h(
+                        'div',
+                        { style: { ...S.card } },
+                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系'),
+                        (d.relations ?? []).map((r, i) => h('div', { key: i, style: S.kv }, h('span', null, r.label ?? r.subject_ref), h('span', null, `${r.kind} ${Number(r.strength ?? 0).toFixed(2)}`))),
+                      )
+                    : null,
+                )
+              }
+
       const listView = () =>
         h(
           'div',
@@ -1020,6 +1124,7 @@ window.__ModuleLoader__.load({
                       ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, '待删')
                       : null,
                     h('div', { style: { flex: 1 } }),
+                    h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, '详情'),
                     h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, '编辑'),
                     c.bound
                       ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, '解绑')
@@ -2006,7 +2111,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'growth' ? growView() : tab === 'learn' ? learnView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'persona' ? diagPersonaView() : tab === 'presence' ? diagPresenceView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'growth' ? growView() : tab === 'learn' ? learnView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

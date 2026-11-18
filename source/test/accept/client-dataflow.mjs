@@ -778,6 +778,32 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '开关 + 上限 + 保存'
 })
 
+﻿await check('CD-26', '人物卡详情：Token 趋势折线图 + 可切时间范围', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detailBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  assert(detailBtn, `卡片列表应有详情按钮：${textOf(tree).join(' ').slice(0, 160)}`)
+  detailBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('Token 趋势'), `详情页应有 Token 趋势：${text.slice(0, 220)}`)
+  assert(text.includes('最近记忆'), '详情页应有最近记忆')
+  assert(text.includes('时间锚点'), '详情页应有时间锚点')
+  const svg = findElement(tree, (el) => el.type === 'svg')
+  assert(svg, '应有折线图 svg')
+  const range = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '7 天')
+  assert(range, '应有 7 天范围按钮')
+  range.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('Token 趋势'), '切换范围后仍应显示趋势')
+  return '趋势图 + 范围切换'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

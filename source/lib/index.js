@@ -966,6 +966,48 @@ export async function apply(ctx, config = {}) {
                 const r = lib.setBudget(String(body?.id ?? ''), body?.budget ?? 0)
                 return json(r.ok ? { ok: true, budget: r.budget } : { ok: false, error: r.reason })
               }
+              if (op === 'detail') {
+                const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                if (!card) return json({ ok: false, error: 'card_not_found' })
+                const parsed = lib.parse(card.id)
+                const dataDir = lib.dataDirOf(card.id)
+                const dbInfo = withCardDbReadOnly(dataDir, (db) => {
+                  let memories = 0
+                  let lastAt = null
+                  let recent = []
+                  let traits = []
+                  let history = []
+                  try {
+                    memories = Number(db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle != 'deleted'").get()?.c ?? 0)
+                    lastAt = db.prepare('SELECT MAX(created_at) AS at FROM memories').get()?.at ?? null
+                    recent = db.prepare("SELECT id, gist, title, origin, created_at FROM memories WHERE lifecycle != 'deleted' ORDER BY created_at DESC LIMIT 10").all()
+                  } catch { /* 空库 */ }
+                  try { traits = db.prepare('SELECT dim, value FROM traits ORDER BY dim').all() } catch { /* ignore */ }
+                  try { history = db.prepare('SELECT dim, from_value, to_value, at FROM trait_history ORDER BY at DESC LIMIT 10').all() } catch { /* ignore */ }
+                  return { memories, lastAt, recent, traits, history }
+                }) ?? { memories: 0, lastAt: null, recent: [], traits: [], history: [] }
+                const token = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { days: body?.days ?? 30, tz: config.tz })) ?? tokenStats(null, {})
+                const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
+                let relations = []
+                try { relations = readRelations(lib.cardsDir, card.id).relations } catch { relations = [] }
+                return json({
+                  ok: true,
+                  card: {
+                    id: card.id,
+                    name: card.name,
+                    bound: Boolean(card.sessionId),
+                    session: card.sessionId ?? null,
+                    chars: lib.brief(card.id).chars,
+                    oneLine: parsed.oneLine ?? '',
+                    traits: parsed.traits ?? {},
+                    timeAnchor: parsed.timeAnchor ?? {},
+                    rules: parsed.rules ?? [],
+                  },
+                  db: dbInfo,
+                  token: { stats: token, budget, muted: budget > 0 && token.today.total >= budget },
+                  relations,
+                })
+              }
               if (op === 'relations') {
                 const rel = readRelations(lib.cardsDir, String(body?.id ?? ''))
                 return json({ ok: true, relations: rel.relations, brief: relationBrief(rel.relations) })
