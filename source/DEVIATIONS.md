@@ -947,6 +947,22 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`node scripts/check-f1f2.mjs` → **pass 5 / fail 0**；全量 321 项、对账 19、契约 8、发布门 12/0/7。
 - **状态**：**已实现**（文档 + 机器校验）。
 
+## D-076 · 备份/恢复缺自动调度、清单五字段、封存与重置（2026-11-18，已补齐核心）
+
+- **缺口**：无自动备份；清单没有 list_version / manifest_hash / events_bytes；事件流复制没有封存边界；
+  没有重置入口；旧包与新包没有兼容策略。
+- **实现**：
+  1. `createBackup`：先封存 `events_bytes`（只复制到该长度），清单加 `list_version`、`cut.events_bytes`、
+     `manifest_hash = sha256(canonicalJson(manifest − hash))`；
+  2. `verifyBackup`：新包必须带清单哈希且校验一致（旧包无 list_version 时保持可校验，不误杀历史备份）；
+  3. `ensureAutoBackup`：同目录内 24h 内不重复，默认 L0（不假装有外部锚点）；
+  4. `createMind({autoBackup:true})` 启动时尝试自动备份，失败不阻断；
+  5. `resetDataDir`：必须 `confirm === 数据目录绝对路径`，整体移到 `.reset-<stamp>`（可恢复，不静默删）。
+- **验收**：`test/accept/backup.mjs` **BK-1~BK-6**（6/6）；L2 的 10b 在清单哈希后仍能测到账本层冲突。
+- **仍未做（如实）**：`reset` 只有函数，没接 CLI/面板；自动备份没有面板开关（只认 createMind 选项）；
+  恢复后的投影一致性复验沿用既有步骤 6，没有新增独立用例。
+- **状态**：**已实现（核心）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

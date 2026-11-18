@@ -70,7 +70,7 @@ export async function case10b() {
   assertIncludes(v.errors.join(' '), '同链同序冲突', '错误应指明同链同序冲突')
 
   // 同步篡改清单，让包完整性通过，从而把冲突推进到步骤 4
-  const { sha256Hex } = await import('../../../lib/util/hash.js')
+  const { sha256Hex, canonicalJson } = await import('../../../lib/util/hash.js')
   const mPath = path.join(pkg, 'manifest.json')
   const manifest = JSON.parse(fs.readFileSync(mPath, 'utf8'))
   const buf = fs.readFileSync(ledgerFile)
@@ -80,6 +80,8 @@ export async function case10b() {
       f.sha256 = sha256Hex(buf)
     }
   }
+  // 连清单哈希一起重算：模拟能改包的人；否则会先被清单哈希拦下（那层防护是对的）
+  manifest.manifest_hash = sha256Hex(canonicalJson({ ...manifest, manifest_hash: undefined }))
   fs.writeFileSync(mPath, JSON.stringify(manifest, null, 2))
 
   const { restore } = await import('../../../lib/port/restore.js')

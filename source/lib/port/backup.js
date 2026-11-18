@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { ensureDir, statSafe, writeJsonAtomic, listFiles, dirUsage, readJsonLines } from '../util/atomic.js'
-import { sha256Hex } from '../util/hash.js'
+import { sha256Hex, canonicalJson } from '../util/hash.js'
 import { layout } from '../sys/paths.js'
 import { ledgerHeads } from '../self/ledger.js'
 import { lastSequence } from '../self/eventlog.js'
@@ -122,6 +122,8 @@ export function createBackup(input) {
   ensureDir(dir)
 
   // 1) 抓齐三个切点（同一时刻）
+  // 先封存：记下事件文件此刻长度，只备份到这里（避免备份中途追加产生半行）
+  const eventsBytes = statSafe(L.events)?.size ?? 0
   const dbFile = path.join(dir, 'mind.db')
   const snap = snapshotDb(L.db, dbFile)
   if (!snap.ok) warnings.push(`数据库快照失败：${snap.reason}（备份仍会生成，但恢复需重建投影）`)
@@ -169,7 +171,13 @@ export function createBackup(input) {
     if (!st || !st.isFile()) continue
     const dst = path.join(dir, rel)
     ensureDir(path.dirname(dst))
-    fs.copyFileSync(src, dst)
+    if (rel === 'events.jsonl') {
+      // 封存边界：只复制到 eventsBytes（绝不复制备份开始后才追加的行）
+      const buf = fs.readFileSync(src)
+      fs.writeFileSync(dst, buf.subarray(0, Math.min(buf.length, eventsBytes)))
+    } else {
+      fs.copyFileSync(src, dst)
+    }
     files.push({ path: rel, bytes: st.size, sha256: sha256Hex(fs.readFileSync(dst)) })
   }
   if (snap.ok) {
@@ -186,8 +194,10 @@ export function createBackup(input) {
     version: 1,
     created_at: new Date(now).toISOString(),
     app_versions: { ...VERSIONS },
+    list_version: 1,
     cut: {
       events_last_sequence: counts.events,
+      events_bytes: eventsBytes,
       sem_commit_seq: semCommitSeq,
       projection_watermark: projectionWatermark,
       ledger_heads: heads,
@@ -210,6 +220,7 @@ export function createBackup(input) {
     kind: 'full',
     usage: dirUsage(dir),
   }
+  manifest.manifest_hash = sha256Hex(canonicalJson({ ...manifest, manifest_hash: undefined }))
   writeJsonAtomic(path.join(dir, 'manifest.json'), manifest)
 
   // 3b) 声称 L1 就必须真的写锚点，否则恢复时必然阻断（自相矛盾）
@@ -262,6 +273,14 @@ export function verifyBackup(dir) {
     return { ok: false, errors: [`manifest 损坏：${error.message}`], manifest: null, present: [] }
   }
   if (manifest.format !== BACKUP_FORMAT) errors.push(`格式不符：${manifest.format}`)
+  // 旧包（无 list_version）保持可校验；新包必须带清单哈希
+  if (manifest.list_version) {
+    if (!manifest.manifest_hash) errors.push('清单缺 manifest_hash')
+    else {
+      const expect = sha256Hex(canonicalJson({ ...manifest, manifest_hash: undefined }))
+      if (expect !== manifest.manifest_hash) errors.push('清单哈希不符（manifest 被改动）')
+    }
+  }
   const present = []
   for (const f of manifest.files ?? []) {
     const p = path.join(dir, f.path)
@@ -283,6 +302,42 @@ export function verifyBackup(dir) {
 }
 
 /** 列出可用备份（按时间倒序） */
+/**
+ * 自动备份：同一父目录内，距最近一份超过 intervalMs 才再备份。
+ * 默认只写 L0（没有外部锚点时不假装 L1；需要 L1 由调用方显式给 tier/anchorPath）。
+ * @returns {{created:boolean, dir?:string, reason?:string}}
+ */
+export function ensureAutoBackup({ dataDir, destRoot, nowMs, intervalMs = 24 * 3600 * 1000, keep = 7, tier = 'L0', anchorPath = null } = {}) {
+  const L = layout(path.resolve(dataDir))
+  const root = path.resolve(destRoot ?? L.backups)
+  const latest = listBackups(root)[0] ?? null
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  if (latest?.created) {
+    const age = now - Date.parse(latest.created)
+    if (Number.isFinite(age) && age < intervalMs) return { created: false, reason: 'fresh' }
+  }
+  const r = createBackup({ dataDir, destRoot: root, nowMs: now, freshnessTier: tier, anchorPath, historyKeep: keep })
+  return r.ok ? { created: true, dir: r.dir } : { created: false, reason: r.error ?? 'backup_failed' }
+}
+
+/**
+ * 重置：把数据目录整体移到旁边（可恢复），不静默删除。
+ * 必须显式传 confirm === 数据目录绝对路径。
+ */
+export function resetDataDir({ dataDir, confirm, nowMs } = {}) {
+  const src = path.resolve(String(dataDir ?? ''))
+  if (!src || !statSafe(src)) return { ok: false, reason: 'data_dir_missing' }
+  if (String(confirm) !== src) return { ok: false, reason: 'confirm_required' }
+  const stamp = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-')
+  const dest = `${src}.reset-${stamp}`
+  try {
+    fs.renameSync(src, dest)
+    return { ok: true, movedTo: dest }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
 export function listBackups(destRoot) {
   try {
     return fs

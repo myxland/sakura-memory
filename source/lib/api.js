@@ -31,6 +31,7 @@ import { runImport } from './port/import.js'
 import { createPresenceRunner } from './presence/runner.js'
 import { scanOrphans, repairOrphans } from './self/recovery.js'
 import { ensureOwner } from './self/persons.js'
+import { ensureAutoBackup } from './port/backup.js'
 import { ledgerHeads } from './self/ledger.js'
 import { recordTrace } from './sys/traces.js'
 import { canonicalHash } from './util/hash.js'
@@ -122,6 +123,15 @@ export function createMind(opts = {}) {
       ensureOwner(db, { nowMs: Number(opts.nowMs) || Date.now() })
     } catch {
       /* 建档失败不阻断启动 */
+    }
+  }
+
+  // 自动备份（§10.1）：宿主显式开启才做；默认 L0，不假装有外部锚点
+  if (!opts.readOnly && opts.autoBackup === true) {
+    try {
+      ensureAutoBackup({ dataDir: dataDir.root, nowMs: Number(opts.nowMs) || Date.now() })
+    } catch {
+      /* 备份失败不阻断启动 */
     }
   }
 
