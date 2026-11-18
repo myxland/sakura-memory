@@ -255,6 +255,7 @@ window.__ModuleLoader__.load({
       verbosity: 50,
       rules: '',
       banned: '',
+      relations: [],
     }
 
     /** 左侧面板：人物卡管理 + 参数 */
@@ -557,7 +558,10 @@ window.__ModuleLoader__.load({
             rules: (c.rules ?? []).join('\n'),
 
             banned: (c.voice?.banned ?? []).join(' '),
+            relations: [],
           })
+          const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
+          if (rr.ok) setForm((f) => ({ ...f, relations: rr.relations ?? [] }))
         } catch (e) {
           setError(String(e.message ?? e))
         } finally {
@@ -578,9 +582,14 @@ window.__ModuleLoader__.load({
             voice: { banned: String(form.banned ?? '').split(/[\s,，、]+/).filter(Boolean) },
           }
           if (!spec.name) throw new Error('名字不能为空')
+          spec.relations = (form.relations ?? []).filter((r) => r && String(r.subject_ref ?? '').trim()).map((r) => ({ subject_kind: r.subject_kind, subject_ref: String(r.subject_ref).trim(), kind: r.kind, strength: Number(r.strength ?? 0.5) }))
           const op = form.id ? 'update' : 'create'
           const r = await call('api/dsh-mind/cards', { op, id: form.id ?? undefined, spec })
           if (!r.ok) throw new Error(r.error ?? '保存失败')
+          if (op === 'update' && Array.isArray(spec.relations)) {
+            const sr = await call('api/dsh-mind/cards', { op: 'setRelations', id: form.id, relations: spec.relations })
+            if (!sr.ok) throw new Error(sr.error ?? '关系保存失败')
+          }
           setNotice(`${op === 'create' ? '已新建' : '已保存'}「${r.name}」（${r.chars} 字）`)
           setForm(null)
           await loadCards()
@@ -706,6 +715,29 @@ window.__ModuleLoader__.load({
             { style: S.field },
             h('span', { style: S.label }, '禁用词（空格或逗号分隔）', h(Info, { text: '她绝不会说出口的词。会进提示词的【不说】段。' })),
             h('input', { style: S.input, value: form.banned, onChange: set('banned'), placeholder: '嘛 啦 呀' }),
+          ),
+          h(
+            'div',
+            { style: { ...S.field } },
+            h('span', { style: S.label }, '关系', h(Info, { text: '每张卡各自的关系视角。对象可以是你、一个人、或另一张卡；对方不存在时先记 pending，建好后自动接上。' })),
+            ...(form.relations ?? []).map((r, i) =>
+              h(
+                'div',
+                { key: i, style: { ...S.row, marginBottom: 4 } },
+                h('select', { style: { ...S.input, width: 86 }, value: r.subject_kind, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, subject_kind: ev.target.value } : x)) })) },
+                  h('option', { value: 'owner' }, '你'),
+                  h('option', { value: 'person' }, '一个人'),
+                  h('option', { value: 'card' }, '一张卡'),
+                ),
+                h('input', { style: { ...S.input, flex: 1 }, placeholder: '名字 / 卡 id', value: r.subject_ref, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, subject_ref: ev.target.value } : x)) })) }),
+                h('select', { style: { ...S.input, width: 82 }, value: r.kind, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, kind: ev.target.value } : x)) })) },
+                  ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, k)),
+                ),
+                h('input', { style: { ...S.input, width: 58 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, strength: ev.target.value } : x)) })) }),
+                h('button', { style: S.dangerBtn, onClick: () => setForm((f) => ({ ...f, relations: (f.relations ?? []).filter((_, j) => j !== i) })) }, '删'),
+              ),
+            ),
+            h('button', { style: S.linkBtn, onClick: () => setForm((f) => ({ ...f, relations: [...(f.relations ?? []), { subject_kind: 'owner', subject_ref: 'person_owner', kind: 'friend', strength: 0.5 }] })) }, '加一条关系'),
           ),
           notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 4 } }, notice) : null,
         )

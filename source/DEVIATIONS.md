@@ -1044,6 +1044,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   `person_facts` 的历史 superseded 行同样加密（是密文，但未提供按需擦除）。
 - **状态**：**已实现（P1-6 核心）**。
 
+## D-083 · 卡片表单没有关系编辑器（2026-11-18，已实现）
+
+- **缺口**：关系只能通过 HTTP/CLI 写 sidecar，卡片表单里看不到、改不了。
+- **实现**：
+  1. 表单加「关系」区：对象类型（你 / 一个人 / 一张卡）、对象（名字或卡 id）、关系类型（7 种）、强度（0–1），可加可删；
+  2. 新建时随 `spec.relations` 落 sidecar；编辑时先 update 再 `setRelations`；
+  3. 打开编辑会先 `op:'relations'` 读回已有关系。
+- **验收**：`client-dataflow` **CD-20**（加一条 / 删除均生效）、`routes-http` **RH-31**（建卡后补关系）。
+- **仍未做（如实）**：关系列表不显示对方是否 `pending_link`（数据里有，界面没标）；不能从表单直接新建人物（person 走人物页/接口）。
+- **状态**：**已实现**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

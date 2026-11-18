@@ -623,6 +623,36 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '三页均渲染'
 })
 
+﻿await check('CD-20', '人物卡表单：关系编辑器可加可删', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const newBtn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建')
+  assert(newBtn, '应有「新建」按钮')
+  newBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 150))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const addRel = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '加一条关系')
+  assert(addRel, `表单应有「加一条关系」：${textOf(tree).join(' ').slice(0, 160)}`)
+  addRel.props.onClick()
+  tree = renderer.renderAndFlush(page.component, {})
+  const refInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('名字 / 卡 id'))
+  assert(refInput, '加关系后应出现对象输入框')
+  const selects = []
+  const walk = (el) => { if (!el) return; if (el.type === 'select') selects.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(selects.length >= 2, `应有两个下拉（对象类型/关系类型），实际 ${selects.length}`)
+  const del = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '删')
+  assert(del, '应有删除按钮')
+  del.props.onClick()
+  tree = renderer.renderAndFlush(page.component, {})
+  const gone = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('名字 / 卡 id'))
+  assert(!gone, '删除后对象输入框应消失')
+  const cancel = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '取消')
+  if (cancel) cancel.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  return '加法/删除均生效'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

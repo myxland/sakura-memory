@@ -575,6 +575,21 @@ await check('RH-30', '真实 HTTP：敏感人物事实落库加密、读取解�
   return '接口明文 / 库里密文'
 })
 
+await check('RH-31', '真实 HTTP：建卡后补关系（表单保存路径）', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '关系补录卡', one_line: '安静' } })
+  assert(made.json.ok, '建卡应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const set = await post('/api/dsh-mind/cards', {
+    op: 'setRelations',
+    id: made.json.id,
+    relations: [{ subject_kind: 'owner', kind: 'beloved', strength: 1, baseline_kind: 'beloved', baseline_strength: 1 }],
+  })
+  assert(set.json.ok, 'setRelations 应成功：' + JSON.stringify(set.json).slice(0, 120))
+  const rel = await post('/api/dsh-mind/cards', { op: 'relations', id: made.json.id })
+  assert(rel.json.ok && rel.json.relations.length === 1, '应有 1 条关系')
+  eq(rel.json.relations[0].subject_kind, 'owner', '对象类型')
+  return '补录 1 条关系'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
