@@ -1999,6 +1999,19 @@ export async function apply(ctx, config = {}) {
             mounted.cards.bound += 1
             return
           }
+          // 标准/普通会话：如果它还挂着人物卡绑定（切换模式遗留），释放掉
+          if (!presetCardId && !roomMode) {
+            try {
+              const stale = lib.list().find((c) => c.sessionId === sessionId)
+              if (stale) {
+                lib.release(stale.id)
+                presetSync()
+                mounted.cards.bound = Math.max(0, mounted.cards.bound - 1)
+              }
+            } catch {
+              /* 清理失败不影响会话 */
+            }
+          }
           if (!presetCardId && config.cards?.autoClaim !== true) return
           const card = lib.claim(sessionId, { cardId: presetCardId })
           if (!card) {

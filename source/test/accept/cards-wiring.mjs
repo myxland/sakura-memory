@@ -630,6 +630,27 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   return '不串卡'
 })
 
+﻿await check('W30', '标准会话启动：释放遗留的人物卡绑定', async () => {
+  const root = path.join(env.root, 'd30')
+  const fake = makeCtx()
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k30'),
+    cards: { profilePatch: path.join(env.root, 'patch-30.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const card = lib.list()[0]
+  lib.claim('sess-std', { cardId: card.id })
+  eq(lib.list().find((c) => c.id === card.id).sessionId, 'sess-std', '先绑上')
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-std' } })
+  eq(lib.list().find((c) => c.id === card.id).sessionId, null, '标准会话应释放绑定')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return '释放遗留绑定'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
