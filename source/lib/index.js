@@ -37,6 +37,7 @@ import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
+import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { listPersons, getPerson, addFact, resolvePerson } from './self/persons.js'
@@ -1001,6 +1002,35 @@ export async function apply(ctx, config = {}) {
                 })
               } catch (error) {
                 return json({ ok: false, error: { reason_code: 'recall_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/identity',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                if (op === 'list') return json({ ok: true, imports: listIdentityImports(mind.db, { status: body?.status ?? null, limit: body?.limit ?? 20 }) })
+                if (op === 'get') {
+                  const rec = getIdentityImport(mind.db, String(body?.id ?? ''))
+                  return json(rec ? { ok: true, import: rec } : { ok: false, error: 'import_not_found' })
+                }
+                if (op === 'import') {
+                  const r = importIdentity({ db: mind.db, bundle: body?.bundle, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, importId: r.importId, candidates: r.candidates, conflicts: r.conflicts, can_assemble: r.can_assemble } : { ok: false, error: r.error })
+                }
+                if (op === 'approve') {
+                  const r = approveIdentityImport({ db: mind.db, dataDir: mind.dataDir, id: body?.id, accept: body?.accept, approvedBy: 'user' })
+                  return json(r.ok ? { ok: true, approved: r.approved, importMap: r.importMap } : { ok: false, error: r.error })
+                }
+                if (op === 'reject') {
+                  const r = rejectIdentityImport({ db: mind.db, id: body?.id, approvedBy: 'user' })
+                  return json(r.ok ? { ok: true, status: r.status } : { ok: false, error: r.error })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
               }
             },
           },

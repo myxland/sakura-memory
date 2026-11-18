@@ -93,7 +93,7 @@ if (Context) {
     ctx.plugin(plugin, config)
     await new Promise((r) => setTimeout(r, 120))
 
-    eq(routes.size, 9, `应注册 9 条路由，实际 ${routes.size}（${[...routes.keys()].join(',')}）`)
+    eq(routes.size, 10, `应注册 10 条路由，实际 ${routes.size}（${[...routes.keys()].join(',')}）`)
     assert(routes.has('/api/dsh-mind/cards'), '缺 cards 路由')
     assert(routes.has('/api/dsh-mind/params'), '缺 params 路由')
     eq(commands.size, 1, `应注册 1 个命令，实际 ${commands.size}`)
@@ -116,7 +116,7 @@ if (Context) {
     } catch {
       /* ignore */
     }
-    return `路由 9（cards/import/onboard/params/recall/remember/status/traces）、命令 1；list 返回 ${body.cards.length} 张`
+    return `路由 10（cards/import/onboard/params/recall/remember/status/traces）、命令 1；list 返回 ${body.cards.length} 张`
   })
 
   await check('CH-3', 'connection 晚于插件就绪：靠 ctx.inject 补注册（线上 404 的成因）', async () => {
@@ -140,7 +140,7 @@ if (Context) {
       fetch: { register: (def) => { routes.set(def.path, def); return async () => {} } },
     })
     await new Promise((r) => setTimeout(r, 120))
-    eq(routes.size, 9, `服务补上后应通过 inject 注册 9 条路由，实际 ${routes.size}`)
+    eq(routes.size, 10, `服务补上后应通过 inject 注册 10 条路由，实际 ${routes.size}`)
     assert(routes.has('/api/dsh-mind/cards'), '缺 cards 路由')
     await ctx.dispose?.()
     try {

@@ -812,6 +812,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/persons.mjs` **PS-1~PS-6**（6/6）、`routes-http` **RH-19**；schema 8。
 - **状态**：**已实现（骨架）**；印象/经历/删除/档案页属 P1。
 
+## D-065 · 身份导入直接写生效宪法，无审批（2026-11-18，已实现）
+
+- **缺口**：`importIdentity` 直接把导入的宪法写成新版本（effective）、规矩/疤写 `imported_candidate` 但
+  `loadRules/loadScars` 不按 status 过滤 → 事实上立刻参与装配；无 `can_assemble`、无冲突清单、无 import_map。
+- **实现**：
+  1. 导入改为**只落候选**：新表 `identity_imports`（schema 9，迁移 v9），`status=pending`，`can_assemble:false`；
+     候选含 constitution/rule/scar/trait/persona_doc，冲突单独列出；
+  2. `approveIdentityImport({accept})` 只写选中的候选（宪法追加新版本、规矩/疤以 active 写入、特质默认不可注入）；
+     `rejectIdentityImport` 零写入；两者都写审计；
+  3. 新增路由 `/api/dsh-mind/identity`（list/get/import/approve/reject）。
+- **验收**：`test/accept/identity-import.mjs` **II-1~II-6**（6/6）、`routes-http` **RH-20**。
+- **状态**：**已实现**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

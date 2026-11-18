@@ -61,6 +61,27 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 9,
+    name: '身份导入审批（identity_imports）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS identity_imports (
+  id             TEXT PRIMARY KEY,
+  at             TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'pending',
+  digest         TEXT,
+  bundle_json    TEXT NOT NULL,
+  candidates_json TEXT NOT NULL,
+  conflicts_json TEXT NOT NULL DEFAULT '[]',
+  import_map_json TEXT NOT NULL DEFAULT '{}',
+  approved_by    TEXT,
+  approved_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_identity_imports_status ON identity_imports(status);
+`)
+    },
+  },
+  {
     version: 8,
     name: '人物骨架（persons 扩展 + person_facts + person_memories）',
     up(db) {

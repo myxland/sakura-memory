@@ -399,3 +399,18 @@ CREATE TABLE IF NOT EXISTS traces (
   params_json    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_traces_at ON traces(at);
+
+-- ── 身份导入审批（§11.4-B；候选默认不生效）──────────────────
+CREATE TABLE IF NOT EXISTS identity_imports (
+  id             TEXT PRIMARY KEY,
+  at             TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'pending',   -- pending|approved|rejected
+  digest         TEXT,
+  bundle_json    TEXT NOT NULL,
+  candidates_json TEXT NOT NULL,
+  conflicts_json TEXT NOT NULL DEFAULT '[]',
+  import_map_json TEXT NOT NULL DEFAULT '{}',
+  approved_by    TEXT,
+  approved_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_identity_imports_status ON identity_imports(status);

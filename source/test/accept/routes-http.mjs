@@ -372,6 +372,29 @@ await check('RH-19', '真实 HTTP：persons 可列、可建档、可加事实', 
   return `persons ${list.json.persons.length}；阿岚 1 条事实`
 })
 
+await check('RH-20', '真实 HTTP：identity 导入待审、批准后生效', async () => {
+  const { canonicalHash } = await import('../../lib/util/hash.js')
+  const bundle = {
+    format: 'dsh-mind-identity',
+    version: 1,
+    created_at: new Date().toISOString(),
+    rules: [{ text: 'HTTP 导入的规矩' }],
+    scars: [{ text: 'HTTP 导入的疤' }],
+    persona_doc: { text: '# 导入' },
+  }
+  bundle.digest = canonicalHash({ ...bundle, digest: undefined })
+  const imp = await post('/api/dsh-mind/identity', { op: 'import', bundle })
+  assert(imp.json.ok, '导入应成功：' + JSON.stringify(imp.json).slice(0, 160))
+  eq(imp.json.can_assemble, false, '候选不得直接装配')
+  const pid = imp.json.importId
+  const list = await post('/api/dsh-mind/identity', { op: 'list' })
+  assert(list.json.ok && (list.json.imports ?? []).length >= 1, '应能列出待审导入')
+  const approve = await post('/api/dsh-mind/identity', { op: 'approve', id: pid })
+  assert(approve.json.ok, '批准应成功：' + JSON.stringify(approve.json).slice(0, 160))
+  assert((approve.json.approved ?? 0) >= 1, '应批准至少一项')
+  return `候选 ${imp.json.candidates.length} / 批准 ${approve.json.approved}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

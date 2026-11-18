@@ -97,95 +97,199 @@ export function importIdentity(args = {}) {
   const now = args.nowMs ?? Date.now()
   const at = new Date(now).toISOString()
   if (!bundle || bundle.format !== IDENTITY_FORMAT) return { ok: false, error: '不是身份包', report: null }
-  // 摘要校验（不通过则不导入）
   const expect = canonicalHash({ ...bundle, digest: undefined })
-  if (bundle.digest && bundle.digest !== expect) {
-    return { ok: false, error: '身份包摘要不符（可能被改动）', report: null }
+  if (bundle.digest && bundle.digest !== expect) return { ok: false, error: '身份包摘要不符（可能被改动）', report: null }
+
+  const candidates = []
+  const conflicts = []
+
+  // 宪法：与现有不同 → 冲突提示（批准也只能追加新版本，不覆盖）
+  const curCons = db.prepare('SELECT body, version FROM constitution ORDER BY version DESC LIMIT 1').get()
+  if (bundle.constitution?.body) {
+    const body = String(bundle.constitution.body)
+    candidates.push({ kind: 'constitution', text: body.slice(0, 160), body, source: 'bundle' })
+    if (curCons && curCons.body !== body) {
+      conflicts.push({ kind: 'constitution', note: '与现有宪法不同；批准将追加新版本（不覆盖旧版）' })
+    }
   }
 
-  const report = { imported: [], skipped: [], renamed: [], injection_enabled: 0 }
+  for (const r of bundle.rules ?? []) {
+    const text = String(r.text ?? '').trim()
+    if (!text) continue
+    const dup = db.prepare("SELECT id FROM self_claims WHERE kind='rule' AND claim = ?").get(text.slice(0, 200))
+    candidates.push({ kind: 'rule', text, source: 'bundle' })
+    if (dup) conflicts.push({ kind: 'rule', text, note: '已有同文规矩；批准会产生重复，请只选一条' })
+  }
+  for (const sc of bundle.scars ?? []) {
+    const text = String(sc.text ?? '').trim()
+    if (!text) continue
+    const dup = db.prepare("SELECT id FROM self_claims WHERE kind='scar' AND claim = ?").get(text.slice(0, 200))
+    candidates.push({ kind: 'scar', text, source: 'bundle' })
+    if (dup) conflicts.push({ kind: 'scar', text, note: '已有同文疤；批准会产生重复' })
+  }
+  for (const [dim, tr] of Object.entries(bundle.traits?.injectable ?? {})) {
+    if (!TRAIT_DIMS.includes(dim)) continue
+    const existing = db.prepare('SELECT dim FROM traits WHERE dim = ?').get(dim)
+    candidates.push({ kind: 'trait', dim, value: Number(tr.value ?? 50), baselineHuman: tr.baselineHuman ?? null, text: `${dim}=${tr.value}`, source: 'bundle' })
+    if (existing) conflicts.push({ kind: 'trait', dim, note: '本机已有该维；批准只合并基线（保留本机值）' })
+  }
+  if (bundle.persona_doc?.text) {
+    candidates.push({ kind: 'persona_doc', text: '（人格文档；批准后另存，不覆盖已有）', chars: String(bundle.persona_doc.text).length, source: 'bundle' })
+  }
 
-  withTx(db, () => {
-    // 宪法：只追加新版本，不覆盖（E10）
-    const cons = bundle.constitution
-    if (cons?.body) {
-      const cur = db.prepare('SELECT body, version FROM constitution ORDER BY version DESC LIMIT 1').get()
-      if (!cur) {
-        db.prepare('INSERT INTO constitution(id, version, body, locked, created_at) VALUES(?,?,?,?,?)').run(ulid(now), 1, cons.body, 1, at)
-        report.imported.push('constitution')
-      } else if (cur.body !== cons.body) {
-        db.prepare('INSERT INTO constitution(id, version, body, locked, created_at) VALUES(?,?,?,?,?)').run(ulid(now), Number(cur.version) + 1, cons.body, 1, at)
-        report.imported.push('constitution:v+' + (Number(cur.version) + 1))
-      } else {
-        report.skipped.push('constitution:same')
+  const importId = `idi_${ulid(now)}`
+  try {
+    db.prepare(
+      `INSERT INTO identity_imports(id, at, status, digest, bundle_json, candidates_json, conflicts_json, import_map_json, approved_by, approved_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?)`,
+    ).run(importId, at, 'pending', expect, JSON.stringify(bundle), JSON.stringify(candidates), JSON.stringify(conflicts), '{}', null, null)
+  } catch (error) {
+    return { ok: false, error: `落库失败：${error.message}`, report: null }
+  }
+  return {
+    ok: true,
+    importId,
+    status: 'pending',
+    can_assemble: false,
+    candidates,
+    conflicts,
+    report: {
+      importId,
+      candidates: candidates.length,
+      conflicts: conflicts.length,
+      note: '候选不生效；必须显式批准（§11.4-B）',
+    },
+  }
+}
+
+/** 待审导入列表 */
+export function listIdentityImports(db, { status = null, limit = 20 } = {}) {
+  try {
+    const n = Math.max(1, Math.min(100, Number(limit) || 20))
+    const rows = status
+      ? db.prepare('SELECT id, at, status, candidates_json, conflicts_json FROM identity_imports WHERE status = ? ORDER BY at DESC LIMIT ?').all(status, n)
+      : db.prepare('SELECT id, at, status, candidates_json, conflicts_json FROM identity_imports ORDER BY at DESC LIMIT ?').all(n)
+    return rows.map((r) => ({ ...r, candidates: safeParse(r.candidates_json, []), conflicts: safeParse(r.conflicts_json, []) }))
+  } catch {
+    return []
+  }
+}
+
+/** 读一条导入（含候选与冲突） */
+export function getIdentityImport(db, id) {
+  try {
+    const row = db.prepare('SELECT * FROM identity_imports WHERE id = ?').get(String(id ?? ''))
+    if (!row) return null
+    return {
+      ...row,
+      bundle: safeParse(row.bundle_json, null),
+      candidates: safeParse(row.candidates_json, []),
+      conflicts: safeParse(row.conflicts_json, []),
+      import_map: safeParse(row.import_map_json, {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 批准一条导入：只写 accept 里指定的候选（下标）；其余保持未生效。
+ * @returns {{ok:boolean, approved?:number, importMap?:object, error?:string}}
+ */
+export function approveIdentityImport(args = {}) {
+  const { db, id } = args
+  const now = args.nowMs ?? Date.now()
+  const at = new Date(now).toISOString()
+  const rec = getIdentityImport(db, id)
+  if (!rec) return { ok: false, error: '导入不存在' }
+  if (rec.status !== 'pending') return { ok: false, error: `已处理：${rec.status}` }
+  const accept = Array.isArray(args.accept) ? args.accept.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : rec.candidates.map((_, i) => i)
+  const map = {}
+  try {
+    withTx(db, () => {
+      for (const idx of accept) {
+        const c = rec.candidates[idx]
+        if (!c) continue
+        if (c.kind === 'constitution') {
+          const cur = db.prepare('SELECT body, version FROM constitution ORDER BY version DESC LIMIT 1').get()
+          if (!cur) {
+            db.prepare('INSERT INTO constitution(id, version, body, locked, created_at) VALUES(?,?,?,?,?)').run(ulid(now), 1, c.body, 1, at)
+            map[idx] = 'constitution:v1'
+          } else if (cur.body !== c.body) {
+            const v = Number(cur.version) + 1
+            db.prepare('INSERT INTO constitution(id, version, body, locked, created_at) VALUES(?,?,?,?,?)').run(ulid(now), v, c.body, 1, at)
+            map[idx] = `constitution:v${v}`
+          } else {
+            map[idx] = 'constitution:same'
+          }
+        } else if (c.kind === 'rule' || c.kind === 'scar') {
+          const cid = ulid(now)
+          db.prepare("INSERT INTO self_claims(id, claim, kind, evidence_refs, evidence_count, status, created_at) VALUES(?,?,?,?,?,?,?)").run(
+            cid, String(c.text).slice(0, 200), c.kind, JSON.stringify([]), 0, 'active', at,
+          )
+          map[idx] = cid
+        } else if (c.kind === 'trait') {
+          const existing = db.prepare('SELECT dim FROM traits WHERE dim = ?').get(c.dim)
+          if (existing) {
+            db.prepare('UPDATE traits SET baseline_human = COALESCE(?, baseline_human) WHERE dim = ?').run(c.baselineHuman ?? null, c.dim)
+            map[idx] = `trait:${c.dim}:baseline-merged`
+          } else {
+            db.prepare(
+              `INSERT INTO traits(dim, value, enabled, injection_enabled, evolution_enabled, baseline_human, baseline_model, arc_lo, arc_hi, updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)`,
+            ).run(c.dim, Number(c.value ?? 50), 1, 0, 1, c.baselineHuman ?? null, null, Number(c.value ?? 50) - 5, Number(c.value ?? 50) + 5, at)
+            map[idx] = `trait:${c.dim}:created`
+          }
+        } else if (c.kind === 'persona_doc' && args.dataDir && rec.bundle?.persona_doc?.text) {
+          const target = layout(args.dataDir).persona
+          const body = String(rec.bundle.persona_doc.text)
+          const dest = statSafe(target) ? target.replace(/\.md$/, `-imported-${now}.md`) : target
+          fs.writeFileSync(dest, body, { mode: 0o600 })
+          map[idx] = `persona:${path.basename(dest)}`
+        }
       }
-    }
+      db.prepare("UPDATE identity_imports SET status='approved', import_map_json=?, approved_by=?, approved_at=? WHERE id=?").run(
+        JSON.stringify(map), String(args.approvedBy ?? 'user'), at, id,
+      )
+      try {
+        db.prepare('INSERT INTO audit_logs(id, at, actor, action, target, payload_hash, policy_version, policy_version_id) VALUES(?,?,?,?,?,?,?,?)').run(
+          `au_${ulid(now)}`, at, String(args.approvedBy ?? 'user'), 'identity_import_approved', id, null, null, null,
+        )
+      } catch {}
+    })
+  } catch (error) {
+    return { ok: false, error: error.message }
+  }
+  return { ok: true, approved: Object.keys(map).length, importMap: map }
+}
 
-    // 特质：只写「基线 + 值」，装配开关一律关闭（三维正交，§11.4）
-    for (const [dim, t] of Object.entries(bundle.traits?.injectable ?? {})) {
-      if (!TRAIT_DIMS.includes(dim)) {
-        report.skipped.push(`trait:${dim}:unknown`)
-        continue
-      }
-      const existing = db.prepare('SELECT dim FROM traits WHERE dim = ?').get(dim)
-      if (existing) {
-        db.prepare('UPDATE traits SET baseline_human = COALESCE(?, baseline_human) WHERE dim = ?').run(t.baselineHuman ?? null, dim)
-        report.renamed.push(`trait:${dim}:kept-local-value`)
-        continue
-      }
-      db.prepare(
-        `INSERT INTO traits(dim, value, enabled, injection_enabled, evolution_enabled, baseline_human, baseline_model, arc_lo, arc_hi, updated_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?)`,
-      ).run(dim, Number(t.value ?? 50), 1, 0, 1, t.baselineHuman ?? null, null, Number(t.value ?? 50) - 5, Number(t.value ?? 50) + 5, at)
-      report.imported.push(`trait:${dim}`)
-    }
-
-    // 规矩与疤：作为「候选自述」入库，不直接进装配
-    for (const r of bundle.rules ?? []) {
-      db.prepare(
-        "INSERT INTO self_claims(id, claim, kind, evidence_refs, evidence_count, status, created_at) VALUES(?,?,?,?,?,?,?)",
-      ).run(ulid(now), String(r.text).slice(0, 200), 'rule', JSON.stringify([]), 0, 'imported_candidate', at)
-      report.imported.push('rule')
-    }
-    for (const s of bundle.scars ?? []) {
-      db.prepare(
-        "INSERT INTO self_claims(id, claim, kind, evidence_refs, evidence_count, status, created_at) VALUES(?,?,?,?,?,?,?)",
-      ).run(ulid(now), String(s.text).slice(0, 200), 'scar', JSON.stringify([]), 0, 'imported_candidate', at)
-      report.imported.push('scar')
-    }
-
-    setMeta(db, 'identity_imported_at', at)
-    setMeta(db, 'identity_import_approved_by', args.approvedBy ?? 'user')
-  })
-
-  // 人格文档：落盘保存（已有则另存新文件，绝不覆盖 —— rename-never-delete）
-  if (args.dataDir && bundle.persona_doc?.text) {
-    const target = layout(args.dataDir).persona
+/** 拒绝一条导入（不写任何生效内容） */
+export function rejectIdentityImport(args = {}) {
+  const { db, id } = args
+  const now = args.nowMs ?? Date.now()
+  const at = new Date(now).toISOString()
+  try {
+    const rec = db.prepare('SELECT status FROM identity_imports WHERE id = ?').get(String(id ?? ''))
+    if (!rec) return { ok: false, error: '导入不存在' }
+    if (rec.status !== 'pending') return { ok: false, error: `已处理：${rec.status}` }
+    db.prepare("UPDATE identity_imports SET status='rejected', approved_by=?, approved_at=? WHERE id=?").run(String(args.approvedBy ?? 'user'), at, id)
     try {
-      if (statSafe(target)) {
-        const alt = target.replace(/\.md$/, `-imported-${now}.md`)
-        fs.writeFileSync(alt, bundle.persona_doc.text, { mode: 0o600 })
-        report.renamed.push(`persona:${path.basename(alt)}`)
-      } else {
-        fs.writeFileSync(target, bundle.persona_doc.text, { mode: 0o600 })
-        report.imported.push('persona.md')
-      }
-    } catch (error) {
-      report.skipped.push(`persona:${error.message}`)
-    }
+      db.prepare('INSERT INTO audit_logs(id, at, actor, action, target, payload_hash) VALUES(?,?,?,?,?,?)').run(
+        `au_${ulid(now)}`, at, String(args.approvedBy ?? 'user'), 'identity_import_rejected', id, null,
+      )
+    } catch {}
+    return { ok: true, status: 'rejected' }
+  } catch (error) {
+    return { ok: false, error: error.message }
   }
+}
 
-  // 需要用户逐维开启注入（不得由导入自带）
-  if (args.enableInjection) {
-    for (const dim of Object.keys(bundle.traits?.injectable ?? {})) {
-      const t = getTraits(db)[dim]
-      if (t && canInject(getTraits(db), dim).ok) report.injection_enabled += 1
-    }
-  } else {
-    report.note = '导入的特质默认不参与装配，需用户逐维开启（§11.4 三维正交）'
+function safeParse(text, fallback) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return fallback
   }
-
-  return { ok: true, report }
 }
 
 /** 读身份包文件 */
