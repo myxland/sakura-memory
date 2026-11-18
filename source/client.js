@@ -156,6 +156,48 @@ window.__ModuleLoader__.load({
      * 另外同时提供原生 `title`，即使自定义层被环境限制也能看到文字。
      */
     const TIP_WIDTH = 240
+    /** 档案就地编辑：加事实 / 记印象（人物档案只存一份，这里直接写那一份） */
+    function ArchiveEditor({ personRef, onSaved }) {
+      const [factKey, setFactKey] = React.useState('')
+      const [factValue, setFactValue] = React.useState('')
+      const [dim, setDim] = React.useState('warmth')
+      const [delta, setDelta] = React.useState('0.1')
+      const [msg, setMsg] = React.useState('')
+      const submitFact = async () => {
+        try {
+          if (!factKey.trim()) throw new Error('先填键')
+          const r = await call('api/dsh-mind/persons', { op: 'fact', person: personRef, factKey: factKey.trim(), value: factValue, quote: '面板手动添加' })
+          if (!r.ok) throw new Error(r.error ?? '失败')
+          setMsg('事实已写入')
+          setFactKey('')
+          setFactValue('')
+          onSaved?.()
+        } catch (e) { setMsg(`失败：${e.message ?? e}`) }
+      }
+      const submitImpression = async () => {
+        try {
+          const r = await call('api/dsh-mind/persons', { op: 'impression', person: personRef, dim, delta: Number(delta), evidenceRef: '面板手动调整' })
+          if (!r.ok) throw new Error(r.error ?? '失败')
+          setMsg(`印象已更新：${DIM_LABEL[dim] ?? dim} → ${Number(r.value).toFixed(2)}`)
+          onSaved?.()
+        } catch (e) { setMsg(`失败：${e.message ?? e}`) }
+      }
+      return h('div', { style: { ...S.card, background: C.bg2 } },
+        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
+        msg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, msg) : null,
+        h('div', { style: S.row },
+          h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: factKey, onChange: (ev) => setFactKey(ev.target.value) }),
+          h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: factValue, onChange: (ev) => setFactValue(ev.target.value) }),
+          h('button', { style: S.ghost, onClick: submitFact }, '加事实'),
+        ),
+        h('div', { style: { ...S.row, marginTop: 6 } },
+          h('select', { style: { ...S.input, width: 96 }, value: dim, onChange: (ev) => setDim(ev.target.value) },
+            Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
+          h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: delta, onChange: (ev) => setDelta(ev.target.value) }),
+          h('button', { style: S.ghost, onClick: submitImpression }, '记印象'),
+        ),
+      )
+    }
     function Info({ text }) {
       const [pos, setPos] = React.useState(null)
       const ref = React.useRef(null)
@@ -300,6 +342,11 @@ window.__ModuleLoader__.load({
         const [learnData, setLearnData] = React.useState(null)
         const [peopleData, setPeopleData] = React.useState(null)
         const [hostPerson, setHostPerson] = React.useState(null)
+        const [archKey, setArchKey] = React.useState('')
+        const [archValue, setArchValue] = React.useState('')
+        const [archDim, setArchDim] = React.useState('warmth')
+        const [archDelta, setArchDelta] = React.useState('0.1')
+        const [archMsg, setArchMsg] = React.useState('')
         const [hostMemories, setHostMemories] = React.useState(null)
         const [relArchive, setRelArchive] = React.useState({})
         const [relArchiveMem, setRelArchiveMem] = React.useState({})
@@ -799,6 +846,15 @@ window.__ModuleLoader__.load({
           if (r.ok) setPersonsList(r.persons ?? [])
         } catch (e) { setError(String(e.message ?? e)) }
       }, [])
+      const loadRelArchive = React.useCallback(async (ref) => {
+        try {
+          const g = await call('api/dsh-mind/persons', { op: 'get', id: ref })
+          if (!g.ok) throw new Error(g.error ?? '载入失败')
+          setRelArchive((x) => ({ ...x, [ref]: g.person }))
+          const m = await call('api/dsh-mind/persons', { op: 'memories', person: ref })
+          if (m.ok) setRelArchiveMem((x) => ({ ...x, [ref]: m.memories ?? [] }))
+        } catch (e) { setRelNotice(`档案载入失败：${e.message ?? e}`) }
+      }, [])
       const saveCardRelations = React.useCallback(async (id, list) => {
         try {
           const r = await call('api/dsh-mind/cards', { op: 'setRelations', id, relations: list })
@@ -1137,16 +1193,15 @@ window.__ModuleLoader__.load({
                     h('button', { style: S.ghost, onClick: async () => {
                       try {
                         const ref = r.subject_ref
-                        if (relArchive[ref]) { setRelArchive((x) => { const y = { ...x }; delete y[ref]; return y }); return }
-                        const g = await call('api/dsh-mind/persons', { op: 'get', id: ref })
-                        if (!g.ok) throw new Error(g.error ?? '载入失败')
-                        setRelArchive((x) => ({ ...x, [ref]: g.person }))
-                        const m = await call('api/dsh-mind/persons', { op: 'memories', person: ref })
-                        if (m.ok) setRelArchiveMem((x) => ({ ...x, [ref]: m.memories ?? [] }))
+                        if (relArchive[ref]) {
+                          setRelArchive((x) => { const y = { ...x }; delete y[ref]; return y })
+                          return
+                        }
+                        await loadRelArchive(ref)
                       } catch (e) { setRelNotice(`档案载入失败：${e.message ?? e}`) }
                     } }, relArchive[r.subject_ref] ? '收起档案' : '档案'),
                     relArchive[r.subject_ref]
-                      ? h('div', { style: { marginTop: 6 } }, ...personArchiveBlocks(relArchive[r.subject_ref], relArchiveMem[r.subject_ref] ?? null))
+                      ? h('div', { style: { marginTop: 6 } }, ...personArchiveBlocks(relArchive[r.subject_ref], relArchiveMem[r.subject_ref] ?? null, () => loadRelArchive(r.subject_ref)))
                       : null,
                     h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, '删除'),
                   )))
@@ -2048,7 +2103,7 @@ window.__ModuleLoader__.load({
             if (m.ok) setHostMemories(m.memories ?? [])
           } catch (e) { setError(String(e.message ?? e)) }
         }, [])
-        const personArchiveBlocks = (p, memories) => [
+        const personArchiveBlocks = (p, memories, onSaved) => [
           h('div', { key: 'facts', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `事实（${(p.facts ?? []).length}）`),
             (p.facts ?? []).length ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', { style: { color: C.dim } }, String(f.value ?? '')))) : h('div', { style: S.hint }, '还没有事实。')),
           h('div', { key: 'imp', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '印象'),
@@ -2057,11 +2112,43 @@ window.__ModuleLoader__.load({
             (p.episodes ?? []).length ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (e.summary ?? e.text ?? ''))) : h('div', { style: S.hint }, '还没有经历。')),
           h('div', { key: 'mem', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `相关记忆（${(memories ?? []).length}）`),
             memories === null ? h('div', { style: S.hint }, '载入中…') : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? '(无摘要)'))) : h('div', { style: S.hint }, '还没有相关记忆。')),
+          h('div', { key: 'editor', style: { ...S.card, background: C.bg2 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
+            archMsg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, archMsg) : null,
+            h('div', { style: S.row },
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: archKey, onChange: (ev) => setArchKey(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: archValue, onChange: (ev) => setArchValue(ev.target.value) }),
+              h('button', { style: S.ghost, onClick: async () => {
+                try {
+                  if (!archKey.trim()) throw new Error('先填键')
+                  const r = await call('api/dsh-mind/persons', { op: 'fact', person: p.id, factKey: archKey.trim(), value: archValue, quote: '面板手动添加' })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('事实已写入')
+                  setArchKey('')
+                  setArchValue('')
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '加事实'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
+                Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
+              h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archDelta, onChange: (ev) => setArchDelta(ev.target.value) }),
+              h('button', { style: S.ghost, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'impression', person: p.id, dim: archDim, delta: Number(archDelta), evidenceRef: '面板手动调整' })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg(`印象已更新：${DIM_LABEL[archDim] ?? archDim} → ${Number(r.value).toFixed(2)}`)
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '记印象'),
+            ),
+          ),
         ]
         const hostView = () => h('div', null,
           h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, '宿主档案（你）'),
           h('div', { style: { ...S.hint, marginBottom: 6 } }, '这是你自己那条档案（role=owner）。卡的关系页里看到的是对方的档案。'),
-          hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories)) : h('div', { style: S.hint }, '载入中…'),
+          hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories, loadHostArchive)) : h('div', { style: S.hint }, '载入中…'),
         )
         const peopleView = () => {
           if (!peopleData) return h('div', { style: S.hint }, '载入中…')

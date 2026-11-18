@@ -914,6 +914,37 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
   return '关系页可看可编'
 })
 
+﻿await check('CD-33', '宿主档案可就地加事实 / 记印象', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('编辑档案'), `应有编辑档案区：${text.slice(0, 220)}`)
+  const inputs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'input' && typeof el.props?.onChange === 'function') inputs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  const keyInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('事实键'))
+  const valInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '') === '值')
+  assert(keyInput && valInput, '应有事实键/值输入')
+  keyInput.props.onChange({ target: { value: '测试键' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const key2 = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('事实键'))
+  key2.props.onChange({ target: { value: '测试键' } })
+  const val2 = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '') === '值')
+  val2.props.onChange({ target: { value: '测试值' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const add = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '加事实')
+  assert(add, '应有加事实按钮')
+  add.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  const after = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(after.includes('事实已写入') || after.includes('测试键'), `应写入事实：${after.slice(0, 260)}`)
+  return '可就地加事实'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
