@@ -143,6 +143,37 @@ await check('PI-6', '尾部可动态刷新且不重复堆积', async () => {
   return `尾部出现 ${occurrences2} 次；同名段唯一`
 })
 
+await check('PI-9', '尾部按当前用户消息召回，且前缀稳定', async () => {
+  const mind = applied.mind
+  mind.memory.remember({ text: '她喜欢在放学后绕远路回家，说那样能多看一眼樱花', gist: '绕远路看樱花', salience: 0.9, sensitivity: 'normal' })
+  const before = renderPrompt(await ctx.systemPrompt.assemble({}))
+  assert(!before.includes('绕远路'), '没有 query 时尾部不应注入记忆')
+  mind.observeUserQuery('樱花')
+  const after = renderPrompt(await ctx.systemPrompt.assemble({}))
+  assert(after.includes('【你记得的事】'), `尾部应出现记忆段：${after.slice(-400)}`)
+  assert(after.includes('绕远路'), '尾部应含按 query 召回的原文')
+  // 前缀稳定：两次装配的前缀文本一致
+  const asm1 = await ctx.systemPrompt.assemble({})
+  const asm2 = await ctx.systemPrompt.assemble({})
+  const pref1 = asm1.sections.find((s) => s.name === plugin.SECTIONS.prefix)?.text ?? ''
+  const pref2 = asm2.sections.find((s) => s.name === plugin.SECTIONS.prefix)?.text ?? ''
+  eq(pref1, pref2, '前缀应稳定（同一输入逐字节一致）')
+  const tail1 = asm1.sections.find((s) => s.name === plugin.SECTIONS.tail)?.text ?? ''
+  const tail2 = asm2.sections.find((s) => s.name === plugin.SECTIONS.tail)?.text ?? ''
+  eq(tail1, tail2, '尾部对同一 query 应稳定')
+  return `尾部含记忆（${[...tail1].length} 字），前缀 ${[...pref1].length} 字且稳定`
+})
+
+await check('PI-10', '注入总量在 §6.5 预算内', async () => {
+  const asm = await ctx.systemPrompt.assemble({})
+  const ours = asm.sections.filter((s) => String(s.name).startsWith('mind:'))
+  const total = ours.reduce((n, s) => n + [...String(s.text ?? '')].length, 0)
+  const { BUDGET } = await import('../../lib/constants.js')
+  assert(total > 0, '应有注入内容')
+  assert(total <= BUDGET.contentTotal, `注入 ${total} 字超出内容预算 ${BUDGET.contentTotal}`)
+  return `两个段合计 ${total} / ${BUDGET.contentTotal} 字符`
+})
+
 await check('PI-7', 'mind.close() 不抛错（段撤销由 ctx.effect 管理，此处不断言）', async () => {
   const assembly = await ctx.systemPrompt.assemble({})
   const before = assembly.sections.length

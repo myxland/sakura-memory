@@ -22,6 +22,7 @@
 import { createMind, METHODS } from './api.js'
 import { createBackup } from './port/backup.js'
 import { BUDGET } from './constants.js'
+import { assemble } from './persona/assemble.js'
 import { buildConfig } from './config-schema.js'
 import { resolveHome, layout } from './sys/paths.js'
 import { recordFailure, readFailures } from './sys/failures.js'
@@ -64,6 +65,58 @@ export const SECTIONS = Object.freeze({
   prefix: 'mind:persona-prefix',
   tail: 'mind:context-tail',
 })
+
+/** 从 DSH 的 UserMessage 里取出纯文本（content 是 ContentBlock 数组） */
+export function textOfUserMessage(msg) {
+  try {
+    const blocks = msg?.content
+    if (typeof blocks === 'string') return blocks
+    if (!Array.isArray(blocks)) return ''
+    return blocks
+      .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('\n')
+      .slice(0, 4000)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 用 §6.5 的装配生成注入内容。
+ * 前缀 = 宪法 + 身份锚（稳定，CUT-P0/P1）；
+ * 尾部 = 状态卡 + 记忆包（每轮按 query 重算，尾部预算）。
+ * @returns {{prefix:string, tail:string, used?:number, budget?:number, error?:string}}
+ */
+export function buildInjection(mind, { identity, query, k = 8 } = {}) {
+  try {
+    const st = mind.self.report({})
+    const stage = st.data?.stage?.current ?? null
+    const band = st.data?.mood?.expression?.band ?? null
+    const bits = []
+    if (stage) bits.push(`【阶段】${stage}`)
+    if (band) bits.push(`【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`)
+    let injected = ''
+    if (query) {
+      try {
+        const rec = mind.memory.recall({ query, k, recordAccess: false })
+        injected = rec.data?.injected ?? ''
+      } catch {
+        injected = ''
+      }
+    }
+    const asm = assemble({
+      constitution: undefined,
+      identity,
+      state: bits.join('；'),
+      memory: { text: injected },
+      persist: false,
+    })
+    return { prefix: asm.prefix, tail: asm.tail, used: asm.used, budget: asm.budget, hashes: asm.hashes, dropped: asm.dropped }
+  } catch (error) {
+    return { prefix: '', tail: '', error: String(error.message ?? error) }
+  }
+}
 
 /**
  * 工具的**参数规格**（DSH `ParameterSchemaSpec`：每个字段自带 required/description）。
@@ -1253,13 +1306,33 @@ export async function apply(ctx, config = {}) {
             }
             const brief = lib.brief(card.id, { maxChars: config.cards?.briefMaxChars ?? 1400 })
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
+            const cardInj0 = buildInjection(cardMind, { identity })
             local.push(
               sSvc.section({
                 name: SECTIONS.prefix,
                 order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
-                text: personaPrefix(cardMind, identity) + '\n' + brief.text,
+                text: (cardInj0.prefix || personaPrefix(cardMind, identity)) + '\n' + brief.text,
               }),
             )
+            // 尾部：状态 + 记忆包（函数提供者，每次装配重算）
+            local.push(
+              sSvc.section({
+                name: SECTIONS.tail,
+                order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 10200),
+                text: () => buildInjection(cardMind, { identity, query: cardMind.lastUserQuery }).tail,
+              }),
+            )
+            // 记下这个 agent 的用户消息，供尾部召回
+            try {
+              if (typeof agentCtx.on === 'function') {
+                agentCtx.on('agent/inbox/claimed', (payload) => {
+                  const text2 = textOfUserMessage(payload?.message)
+                  if (text2) cardMind.observeUserQuery(text2)
+                })
+              }
+            } catch {
+              /* 事件不可用不影响挂载 */
+            }
           }
 
           bound.set(sessionId, { card, disposers: local })
@@ -1321,35 +1394,44 @@ export async function apply(ctx, config = {}) {
       const v = sp.getSectionOrder(n)
       return Number.isFinite(v) ? v : fallback
     }
+    // 前缀 = §6.5 装配的前缀层（宪法 + 身份锚）；稳定，不随每轮变化
+    const inj0 = buildInjection(mind, { identity: config.identity })
     const disposePrefix = sp.section({
       name: SECTIONS.prefix,
       order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
-      text: personaPrefix(mind, config.identity),
+      text: inj0.prefix || personaPrefix(mind, config.identity),
     })
     if (typeof disposePrefix === 'function') disposers.push(disposePrefix)
     mounted.sections += 1
 
-    // 尾部初始为空；每轮由调用方通过 refreshTail() 替换（同一段名重新注册即替换）
+    // 尾部 = 装配的尾部层（状态卡 + 记忆包）；**函数提供者**，每次装配都会重算
+    // DSH 的 PromptSection.text 支持 (context) => string，所以不需要调用方手动 refresh
+    const tailProvider = () => buildInjection(mind, { identity: config.identity, query: mind.lastUserQuery }).tail
     let tailDispose = sp.section({
       name: SECTIONS.tail,
       order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 10200),
-      text: '',
+      text: tailProvider,
     })
     if (typeof tailDispose === 'function') disposers.push(() => tailDispose?.())
     mounted.sections += 1
 
-    /** 每轮刷新尾部（先撤销旧段再注册新段，避免同层重复） */
-    mind.refreshTail = (input = {}) => {
-      try {
-        if (typeof tailDispose === 'function') tailDispose()
-      } catch {
-        /* ignore */
+    /** 兼容旧接口：显式刷新（顺手把 query 记下来，供函数提供者使用） */
+    // 记下用户消息（global 模式；卡模式在 agent 作用域里另有监听）
+    try {
+      if (typeof ctx.on === 'function') {
+        ctx.on('agent/inbox/claimed', (payload) => {
+          const text2 = textOfUserMessage(payload?.message)
+          if (text2) mind.observeUserQuery(text2)
+        }, { global: true })
       }
-      tailDispose = sp.section({
-        name: SECTIONS.tail,
-        order: orderOf('DEPLOYMENT_PERSONA_SUFFIX', 10200),
-        text: tailContext(mind, input),
-      })
+    } catch {
+      /* 事件不可用不影响挂载 */
+    }
+
+    mind.refreshTail = (input = {}) => {
+      const q = input?.query ?? input?.text
+      if (q) mind.observeUserQuery(q)
+      return buildInjection(mind, { identity: config.identity, query: mind.lastUserQuery }).tail
     }
   }
 

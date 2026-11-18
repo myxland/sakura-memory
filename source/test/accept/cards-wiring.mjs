@@ -166,13 +166,15 @@ await check('W3', '新会话 → 领到一张卡，工具与人格段注册在 a
   const a1 = makeAgentCtx()
   onCreated({ agent: { id: 'sess-1', ctx: a1.ctx } })
   eq(a1.tools.length, 10, `应注册 10 个工具（8 记忆 + 2 卡），实际 ${a1.tools.length}`)
-  eq(a1.sections.length, 1, '应注册 1 个人格段')
-  const text = a1.sections[0].text
-  assert(text.includes('【我是谁】'), `人格段应含卡片内容：${text.slice(0, 80)}`)
+  eq(a1.sections.length, 2, `应注册 2 段（人格前缀 + 动态尾部），实际 ${a1.sections.length}`)
+  const prefixSec = a1.sections.find((s) => s.name === plugin.SECTIONS.prefix)
+  const tailSec = a1.sections.find((s) => s.name === plugin.SECTIONS.tail)
+  assert(prefixSec && tailSec, '应有前缀与尾部两个段')
+  assert(String(prefixSec.text).includes('【我是谁】'), `人格段应含卡片内容：${String(prefixSec.text).slice(0, 80)}`)
   eq(out.mounted.cards.bound, 1, 'mounted 计数')
   fake.disposeAll()
   out.mind?.close?.()
-  return `${a1.tools.length} 工具 / 1 段（含「${a1.sections[0].text.slice(3, 15)}…」）`
+  return `${a1.tools.length} 工具 / 2 段（前缀含「${String(prefixSec.text).slice(3, 15)}…」）`
 })
 
 await check('W4', '不同会话拿到不同的卡（一卡一会话）', async () => {
@@ -181,7 +183,10 @@ await check('W4', '不同会话拿到不同的卡（一卡一会话）', async (
   const onCreated = fake.handlers.get('agent/created')
   const agents = ['s1', 's2', 's3'].map((id) => ({ id, a: makeAgentCtx() }))
   for (const { id, a } of agents) onCreated({ agent: { id, ctx: a.ctx } })
-  const texts = agents.map(({ a }) => a.sections[0].text)
+  const texts = agents.map(({ a }) => {
+    const sec = a.sections.find((s) => s.name === plugin.SECTIONS.prefix)
+    return String(sec?.text ?? '')
+  })
   eq(new Set(texts).size, 3, `三个人格段应互不相同`)
   const names = texts.map((t) => ['小樱', '小澄', '知世'].find((n) => t.includes(`我是${n}`)) ?? '未知')
   eq(new Set(names).size, 3, `应分到三张不同的卡，实际 ${names.join(' / ')}`)

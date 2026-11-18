@@ -1053,6 +1053,8 @@ export function createMind(opts = {}) {
     closeDatabase(db)
   }
 
+  let lastUserQuery = ''
+
   return {
     interface: INTERFACE_VERSION,
     dataDir: dataDir.root,
@@ -1071,6 +1073,14 @@ export function createMind(opts = {}) {
     l2: l2 ? { baseUrl: l2.baseUrl, bindings: l2Bindings } : null,
     health,
     turn: { begin: beginTurn, end: endTurn },
+    /** 记下最近一条用户消息（供提示词尾部按当前问题召回；只存内存，不落盘） */
+    observeUserQuery: (text) => {
+      lastUserQuery = String(text ?? '').slice(0, 4000)
+      return lastUserQuery
+    },
+    get lastUserQuery() {
+      return lastUserQuery
+    },
     methods: METHODS,
     close,
   }
