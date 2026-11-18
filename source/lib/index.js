@@ -38,7 +38,7 @@ import { schemaVersion } from './db/db.js'
 import { getParams, describeParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
 import { startStateServer } from './expose/state.js'
-import { readEvents } from './self/eventlog.js'
+import { readEvents, eventCapacity } from './self/eventlog.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1070,6 +1070,14 @@ export async function apply(ctx, config = {}) {
                   ],
                   promises: promiseSummary(mind.db),
                   traces: traceStats(mind.db),
+                  capacity: (() => {
+                    try {
+                      const count = Number(mind.db.prepare('SELECT COUNT(*) AS c FROM events_index').get()?.c ?? 0)
+                      return eventCapacity(layout(mind.dataDir).events, { count })
+                    } catch {
+                      return null
+                    }
+                  })(),
                   integrity: mind.startupIntegrity
                     ? {
                         ok: Boolean(mind.startupIntegrity.ok),

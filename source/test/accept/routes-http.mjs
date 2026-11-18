@@ -347,6 +347,18 @@ await check('RH-17', '真实 HTTP：traces 可列、可读、可清理', async (
   return `list ${list.json.items.length} / get ok / purge ${purged.json.removed}`
 })
 
+await check('RH-18', '真实 HTTP：status 带事件流容量与完整性摘要', async () => {
+  const r = await post('/api/dsh-mind/status', {})
+  assert(r.json.ok, 'status 应成功')
+  assert(r.json.capacity, '应带 capacity')
+  assert(['ok', 'warn', 'full'].includes(r.json.capacity.level), `容量档位：${r.json.capacity.level}`)
+  assert(r.json.integrity === null || typeof r.json.integrity.ok === 'boolean', '完整性应是摘要或 null')
+  if (r.json.integrity) {
+    assert(!JSON.stringify(r.json.integrity).includes('payload_ref'), '摘要不得含事件原文片段')
+  }
+  return `capacity=${r.json.capacity.level}；integrity=${r.json.integrity ? r.json.integrity.ok : 'null'}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

@@ -12,7 +12,7 @@
 
 import path from 'node:path'
 import fs from 'node:fs'
-import { EVENT_TYPES, VERSIONS } from '../constants.js'
+import { EVENT_TYPES, VERSIONS, PORT } from '../constants.js'
 import { appendJsonLineSync, readJsonLines, readLinesTolerant, statSafe, ensureDir } from '../util/atomic.js'
 import { ulid } from '../util/ids.js'
 import { MindError } from '../errors.js'
@@ -149,6 +149,28 @@ export function hasTruncatedTail(filePath) {
  *          guard?: () => {ok:boolean, reason:string}, allowTruncated?: boolean}} [opts]
  * @returns {{ok:true, event:object} | {ok:false, error:string, reason?:string}}
  */
+/**
+ * 事件流容量（§10.7-3）：字节 80% 告警、100% 拒绝；事件数上限同理。
+ * @returns {{ok:boolean, level:'ok'|'warn'|'full', bytes:number, count:number|null,
+ *            capBytes:number, hardCount:number, ratio:number}}
+ */
+export function eventCapacity(filePath, opts = {}) {
+  const capBytes = Number.isFinite(opts.capBytes) ? opts.capBytes : PORT.eventsSoftCapBytes
+  const hardCount = Number.isFinite(opts.hardCount) ? opts.hardCount : PORT.eventsHardCapCount
+  let bytes = 0
+  try {
+    bytes = statSafe(filePath)?.size ?? 0
+  } catch {
+    bytes = 0
+  }
+  const count = Number.isFinite(opts.count) ? opts.count : null
+  const byteRatio = capBytes > 0 ? bytes / capBytes : 0
+  const countRatio = count !== null && hardCount > 0 ? count / hardCount : 0
+  const ratio = Math.max(byteRatio, countRatio)
+  const level = ratio >= 1 ? 'full' : ratio >= PORT.warnRatio ? 'warn' : 'ok'
+  return { ok: level !== 'full', level, bytes, count, capBytes, hardCount, ratio: Number(ratio.toFixed(4)) }
+}
+
 export function appendEvent(filePath, input, opts = {}) {
   const now = opts.nowMs ?? Date.now()
   if (opts.guard) {
@@ -173,9 +195,13 @@ export function appendEvent(filePath, input, opts = {}) {
   const check = validateEvent(ev)
   if (!check.ok) return { ok: false, error: check.reason, reason: 'VALIDATION_ERROR' }
   ensureDir(path.dirname(filePath))
+  const capacity = eventCapacity(filePath, { capBytes: opts.capBytes, hardCount: opts.hardCount, count: opts.count })
+  if (!capacity.ok) {
+    return { ok: false, error: '事件流容量已满：拒绝写入（§10.7-3）', reason: 'capacity_full', capacity }
+  }
   const res = appendJsonLineSync(filePath, ev)
   if (!res.ok) return { ok: false, error: `追加失败：${res.error?.message ?? 'unknown'}` }
-  return { ok: true, event: ev }
+  return { ok: true, event: ev, capacity }
 }
 
 /**

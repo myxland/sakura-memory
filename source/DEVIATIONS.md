@@ -792,6 +792,14 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/integrity-startup.mjs` **IS-1~IS-3**（3/3）。
 - **状态**：**已实现**（只报告，不自动修——与 §10.7「可检出、可恢复」一致）。
 
+## D-063 · 事件流容量上限未接线（2026-11-18，已实现）
+
+- **缺口**：`PORT.eventsSoftCapBytes` / `eventsHardCapCount` / `warnRatio` 有常量但无实现：满也不拒写。
+- **实现**：新增 `eventCapacity(filePath, {capBytes, hardCount, count})`（字节与事件数两条线，80% warn、100% full）；
+  `appendEvent` 写入前检查，full → `capacity_full` 拒绝；成功时返回容量快照；`status` 返回 `capacity`。
+- **验收**：`test/accept/capacity.mjs` **CP-1~CP-5**（5/5）、`routes-http` **RH-18**。
+- **状态**：**已实现**（事件数计数用 `events_index` 近似；观测台暂只给档位与字节）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

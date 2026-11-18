@@ -15,7 +15,7 @@
 | P0-4 | **trace 落盘**：`traces` 表（turn/query_hash/gate/candidates/quota/injected/rejects/egress/snapshot），每轮一条；status 暴露最近摘要 | `traces.mjs` TR-1~TR-6；RH-17 | **✅ 2026-11-18** |
 | P0-5 | **persons 骨架**：owner 建 person；person.fact 写入/读取；按人过滤召回 | 用例：建档 + 3 条事实 + 按人召回 | 待做 |
 | P0-6 | **启动完整性扫描**：启动调 `scanIntegrity`；损坏进诊断 | `integrity-startup.mjs` IS-1~IS-3 | **✅ 2026-11-18** |
-| P0-7 | **容量上限接线**：100% 拒写、5M 事件上限、80% 告警 | 用例：注入大容量 → 拒写 | 待做 |
+| P0-7 | **容量上限接线**：100% 拒写、5M 事件上限、80% 告警 | `capacity.mjs` CP-1~CP-5；RH-18 | **✅ 2026-11-18** |
 
 ## P1 · 人物层（问题二）
 
