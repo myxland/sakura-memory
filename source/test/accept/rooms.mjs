@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -299,6 +299,14 @@ await check('RW-4', '只取自己的 pending：唤醒 card_a 不影响 card_b', 
   const c = resolveAgentTarget('card_x', { cards, agents })
   eq(c.sessionId, null, '未知卡也是 null')
   return '绑定 / 未绑定 / 未知 三种都对'
+})
+
+﻿await check('RO-15', '从宿主 session/event 取回复文本：只拼 text 块', async () => {
+  const ev = { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '嗯。' }, { type: 'tool-call', id: 'x' }, { type: 'text', text: '知道了。' }] } } }
+  eq(assistantTextOf(ev), '嗯。知道了。', '只拼 text')
+  eq(assistantTextOf({ type: 'turn/end', data: {} }), '', '其他事件不取')
+  eq(assistantTextOf(null), '', '空值安全')
+  return '形状对'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

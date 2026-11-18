@@ -259,6 +259,17 @@ export function summarizeForNewcomer(dataDir, roomId, { max = 6 } = {}) {
   return { ok: true, text: text.slice(0, 1800), count: recent.length }
 }
 
+/**
+ * 从宿主的 `session/event`（type=assistant/message）里取文本。
+ * 事件形状（2026-11-18 从 dsh-agent-loop 源码核对）：{ type, data: { message: { content: [{type:'text',text}] } } }
+ */
+export function assistantTextOf(event) {
+  if (!event || event.type !== "assistant/message") return ""
+  const blocks = event.data?.message?.content
+  if (!Array.isArray(blocks)) return ""
+  return blocks.filter((b) => b && b.type === "text" && typeof b.text === "string").map((b) => b.text).join("").trim()
+}
+
 /** 追加一条卡的回复（由宿主 assistant/message 事件驱动） */
 export function appendReply(dataDir, roomId, { cardId, text, nowMs, visibility = 'public', to = [] } = {}) {
   const doc = load(dataDir)

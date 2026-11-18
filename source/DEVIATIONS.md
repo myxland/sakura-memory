@@ -1080,6 +1080,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`rooms.mjs` **RO-14**（绑定/未绑定/未知）、相关套件全过。
 - **边界**：未绑定的卡仍只会排队（这是正确降级）；老消息不会补投，要重新发。
 
+- **监听事件名修正（2026-11-18）**：原来监听 `assistant/message`，宿主实际发的是 `session/event`（`event.type === 'assistant/message'`，
+  文本在 `event.data.message.content` 的 text 块）。已改，并抽出 `assistantTextOf`；验收 `rooms.mjs` **RO-15**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

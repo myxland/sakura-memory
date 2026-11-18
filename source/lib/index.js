@@ -46,7 +46,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1896,14 +1896,14 @@ export async function apply(ctx, config = {}) {
           const text2 = textOfUserMessage(payload?.message)
           if (text2) mind.observeUserQuery(text2)
         }, { global: true })
-        // P5：卡在房间里说完话 → 收回消息（session → room 映射由 attach 建立）
-        ctx.on('assistant/message', (payload) => {
+        // P5：卡在房间里说完话 → 收回消息。宿主事件是 session/event（type=assistant/message）
+        ctx.on('session/event', (session, event) => {
           try {
-            const sid = payload?.sessionId ?? payload?.session?.id ?? payload?.agent?.sessionId ?? payload?.session_id ?? null
+            const sid = session?.id ?? session?.sessionId ?? null
             if (!sid || !mind.roomOfSession) return
             const binding = mind.roomOfSession.get(String(sid))
             if (!binding) return
-            const text = textOfUserMessage(payload?.message) || String(payload?.text ?? '').trim()
+            const text = assistantTextOf(event)
             if (!text) return
             appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
           } catch {
