@@ -97,6 +97,27 @@ export function stripInstructions(text) {
 }
 
 /**
+ * 把「像凭据」的片段替换掉（不外发原文，只留占位）。
+ * §12.2-2：该段不外发；用户收到「这段像是密钥，我没往外发」。
+ * @param {string} text
+ * @returns {{text:string, redacted:number}}
+ */
+export function redactSecrets(text) {
+  let out = String(text ?? '')
+  let redacted = 0
+  for (const r of SECRET_RULES) {
+    const re = new RegExp(r.re.source, 'gi')
+    out = out.replace(re, (m) => {
+      redacted += 1
+      // 保留极短前缀便于用户认出是哪段，但不泄露完整值
+      const head = String(m).slice(0, 3)
+      return `${head}…[已拦截的凭据]`
+    })
+  }
+  return { text: out, redacted }
+}
+
+/**
  * 把外来内容包装成「数据」身份（明确它无权改人格或权限，§12.2）。
  */
 export function asDataBlock(text, meta = {}) {
@@ -112,6 +133,7 @@ export function guardTrace(scan, decision) {
     rules: scan.rules,
     length: scan.length,
     asData: decision.asData,
+    userNote: decision.userNote ?? null,
   }
 }
 

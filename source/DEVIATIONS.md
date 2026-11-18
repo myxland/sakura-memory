@@ -754,6 +754,24 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/write-gate.mjs` **WG-1~WG-7**（7/7）；全量 223 项通过。
 - **状态**：**已实现**。
 
+## D-059 · G2 外发判定被写死 normal/allow（2026-11-18，已实现）
+
+- **缺口**：`beginTurn` 把命中行硬编码为 `sensitivity:'normal', cloud_policy:'allow'`，G2 等于空转；且 G2 在装配之后，结果不作用于已装配内容。
+- **实现**：
+  1. 先按命中 id 查真实 `sensitivity/cloud_policy`，再 `decideEgress`；
+  2. **before assembly**：deny 的命中排除；redact 的保守不注入（宁可少说）；
+  3. `turn.egress` 返回 allowed/redacted/blocked 与逐条 reasons；步骤里记 `egress`。
+- **验收**：`test/accept/g2-egress.mjs` **G2-1~G2-5**（5/5）。
+- **状态**：**已实现**（redact 采用保守不注入，已在台账说明）。
+
+## D-060 · G-Guard 的「像凭据」分支被忽略（2026-11-18，已实现）
+
+- **缺口**：`block` 动作只被记录，原文仍进 `modelInput`；`strip` 也没有用户说明。
+- **实现**：`redactSecrets()` 把凭据片段替换为「前缀…[已拦截的凭据]」；`guardTrace` 带 `userNote`；
+  回合返回 `guard.userNote`（「这段像是密钥，我没往外发」/「已按资料处理」）。
+- **验收**：`test/accept/guard-input.mjs` **GI-1~GI-4**（4/4）。
+- **状态**：**已实现**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

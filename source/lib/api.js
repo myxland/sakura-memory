@@ -18,6 +18,7 @@ import { acquire } from './sys/lock.js'
 import { openAndMigrate, closeDatabase, getMeta, setMeta, withTx } from './db/db.js'
 import { getKek, getDigestKey, keysStatus } from './crypto/keys.js'
 import { createSemanticStore } from './sem/store.js'
+import { renderMemorySection } from './sem/recall.js'
 import { enqueue as queueEnqueue, commit as queueCommit, fail as queueFail, queueCounts, scanAfterRestart as scanQueueAfterRestart } from './sem/queue.js'
 import { query as semQuery, correct as semCorrect, forget as semForget, restore as semRestore, consolidate as semConsolidate, maintain as semMaintain, reauthorize as semReauthorize, withdraw as semWithdraw } from './sem/lifecycle.js'
 import { capture } from './self/capture.js'
@@ -42,7 +43,7 @@ import { planDay, canWake, effectiveQuota, checkWakeWording } from './presence/s
 import { readConsent, shouldAsk, markAsked, resolveConsent, stopProactive, consentViolations } from './presence/consent.js'
 import { notesForDisplay, addNote, advanceNote, removeNote, dueAppointments, addAppointment, markAppointment, clearAppointments } from './presence/notes.js'
 import { reserveQuota, commitQuota, releaseQuota, recordSkip, skipAppointment, reconcileReservations } from './presence/delivery.js'
-import { decide as guardDecide, stripInstructions, asDataBlock, guardTrace } from './safety/guard.js'
+import { decide as guardDecide, stripInstructions, redactSecrets, asDataBlock, guardTrace } from './safety/guard.js'
 import { decideEgress, g2, buildBinding, checkApproval } from './safety/privacy.js'
 import { runSelfCheck, selfCheckLine } from './port/selfcheck.js'
 import { diagnose, formatHuman } from './port/diagnostics.js'
@@ -766,8 +767,17 @@ export function createMind(opts = {}) {
 
     // 2 G-Guard
     const guard = guardDecide({ text: input.text, source: 'user' })
-    const scanned = guard.action === 'strip' ? stripInstructions(input.text) : { text: input.text, stripped: 0 }
-    mark('guard', `${guard.action}${scanned.stripped ? ` stripped=${scanned.stripped}` : ''}`)
+    // §12.2-2：像凭据的段不外发（脱敏后继续，不吞整轮）；改写段只剥离指令性。
+    const scanned =
+      guard.action === 'block'
+        ? redactSecrets(input.text)
+        : guard.action === 'strip'
+          ? stripInstructions(input.text)
+          : { text: input.text, stripped: 0 }
+    mark(
+      'guard',
+      `${guard.action}${scanned.redacted ? ` redacted=${scanned.redacted}` : ''}${scanned.stripped ? ` stripped=${scanned.stripped}` : ''}`,
+    )
 
     // 3 幂等
     const idemKey = input.idempotencyKey ?? null
@@ -793,6 +803,27 @@ export function createMind(opts = {}) {
     mark('quota', `quota=${recalled.trace?.quota ?? 0}`)
     mark('renderMemory', `chars=${(recalled.injected ?? '').length}`)
 
+    // 10.5 G2 外发判定（§12.1）：用命中行的真实 sensitivity/cloud_policy 逐条判定；
+    // 被 deny 的不得进入装配，被 redact 的保守起见也不注入（宁可少说，不外发）。
+    const egressRows = []
+    try {
+      const ids = (recalled.hits ?? []).map((h) => h.id).filter(Boolean)
+      if (ids.length > 0) {
+        const ph = ids.map(() => '?').join(',')
+        for (const row of db.prepare(`SELECT id, sensitivity, cloud_policy FROM memories WHERE id IN (${ph})`).all(...ids)) egressRows.push(row)
+      }
+    } catch {
+      /* 查不到行就按空处理：没有依据时宁可不外发 */
+    }
+    const egress = decideEgress(egressRows, { provider: input.provider, model: input.model, purpose: 'chat', nowMs: now })
+    const allowedIds = new Set(egress.allowed.filter((r) => !r._redacted).map((r) => r.id))
+    const egressHits = (recalled.hits ?? []).filter((h) => allowedIds.has(h.id))
+    const injectedAfterEgress =
+      egressHits.length === (recalled.hits ?? []).length
+        ? recalled.injected ?? ''
+        : renderMemorySection(egressHits, { maxChars: BUDGET.memoryPack })
+    mark('egress', `allowed=${egress.allowed.length} redacted=${egress.redacted.length} blocked=${egress.blocked.length}`)
+
     // 11 人格层
     const traits = getTraits(db)
     const views = derivePersonaViews(db)
@@ -806,7 +837,7 @@ export function createMind(opts = {}) {
       constitution: undefined,
       identity,
       state: stateLine,
-      memory: { text: recalled.injected },
+      memory: { text: injectedAfterEgress },
       task: input.task,
       overview: input.overview,
       preferences: input.preferences,
@@ -816,10 +847,6 @@ export function createMind(opts = {}) {
     })
     mark('assemble', `used=${asm.used}/${asm.budget} dropped=${asm.dropped.length}`)
 
-    // 13 G2 外发
-    const egressRows = (recalled.hits ?? []).map((h) => ({ id: h.id, sensitivity: 'normal', cloud_policy: 'allow' }))
-    const egress = decideEgress(egressRows, { provider: input.provider, model: input.model, purpose: 'chat', nowMs: now })
-    mark('egress', `allowed=${egress.allowed.length} blocked=${egress.blocked.length}`)
 
     const turn = {
       turnId: tid,
@@ -831,6 +858,7 @@ export function createMind(opts = {}) {
       identity,
       steps,
       idemKey,
+      egress,
     }
     if (idemKey) turns.set(idemKey, { data: null, turn })
     try {
@@ -845,7 +873,13 @@ export function createMind(opts = {}) {
         turnId: tid,
         // §6.7：前缀与尾部分离注入，永不进系统提示词中段
         context: { prefix: asm.prefix, tail: asm.tail, format: `assembly/v${VERSIONS.ASSEMBLY_FORMAT_VERSION}` },
-        memory: { hits: recalled.hits, trace: recalled.trace, injected: recalled.injected, blocked: recalled.blocked ?? null },
+        memory: { hits: recalled.hits, trace: recalled.trace, injected: injectedAfterEgress, blocked: recalled.blocked ?? null },
+        egress: {
+          allowed: egress.allowed.map((r) => r.id),
+          redacted: egress.redacted.map((r) => r.id),
+          blocked: egress.blocked.map((r) => r.id),
+          reasons: egress.reasons,
+        },
         guard: guardTrace({ rules: guard.rules, length: input.text.length }, guard),
         snapshot: asm.snapshotId,
         steps,
