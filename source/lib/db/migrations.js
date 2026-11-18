@@ -61,6 +61,52 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 11,
+    name: '学习入口（learning_sources / learning_candidates / interests）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS learning_sources (
+  id           TEXT PRIMARY KEY,
+  url          TEXT,
+  source_kind  TEXT,
+  title        TEXT,
+  fetched_at   TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  note         TEXT
+);
+CREATE TABLE IF NOT EXISTS learning_candidates (
+  id             TEXT PRIMARY KEY,
+  source_id      TEXT NOT NULL,
+  kind           TEXT NOT NULL,
+  text           TEXT NOT NULL,
+  quote          TEXT,
+  confidence     REAL,
+  status         TEXT NOT NULL DEFAULT 'quarantined',
+  evidence_count INTEGER NOT NULL DEFAULT 1,
+  first_seen     TEXT NOT NULL,
+  last_seen      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learning_status ON learning_candidates(status);
+CREATE INDEX IF NOT EXISTS idx_learning_text ON learning_candidates(kind, text);
+CREATE TABLE IF NOT EXISTS learning_candidate_sources (
+  kind       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  source_id  TEXT NOT NULL,
+  at         TEXT NOT NULL,
+  PRIMARY KEY (kind, text, source_id)
+);
+CREATE TABLE IF NOT EXISTS interests (
+  id           TEXT PRIMARY KEY,
+  topic        TEXT NOT NULL UNIQUE,
+  weight       REAL NOT NULL DEFAULT 0,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL DEFAULT 'candidate',
+  updated_at   TEXT NOT NULL
+);
+`)
+    },
+  },
+  {
     version: 10,
     name: '人物印象与经历（person_impressions / person_episodes）',
     up(db) {

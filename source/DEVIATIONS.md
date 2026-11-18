@@ -852,6 +852,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **仍未做（如实）**：卡片表单里的关系编辑器（UI）、关系注入接到真实提示词（与 P5 房间一起做）。
 - **状态**：**部分实现（P2 数据层）**。
 
+## D-068 · 没有学习管线，外部内容不能"提升"她（2026-11-18，P3 已实现）
+
+- **缺口**：没有来源台账、候选隔离、巩固与兴趣；外部文本无法安全地进入她的知识层。
+- **实现**：
+  1. 新表 `learning_sources` / `learning_candidates` / `learning_candidate_sources` / `interests`（schema 11，迁移 v11）；
+  2. `lib/learn/ingest.js`：凭据规则拒收、改写规则剥离、隐私疑似拒收；本地规则抽取主题与事实；
+     候选默认 `quarantined`；**同主题累计 ≥3 次且来源 ≥2** 才升 stable 并生成兴趣（权重 +0.1）；
+  3. 事实候选可 `promoteCandidate` 提升为 L-Sem 隔离记忆（origin=imported、review=quarantined，不参与召回）；
+  4. 工具 `mind_learn`；路由 `/api/dsh-mind/learn`（list/ingest/confirm/promote）。
+- **验收**：`test/accept/learn.mjs` **LB-1~LB-6**（6/6）、`routes-http` **RH-23**；工具数 8→9、路由 10→11。
+- **仍未做（如实）**：习惯表与表达层（P4）、学习页 UI、B2 蒸馏聚合（当前只本地抽取）。
+- **状态**：**已实现（P3 核心）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

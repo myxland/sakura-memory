@@ -71,12 +71,12 @@ let plugin = null
 let toolObjects = []
 let sections = []
 
-await check('HOST-2', '8 个工具规格通过真实 defineTool 校验', async () => {
+await check('HOST-2', '9 个工具规格通过真实 defineTool 校验', async () => {
   plugin = await import('../../lib/index.js')
   const { createMind } = await import('../../lib/api.js')
   const mind = createMind({ dataDir, keystore, tz: 'Asia/Hong_Kong' })
   const specs = plugin.toolSpecs({ mind })
-  assert(specs.length === 8, `工具数应为 8，实际 ${specs.length}`)
+  assert(specs.length === 9, `工具数应为 9，实际 ${specs.length}`)
   for (const spec of specs) {
     const tool = hostDefineTool(spec)
     assert(typeof tool.name === 'string' && tool.name, '工具缺 name')
@@ -96,7 +96,7 @@ await check('HOST-2', '8 个工具规格通过真实 defineTool 校验', async (
 // 2026-11-18 实测：输出 schema 写成 `{ok:{type:'boolean',required:true}}` 时，
 // defineTool 静默通过，直到 tools.register 才抛「required is not supported」——
 // 而 register 抛错会让插件在真实 DSH 里**装不上任何工具**。这条用例专门堵这个洞。
-await check('HOST-2b', '插件能在真实服务上完整挂载：8 个工具注册成功（含输出 schema DSL 校验）', async () => {
+await check('HOST-2b', '插件能在真实服务上完整挂载：9 个工具注册成功（含输出 schema DSL 校验）', async () => {
   const { Context } = await import(pathToFileURL(path.join(dshRoot, 'cordis', 'lib', 'index.js')).href)
   const { SystemPrompt } = await import(pathToFileURL(path.join(dshRoot, 'dsh-system-prompt', 'lib', 'index.js')).href)
   const toolsMod = await import(pathToFileURL(toolsEntry).href)
@@ -112,11 +112,11 @@ await check('HOST-2b', '插件能在真实服务上完整挂载：8 个工具注
   try {
     const mounted = await plugin.apply(ctx, { dataDir, keystore, tz: 'Asia/Hong_Kong', cards: { enabled: false } })
     assert(mounted.mounted.defineTool === 'host', `defineTool 应来自宿主，实际 ${mounted.mounted.defineTool}`)
-    assert(mounted.mounted.tools === 8, `应注册 8 个工具，实际 ${mounted.mounted.tools}`)
+    assert(mounted.mounted.tools === 9, `应注册 9 个工具，实际 ${mounted.mounted.tools}`)
     const schemas = ts.schemas() ?? []
-    assert(schemas.length >= 8, `注册表应导出至少 8 个 schema，实际 ${schemas.length}`)
+    assert(schemas.length >= 9, `注册表应导出至少 9 个 schema，实际 ${schemas.length}`)
     mounted.mind.close()
-    return `plugin.apply 成功：tools=8（host defineTool）；注册表导出 ${schemas.length} 个 schema`
+    return `plugin.apply 成功：tools=9（host defineTool）；注册表导出 ${schemas.length} 个 schema`
   } finally {
     delete process.env.DSH_MIND_TOOLS_MODULE
   }
@@ -162,8 +162,8 @@ await check('HOST-4', 'apply() 在宿主形状的 ctx 上完成挂载', async ()
     set: () => {},
   }
   const mountedResult = await plugin.apply(ctx, { dataDir, keystore, identity: { name: '豆豆' }, cards: { enabled: false } })
-  assert(mountedResult.mounted.tools === 8, `应注册 8 个工具，实际 ${mountedResult.mounted.tools}`)
-  assert(registered.length === 8, `ctx.tools.register 调用次数应为 8，实际 ${registered.length}`)
+  assert(mountedResult.mounted.tools === 9, `应注册 9 个工具，实际 ${mountedResult.mounted.tools}`)
+  assert(registered.length === 9, `ctx.tools.register 调用次数应为 9，实际 ${registered.length}`)
   assert(sections.length === 2, `应注册 2 个段落，实际 ${sections.length}`)
   const prefix = sections.find((s) => s.name === plugin.SECTIONS.prefix)
   const tail = sections.find((s) => s.name === plugin.SECTIONS.tail)
@@ -173,7 +173,7 @@ await check('HOST-4', 'apply() 在宿主形状的 ctx 上完成挂载', async ()
   assert(prefix.text.length > 0, '前缀内容不应为空（人格文档）')
   assert(!/^deployment:/.test(prefix.name), '不得占用部署人格的段名')
   mountedResult.mind.close()
-  return `tools=8，sections=[${prefix.name}@${prefix.order}, ${tail.name}@${tail.order}]，前缀 ${prefix.text.length} 字`
+  return `tools=9，sections=[${prefix.name}@${prefix.order}, ${tail.name}@${tail.order}]，前缀 ${prefix.text.length} 字`
 })
 
 // ── 5. 工具名不与宿主既有工具冲突 ───────────────────────────

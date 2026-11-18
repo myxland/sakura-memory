@@ -438,6 +438,25 @@ await check('RH-22', '真实 HTTP：造卡时配关系 → 关系事件 → 注�
   return `2 条关系；强度 0.90 → 0.95`
 })
 
+await check('RH-23', '真实 HTTP：learn 学习/巩固/兴趣/提升', async () => {
+  const text = '她最喜欢在图书室看樱花。\n\n她喜欢旧书。'
+  for (let i = 0; i < 3; i += 1) {
+    const r = await post('/api/dsh-mind/learn', { op: 'ingest', text, url: 'https://x/' + i, sourceKind: 'tieba' })
+    assert(r.json.ok, '学习应成功：' + JSON.stringify(r.json).slice(0, 120))
+  }
+  const list = await post('/api/dsh-mind/learn', { op: 'list' })
+  assert(list.json.ok, 'list 应成功')
+  assert((list.json.interests ?? []).length >= 1, '应有兴趣')
+  const topic = list.json.interests[0].topic
+  const confirm = await post('/api/dsh-mind/learn', { op: 'confirm', topic })
+  assert(confirm.json.ok, '确认应成功')
+  const fact = (list.json.candidates ?? []).find((c) => c.kind === 'fact')
+  assert(fact, '应有事实候选')
+  const promote = await post('/api/dsh-mind/learn', { op: 'promote', id: fact.id })
+  assert(promote.json.ok, '提升应成功：' + JSON.stringify(promote.json).slice(0, 120))
+  return `兴趣 ${list.json.interests.length}；候选 ${(list.json.candidates ?? []).length}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

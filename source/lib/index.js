@@ -41,6 +41,7 @@ import { promiseSummary } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
+import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
@@ -232,6 +233,28 @@ export function toolSpecs(args) {
         kind: 'other',
         rawInput: { id: input.id },
       }),
+    },
+    {
+      name: 'mind_learn',
+      description:
+        '学一段外部文本（网页/帖子/聊天记录）。内容会被过滤、抽取、隔离；同主题多次出现才会成为兴趣。凭据与隐私内容会被拒收。',
+      parameters: {
+        text: { type: 'string', required: true, description: '要学的文本' },
+        url: { type: 'string', description: '来源地址（可选）' },
+        source_kind: { type: 'string', description: '来源类型，如 tieba/zhihu/web（可选）' },
+      },
+      output: out,
+      execute: envelope((input) => {
+        const r = ingestLearning(mind.db, {
+          text: input.text,
+          source: { url: input.url, kind: input.source_kind },
+          memory: mind.memory,
+          nowMs: Date.now(),
+        })
+        if (!r.ok) throw new Error(`学习失败：${r.reason}`)
+        return r.report
+      }),
+      presentCall: (input) => ({ card: 'generic', title: '学习一段内容', kind: 'other', rawInput: input }),
     },
     {
       name: 'mind_report',
@@ -1071,6 +1094,36 @@ export async function apply(ctx, config = {}) {
                 if (op === 'reject') {
                   const r = rejectIdentityImport({ db: mind.db, id: body?.id, approvedBy: 'user' })
                   return json(r.ok ? { ok: true, status: r.status } : { ok: false, error: r.error })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/learn',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                if (op === 'list') return json({ ok: true, interests: listInterests(mind.db), candidates: listCandidates(mind.db) })
+                if (op === 'ingest') {
+                  const r = ingestLearning(mind.db, {
+                    text: body?.text,
+                    source: { url: body?.url, kind: body?.sourceKind },
+                    memory: mind.memory,
+                    nowMs: Date.now(),
+                  })
+                  return json(r.ok ? { ok: true, report: r.report } : { ok: false, error: r.reason })
+                }
+                if (op === 'confirm') {
+                  const r = confirmInterest(mind.db, String(body?.topic ?? ''), { status: body?.status === 'retired' ? 'retired' : 'active' })
+                  return json(r.ok ? { ok: true } : { ok: false, error: 'interest_not_found' })
+                }
+                if (op === 'promote') {
+                  const r = promoteCandidate(mind.db, { id: body?.id, memory: mind.memory, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, memoryId: r.memoryId } : { ok: false, error: r.reason })
                 }
                 return json({ ok: false, error: `unknown op: ${op}` })
               } catch (error) {

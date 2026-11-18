@@ -442,3 +442,43 @@ CREATE TABLE IF NOT EXISTS person_episodes (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_person_episodes ON person_episodes(person_id, at);
+
+-- ── 学习入口（P3）：来源 / 候选 / 兴趣 ───────────────────────
+CREATE TABLE IF NOT EXISTS learning_sources (
+  id           TEXT PRIMARY KEY,
+  url          TEXT,
+  source_kind  TEXT,
+  title        TEXT,
+  fetched_at   TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  note         TEXT
+);
+CREATE TABLE IF NOT EXISTS learning_candidates (
+  id             TEXT PRIMARY KEY,
+  source_id      TEXT NOT NULL,
+  kind           TEXT NOT NULL,            -- topic|fact
+  text           TEXT NOT NULL,
+  quote          TEXT,
+  confidence     REAL,
+  status         TEXT NOT NULL DEFAULT 'quarantined',  -- quarantined|stable|rejected|promoted
+  evidence_count INTEGER NOT NULL DEFAULT 1,
+  first_seen     TEXT NOT NULL,
+  last_seen      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learning_status ON learning_candidates(status);
+CREATE INDEX IF NOT EXISTS idx_learning_text ON learning_candidates(kind, text);
+CREATE TABLE IF NOT EXISTS learning_candidate_sources (
+  kind       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  source_id  TEXT NOT NULL,
+  at         TEXT NOT NULL,
+  PRIMARY KEY (kind, text, source_id)
+);
+CREATE TABLE IF NOT EXISTS interests (
+  id           TEXT PRIMARY KEY,
+  topic        TEXT NOT NULL UNIQUE,
+  weight       REAL NOT NULL DEFAULT 0,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL DEFAULT 'candidate',  -- candidate|active|retired
+  updated_at   TEXT NOT NULL
+);

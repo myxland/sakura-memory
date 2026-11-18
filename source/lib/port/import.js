@@ -76,7 +76,7 @@ export function hasOrigin({ dataDir, db }) {
 
 const normalize = (s) => String(s).replace(/\s+/g, '').toLowerCase()
 
-function looksPrivate(text) {
+export function looksPrivate(text) {
   return PRIVATE_PATTERNS.some((re) => re.test(text))
 }
 
@@ -92,7 +92,7 @@ function splitSegments(text) {
  * B1 本地规则抽取（不联网）。
  * 只抽**有原话依据**的东西；抽不到引用的一律不进候选。
  */
-function extractLocal(text) {
+export function extractLocal(text) {
   const seeds = []
   const candidates = []
   const seen = new Set()

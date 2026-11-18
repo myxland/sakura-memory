@@ -165,7 +165,7 @@ await check('W3', '新会话 → 领到一张卡，工具与人格段注册在 a
   assert(typeof onCreated === 'function', '应监听 agent/created')
   const a1 = makeAgentCtx()
   onCreated({ agent: { id: 'sess-1', ctx: a1.ctx } })
-  eq(a1.tools.length, 10, `应注册 10 个工具（8 记忆 + 2 卡），实际 ${a1.tools.length}`)
+  eq(a1.tools.length, 11, `应注册 11 个工具（8 记忆 + 2 卡 + 1 学习），实际 ${a1.tools.length}`)
   eq(a1.sections.length, 2, `应注册 2 段（人格前缀 + 动态尾部），实际 ${a1.sections.length}`)
   const prefixSec = a1.sections.find((s) => s.name === plugin.SECTIONS.prefix)
   const tailSec = a1.sections.find((s) => s.name === plugin.SECTIONS.tail)
@@ -238,7 +238,7 @@ await check('W7', '关闭卡模式 → 回到 Host 级单一记忆', async () =>
   })
   fake.disposeAll()
   out.mind?.close?.()
-  eq(hostTools.length, 8, `应回到 Host 级 8 个工具，实际 ${hostTools.length}`)
+  eq(hostTools.length, 9, `应回到 Host 级 9 个工具，实际 ${hostTools.length}`)
   eq(hostSections.length, 2, `应回到 Host 级 2 个段，实际 ${hostSections.length}`)
   return `cards.enabled=false → Host 级 ${hostTools.length} 工具 / ${hostSections.length} 段`
 })
@@ -332,7 +332,7 @@ await check('W11', '模式实例用自己那张卡的目录，不碰全局库', 
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
   onCreated({ agent: { id: 'mode-sess', ctx: a.ctx } })
-  eq(a.tools.length, 10, `模式会话应拿到 10 个工具，实际 ${a.tools.length}`)
+  eq(a.tools.length, 11, `模式会话应拿到 11 个工具，实际 ${a.tools.length}`)
   const bound = lib.forSession('mode-sess')
   eq(bound?.id, card.id, '应绑定到指定那张卡')
   fake.disposeAll()
@@ -392,7 +392,7 @@ await check('W14', 'HTTP 路由：cards(list/create) 与 params 可用', async (
     keystore: path.join(env.root, 'k14'),
     cards: { profilePatch: path.join(env.root, 'patch-14.yml') },
   })
-  eq(out.mounted.cards.routes, 10, `应注册 10 条路由，实际 ${out.mounted.cards.routes}`)
+  eq(out.mounted.cards.routes, 11, `应注册 11 条路由，实际 ${out.mounted.cards.routes}`)
   assert(fake.routes.has('/api/dsh-mind/cards'), '应有 cards 路由')
   assert(fake.routes.has('/api/dsh-mind/params'), '应有 params 路由')
   const req = (obj) => ({ json: async () => obj })
@@ -410,7 +410,7 @@ await check('W14', 'HTTP 路由：cards(list/create) 与 params 可用', async (
   eq(params.presence.wakeWindow[0], 720, '默认时段起点 12:00')
   fake.disposeAll()
   out.mind?.close?.()
-  return `10 条路由；list 3→4；params 含版本与阈值`
+  return `11 条路由；list 3→4；params 含版本与阈值`
 })
 
 await check('W15', '字段契约：客户端读取的字段在 Host 响应里都齐全', async () => {
@@ -507,9 +507,9 @@ await check('W18', '单例边界：全局实例注册路由/命令，卡模式�
     keystore: path.join(env.root, 'k18'),
     cards: { profilePatch: path.join(env.root, 'patch-18.yml') },
   })
-  eq(g.routes.size, 10, '全局实例应注册 10 条路由')
+  eq(g.routes.size, 11, '全局实例应注册 11 条路由')
   eq(g.commands.size, 1, '全局实例应注册 1 个命令')
-  eq(gOut.mounted.cards.routes, 10, 'mounted.routes')
+  eq(gOut.mounted.cards.routes, 11, 'mounted.routes')
   eq(gOut.mounted.cards.command, true, 'mounted.command')
   // 卡模式实例（preset 里那一行）
   const a = makeCtx()
@@ -526,7 +526,7 @@ await check('W18', '单例边界：全局实例注册路由/命令，卡模式�
   a.disposeAll()
   gOut.mind?.close?.()
   aOut.mind?.close?.()
-  return '全局：10 路由 + 1 命令；卡模式：0 + 0'
+  return '全局：11 路由 + 1 命令；卡模式：0 + 0'
 })
 
 await check('W19', 'connection/commands 晚就绪时仍能注册（走 ctx.inject）', async () => {
@@ -560,9 +560,9 @@ await check('W19', 'connection/commands 晚就绪时仍能注册（走 ctx.injec
     cards: { profilePatch: path.join(env.root, 'patch-19.yml') },
   })
   assert(injected.length >= 2, `应通过 inject 等两个服务，实际 ${JSON.stringify(injected)}`)
-  eq(routes.size, 10, '应注册 10 条路由')
+  eq(routes.size, 11, '应注册 11 条路由')
   eq(commands.size, 1, '应注册 1 个命令')
-  eq(out.mounted.cards.routes, 10, 'mounted.routes 应为 8')
+  eq(out.mounted.cards.routes, 11, 'mounted.routes 应为 8')
   eq(out.mounted.cards.command, true, 'mounted.command 应为 true')
   out.mind?.close?.()
   return `依赖 ${injected.join(' / ')}；路由 7、命令 1`
