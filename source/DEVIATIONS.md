@@ -772,6 +772,18 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/guard-input.mjs` **GI-1~GI-4**（4/4）。
 - **状态**：**已实现**。
 
+## D-061 · 回合 trace 只存在于内存，不落盘（2026-11-18，已实现）
+
+- **缺口**：召回 trace 只随响应返回；无 query 哈希、无持久化、无查询/导出/清理。
+- **实现**：
+  1. 新表 `traces`（schema 7，迁移 v7）：turn_id 唯一、query_hash、gate、候选/合格/名额、maxC、注入字符、
+     rejects、egress、snapshot、params；
+  2. `beginTurn` 每轮写一条（幂等回合不重复写）；**不存原文**，query 只落哈希；
+  3. 新增路由 `/api/dsh-mind/traces`：`list / get / purge / export`；
+  4. `status` 返回 `traces:{count,lastAt}`；运行状态页显示。
+- **验收**：`test/accept/traces.mjs` **TR-1~TR-6**（6/6）、`routes-http` **RH-17**（HTTP 四操作）。
+- **状态**：**已实现**（真实会话的注入路径仍走 systemPrompt，不经过 `beginTurn`；那条路径的 trace 留到 P5 会话中继一起补）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

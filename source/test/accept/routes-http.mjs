@@ -331,6 +331,22 @@ await check('RH-16', '真实 HTTP：删卡后记忆目录立即清理（句柄�
   return '目录删除 + 无挂账'
 })
 
+await check('RH-17', '真实 HTTP：traces 可列、可读、可清理', async () => {
+  const T = Date.parse('2026-11-19T12:00:00+08:00')
+  const turn = applied.mind.turn.begin({ text: '今天下午去图书室吗', nowMs: T })
+  const list = await post('/api/dsh-mind/traces', { op: 'list', limit: 5 })
+  assert(list.json.ok, 'list 应成功')
+  assert((list.json.items ?? []).length >= 1, '应有 trace')
+  assert(list.json.stats?.count >= 1, '应有计数')
+  const got = await post('/api/dsh-mind/traces', { op: 'get', id: turn.data.turnId })
+  assert(got.json.ok, 'get 应成功')
+  assert(!JSON.stringify(got.json.trace).includes('图书室吗'), 'trace 不得含原文')
+  const purged = await post('/api/dsh-mind/traces', { op: 'purge', beforeMs: T + 10_000 })
+  assert(purged.json.ok, 'purge 应成功')
+  assert(purged.json.removed >= 1, '应删至少一条')
+  return `list ${list.json.items.length} / get ok / purge ${purged.json.removed}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

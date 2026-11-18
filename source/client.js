@@ -1111,6 +1111,11 @@ window.__ModuleLoader__.load({
             kv('账本条数', led.entries ?? 0, '撤回/再授权等操作都写在这里，带链式校验。'),
             kv('最后一条', led.lastAt ? `${led.lastAction ?? '?'} · ${String(led.lastAt).slice(0, 19).replace('T', ' ')}` : '（空）'),
             kv('schema 版本', status.schemaVersion ?? '—'),
+            kv(
+              '回合 trace',
+              status.traces ? `${status.traces.count ?? 0} 条${status.traces.lastAt ? ` · 最近 ${String(status.traces.lastAt).slice(5, 16).replace('T', ' ')}` : ''}` : '—',
+              '每轮一条，只存查询哈希与计数，不存原文；可在 traces 路由里读回或清理。',
+            ),
             kv('算法 / 配置版本', `${status.params?.algorithmVersion ?? '—'} / ${status.params?.configVersion ?? '—'}`),
           ),
           h(

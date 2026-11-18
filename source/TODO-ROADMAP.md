@@ -12,7 +12,7 @@
 | P0-1 | **G-Write 接线**：`store.encode` 过闸（来源/授权/敏感/冲突/幂等），拒绝写审计；新增 `write_idempotency` 表（schema 6） | `write-gate.mjs` WG-1~WG-7 | **✅ 2026-11-18** |
 | P0-2 | **G2 真策略**：回合用命中行的真实 `sensitivity/cloud_policy` 构造 egress，blocked 项不得进入装配；`redactAndRecheck` 接入 | `g2-egress.mjs` G2-1~G2-5 | **✅ 2026-11-18** |
 | P0-3 | **G-Guard block 分支**：凭据段不外发（脱敏/拒发），回复里说明；改写段说明 | `guard-input.mjs` GI-1~GI-4 | **✅ 2026-11-18** |
-| P0-4 | **trace 落盘**：`traces` 表（turn/query_hash/gate/candidates/quota/injected/rejects/egress/snapshot），每轮一条；status 暴露最近摘要 | 用例：两轮 → 两条 trace；可查 rejects | 待做 |
+| P0-4 | **trace 落盘**：`traces` 表（turn/query_hash/gate/candidates/quota/injected/rejects/egress/snapshot），每轮一条；status 暴露最近摘要 | `traces.mjs` TR-1~TR-6；RH-17 | **✅ 2026-11-18** |
 | P0-5 | **persons 骨架**：owner 建 person；person.fact 写入/读取；按人过滤召回 | 用例：建档 + 3 条事实 + 按人召回 | 待做 |
 | P0-6 | **启动完整性扫描**：启动调 `scanIntegrity`；损坏进诊断 | 用例：截断尾行 → 启动诊断可见 | 待做 |
 | P0-7 | **容量上限接线**：100% 拒写、5M 事件上限、80% 告警 | 用例：注入大容量 → 拒写 | 待做 |

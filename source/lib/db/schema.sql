@@ -353,3 +353,22 @@ CREATE TABLE IF NOT EXISTS write_idempotency (
   result_id    TEXT,
   at           TEXT NOT NULL
 );
+
+-- ── 回合 trace（§13.4；不存原文）────────────────────────────
+CREATE TABLE IF NOT EXISTS traces (
+  id             TEXT PRIMARY KEY,
+  turn_id        TEXT NOT NULL UNIQUE,
+  at             TEXT NOT NULL,
+  query_hash     TEXT,
+  gate           TEXT,
+  candidates     INTEGER NOT NULL DEFAULT 0,
+  eligible       INTEGER NOT NULL DEFAULT 0,
+  quota          INTEGER NOT NULL DEFAULT 0,
+  max_c          REAL NOT NULL DEFAULT 0,
+  injected_chars INTEGER NOT NULL DEFAULT 0,
+  rejects_json   TEXT,
+  egress_json    TEXT,
+  snapshot_id    TEXT,
+  params_json    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_traces_at ON traces(at);

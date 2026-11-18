@@ -31,6 +31,8 @@ import { runImport } from './port/import.js'
 import { createPresenceRunner } from './presence/runner.js'
 import { scanOrphans, repairOrphans } from './self/recovery.js'
 import { ledgerHeads } from './self/ledger.js'
+import { recordTrace } from './sys/traces.js'
+import { canonicalHash } from './util/hash.js'
 import { appendAnchor } from './freshness/sources.js'
 import { createL2Client } from './freshness/l2/client.js'
 import { enqueue as enqueuePending, drainPending, readPending } from './freshness/l2/pending.js'
@@ -847,6 +849,32 @@ export function createMind(opts = {}) {
     })
     mark('assemble', `used=${asm.used}/${asm.budget} dropped=${asm.dropped.length}`)
 
+
+    // §13.4：每轮一条 trace（不存原文，query 只存哈希）
+    try {
+      recordTrace(db, {
+        turnId: tid,
+        at: new Date(now).toISOString(),
+        queryHash: canonicalHash({ q: scanned.text }),
+        gate: recalled.trace?.gate ?? 'search',
+        candidates: recalled.trace?.candidates ?? 0,
+        eligible: recalled.trace?.eligible ?? 0,
+        quota: recalled.trace?.quota ?? 0,
+        maxC: recalled.trace?.maxC ?? 0,
+        injectedChars: (injectedAfterEgress ?? '').length,
+        rejects: recalled.trace?.rejects ?? [],
+        egress: {
+          allowed: egress.allowed.filter((r) => !r._redacted).map((r) => r.id),
+          redacted: egress.redacted.map((r) => r.id),
+          blocked: egress.blocked.map((r) => r.id),
+          reasons: egress.reasons,
+        },
+        snapshotId: asm.snapshotId,
+        params: { algorithmVersion: VERSIONS.ALGORITHM_VERSION },
+      })
+    } catch {
+      /* trace 写失败不阻断回合 */
+    }
 
     const turn = {
       turnId: tid,

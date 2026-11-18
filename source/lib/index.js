@@ -27,6 +27,7 @@ import { buildConfig } from './config-schema.js'
 import { resolveHome, layout } from './sys/paths.js'
 import { recordFailure, readFailures } from './sys/failures.js'
 import { recordPolicyVersion, latestPolicyVersion } from './sys/policy.js'
+import { recentTraces, readTrace, purgeTraces, exportTraces, traceStats } from './sys/traces.js'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1000,6 +1001,28 @@ export async function apply(ctx, config = {}) {
             },
           },
           {
+            path: '/api/dsh-mind/traces',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                if (op === 'list') return json({ ok: true, items: recentTraces(mind.db, { limit: body?.limit ?? 20 }), stats: traceStats(mind.db) })
+                if (op === 'get') {
+                  const t = readTrace(mind.db, String(body?.id ?? ''))
+                  return json(t ? { ok: true, trace: t } : { ok: false, error: 'not_found' })
+                }
+                if (op === 'purge') {
+                  const r = purgeTraces(mind.db, { beforeMs: body?.beforeMs ?? Date.now() })
+                  return json({ ok: r.ok, removed: r.removed })
+                }
+                if (op === 'export') return json({ ok: true, items: exportTraces(mind.db, { limit: body?.limit ?? 200 }) })
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
+              }
+            },
+          },
+          {
             path: '/api/dsh-mind/status',
             fetch: async (req) => {
               const body = await req.json().catch(() => ({}))
@@ -1046,6 +1069,7 @@ export async function apply(ctx, config = {}) {
                     { id: 'B-7', name: 'self_flip_rate', how: '需人工标注改口是否合理' },
                   ],
                   promises: promiseSummary(mind.db),
+                  traces: traceStats(mind.db),
                   queue: queueCounts(mind.db),
                   policy: latestPolicyVersion(mind.db, 'params')
                     ? {

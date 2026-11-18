@@ -61,6 +61,31 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 7,
+    name: '回合 trace（traces）',
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS traces (
+  id             TEXT PRIMARY KEY,
+  turn_id        TEXT NOT NULL UNIQUE,
+  at             TEXT NOT NULL,
+  query_hash     TEXT,
+  gate           TEXT,
+  candidates     INTEGER NOT NULL DEFAULT 0,
+  eligible       INTEGER NOT NULL DEFAULT 0,
+  quota          INTEGER NOT NULL DEFAULT 0,
+  max_c          REAL NOT NULL DEFAULT 0,
+  injected_chars INTEGER NOT NULL DEFAULT 0,
+  rejects_json   TEXT,
+  egress_json    TEXT,
+  snapshot_id    TEXT,
+  params_json    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_traces_at ON traces(at);
+`)
+    },
+  },
+  {
     version: 6,
     name: 'G-Write 写入幂等（write_idempotency）',
     up(db) {
