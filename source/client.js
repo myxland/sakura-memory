@@ -2242,6 +2242,8 @@ window.__ModuleLoader__.load({
       const [myCard, setMyCard] = React.useState(null)
       const [cardsAll, setCardsAll] = React.useState([])
       const [room, setRoom] = React.useState(null)
+      const [mode, setMode] = React.useState(null) // null=普通聊天（不显示）/ card / room
+      const [roomName, setRoomName] = React.useState('')
       const [picker, setPicker] = React.useState(false)
       const [picked, setPicked] = React.useState([])
       const [busy, setBusy] = React.useState(false)
@@ -2259,6 +2261,11 @@ window.__ModuleLoader__.load({
             setCardsAll(all.filter((c) => c.bound))
             const rm = await call('api/dsh-mind/rooms', { op: 'bySession', sessionId })
             if (alive && rm.ok) setRoom(rm.room)
+            const which = mine ? 'card' : rm.ok && rm.room ? 'room' : null
+            if (alive) {
+              setRoomName(rm.ok && rm.room ? rm.room.name : '')
+              setMode(which)
+            }
           } catch {
             /* 取不到就退回「她」 */
           }
@@ -2304,6 +2311,7 @@ window.__ModuleLoader__.load({
         boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
         whiteSpace: 'normal',
       }
+      if (!mode) return null
       return h(
         'div',
         { ref: anchor, style: { position: 'relative', display: 'inline-block' } },
@@ -2326,7 +2334,7 @@ window.__ModuleLoader__.load({
             },
           },
           h('span', { 'aria-hidden': true }, '❀'),
-          h('span', null, cardName || '她'),
+          h('span', null, cardName || (mode === 'room' ? '房间：' + (roomName || '') : '她'))
         ),
         open
           ? portal(h(
@@ -2335,7 +2343,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { fontWeight: 600, marginBottom: 4 } },
-                cardName ? `本窗口：${cardName}` : '本窗口还没有绑定人物卡',
+                cardName ? `本窗口：${cardName}` : mode === 'room' ? `房间：${roomName || ''}` : '本窗口还没有绑定人物卡'
               ),
               h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
               room && (room.participants ?? []).length > 1
