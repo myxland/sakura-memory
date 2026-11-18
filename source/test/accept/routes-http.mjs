@@ -496,6 +496,20 @@ await check('RH-25', '真实 HTTP：房间造/发/看（遮蔽）/中继/关', a
   return `房 ${id}；2 条消息；遮蔽 ok`
 })
 
+await check('RH-26', '真实 HTTP：卡回复继续投（autoRelay）与停止词', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '双人', participants: ['card_a', 'card_b'], stopWords: ['晚安'] })
+  assert(made.json.ok, '造房应成功')
+  const id = made.json.room.id
+  const rep = await post('/api/dsh-mind/rooms', { op: 'reply', id, cardId: 'card_a', text: '你也来看书吗' })
+  assert(rep.json.ok, '回复应成功')
+  const relay = await post('/api/dsh-mind/rooms', { op: 'autoRelay', id, messageId: rep.json.message.id })
+  assert(relay.json.ok, '互投应成功：' + JSON.stringify(relay.json).slice(0, 120))
+  const stop = await post('/api/dsh-mind/rooms', { op: 'reply', id, cardId: 'card_b', text: '晚安' })
+  const stopped = await post('/api/dsh-mind/rooms', { op: 'autoRelay', id, messageId: stop.json.message.id })
+  eq(stopped.json.reason, 'stop_word', '应被停止词挡住')
+  return `互投 ok；晚安 → ${stopped.json.reason}`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

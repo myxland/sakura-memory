@@ -45,7 +45,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, takePending, appendReply, closeRoom, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1143,7 +1143,7 @@ export async function apply(ctx, config = {}) {
                 const dir = mind.dataDir
                 if (op === 'list') return json({ ok: true, rooms: listRooms(dir) })
                 if (op === 'create') {
-                  const r = createRoom(dir, { name: body?.name, participants: body?.participants ?? [], cap: body?.cap ?? 0 })
+                  const r = createRoom(dir, { name: body?.name, participants: body?.participants ?? [], cap: body?.cap ?? 0, stopWords: body?.stopWords ?? [] })
                   return json({ ok: r.ok, room: r.room })
                 }
                 if (op === 'get') {
@@ -1171,6 +1171,15 @@ export async function apply(ctx, config = {}) {
                   if (!msg) return json({ ok: false, error: 'message_not_found' })
                   const agents = ctx.get('agents') ?? null
                   const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : agents })
+                  return json(r)
+                }
+                if (op === 'autoRelay') {
+                  const room = getRoom(dir, String(body?.id ?? ''))
+                  if (!room) return json({ ok: false, error: 'room_not_found' })
+                  const msg = room.messages.find((m) => m.id === body?.messageId)
+                  if (!msg) return json({ ok: false, error: 'message_not_found' })
+                  const agents = ctx.get('agents') ?? null
+                  const r = autoRelay(dir, room.id, msg, { agents, stopWords: body?.stopWords ?? null })
                   return json(r)
                 }
                 if (op === 'pending') {

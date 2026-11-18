@@ -39,7 +39,7 @@ function save(dataDir, doc) {
 }
 
 /** 造房 */
-export function createRoom(dataDir, { name, participants = [], cap = 0, nowMs } = {}) {
+export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], nowMs } = {}) {
   const doc = load(dataDir)
   const id = `room_${ulid(nowMs)}`
   const at = nowIso(nowMs)
@@ -49,6 +49,7 @@ export function createRoom(dataDir, { name, participants = [], cap = 0, nowMs } 
     created_at: at,
     participants: participants.map(String).slice(0, 10),
     cap: Math.max(0, Number(cap) || 0), // 0 = 不设上限
+    stop_words: stopWords.map(String).filter(Boolean).slice(0, 10),
     rounds: 0,
     messages: [],
     pending: [],
@@ -169,6 +170,23 @@ export function takePending(dataDir, roomId, cardId) {
   room.pending = room.pending.filter((p) => p.cardId !== String(cardId))
   save(dataDir, doc)
   return { ok: true, messages: mine }
+}
+
+/**
+ * 卡与卡自由对话：把一条卡的回复继续投给房间里的其他人。
+ * 防死循环：轮次上限（房间 cap）+ 停止词（房间 stop_words 或本次传入）。
+ * @returns {{ok:boolean, delivered?:string[], queued?:string[], reason?:string}}
+ */
+export function autoRelay(dataDir, roomId, reply, { agents = null, stopWords = null, nowMs } = {}) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  if (room.closed_at) return { ok: false, reason: 'room_closed' }
+  if (room.cap > 0 && room.rounds >= room.cap) return { ok: false, reason: 'round_cap_reached' }
+  const words = (Array.isArray(stopWords) ? stopWords : room.stop_words ?? []).map((w) => String(w)).filter(Boolean)
+  const text = String(reply?.text ?? '')
+  if (words.some((w) => text.includes(w))) return { ok: false, reason: 'stop_word' }
+  return relayMessage(dataDir, roomId, reply, { agents, nowMs })
 }
 
 /** 追加一条卡的回复（由宿主 assistant/message 事件驱动） */

@@ -887,6 +887,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
      `ctx.get('agents')` 可用时用真实 agent 投递，否则排队；
   3. 全局 `assistant/message` 监听 + `attach`（session→room 映射）把卡的回复收回房间。
 - **验收**：`test/accept/rooms.mjs` **RO-1~RO-8**（8/8）、`routes-http` **RH-25**。
+- **补充（同轮）**：群聊（3 人房投递）、卡与卡互投 `autoRelay`、停止词（房间 `stop_words`）、轮次上限；
+  验收 `rooms.mjs` **RO-9~RO-12**、`routes-http` **RH-26**。
 - **仍未做（如实）**：真实宿主会话的 `assistant/message` 载荷形状只做了防御式提取，未在活体会话验证；
   群聊/双人自由对话（卡与卡互投）尚未开放；房间页 UI；`AgentRegistry.resume` 唤醒未验证。
 - **状态**：**部分实现（P5 最小闭环）**。

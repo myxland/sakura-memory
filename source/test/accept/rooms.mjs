@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, takePending, appendReply, closeRoom } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -139,6 +139,60 @@ await check('RO-8', '关房：关后不能再发言', async () => {
   eq(p.reason, 'room_closed', '原因')
   e.cleanup()
   return '关房拒绝发言'
+})
+
+await check('RO-9', '群聊：3 人房，一条消息投给其余两人', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '三人', participants: ['card_a', 'card_b', 'card_c'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '都在吗', nowMs: T0 + 1000 })
+  const calls = []
+  const agents = { get: (id) => ({ followup: (m) => calls.push(id) }) }
+  const r = relayMessage(e.dir, room.id, p.message, { agents, nowMs: T0 + 2000 })
+  eq(r.delivered.length, 3, '三人房应投给 3 张卡')
+  eq(calls.sort().join(','), 'card_a,card_b,card_c', '投给全部卡')
+  e.cleanup()
+  return '3 人各收到一次'
+})
+
+await check('RO-10', '双人互投：卡的回复继续投给另一张卡', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '双人', participants: ['card_a', 'card_b'], nowMs: T0 })
+  appendReply(e.dir, room.id, { cardId: 'card_a', text: '你也来看书吗', nowMs: T0 + 1000 })
+  const reply = getRoom(e.dir, room.id).messages.at(-1)
+  const calls = []
+  const agents = { get: (id) => ({ followup: (m) => calls.push([id, m.text]) }) }
+  const r = autoRelay(e.dir, room.id, reply, { agents, nowMs: T0 + 2000 })
+  assert(r.ok, `应成功：${JSON.stringify(r)}`)
+  eq(r.delivered.join(','), 'card_b', '应投给 card_b')
+  eq(calls[0][1], '你也来看书吗', '原文')
+  e.cleanup()
+  return 'a → b'
+})
+
+await check('RO-11', '停止词：回复含停止词不再往下投', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '双人', participants: ['card_a', 'card_b'], stopWords: ['晚安'], nowMs: T0 })
+  appendReply(e.dir, room.id, { cardId: 'card_a', text: '那我先睡了，晚安', nowMs: T0 + 1000 })
+  const reply = getRoom(e.dir, room.id).messages.at(-1)
+  const r = autoRelay(e.dir, room.id, reply, { agents: null, nowMs: T0 + 2000 })
+  eq(r.ok, false, '应停止')
+  eq(r.reason, 'stop_word', '原因')
+  e.cleanup()
+  return '晚安 → 停止'
+})
+
+await check('RO-12', '轮次上限：双人互投到 cap 后停止', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '双人', participants: ['card_a', 'card_b'], cap: 1, nowMs: T0 })
+  appendReply(e.dir, room.id, { cardId: 'card_a', text: '第一句', nowMs: T0 + 1000 })
+  const r1 = autoRelay(e.dir, room.id, getRoom(e.dir, room.id).messages.at(-1), { agents: null, nowMs: T0 + 2000 })
+  assert(r1.ok, `第一轮应成功：${JSON.stringify(r1)}`)
+  appendReply(e.dir, room.id, { cardId: 'card_b', text: '第二句', nowMs: T0 + 3000 })
+  const r2 = autoRelay(e.dir, room.id, getRoom(e.dir, room.id).messages.at(-1), { agents: null, nowMs: T0 + 4000 })
+  eq(r2.ok, false, '第二轮应被上限挡住')
+  eq(r2.reason, 'round_cap_reached', '原因')
+  e.cleanup()
+  return 'cap=1 生效'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
