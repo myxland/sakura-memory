@@ -1214,6 +1214,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`client-dataflow` **CD-17**（体检/数据）、**CD-19**（人物页 + 详情页签）、**CD-29**（7 页签 + 中文）。
 - **未做**：学习没有做"按卡归属"（学习表在全局库，改成按卡需要数据迁移）；在场没有按卡（在场是她的状态，不是卡的状态）。
 
+## D-099 · 卡聊天里直接拉人（composer dock「选择人物」）（2026-11-18，已实现）
+
+- **入口**：聊天输入框下方的人物卡小面板（❀ 卡名）→ 弹窗 → 「选择人物」→ 勾选其他**已绑定**的卡 → 确定。
+- **行为**：`rooms op=attachRoom` 把当前会话升级成"同聊房间"（房间挂 sessionId，sessionCardId=当前卡）；
+  之后再选人就是改参与者。全局 `agent/inbox/claimed` 监听把用户消息投给**除当前卡外**的参与者；
+  其他卡回话收回房间，并尝试同步到当前会话（developer/message，尽力而为）。
+- **接口**：`rooms op=attachRoom|bySession`；服务端只收已绑定的卡（boundOnly）。
+- **验收**：`rooms.mjs` **RO-20**、`routes-http` **RH-39**；相关套件 0 失败。
+- **边界**：这里拉的是"同聊"，不是宿主聊天窗口里的多 agent UI——其他卡的回话能否显示成气泡仍取决于客户端是否渲染 developer/message；
+  插件侧房间页一定能看到。取消/移除：调 attachRoom 传更少的人即可，暂时没有单独"踢人"按钮。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

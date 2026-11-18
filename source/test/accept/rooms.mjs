@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, attachRoom, roomOfSession, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -357,6 +357,20 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   eq(out.join(','), 'card_a,card_c', '应去掉未绑定并去重')
   eq(boundOnly(['card_b'], cards).length, 0, '全未绑定 → 空')
   return 'a,c 两个'
+})
+
+﻿await check('RO-20', 'attachRoom：把卡聊天升级成同聊房间，重复调用改参与者', async () => {
+  const e = env()
+  const a = attachRoom(e.dir, { sessionId: 'sess-x', cardId: 'card_a', participants: ['card_a', 'card_b'] })
+  assert(a.ok, '应成功')
+  eq(a.room.sessionId, 'sess-x', '挂会话')
+  eq(a.room.sessionCardId, 'card_a', '当前卡')
+  eq(a.room.participants.join(','), 'card_a,card_b', '参与者')
+  const b = attachRoom(e.dir, { sessionId: 'sess-x', participants: ['card_a'] })
+  eq(b.room.participants.join(','), 'card_a', '重复调用应更新')
+  eq(roomOfSession(e.dir, 'sess-x').id, a.room.id, '按会话能找回')
+  e.cleanup()
+  return '升级 + 改人 + 按会话找'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

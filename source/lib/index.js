@@ -47,7 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1380,6 +1380,19 @@ export async function apply(ctx, config = {}) {
                   const room = getRoom(dir, String(body?.id ?? ''))
                   return json(room ? { ok: true, room: viewForUser(room) } : { ok: false, error: 'room_not_found' })
                 }
+                if (op === 'bySession') {
+                  const room = roomOfSession(dir, String(body?.sessionId ?? ''))
+                  return json({ ok: true, room: room ? viewForUser(room) : null })
+                }
+                if (op === 'attachRoom') {
+                  const sid = String(body?.sessionId ?? '')
+                  if (!sid) return json({ ok: false, error: 'session_required' })
+                  const cardId = String(body?.cardId ?? '')
+                  const allowed = boundOnly(body?.participants ?? [], lib.list())
+                  if (cardId && !allowed.includes(cardId)) allowed.unshift(cardId)
+                  const r = attachRoom(dir, { sessionId: sid, cardId, name: body?.name, participants: allowed })
+                  return json(r.ok ? { ok: true, room: viewForUser(r.room) } : { ok: false, error: r.reason })
+                }
                 if (op === 'setOptions') {
                   const r = setRoomOptions(dir, String(body?.id ?? ''), {
                     auto: body?.auto,
@@ -2182,13 +2195,37 @@ export async function apply(ctx, config = {}) {
         ctx.on('agent/inbox/claimed', (payload) => {
           const text2 = textOfUserMessage(payload?.message)
           if (text2) mind.observeUserQuery(text2)
+          if (text2) {
+            try {
+              const sid = payload?.session?.id ?? payload?.sessionId ?? null
+              const room = roomOfSession(mind.dataDir, sid)
+              if (room?.sessionCardId) {
+                const recipients = room.participants.filter((id) => id !== room.sessionCardId)
+                if (recipients.length) {
+                  const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: recipients })
+                  if (msg.ok) {
+                    const rawAgents = ctx.get('agents') ?? null
+                    const cardList = lib.list()
+                    const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
+                    relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
+                  }
+                }
+              }
+            } catch {
+              /* 投递失败不影响会话 */
+            }
+          }
         }, { global: true })
         // P5：卡在房间里说完话 → 收回消息。宿主事件是 session/event（type=assistant/message）
         ctx.on('session/event', (session, event) => {
           try {
             const sid = session?.id ?? session?.sessionId ?? null
             if (!sid || !mind.roomOfSession) return
-            const binding = mind.roomOfSession.get(String(sid))
+            let binding = mind.roomOfSession.get(String(sid))
+            if (!binding) {
+              const room = roomOfSession(mind.dataDir, sid)
+              if (room?.sessionCardId) binding = { roomId: room.id, cardId: room.sessionCardId }
+            }
             if (!binding) return
             const text = assistantTextOf(event)
             if (!text) return

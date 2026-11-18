@@ -725,6 +725,19 @@ await check('RH-38', '真实 HTTP：人物卡记忆分页与搜索', async () =>
   return `total=${page1.json.total} 分页正常`
 })
 
+await check('RH-39', '真实 HTTP：卡聊天拉人（attachRoom/bySession）只收已绑定', async () => {
+  const card = await boundOne()
+  const sid = 'sess-' + card + '-chat'
+  const a = await post('/api/dsh-mind/rooms', { op: 'attachRoom', sessionId: sid, cardId: card, participants: [card, 'card_never_bound'] })
+  assert(a.json.ok, 'attachRoom 应成功：' + JSON.stringify(a.json).slice(0, 140))
+  eq(a.json.room.participants.length, 1, '只保留当前已绑定卡')
+  eq(a.json.room.sessionId, sid, '挂会话')
+  const by = await post('/api/dsh-mind/rooms', { op: 'bySession', sessionId: sid })
+  assert(by.json.ok && by.json.room, 'bySession 应找回房间')
+  eq(by.json.room.id, a.json.room.id, '同一个房间')
+  return '拉人 + 按会话找'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

@@ -63,7 +63,7 @@ export function boundOnly(participants = [], cards = []) {
 }
 
 /** 造房 */
-export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, nowMs } = {}) {
+export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, sessionId, sessionCardId, nowMs } = {}) {
   const doc = load(dataDir)
   const id = `room_${ulid(nowMs)}`
   const at = nowIso(nowMs)
@@ -75,6 +75,7 @@ export function createRoom(dataDir, { name, participants = [], cap = 0, stopWord
     cap: Math.max(0, Number(cap) || 0), // 0 = 不设上限
     stop_words: stopWords.map(String).filter(Boolean).slice(0, 10),
     auto: Boolean(auto) && Math.max(0, Number(cap) || 0) > 0, // 自动接力必须有轮次上限，否则会互投到死
+    ...(sessionId ? { sessionId: String(sessionId), sessionCardId: sessionCardId ? String(sessionCardId) : null } : {}),
     rounds: 0,
     messages: [],
     pending: [],
@@ -92,6 +93,10 @@ export function listRooms(dataDir) {
     messages: r.messages.length,
     pending: r.pending.length,
     rounds: r.rounds,
+    auto: Boolean(r.auto),
+    cap: r.cap ?? 0,
+    sessionId: r.sessionId ?? null,
+    sessionCardId: r.sessionCardId ?? null,
   }))
 }
 
@@ -134,6 +139,29 @@ export function setRoomOptions(dataDir, roomId, { auto, cap, stopWords } = {}) {
   }
   save(dataDir, doc)
   return { ok: true, room }
+}
+
+/** 按会话找房间（人物卡聊天被"拉人"后，房间会挂在这个会话上） */
+export function roomOfSession(dataDir, sessionId) {
+  if (!sessionId) return null
+  return Object.values(load(dataDir).rooms).find((r) => r.sessionId === String(sessionId)) ?? null
+}
+
+/** 把人物卡聊天升级成"多卡同聊"：房间挂到这个会话上；重复调用就是改参与者 */
+export function attachRoom(dataDir, { sessionId, cardId, name, participants = [] } = {}) {
+  if (!sessionId) return { ok: false, reason: "session_required" }
+  const sid = String(sessionId)
+  const doc = load(dataDir)
+  const existing = Object.values(doc.rooms).find((r) => r.sessionId === sid)
+  const ids = [...new Set([String(cardId ?? ''), ...participants.map(String)].filter(Boolean))].slice(0, 10)
+  if (existing) {
+    existing.participants = ids
+    existing.sessionCardId = cardId ? String(cardId) : existing.sessionCardId ?? null
+    save(dataDir, doc)
+    return { ok: true, room: existing }
+  }
+  const made = createRoom(dataDir, { name: name || '同聊 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), participants: ids, sessionId: sid, sessionCardId: cardId })
+  return made
 }
 
 /** 关房（只标记，不删历史） */
@@ -179,6 +207,10 @@ export function viewForUser(room) {
     name: room.name,
     participants: room.participants,
     closed_at: room.closed_at ?? null,
+    sessionId: room.sessionId ?? null,
+    sessionCardId: room.sessionCardId ?? null,
+    cap: room.cap ?? 0,
+    auto: Boolean(room.auto),
     messages: room.messages.map((m) =>
       m.visibility === 'private_between'
         ? { ...m, text: MASK, masked: true, between: m.to }

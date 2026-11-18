@@ -2219,6 +2219,12 @@ window.__ModuleLoader__.load({
     function CardDock({ sessionId }) {
       const [open, setOpen] = React.useState(false)
       const [cardName, setCardName] = React.useState(null)
+      const [myCard, setMyCard] = React.useState(null)
+      const [cardsAll, setCardsAll] = React.useState([])
+      const [room, setRoom] = React.useState(null)
+      const [picker, setPicker] = React.useState(false)
+      const [picked, setPicked] = React.useState([])
+      const [busy, setBusy] = React.useState(false)
       React.useEffect(() => {
         let alive = true
         ;(async () => {
@@ -2226,8 +2232,13 @@ window.__ModuleLoader__.load({
           try {
             const r = await call('api/dsh-mind/cards', { op: 'list' })
             if (!alive || !r.ok) return
-            const mine = (r.cards ?? []).find((c) => c.session && c.session === sessionId)
+            const all = r.cards ?? []
+            const mine = all.find((c) => c.session && c.session === sessionId)
+            setMyCard(mine ?? null)
             setCardName(mine ? mine.name : null)
+            setCardsAll(all.filter((c) => c.bound))
+            const rm = await call('api/dsh-mind/rooms', { op: 'bySession', sessionId })
+            if (alive && rm.ok) setRoom(rm.room)
           } catch {
             /* 取不到就退回「她」 */
           }
@@ -2307,6 +2318,35 @@ window.__ModuleLoader__.load({
                 cardName ? `本窗口：${cardName}` : '本窗口还没有绑定人物卡',
               ),
               h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
+              room && (room.participants ?? []).length > 1
+                ? h('div', { style: { marginTop: 4 } }, '同聊：' + (room.participants ?? []).map((id) => (cardsAll.find((c) => c.id === id)?.name ?? id)).join('、'))
+                : null,
+              myCard
+                ? h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => { setPicker((v) => !v); setPicked([]) } }, picker ? '收起' : '选择人物')
+                : null,
+              picker && myCard
+                ? h('div', { style: { marginTop: 6 } },
+                    cardsAll.filter((c) => c.id !== myCard.id).length
+                      ? cardsAll.filter((c) => c.id !== myCard.id).map((c) => h('label', { key: c.id, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, lineHeight: '20px' } },
+                          h('input', { type: 'checkbox', checked: picked.includes(c.id), onChange: (ev) => setPicked((xs) => ev.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)) }),
+                          c.name))
+                      : h('div', { style: { opacity: 0.7 } }, '没有其他已绑定的人物卡。'),
+                    h('button', { style: { ...S.ghost, marginTop: 6 }, disabled: busy, onClick: async () => {
+                      setBusy(true)
+                      try {
+                        const r = await call('api/dsh-mind/rooms', { op: 'attachRoom', sessionId, cardId: myCard.id, participants: [myCard.id, ...picked] })
+                        if (!r.ok) throw new Error(r.error ?? '失败')
+                        setRoom(r.room)
+                        setPicker(false)
+                        setPicked([])
+                      } catch (e) {
+                        setCardName(myCard.name + '（拉人失败：' + String(e.message ?? e) + '）')
+                      } finally {
+                        setBusy(false)
+                      }
+                    } }, busy ? '保存中…' : '确定'),
+                  )
+                : null,
               h('div', { style: { marginTop: 4, opacity: 0.75 } }, '也可以对我说：查一下人物卡 / 建一张新卡。'),
             ))
           : null,
