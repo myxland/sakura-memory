@@ -919,6 +919,19 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   3 人房 10 轮每轮投 3 人；cap=5 第 6 次被拒。
 - **状态**：**已实现**（P6-3）。
 
+## D-074 · 离线唤醒接口形状未核对（2026-11-18，已实现降级 + 替身验收）
+
+- **核对结果（读安装包源码，非猜）**：
+  - `ctx.sessionController.resolveAgent(sessionId)` → `{agent}` | `{error}`（Desktop 会话恢复入口）；
+  - `agent.followup(message)`，message 由 `@deepseek-ai/dsh-llm` 的 `createUserMessage({content:[{type:'text',text}], source})` 构造；
+  - `agent.status === 'idle'`、`ctx.sessions.flush(agent.session)` 用于确认入队落盘。
+- **实现**：`wakeCard`（取该卡的 pending → resolveAgent → 逐条 followup → 清空；失败保留 pending）；
+  路由 `rooms` 增 `wake`，无 `sessionController` 时返回 `host_unavailable` 并保留 pending。
+- **验收**：`rooms.mjs` **RW-1~RW-4**（16/16）、`routes-http` **RH-27**。
+- **仍未验证（如实）**：插件里构造的 message 与宿主 `createUserMessage` 的字段是否完全一致（id/role/content/source），
+  未在活体会话上投递过；`sessions.flush` 未接。若宿主拒收，需改为动态加载 `@deepseek-ai/dsh-llm`。
+- **状态**：**部分实现（P5-6）**。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

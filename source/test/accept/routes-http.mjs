@@ -510,6 +510,20 @@ await check('RH-26', '真实 HTTP：卡回复继续投（autoRelay）与停止�
   return `互投 ok；晚安 → ${stopped.json.reason}`
 })
 
+await check('RH-27', '真实 HTTP：wake 在无 sessionController 时安全降级', async () => {
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '唤醒', participants: ['card_a'] })
+  assert(made.json.ok, '造房应成功')
+  const id = made.json.room.id
+  const pub = await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '在吗' })
+  await post('/api/dsh-mind/rooms', { op: 'relay', id, messageId: pub.json.message.id })
+  const wake = await post('/api/dsh-mind/rooms', { op: 'wake', id, cardId: 'card_a', sessionId: 'sess_a' })
+  eq(wake.json.ok, false, '宿主无 sessionController 时应降级')
+  eq(wake.json.reason, 'host_unavailable', '原因')
+  const pend = await post('/api/dsh-mind/rooms', { op: 'pending', id, cardId: 'card_a' })
+  assert((pend.json.messages ?? []).length >= 1, 'pending 应保留')
+  return 'host_unavailable，pending 保留'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

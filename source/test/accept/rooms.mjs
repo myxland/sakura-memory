@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, wakeCard } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -193,6 +193,83 @@ await check('RO-12', '轮次上限：双人互投到 cap 后停止', async () =>
   eq(r2.reason, 'round_cap_reached', '原因')
   e.cleanup()
   return 'cap=1 生效'
+})
+
+await check('RW-1', '唤醒：pending 逐条投递，投完清空', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '唤醒', participants: ['card_a', 'card_b'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '在吗', nowMs: T0 })
+  relayMessage(e.dir, room.id, p.message, { agents: null, nowMs: T0 })
+  relayMessage(e.dir, room.id, p.message, { agents: null, nowMs: T0 })
+  const sent = []
+  const r = await wakeCard(e.dir, room.id, {
+    cardId: 'card_a',
+    sessionId: 'sess_a',
+    resolveAgent: async () => ({ agent: { ok: true } }),
+    followup: (agent, text) => sent.push(text),
+  })
+  eq(r.ok, true, '应成功')
+  eq(r.delivered, 2, '应投 2 条')
+  eq(sent.length, 2, 'followup 2 次')
+  eq(takePending(e.dir, room.id, 'card_a').messages.length, 0, '应清空')
+  e.cleanup()
+  return '2 条投递 + 清空'
+})
+
+await check('RW-2', '唤醒失败：pending 保留', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '唤醒', participants: ['card_a'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '在吗', nowMs: T0 })
+  relayMessage(e.dir, room.id, p.message, { agents: null, nowMs: T0 })
+  const r = await wakeCard(e.dir, room.id, {
+    cardId: 'card_a',
+    sessionId: 'sess_a',
+    resolveAgent: async () => ({ error: 'session_not_found' }),
+    followup: () => {},
+  })
+  eq(r.ok, false, '应失败')
+  eq(r.reason, 'resolve_failed', '原因')
+  eq(takePending(e.dir, room.id, 'card_a').messages.length, 1, 'pending 应保留')
+  e.cleanup()
+  return 'resolve 失败，pending 保留'
+})
+
+await check('RW-3', '没有 pending 时不唤醒', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '空', participants: ['card_a'], nowMs: T0 })
+  let called = 0
+  const r = await wakeCard(e.dir, room.id, {
+    cardId: 'card_a',
+    sessionId: 'sess_a',
+    resolveAgent: async () => {
+      called += 1
+      return { agent: {} }
+    },
+    followup: () => {},
+  })
+  eq(r.ok, true, '应成功')
+  eq(r.delivered, 0, '0 条')
+  eq(called, 0, '不应唤醒')
+  e.cleanup()
+  return '无 pending 不唤醒'
+})
+
+await check('RW-4', '只取自己的 pending：唤醒 card_a 不影响 card_b', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '群', participants: ['card_a', 'card_b', 'card_c'], nowMs: T0 })
+  const p = postMessage(e.dir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: '都在吗', nowMs: T0 })
+  relayMessage(e.dir, room.id, p.message, { agents: null, nowMs: T0 })
+  const r = await wakeCard(e.dir, room.id, {
+    cardId: 'card_a',
+    sessionId: 'sess_a',
+    resolveAgent: async () => ({ agent: {} }),
+    followup: () => {},
+  })
+  eq(r.delivered, 1, 'card_a 1 条')
+  eq(takePending(e.dir, room.id, 'card_b').messages.length, 1, 'card_b 应还在')
+  eq(takePending(e.dir, room.id, 'card_c').messages.length, 1, 'card_c 应还在')
+  e.cleanup()
+  return '只取 card_a'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

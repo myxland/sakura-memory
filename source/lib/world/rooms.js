@@ -189,6 +189,42 @@ export function autoRelay(dataDir, roomId, reply, { agents = null, stopWords = n
   return relayMessage(dataDir, roomId, reply, { agents, nowMs })
 }
 
+/**
+ * 卡上线：唤醒会话并投递 pending。
+ * 宿主接口（2026-11-18 从 dsh-schedule 源码核对）：
+ *   `sessionController.resolveAgent(sessionId)` → `{agent}` | `{error}`
+ *   `agent.followup(message)`（message 由宿主 createUserMessage 构造）
+ * 这里把两者作为注入参数，便于验收替身；真实 message 形状仍标为待活体验证。
+ * @param {{resolveAgent:Function, followup:Function}} deps
+ */
+export async function wakeCard(dataDir, roomId, { cardId, sessionId, resolveAgent, followup } = {}) {
+  const room = getRoom(dataDir, roomId)
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  const mine = room.pending.filter((p) => p.cardId === String(cardId))
+  if (mine.length === 0) return { ok: true, delivered: 0, pending: 0 }
+  if (typeof resolveAgent !== 'function' || typeof followup !== 'function') return { ok: false, reason: 'host_unavailable' }
+  let agent = null
+  try {
+    const resolved = await resolveAgent(sessionId ?? cardId)
+    if (resolved && resolved.error) return { ok: false, reason: 'resolve_failed', error: String(resolved.error) }
+    agent = resolved?.agent ?? resolved
+    if (!agent) return { ok: false, reason: 'resolve_failed' }
+  } catch (error) {
+    return { ok: false, reason: 'resolve_failed', error: String(error.message ?? error) }
+  }
+  let delivered = 0
+  try {
+    for (const item of mine) {
+      followup(agent, item.text)
+      delivered += 1
+    }
+  } catch (error) {
+    return { ok: false, reason: 'followup_failed', error: String(error.message ?? error), delivered }
+  }
+  takePending(dataDir, roomId, cardId)
+  return { ok: true, delivered, pending: 0 }
+}
+
 /** 追加一条卡的回复（由宿主 assistant/message 事件驱动） */
 export function appendReply(dataDir, roomId, { cardId, text, nowMs, visibility = 'public', to = [] } = {}) {
   const doc = load(dataDir)
