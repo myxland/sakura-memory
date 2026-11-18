@@ -241,6 +241,17 @@ window.__ModuleLoader__.load({
     }
 
     const TRAITS = ['warmth', 'rationality', 'initiative', 'humor', 'patience', 'verbosity']
+
+      // 关系类型：存英文（数据稳定），显示中文
+      const RELATION_KIND_LABEL = {
+        family: '家人',
+        beloved: '深爱',
+        partner: '伴侣',
+        friend: '朋友',
+        colleague: '同事',
+        stranger: '陌生人',
+        rival: '对手',
+      }
     const EMPTY_FORM = {
       id: null,
       name: '',
@@ -882,7 +893,7 @@ window.__ModuleLoader__.load({
                 ),
                 h('input', { style: { ...S.input, flex: 1 }, placeholder: '名字 / 卡 id', value: r.subject_ref, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, subject_ref: ev.target.value } : x)) })) }),
                 h('select', { style: { ...S.input, width: 82 }, value: r.kind, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, kind: ev.target.value } : x)) })) },
-                  ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, k)),
+                  ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k)),
                 ),
                 h('input', { style: { ...S.input, width: 58 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, strength: ev.target.value } : x)) })) }),
                 h('button', { style: S.dangerBtn, onClick: () => setForm((f) => ({ ...f, relations: (f.relations ?? []).filter((_, j) => j !== i) })) }, '删'),
@@ -1051,7 +1062,7 @@ window.__ModuleLoader__.load({
                         'div',
                         { style: { ...S.card } },
                         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系'),
-                        (d.relations ?? []).map((r, i) => h('div', { key: i, style: S.kv }, h('span', null, r.label ?? r.subject_ref), h('span', null, `${r.kind} ${Number(r.strength ?? 0).toFixed(2)}`))),
+                        (d.relations ?? []).map((r, i) => h('div', { key: i, style: S.kv }, h('span', null, r.label ?? r.subject_ref), h('span', null, `${RELATION_KIND_LABEL[r.kind] ?? r.kind} ${Number(r.strength ?? 0).toFixed(2)}`))),
                       )
                     : null,
                 )

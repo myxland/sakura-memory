@@ -1161,6 +1161,13 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`rooms.mjs` **RO-19**、`routes-http` **RH-37**、`client-dataflow` **CD-27**；相关套件 {} 项 0 失败。
 - **边界**：绑定靠"打开那张卡的聊天窗口"；未绑定的卡在人物卡列表里仍可见（那是卡库），只是不能进房间。
 
+## D-093 · 关系类型显示英文（2026-11-18，已改为中文）
+
+- **现象**：卡片表单和详情里关系类型显示 family/beloved/partner…，不是中文。
+- **修复**：`RELATION_KIND_LABEL` 映射（家人/深爱/伴侣/朋友/同事/陌生人/对手），**只改显示，存储仍是英文键**。
+  覆盖表单下拉、卡详情关系列表。
+- **验收**：`client-dataflow` **CD-28**（下拉显示中文、提交值仍为 family）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

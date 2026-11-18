@@ -828,6 +828,33 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '下拉只有占位项'
 })
 
+﻿await check('CD-28', '关系类型显示中文（数据仍存英文）', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const newBtn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建')
+  assert(newBtn, '应有新建按钮')
+  newBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 150))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const addRel = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '加一条关系')
+  addRel.props.onClick()
+  tree = renderer.renderAndFlush(page.component, {})
+  const options = []
+  const walk = (el) => {
+    if (!el) return
+    if (Array.isArray(el)) { for (const x of el) walk(x); return }
+    if (el.type === 'option') options.push(el)
+    for (const c of el.children ?? []) walk(c)
+  }
+  walk(tree)
+  const labels = options.map((o) => textOf(o).join('').trim())
+  assert(labels.includes('家人'), `关系类型应显示中文（家人）：${labels.join(',')}`)
+  assert(!labels.includes('family'), '不应把英文原样显示')
+  const values = options.map((o) => String(o.props.value ?? ''))
+  assert(values.includes('family'), '提交值仍应是英文 family')
+  return '显示中文 / 存英文'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
