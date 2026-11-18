@@ -267,6 +267,14 @@ window.__ModuleLoader__.load({
       const [listNote, setListNote] = React.useState(null)
       const [params, setParams] = React.useState(null)
       const [status, setStatus] = React.useState(null)
+﻿        // 房间页状态（P5）
+      const [rooms, setRooms] = React.useState(null)
+      const [roomId, setRoomId] = React.useState('')
+      const [roomData, setRoomData] = React.useState(null)
+      const [roomDraftName, setRoomDraftName] = React.useState('')
+      const [roomText, setRoomText] = React.useState('')
+      const [roomBusy, setRoomBusy] = React.useState(false)
+      const [roomError, setRoomError] = React.useState(null)
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -343,6 +351,140 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'status' && status === null) loadStatus()
       }, [tab, status, loadStatus])
+﻿        // ── 房间（P5）：造房、发言、看消息（私密只显示 ***）────────
+        const loadRooms = React.useCallback(async () => {
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'list' })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            setRooms(r.rooms ?? [])
+            setRoomError(null)
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [])
+        const openRoom = React.useCallback(async (id) => {
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'get', id })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            setRoomId(id)
+            setRoomData(r.room)
+            setRoomError(null)
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          }
+        }, [])
+        const createRoom = React.useCallback(async () => {
+          setRoomBusy(true)
+          try {
+            const r = await call('api/dsh-mind/rooms', {
+              op: 'create',
+              name: roomDraftName.trim() || '房间',
+              participants: cards.slice(0, 2).map((c) => c.id),
+            })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            setRoomDraftName('')
+            await loadRooms()
+            await openRoom(r.room.id)
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          } finally {
+            setRoomBusy(false)
+          }
+        }, [roomDraftName, cards, loadRooms, openRoom])
+        const sendRoom = React.useCallback(async () => {
+          if (!roomId || !roomText.trim()) return
+          setRoomBusy(true)
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'post', id: roomId, senderKind: 'user', senderId: 'user', text: roomText })
+            if (!r.ok) throw new Error(r.error ?? 'unknown')
+            setRoomText('')
+            await openRoom(roomId)
+          } catch (e) {
+            setRoomError(String(e.message ?? e))
+          } finally {
+            setRoomBusy(false)
+          }
+        }, [roomId, roomText, openRoom])
+        React.useEffect(() => {
+          if (tab === 'rooms' && rooms === null) loadRooms()
+        }, [tab, rooms, loadRooms])
+
+        const roomsView = () => {
+          if (!rooms) return h('div', { style: S.hint }, '载入中…')
+          const cardName = (id) => (cards.find((c) => c.id === id)?.name ?? id)
+          return h(
+            'div',
+            null,
+            h(
+              'div',
+              { style: { ...S.card, background: C.bg2 } },
+              h(Info, { text: '房间里每张卡用自己的会话与记忆，房间只负责投递和收回。两张卡之间的私密消息在这里显示为 ***（接口遮蔽，不是删掉）。' }),
+              h(
+                'div',
+                { style: { ...S.row, marginTop: 6 } },
+                h('input', {
+                  style: { ...S.input, flex: 1 },
+                  placeholder: '房间名（参与者默认取前两张卡）',
+                  value: roomDraftName,
+                  onChange: (ev) => setRoomDraftName(ev.target.value),
+                }),
+                h('button', { style: S.primary, onClick: createRoom, disabled: roomBusy || cards.length === 0 }, '造房'),
+              ),
+              cards.length === 0 ? h('div', { style: { ...S.hint, marginTop: 4 } }, '还没有人物卡；至少需要一张卡才能造房。') : null,
+            ),
+            roomError ? h('div', { style: S.error }, `房间：${roomError}`) : null,
+            rooms.length === 0
+              ? h('div', { style: S.hint }, '还没有房间。')
+              : rooms.map((r) =>
+                  h(
+                    'div',
+                    { key: r.id, style: { ...S.card, cursor: 'pointer' }, onClick: () => openRoom(r.id) },
+                    h(
+                      'div',
+                      { style: { ...S.row, justifyContent: 'space-between' } },
+                      h('div', { style: { fontSize: 12, fontWeight: 600 } }, r.name),
+                      h('div', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${r.closed_at ? ' · 已关' : ''}`),
+                    ),
+                  ),
+                ),
+            roomData
+              ? h(
+                  'div',
+                  { style: { ...S.card, marginTop: 10 } },
+                  h('div', { style: { ...S.row, justifyContent: 'space-between', marginBottom: 6 } },
+                    h('div', { style: { fontSize: 12, fontWeight: 600 } }, roomData.name),
+                    h('div', { style: S.hint }, roomData.closed_at ? '已关房' : `第 ${roomData.rounds ?? 0} 轮`)),
+                  (roomData.messages ?? []).length === 0
+                    ? h('div', { style: S.hint }, '还没有消息。')
+                    : (roomData.messages ?? []).map((m) =>
+                        h(
+                          'div',
+                          { key: m.id, style: { padding: '3px 0', fontSize: 12, lineHeight: 1.6, color: m.masked ? C.faint : C.text } },
+                          h('span', { style: { color: C.dim, marginRight: 6 } }, m.sender.kind === 'user' ? '你' : cardName(m.sender.id)),
+                          m.masked ? '***' : m.text,
+                          m.masked ? h('span', { style: { ...S.hint, marginLeft: 6 } }, '（私密）') : null,
+                        ),
+                      ),
+                  roomData.closed_at
+                    ? null
+                    : h(
+                        'div',
+                        { style: { ...S.row, marginTop: 8 } },
+                        h('input', {
+                          style: { ...S.input, flex: 1 },
+                          placeholder: '说点什么',
+                          value: roomText,
+                          onChange: (ev) => setRoomText(ev.target.value),
+                          onKeyDown: (ev) => {
+                            if (ev.key === 'Enter') sendRoom()
+                          },
+                        }),
+                        h('button', { style: S.primary, onClick: sendRoom, disabled: roomBusy || !roomText.trim() }, '发送'),
+                      ),
+                )
+              : null,
+          )
+        }
 
       const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
 
@@ -1235,17 +1377,18 @@ window.__ModuleLoader__.load({
             h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
             h('button', { style: S.tab(tab === 'recall'), onClick: () => setTab('recall') }, '查记忆'),
             h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
           ),
           h('div', { style: { flex: 1 } }),
-          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : loadParams()), disabled: busy }, '刷新'),
+          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy }, '刷新'),
         ),
         h(
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

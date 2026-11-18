@@ -519,6 +519,41 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   return '旧说法已统一'
 })
 
+﻿await check('CD-16', '房间页：造房 → 发言 → 消息可见', async () => {
+  const tree0 = renderer.mount(page.component, {})
+  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间')
+  assert(tabBtn, '找不到「房间」页签')
+  tabBtn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('造房'), '房间页应渲染造房控件：' + text.slice(0, 260))
+  const nameInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('房间名'))
+  assert(nameInput, '应有房间名输入框')
+  nameInput.props.onChange({ target: { value: '测试房' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const createBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '造房')
+  assert(createBtn && !createBtn.props.disabled, '造房按钮应可点')
+  createBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('还没有消息') || text.includes('说点什么'), '新房间应打开：' + text.slice(0, 220))
+  const msgInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '') === '说点什么')
+  assert(msgInput, '应有发言输入框')
+  msgInput.props.onChange({ target: { value: '你们好' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const sendBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '发送')
+  assert(sendBtn && !sendBtn.props.disabled, '发送按钮应可点')
+  sendBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('你们好'), '消息应出现在房间：' + text.slice(0, 260))
+  return '造房 → 发言 → 消息可见'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
