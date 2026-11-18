@@ -24,7 +24,7 @@ import { query as semQuery, correct as semCorrect, forget as semForget, restore 
 import { capture } from './self/capture.js'
 import { catchUp, summarize, verifyProjection } from './self/projection.js'
 import { refreshStage, cachedStage, collectGateEvidence } from './self/growth.js'
-import { readEvents, appendEvent } from './self/eventlog.js'
+import { readEvents, appendEvent, scanIntegrity } from './self/eventlog.js'
 import { deriveMood, expressionOf, moodLine } from './self/mood.js'
 import { makePromise, settlePromise, openPromises, listPromises, promiseSummary, promiseLine } from './self/promises.js'
 import { runImport } from './port/import.js'
@@ -100,6 +100,13 @@ export function createMind(opts = {}) {
   const l2Bindings = l2 ? { core: opts.l2.core ?? 'core_local', boot: opts.l2.boot ?? 'boot_local', version: opts.l2.version ?? INTERFACE_VERSION } : null
 
   const db = openAndMigrate({ file: dataDir.db, dataDir: dataDir.root, readOnly: Boolean(opts.readOnly) })
+  // §10.7-1：启动扫描事件流完整性（缺口/重复/乱序/尾行截断）；结果进状态，不自动修
+  let startupIntegrity = null
+  try {
+    startupIntegrity = scanIntegrity(layout(dataDir.root).events)
+  } catch (error) {
+    startupIntegrity = { ok: false, error: String(error.message ?? error) }
+  }
   // §16.5-4：重启扫描只统计 / 标记过期，**不自动续跑**（避免重放副作用）
   if (!opts.readOnly) {
     try {
@@ -1135,6 +1142,7 @@ export function createMind(opts = {}) {
     l2: l2 ? { baseUrl: l2.baseUrl, bindings: l2Bindings } : null,
     health,
     turn: { begin: beginTurn, end: endTurn },
+    startupIntegrity,
     /** 记下最近一条用户消息（供提示词尾部按当前问题召回；只存内存，不落盘） */
     observeUserQuery: (text) => {
       lastUserQuery = String(text ?? '').slice(0, 4000)

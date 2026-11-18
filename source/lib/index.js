@@ -1070,6 +1070,17 @@ export async function apply(ctx, config = {}) {
                   ],
                   promises: promiseSummary(mind.db),
                   traces: traceStats(mind.db),
+                  integrity: mind.startupIntegrity
+                    ? {
+                        ok: Boolean(mind.startupIntegrity.ok),
+                        count: mind.startupIntegrity.count ?? 0,
+                        gaps: (mind.startupIntegrity.gaps ?? []).length,
+                        outOfOrder: (mind.startupIntegrity.outOfOrder ?? []).length,
+                        duplicateIds: (mind.startupIntegrity.duplicateIds ?? []).length,
+                        badLines: (mind.startupIntegrity.badLines ?? []).length,
+                        truncated: Boolean(mind.startupIntegrity.truncatedTail),
+                      }
+                    : null,
                   queue: queueCounts(mind.db),
                   policy: latestPolicyVersion(mind.db, 'params')
                     ? {

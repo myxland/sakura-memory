@@ -784,6 +784,14 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/traces.mjs` **TR-1~TR-6**（6/6）、`routes-http` **RH-17**（HTTP 四操作）。
 - **状态**：**已实现**（真实会话的注入路径仍走 systemPrompt，不经过 `beginTurn`；那条路径的 trace 留到 P5 会话中继一起补）。
 
+## D-062 · 启动不做事件流完整性扫描（2026-11-18，已实现）
+
+- **缺口**：`scanIntegrity` 有实现但只在显式调用时跑；启动不扫，损坏只能事后发现。
+- **实现**：`createMind` 启动即扫描事件流（缺口/重复/乱序/截断尾行），结果挂 `mind.startupIntegrity`；
+  `status` 返回**脱敏**摘要（计数 + 布尔，不回传尾行原文片段）。
+- **验收**：`test/accept/integrity-startup.mjs` **IS-1~IS-3**（3/3）。
+- **状态**：**已实现**（只报告，不自动修——与 §10.7「可检出、可恢复」一致）。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
