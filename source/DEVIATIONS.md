@@ -1243,6 +1243,14 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   想释放：面板 → 人物卡 → 小樱 → 解绑。
 - **验收**：`client-dataflow` 30 项全过（dock 无自动化用例，模式判定靠 live 检查）。
 
+## D-102 · 卡详情缺"关系"页；绑定需手动清空（2026-11-18，已实现/已执行）
+
+- **关系页签**：卡详情新增「关系」——列出关系边（对方、类型、强度），可就地改类型/强度/保存/删除，也可从【人物】里选人新增。
+- **口径**：关系页只编辑**关系边**；事实、印象、共同经历、相关记忆属于【人物】档案，仍在左侧「人物」页。
+- **接口**：复用 `cards op=relations|setRelations`（setRelations 传完整列表）。
+- **验收**：`client-dataflow` **CD-32**。
+- **清空绑定**：已对 `~/.dsh-mind` 执行：小樱等 5 张卡全部 release，preset 块已同步；当前 `cards.json` 无 sessionId。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

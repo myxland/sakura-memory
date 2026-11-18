@@ -902,6 +902,27 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   return '参数可改'
 })
 
+﻿await check('CD-32', '卡详情·关系页：可查看/编辑关系边', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const relTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '关系')
+  assert(relTab, `详情应有「关系」页签：${textOf(tree).join(' ').slice(0, 200)}`)
+  relTab.props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('关系边'), `关系页应说明关系边：${text.slice(0, 220)}`)
+  assert(text.includes('人物'), '应说明事实/印象在人物档案里')
+  assert(text.includes('加一条关系'), '应有新增关系区')
+  return '关系页可看可编'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

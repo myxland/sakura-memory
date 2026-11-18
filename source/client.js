@@ -312,6 +312,12 @@ window.__ModuleLoader__.load({
         const [memLoading, setMemLoading] = React.useState(false)
         const [cardLearn, setCardLearn] = React.useState(null)
         const [cardPresence, setCardPresence] = React.useState(null)
+        const [relList, setRelList] = React.useState([])
+        const [personsList, setPersonsList] = React.useState(null)
+        const [relPick, setRelPick] = React.useState('')
+        const [relKind, setRelKind] = React.useState('friend')
+        const [relStrength, setRelStrength] = React.useState('0.5')
+        const [relNotice, setRelNotice] = React.useState('')
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -783,6 +789,22 @@ window.__ModuleLoader__.load({
           setCardPresence(r.presence)
         } catch (e) { setError(String(e.message ?? e)) }
       }, [])
+      const loadCardPersons = React.useCallback(async () => {
+        try {
+          const r = await call('api/dsh-mind/persons', { op: 'list' })
+          if (r.ok) setPersonsList(r.persons ?? [])
+        } catch (e) { setError(String(e.message ?? e)) }
+      }, [])
+      const saveCardRelations = React.useCallback(async (id, list) => {
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'setRelations', id, relations: list })
+          if (!r.ok) throw new Error(r.error ?? '保存失败')
+          setRelNotice('关系已保存')
+          setRelList(r.relations ?? list)
+        } catch (e) {
+          setRelNotice(`失败：${e.message ?? e}`)
+        }
+      }, [])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -1049,7 +1071,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(); if (key === 'presence' && !cardPresence) loadCardPresence() } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
 
           const infoTab = h(
             'div',
@@ -1097,6 +1119,40 @@ window.__ModuleLoader__.load({
               : null,
           )
 
+          const relPanel = h('div', null,
+            h('div', { style: { ...S.hint, marginBottom: 6 } }, '关系边：她和某个人/某张卡的关系类型与强度。事实、印象、共同经历、相关记忆属于左侧【人物】档案，不在这里编辑。'),
+            relNotice ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 6 } }, relNotice) : null,
+            relList.length
+              ? relList.map((r, idx) => h('div', { key: (r.subject_ref || r.label || idx) + '_' + idx, style: { ...S.card, padding: '6px 10px' } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, (r.label || r.subject_ref || '（未命名）') + (r.subject_kind === 'card' ? '（卡）' : '')),
+                  h('div', { style: S.row },
+                    h('select', { style: { ...S.input, width: 90 }, value: r.kind ?? 'friend', onChange: (ev) => setRelList((xs) => xs.map((x, j) => j === idx ? { ...x, kind: ev.target.value } : x)) },
+                      ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k))),
+                    h('input', { style: { ...S.input, width: 72 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength ?? 0.5, onChange: (ev) => setRelList((xs) => xs.map((x, j) => j === idx ? { ...x, strength: Number(ev.target.value) } : x)) }),
+                    h('button', { style: S.ghost, onClick: () => saveCardRelations(c.id, relList) }, '保存'),
+                    h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, '删除'),
+                  )))
+              : h('div', { style: S.hint }, '还没有关系。'),
+            h('div', { style: { ...S.card, marginTop: 8 } },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加一条关系'),
+              h('div', { style: S.row },
+                h('select', { style: { ...S.input, flex: 1 }, value: relPick, onChange: (ev) => setRelPick(ev.target.value) },
+                  h('option', { value: '' }, '选一个人或卡…'),
+                  (personsList ?? []).filter((p) => !relList.some((r) => r.subject_ref === p.id)).map((p) => h('option', { key: p.id, value: p.id }, p.name))),
+                h('select', { style: { ...S.input, width: 90 }, value: relKind, onChange: (ev) => setRelKind(ev.target.value) },
+                  ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k))),
+                h('input', { style: { ...S.input, width: 72 }, type: 'number', min: 0, max: 1, step: 0.05, value: relStrength, onChange: (ev) => setRelStrength(ev.target.value) }),
+              ),
+              h('button', { style: { ...S.ghost, marginTop: 6 }, disabled: !relPick, onClick: () => {
+                const p = (personsList ?? []).find((x) => x.id === relPick)
+                if (!p) return
+                const next = [...relList, { subject_kind: 'person', subject_ref: p.id, label: p.name, kind: relKind, strength: Number(relStrength) || 0 }]
+                setRelList(next)
+                setRelPick('')
+                saveCardRelations(c.id, next)
+              } }, '加入'),
+            ),
+          )
           const learnPanel = h(
             'div',
             null,
@@ -1163,8 +1219,8 @@ window.__ModuleLoader__.load({
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场')),
-            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : infoTab,
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场')),
+            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : infoTab,
           )
         }
 
