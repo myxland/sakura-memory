@@ -44,3 +44,4 @@ coverage/
 .v5-build/
 .v51-build/
 .v4-build/
+source/_client_*.txt
