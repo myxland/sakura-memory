@@ -299,6 +299,10 @@ window.__ModuleLoader__.load({
         const [growData, setGrowData] = React.useState(null)
         const [learnData, setLearnData] = React.useState(null)
         const [peopleData, setPeopleData] = React.useState(null)
+        const [hostPerson, setHostPerson] = React.useState(null)
+        const [hostMemories, setHostMemories] = React.useState(null)
+        const [relArchive, setRelArchive] = React.useState({})
+        const [relArchiveMem, setRelArchiveMem] = React.useState({})
         const [personDetail, setPersonDetail] = React.useState(null)
         const [personMemories, setPersonMemories] = React.useState(null)
         const [tokenEdit, setTokenEdit] = React.useState(null)
@@ -1130,6 +1134,20 @@ window.__ModuleLoader__.load({
                       ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k))),
                     h('input', { style: { ...S.input, width: 72 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength ?? 0.5, onChange: (ev) => setRelList((xs) => xs.map((x, j) => j === idx ? { ...x, strength: Number(ev.target.value) } : x)) }),
                     h('button', { style: S.ghost, onClick: () => saveCardRelations(c.id, relList) }, '保存'),
+                    h('button', { style: S.ghost, onClick: async () => {
+                      try {
+                        const ref = r.subject_ref
+                        if (relArchive[ref]) { setRelArchive((x) => { const y = { ...x }; delete y[ref]; return y }); return }
+                        const g = await call('api/dsh-mind/persons', { op: 'get', id: ref })
+                        if (!g.ok) throw new Error(g.error ?? '载入失败')
+                        setRelArchive((x) => ({ ...x, [ref]: g.person }))
+                        const m = await call('api/dsh-mind/persons', { op: 'memories', person: ref })
+                        if (m.ok) setRelArchiveMem((x) => ({ ...x, [ref]: m.memories ?? [] }))
+                      } catch (e) { setRelNotice(`档案载入失败：${e.message ?? e}`) }
+                    } }, relArchive[r.subject_ref] ? '收起档案' : '档案'),
+                    relArchive[r.subject_ref]
+                      ? h('div', { style: { marginTop: 6 } }, ...personArchiveBlocks(relArchive[r.subject_ref], relArchiveMem[r.subject_ref] ?? null))
+                      : null,
                     h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, '删除'),
                   )))
               : h('div', { style: S.hint }, '还没有关系。'),
@@ -2021,6 +2039,30 @@ window.__ModuleLoader__.load({
         )
       }
 
+        const loadHostArchive = React.useCallback(async () => {
+          try {
+            const r = await call('api/dsh-mind/persons', { op: 'get', id: 'person_owner' })
+            if (!r.ok) throw new Error(r.error ?? '载入失败')
+            setHostPerson(r.person)
+            const m = await call('api/dsh-mind/persons', { op: 'memories', person: 'person_owner' })
+            if (m.ok) setHostMemories(m.memories ?? [])
+          } catch (e) { setError(String(e.message ?? e)) }
+        }, [])
+        const personArchiveBlocks = (p, memories) => [
+          h('div', { key: 'facts', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `事实（${(p.facts ?? []).length}）`),
+            (p.facts ?? []).length ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', { style: { color: C.dim } }, String(f.value ?? '')))) : h('div', { style: S.hint }, '还没有事实。')),
+          h('div', { key: 'imp', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '印象'),
+            Object.keys(p.impressions ?? {}).length ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, DIM_LABEL[d] ?? d), h('span', null, Number(v).toFixed(2)))) : h('div', { style: S.hint }, '还没有印象。')),
+          h('div', { key: 'ep', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `共同经历（${(p.episodes ?? []).length}）`),
+            (p.episodes ?? []).length ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (e.summary ?? e.text ?? ''))) : h('div', { style: S.hint }, '还没有经历。')),
+          h('div', { key: 'mem', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `相关记忆（${(memories ?? []).length}）`),
+            memories === null ? h('div', { style: S.hint }, '载入中…') : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? '(无摘要)'))) : h('div', { style: S.hint }, '还没有相关记忆。')),
+        ]
+        const hostView = () => h('div', null,
+          h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, '宿主档案（你）'),
+          h('div', { style: { ...S.hint, marginBottom: 6 } }, '这是你自己那条档案（role=owner）。卡的关系页里看到的是对方的档案。'),
+          hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories)) : h('div', { style: S.hint }, '载入中…'),
+        )
         const peopleView = () => {
           if (!peopleData) return h('div', { style: S.hint }, '载入中…')
           if (personDetail) {
@@ -2269,7 +2311,7 @@ window.__ModuleLoader__.load({
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
               h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
               h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
-              h('button', { style: S.tab(tab === 'people'), onClick: () => setTab('people') }, '人物'),
+              h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
             h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
@@ -2281,7 +2323,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'people' ? peopleView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

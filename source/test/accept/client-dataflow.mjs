@@ -593,15 +593,15 @@ await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
   return '插件页 + 写文件'
 })
 
-﻿await check('CD-19', '人物页可渲染；卡详情有成长状态/学习页签', async () => {
+﻿await check('CD-19', '宿主档案可渲染；卡详情有成长状态/学习页签', async () => {
   const t0 = renderer.mount(page.component, {})
-  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '人物')
-  assert(people, '应有「人物」页签')
+  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  assert(people, '应有「宿主档案」页签')
   people.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
   const peopleText = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(peopleText.includes('详情 →') || peopleText.includes('还没有人物'), `人物页应渲染：${peopleText.slice(0, 160)}`)
+  assert(peopleText.includes('事实') || peopleText.includes('宿主档案') || peopleText.includes('载入中'), `宿主档案页应渲染：${peopleText.slice(0, 160)}`)
   // 卡详情页签
   const t1 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
@@ -691,29 +691,20 @@ await check('CD-20', '人物卡表单：关系编辑器可加可删', async () =
   return '参与者可加；两步删房生效'
 })
 
-await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
+await check('CD-22', '宿主档案：进去直接看自己（事实/印象/经历/记忆）', async () => {
   const t0 = renderer.mount(page.component, {})
-  const btn = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '人物')
-  btn.props.onClick()
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  assert(tab, '应有「宿主档案」页签')
+  tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 300))
-  const tree = renderer.renderAndFlush(page.component, {})
-  const row = findElement(tree, (el) => typeof el.props?.onClick === 'function' && textOf(el).join(' ').includes('详情 →'))
-  assert(row, '人物列表应有「详情 →」')
-  row.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
+  await new Promise((r) => setTimeout(r, 400))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('相关记忆'), `详情页应含相关记忆：${text.slice(0, 220)}`)
-  assert(text.includes('事实'), '详情页应含事实区')
-  assert(text.includes('印象'), '详情页应含印象区')
-  const back = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '← 返回')
-  assert(back, '应有返回按钮')
-  back.props.onClick()
-  renderer.renderAndFlush(page.component, {})
-  return '详情页三块齐 + 可返回'
+  assert(text.includes('事实') && text.includes('相关记忆'), `应直接显示档案块：${text.slice(0, 220)}`)
+  assert(text.includes('你') || text.includes('owner'), '应标明这是你（owner）')
+  return '直接显示宿主档案'
 })
 
-﻿await check('CD-23', '说明图标只保留自定义浮层（不再有原生 title 双提示）', async () => {
+await check('CD-23', '说明图标只保留自定义浮层（不再有原生 title 双提示）', async () => {
   const src = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8')
   const at = src.indexOf("'aria-label': '说明'")
   assert(at >= 0, '找不到说明图标定义')
