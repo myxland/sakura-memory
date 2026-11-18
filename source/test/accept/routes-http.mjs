@@ -359,6 +359,19 @@ await check('RH-18', '真实 HTTP：status 带事件流容量与完整性摘要'
   return `capacity=${r.json.capacity.level}；integrity=${r.json.integrity ? r.json.integrity.ok : 'null'}`
 })
 
+await check('RH-19', '真实 HTTP：persons 可列、可建档、可加事实', async () => {
+  const list = await post('/api/dsh-mind/persons', { op: 'list' })
+  assert(list.json.ok, 'list 应成功')
+  assert((list.json.persons ?? []).length >= 1, '至少应有 owner')
+  const made = await post('/api/dsh-mind/persons', { op: 'fact', person: '阿岚', factKey: 'person.alan.city', value: '杭州', quote: '我叫阿岚，在杭州' })
+  assert(made.json.ok, '建档应成功：' + JSON.stringify(made.json).slice(0, 120))
+  const got = await post('/api/dsh-mind/persons', { op: 'get', name: '阿岚' })
+  assert(got.json.ok, 'get 应成功')
+  eq((got.json.person.facts ?? []).length, 1, '应有 1 条事实')
+  eq(got.json.person.facts[0].value, '杭州', '事实值')
+  return `persons ${list.json.persons.length}；阿岚 1 条事实`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

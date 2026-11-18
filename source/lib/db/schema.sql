@@ -227,7 +227,34 @@ CREATE TABLE IF NOT EXISTS persons (
   id           TEXT PRIMARY KEY,
   name         TEXT,
   profile_json TEXT NOT NULL,
-  updated_at   TEXT NOT NULL
+  updated_at   TEXT NOT NULL,
+  role         TEXT,                 -- owner|friend|family|partner|stranger
+  aliases_json TEXT,
+  first_seen   TEXT,
+  last_seen    TEXT,
+  status       TEXT                  -- active|archived
+);
+
+CREATE TABLE IF NOT EXISTS person_facts (
+  id            TEXT PRIMARY KEY,
+  person_id     TEXT NOT NULL,
+  fact_key      TEXT NOT NULL,
+  value         TEXT,
+  confidence    REAL,
+  evidence_refs TEXT NOT NULL DEFAULT '[]',
+  quote         TEXT,
+  first_seen    TEXT NOT NULL,
+  last_seen     TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'current'   -- current|superseded
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_person_fact_current ON person_facts(person_id, fact_key) WHERE status='current';
+CREATE INDEX IF NOT EXISTS idx_person_facts_person ON person_facts(person_id);
+
+CREATE TABLE IF NOT EXISTS person_memories (
+  person_id TEXT NOT NULL,
+  memory_id TEXT NOT NULL,
+  relation  TEXT,
+  PRIMARY KEY(person_id, memory_id)
 );
 
 CREATE TABLE IF NOT EXISTS self_claims (

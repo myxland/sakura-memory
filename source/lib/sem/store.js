@@ -31,6 +31,7 @@ import { statSafe } from '../util/atomic.js'
 import { layout } from '../sys/paths.js'
 import { MindError } from '../errors.js'
 import { checkWrite, auditRejection, requestFingerprint } from '../safety/write-gate.js'
+import { resolvePerson, linkMemory } from '../self/persons.js'
 import { ulid } from '../util/ids.js'
 import { humanAge } from '../util/time.js'
 import { BUDGET, SCORING, HALF_LIFE_DAYS, FADE } from '../constants.js'
@@ -131,6 +132,14 @@ export function createSemanticStore(args) {
    */
   function encode(input = {}) {
     const text = input.text
+    // P0-5：可选把这条记忆挂到某个人身上（按 id / 名字 / 别名解析）
+    let personId = null
+    if (input.person) {
+      const pr = resolvePerson(db, input.person, { create: true, nowMs: input.nowMs })
+      if (pr.ok) personId = pr.id
+    } else if (input.personId) {
+      personId = String(input.personId)
+    }
     if (typeof text !== 'string' || !text.trim()) {
       return { ok: false, reason: 'EXTRACTION_INVALID', error: '缺少正文' }
     }
@@ -232,6 +241,7 @@ export function createSemanticStore(args) {
           existing.id,
         )
       })
+      if (personId) linkMemory(db, personId, existing.id)
       rememberIdem(existing.id)
       return { ok: true, accepted: true, id: existing.id, merged: true }
     }
@@ -312,6 +322,7 @@ export function createSemanticStore(args) {
     } catch (error) {
       return { ok: false, reason: 'DATABASE_BUSY', error: `写入失败：${error.message}` }
     }
+    if (personId) linkMemory(db, personId, id)
     rememberIdem(id)
     return { ok: true, accepted: true, id, superseded: supersededId, commitSeq }
   }
@@ -349,7 +360,16 @@ export function createSemanticStore(args) {
     } else {
       sql += " AND m.lifecycle IN ('active','dormant','archived')"
     }
+    let personFilter = input.personId ? String(input.personId) : null
+    if (!personFilter && input.person) {
+      const pr = resolvePerson(db, input.person, { create: false })
+      if (pr.ok) personFilter = pr.id
+    }
+    if (personFilter) {
+      sql += ' AND EXISTS (SELECT 1 FROM person_memories pm WHERE pm.person_id = ? AND pm.memory_id = m.id)'
+    }
     sql += ' ORDER BY f.raw ASC LIMIT ?'
+    if (personFilter) params.push(personFilter)
     params.push(plan.poolSize)
 
     let pool

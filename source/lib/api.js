@@ -30,6 +30,7 @@ import { makePromise, settlePromise, openPromises, listPromises, promiseSummary,
 import { runImport } from './port/import.js'
 import { createPresenceRunner } from './presence/runner.js'
 import { scanOrphans, repairOrphans } from './self/recovery.js'
+import { ensureOwner } from './self/persons.js'
 import { ledgerHeads } from './self/ledger.js'
 import { recordTrace } from './sys/traces.js'
 import { canonicalHash } from './util/hash.js'
@@ -115,6 +116,15 @@ export function createMind(opts = {}) {
       /* 扫描失败不影响启动 */
     }
   }
+  // P0-5：owner 建档（幂等；只读模式不写）
+  if (!opts.readOnly) {
+    try {
+      ensureOwner(db, { nowMs: Number(opts.nowMs) || Date.now() })
+    } catch {
+      /* 建档失败不阻断启动 */
+    }
+  }
+
   // 首次运行生成密钥（§5.10：KEK 在数据目录之外；只读模式不创建）
   const initKeys = opts.initKeys !== false && !opts.readOnly
   const kekStatus = keysStatus({ ksDir: keystore })

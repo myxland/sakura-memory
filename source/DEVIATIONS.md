@@ -800,6 +800,18 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **验收**：`test/accept/capacity.mjs` **CP-1~CP-5**（5/5）、`routes-http` **RH-18**。
 - **状态**：**已实现**（事件数计数用 `events_index` 近似；观测台暂只给档位与字节）。
 
+## D-064 · persons 表零读写，没有"人"这一层（2026-11-18，P0 骨架已实现）
+
+- **缺口**：`persons` 表在 schema 里但零读写；记忆没有"关于谁"的关联；没有按人召回。
+- **实现**：
+  1. persons 扩列（role/aliases/first_seen/last_seen/status）+ `person_facts`（同键 current 唯一索引）+ `person_memories`；
+  2. `lib/self/persons.js`：`ensureOwner`（启动建 owner）、`resolvePerson`（按 id/名字/别名，缺则建档）、
+     `addFact`（同键不同值 supersede、同值幂等）、`listPersons`、`getPerson`、`linkMemory`；
+  3. `store.encode` 接受 `person` / `personId` 并建立关联；`store.recall` 支持 `personId`/`person` 过滤；
+  4. 工具 `mind_remember` / `mind_recall` 加 `person` 参数；新增路由 `/api/dsh-mind/persons`（list/get/fact）。
+- **验收**：`test/accept/persons.mjs` **PS-1~PS-6**（6/6）、`routes-http` **RH-19**；schema 8。
+- **状态**：**已实现（骨架）**；印象/经历/删除/档案页属 P1。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

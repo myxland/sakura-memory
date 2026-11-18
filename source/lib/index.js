@@ -39,6 +39,7 @@ import { getParams, describeParams } from './params.js'
 import { promiseSummary } from './self/promises.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
+import { listPersons, getPerson, addFact, resolvePerson } from './self/persons.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -161,9 +162,10 @@ export function toolSpecs(args) {
       parameters: {
         query: { type: 'string', required: true, description: '检索线索（自然语言）' },
         k: { type: 'integer', description: '想要几条，默认 5' },
+        person: { type: 'string', description: '只召回与这个人有关的记忆（名字）' },
       },
       output: out,
-      execute: envelope((input) => mind.memory.recall({ query: input.query, k: input.k ?? 5 })),
+      execute: envelope((input) => mind.memory.recall({ query: input.query, k: input.k ?? 5, person: input.person })),
       presentCall: (input) => ({ card: 'generic', title: `回忆：${input.query}`, kind: 'other', rawInput: input }),
     },
     {
@@ -181,6 +183,7 @@ export function toolSpecs(args) {
         },
         fact_key: { type: 'string', description: '事实键，形如「对象.方面」' },
         value: { type: 'string', description: '事实值（配合 fact_key）' },
+        person: { type: 'string', description: '这条记忆与谁有关（名字；不存在则建档）' },
       },
       output: out,
       execute: envelope((input) =>
@@ -191,6 +194,7 @@ export function toolSpecs(args) {
           sensitivity: input.sensitivity ?? 'personal',
           factKey: input.fact_key,
           value: input.value,
+          person: input.person,
         }),
       ),
       presentCall: (input) => ({ card: 'generic', title: '记住一件事', kind: 'other', rawInput: { text: input.text } }),
@@ -997,6 +1001,29 @@ export async function apply(ctx, config = {}) {
                 })
               } catch (error) {
                 return json({ ok: false, error: { reason_code: 'recall_failed', message: error.message } })
+              }
+            },
+          },
+          {
+            path: '/api/dsh-mind/persons',
+            fetch: async (req) => {
+              const body = await req.json().catch(() => ({}))
+              try {
+                const op = String(body?.op ?? 'list')
+                if (op === 'list') return json({ ok: true, persons: listPersons(mind.db) })
+                if (op === 'get') {
+                  const person = getPerson(mind.db, String(body?.id ?? body?.name ?? ''))
+                  return json(person ? { ok: true, person } : { ok: false, error: 'person_not_found' })
+                }
+                if (op === 'fact') {
+                  const r = resolvePerson(mind.db, String(body?.person ?? ''), { create: true })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const f = addFact(mind.db, { personId: r.id, factKey: body?.factKey, value: body?.value, quote: body?.quote ?? null })
+                  return json(f.ok ? { ok: true, id: f.id, personId: r.id, superseded: f.superseded ?? null } : { ok: false, error: f.reason })
+                }
+                return json({ ok: false, error: `unknown op: ${op}` })
+              } catch (error) {
+                return json({ ok: false, error: error.message })
               }
             },
           },

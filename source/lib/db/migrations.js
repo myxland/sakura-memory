@@ -61,6 +61,38 @@ CREATE INDEX IF NOT EXISTS idx_side_effect_state ON side_effect_ops(state);
     },
   },
   {
+    version: 8,
+    name: '人物骨架（persons 扩展 + person_facts + person_memories）',
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(persons)').all().map((c) => c.name)
+      for (const [col, type] of [['role', 'TEXT'], ['aliases_json', 'TEXT'], ['first_seen', 'TEXT'], ['last_seen', 'TEXT'], ['status', 'TEXT']]) {
+        if (!cols.includes(col)) db.exec(`ALTER TABLE persons ADD COLUMN ${col} ${type}`)
+      }
+      db.exec(`
+CREATE TABLE IF NOT EXISTS person_facts (
+  id            TEXT PRIMARY KEY,
+  person_id     TEXT NOT NULL,
+  fact_key      TEXT NOT NULL,
+  value         TEXT,
+  confidence    REAL,
+  evidence_refs TEXT NOT NULL DEFAULT '[]',
+  quote         TEXT,
+  first_seen    TEXT NOT NULL,
+  last_seen     TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'current'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_person_fact_current ON person_facts(person_id, fact_key) WHERE status='current';
+CREATE INDEX IF NOT EXISTS idx_person_facts_person ON person_facts(person_id);
+CREATE TABLE IF NOT EXISTS person_memories (
+  person_id TEXT NOT NULL,
+  memory_id TEXT NOT NULL,
+  relation  TEXT,
+  PRIMARY KEY(person_id, memory_id)
+);
+`)
+    },
+  },
+  {
     version: 7,
     name: '回合 trace（traces）',
     up(db) {
