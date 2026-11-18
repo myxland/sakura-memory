@@ -252,6 +252,10 @@ window.__ModuleLoader__.load({
         stranger: '陌生人',
         rival: '对手',
       }
+
+      const TRAIT_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量' }
+      const VOICE_LABEL = { address: '称呼', form: '自称', length: '句长', tone: '语气词', exclamation: '感叹号', emoji: 'emoji', examples: '例句', banned: '禁用' }
+      const DIM_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量', calmness: '冷静', curiosity: '好奇', discipline: '自律', empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: '习惯' }
     const EMPTY_FORM = {
       id: null,
       name: '',
@@ -299,6 +303,11 @@ window.__ModuleLoader__.load({
         const [cardDetail, setCardDetail] = React.useState(null)
         const [cardDetailData, setCardDetailData] = React.useState(null)
         const [chartDays, setChartDays] = React.useState('14')
+        const [cardTab, setCardTab] = React.useState('info')
+        const [memData, setMemData] = React.useState(null)
+        const [memPage, setMemPage] = React.useState(1)
+        const [memQuery, setMemQuery] = React.useState('')
+        const [memLoading, setMemLoading] = React.useState(false)
         const loadGrowth = React.useCallback(async () => {
           try { const r = await call('api/dsh-mind/growth', { op: 'list' }); if (!r.ok) throw new Error(r.error ?? 'unknown'); setGrowData(r) } catch (e) { setError(String(e.message ?? e)) }
         }, [])
@@ -731,6 +740,19 @@ window.__ModuleLoader__.load({
         }
       }, [chartDays])
       const openCardDetail = React.useCallback((id) => loadCardDetail(id), [loadCardDetail])
+      const loadCardMemories = React.useCallback(async (id, page, q) => {
+        setMemLoading(true)
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'memories', id, page: page ?? 1, size: 10, q: q ?? '' })
+          if (!r.ok) throw new Error(r.error ?? '载入失败')
+          setMemData(r)
+          setMemPage(r.page ?? 1)
+        } catch (e) {
+          setError(String(e.message ?? e))
+        } finally {
+          setMemLoading(false)
+        }
+      }, [])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -980,93 +1002,112 @@ window.__ModuleLoader__.load({
       }
 
       // ── 列表 ────────────────────────────────────────────
-              const cardDetailView = () => {
-                if (!cardDetailData) return h('div', { style: S.hint }, '载入中…')
-                const d = cardDetailData
-                const c = d.card
-                const stats = d.token.stats
-                const daily = [...(stats.daily ?? [])].reverse()
-                const max = Math.max(1, ...daily.map((x) => Number(x.total) || 0))
-                const W = 280
-                const H = 64
-                const PAD = 4
-                const pts = daily
-                  .map((x, i) => {
-                    const px = PAD + (i * (W - 2 * PAD)) / Math.max(1, daily.length - 1)
-                    const py = H - PAD - ((Number(x.total) || 0) / max) * (H - 2 * PAD)
-                    return `${px.toFixed(1)},${py.toFixed(1)}`
-                  })
-                  .join(' ')
-                return h(
+        const cardDetailView = () => {
+          if (!cardDetailData) return h('div', { style: S.hint }, '载入中…')
+          const d = cardDetailData
+          const c = d.card
+          const stats = d.token.stats
+          const daily = [...(stats.daily ?? [])].reverse()
+          const max = Math.max(1, ...daily.map((x) => Number(x.total) || 0))
+          const W = 280
+          const H = 64
+          const PAD = 4
+          const pts = daily
+            .map((x, i) => {
+              const px = PAD + (i * (W - 2 * PAD)) / Math.max(1, daily.length - 1)
+              const py = H - PAD - ((Number(x.total) || 0) / max) * (H - 2 * PAD)
+              return `${px.toFixed(1)},${py.toFixed(1)}`
+            })
+            .join(' ')
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery) } }, label)
+
+          const infoTab = h(
+            'div',
+            null,
+            h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间锚点'), h('div', { style: { fontSize: 12 } }, Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}：${v}`).join('；') || '—')),
+            (c.rules ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '行为规则'), (c.rules ?? []).map((r, i) => h('div', { key: i, style: { fontSize: 12, lineHeight: 1.7 } }, `${i + 1}. ${r}`))) : null,
+            (d.relations ?? []).length
+              ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系'), (d.relations ?? []).map((r, i) => h('div', { key: i, style: S.kv }, h('span', null, r.label ?? r.subject_ref), h('span', null, `${RELATION_KIND_LABEL[r.kind] ?? r.kind} ${Number(r.strength ?? 0).toFixed(2)}`))))
+              : null,
+          )
+
+          const tokenTab = h(
+            'div',
+            null,
+            h('div', { style: S.card }, kv('今日', `${stats.today.total} tokens`), kv('累计', `${stats.total.total} tokens`), kv('预算', d.token.budget > 0 ? `${d.token.budget} tokens/天` : '不限'), d.token.muted ? h('div', { style: { ...S.hint, color: C.danger } }, '今日额度已用完：她会被禁言，直到明天。') : null),
+            h(
+              'div',
+              { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '用量趋势'),
+              h('div', { style: S.row }, ['7', '14', '30'].map((n) => h('button', { key: n, style: S.tab(String(chartDays) === n), onClick: () => loadCardDetail(c.id, n) }, `${n} 天`))),
+              h('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: 'block', marginTop: 6 } }, daily.length ? h('polyline', { points: pts, fill: 'none', stroke: C.accent, strokeWidth: 2 }) : h('line', { x1: PAD, y1: H - PAD, x2: W - PAD, y2: H - PAD, stroke: C.border, strokeWidth: 1 })),
+              daily.length ? h('div', { style: { ...S.hint, marginTop: 2 } }, `${daily[0].day} 至 ${daily[daily.length - 1].day}，峰值 ${max}`) : h('div', { style: { ...S.hint, marginTop: 4 } }, '这段时间没有用量。'),
+            ),
+          )
+
+          const personaTab = h(
+            'div',
+            null,
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '六维'), Object.entries(c.traits ?? {}).map(([k, v]) => h('div', { key: k, style: S.kv }, h('span', null, TRAIT_LABEL[k] ?? k), h('span', null, Number(v).toFixed(0))))),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '说话方式'), h('div', { style: { fontSize: 12, lineHeight: 1.8 } }, Object.entries(c.voice ?? {}).map(([k, v]) => `${VOICE_LABEL[k] ?? k}：${v}`).join('；') || '—')),
+            (c.likes ?? []).length ? kv2('喜欢', (c.likes ?? []).join('、')) : null,
+            (c.dislikes ?? []).length ? kv2('讨厌', (c.dislikes ?? []).join('、')) : null,
+            (c.banned ?? []).length ? kv2('不说', (c.banned ?? []).join('、')) : null,
+          )
+
+          const growthTab = h(
+            'div',
+            null,
+            (d.db.traits ?? []).length
+              ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)))))
+              : h('div', { style: S.card }, h('div', { style: S.hint }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。')),
+            (d.db.history ?? []).length
+              ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))
+              : null,
+          )
+
+          const memoryTab = h(
+            'div',
+            null,
+            h(
+              'div',
+              { style: { ...S.row, marginBottom: 8 } },
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '搜记忆内容…', value: memQuery, onChange: (ev) => setMemQuery(ev.target.value), onKeyDown: (ev) => { if (ev.key === 'Enter') loadCardMemories(c.id, 1, memQuery) } }),
+              h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery) }, '搜索'),
+            ),
+            !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,
+            memData && (memData.items ?? []).length
+              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${m.origin ?? '—'}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + m.sensitivity : ''}`)))
+              : memData ? h('div', { style: S.hint }, '没有符合条件的记忆。') : null,
+            memData
+              ? h(
                   'div',
-                  null,
-                  h(
-                    'div',
-                    { style: { ...S.row, marginBottom: 8 } },
-                    h('button', { style: S.ghost, onClick: () => { setCardDetail(null); setCardDetailData(null) } }, '← 返回'),
-                    h('div', { style: { flex: 1 } }),
-                    h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
-                  ),
-                  h('div', { style: { ...S.title, fontSize: 13, marginBottom: 4 } }, c.name),
-                  h('div', { style: S.hint }, `${c.bound ? '已绑定会话' : '未绑定'} · 简介 ${c.chars} 字 · 记忆 ${d.db.memories} 条`),
-                  h(
-                    'div',
-                    { style: { ...S.card, marginTop: 8 } },
-                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Token 趋势'),
-                    h('div', { style: S.hint }, `今日 ${stats.today.total} · 累计 ${stats.total.total} · 预算 ${d.token.budget > 0 ? d.token.budget + '/天' : '不限'}${d.token.muted ? ' · 已禁言' : ''}`),
-                    h(
-                      'div',
-                      { style: { ...S.row, marginTop: 4 } },
-                      ['7', '14', '30'].map((n) => h('button', { key: n, style: S.tab(String(chartDays) === n), onClick: () => loadCardDetail(d.card.id, n) }, `${n} 天`)),
-                    ),
-                    h(
-                      'svg',
-                      { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: 'block', marginTop: 6 } },
-                      daily.length
-                        ? h('polyline', { points: pts, fill: 'none', stroke: C.accent, strokeWidth: 2 })
-                        : h('line', { x1: PAD, y1: H - PAD, x2: W - PAD, y2: H - PAD, stroke: C.border, strokeWidth: 1 }),
-                    ),
-                    daily.length ? null : h('div', { style: { ...S.hint, marginTop: 4 } }, '这段时间没有用量。'),
-                    daily.length
-                      ? h('div', { style: { ...S.hint, marginTop: 2 } }, `${daily[0].day} – ${daily[daily.length - 1].day} · 峰值 ${max}`)
-                      : null,
-                  ),
-                  h(
-                    'div',
-                    { style: { ...S.card } },
-                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '卡上的人格（六维）'),
-                    Object.entries(c.traits ?? {}).map(([k, v]) => h('div', { key: k, style: S.kv }, h('span', null, k), h('span', null, Number(v).toFixed(0)))),
-                    h('div', { style: { ...S.hint, marginTop: 4 } }, `时间锚点：${Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}=${v}`).join('；') || '—'}`),
-                  ),
-                  (d.db.traits ?? []).length
-                    ? h(
-                        'div',
-                        { style: { ...S.card } },
-                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '库里的成长状态'),
-                        (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, t.dim), h('span', null, Number(t.value).toFixed(0)))),
-                        (d.db.history ?? []).length
-                          ? h('div', { style: { ...S.hint, marginTop: 4 } }, '最近变化：' + (d.db.history ?? []).slice(0, 5).map((x) => `${x.dim} ${Number(x.from_value).toFixed(0)}→${Number(x.to_value).toFixed(0)}`).join('；'))
-                          : null,
-                      )
-                    : null,
-                  h(
-                    'div',
-                    { style: { ...S.card } },
-                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `最近记忆（${(d.db.recent ?? []).length}）`),
-                    (d.db.recent ?? []).length
-                      ? (d.db.recent ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, `${String(m.created_at ?? '').slice(0, 10)} ${m.gist ?? m.title ?? '(无摘要)'}`))
-                      : h('div', { style: S.hint }, '还没有记忆。'),
-                  ),
-                  (d.relations ?? []).length
-                    ? h(
-                        'div',
-                        { style: { ...S.card } },
-                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系'),
-                        (d.relations ?? []).map((r, i) => h('div', { key: i, style: S.kv }, h('span', null, r.label ?? r.subject_ref), h('span', null, `${RELATION_KIND_LABEL[r.kind] ?? r.kind} ${Number(r.strength ?? 0).toFixed(2)}`))),
-                      )
-                    : null,
+                  { style: { ...S.row, marginTop: 6 } },
+                  h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, Math.max(1, memData.page - 1), memQuery), disabled: memData.page <= 1 }, '上一页'),
+                  h('span', { style: S.hint }, `第 ${memData.page} 页 / 共 ${Math.max(1, Math.ceil(memData.total / memData.size))} 页 · ${memData.total} 条`),
+                  h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, memData.page + 1, memQuery), disabled: memData.page * memData.size >= memData.total }, '下一页'),
                 )
-              }
+              : null,
+          )
+
+          return h(
+            'div',
+            null,
+            h(
+              'div',
+              { style: { ...S.row, marginBottom: 8 } },
+              h('button', { style: S.ghost, onClick: () => { setCardDetail(null); setCardDetailData(null); setMemData(null) } }, '← 返回'),
+              h('div', { style: { flex: 1 } }),
+              h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
+            ),
+            h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('memory', '记忆')),
+            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'memory' ? memoryTab : infoTab,
+          )
+        }
+
+        const kv2 = (k, v) => h('div', { style: { ...S.card, padding: '6px 10px' } }, h('div', { style: S.kv }, h('span', null, k), h('span', { style: { color: C.dim } }, String(v))))
 
       const listView = () =>
         h(
@@ -2101,8 +2142,7 @@ window.__ModuleLoader__.load({
             { style: S.tabs },
             h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
             h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
-            h('button', { style: S.tab(tab === 'recall'), onClick: () => setTab('recall') }, '查记忆'),
-            h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+                        h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
               h('button', { style: S.tab(tab === 'persona'), onClick: () => setTab('persona') }, '人格'),
               h('button', { style: S.tab(tab === 'presence'), onClick: () => setTab('presence') }, '在场'),
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),

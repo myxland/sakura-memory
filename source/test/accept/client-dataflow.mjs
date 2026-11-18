@@ -405,30 +405,32 @@ await check('CD-10', '首启页：填名字/称呼 → 保存 → 显示已保�
   return '填名字/称呼 → 保存 → 已保存小澄'
 })
 
-await check('CD-11', '查记忆页：查询 → 命中与落选原因可见', async () => {
-  // 造一点记忆，保证有落选
-  for (let i = 0; i < 9; i += 1) {
-    applied.mind.memory.remember({ text: `樱花相关的第 ${i} 条：公园 ${i} 号位置`, gist: `樱花${i}`, salience: 0.9, sensitivity: 'normal' })
-  }
-  const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '查记忆')
-  assert(tabBtn, '找不到「查记忆」页签')
-  tabBtn.props.onClick()
+await check('CD-11', '人物卡详情·记忆：可搜索、分页可见', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
   let tree = renderer.renderAndFlush(page.component, {})
-  const input = findElement(tree, (el) => el.type === 'input' && typeof el.props?.onChange === 'function')
-  assert(input, '应有查询输入框')
+  const detailBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  assert(detailBtn, '应有详情按钮')
+  detailBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  tree = renderer.renderAndFlush(page.component, {})
+  const memTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  assert(memTab, '应有记忆页签')
+  memTab.props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('搜记忆'))
+  assert(input, `记忆页应有搜索框：${textOf(tree).join(' ').slice(0, 200)}`)
   input.props.onChange({ target: { value: '樱花' } })
   tree = renderer.renderAndFlush(page.component, {})
-  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '查询')
-  assert(btn, '应有查询按钮')
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '搜索')
+  assert(btn, '应有搜索按钮')
   btn.props.onClick()
-  await new Promise((r) => setTimeout(r, 400))
-  tree = renderer.renderAndFlush(page.component, {})
-  const text = textOf(tree).join(' ')
-  assert(text.includes('命中'), `应显示命中：${text.slice(0, 200)}`)
-  assert(text.includes('落选'), `应显示落选：${text.slice(0, 200)}`)
-  assert(text.includes('这次没排上') || text.includes('not_selected'), `应显示落选原因：${text.slice(0, 260)}`)
-  return '查询后命中/落选与原因都显示'
+  await new Promise((r) => setTimeout(r, 300))
+  const after = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(after.includes('页') && (after.includes('条') || after.includes('没有符合条件')), `应有分页或空态：${after.slice(0, 220)}`)
+  return '记忆 tab 可搜可翻页'
 })
 
 await check('CD-12', '首启页「对她说一句」→ 显示「我记住了」回执', async () => {
@@ -484,29 +486,24 @@ await check('CD-13', '人物卡页：记忆条数 / 最后活动 / 待删标记�
   return '记忆 0 条 · 待删 → 取消删除生效'
 })
 
-await check('CD-14', '查记忆可按卡过滤；导入有预览；运行状态有待采集清单', async () => {
+await check('CD-14', '导入有预览；运行状态有待采集清单', async () => {
   const tree0 = renderer.mount(page.component, {})
   const tab = (name) => findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === name)
-  // 查记忆：卡选择器
-  tab('查记忆').props.onClick()
-  let view = renderer.renderAndFlush(page.component, {})
-  let selects = textOf(view)
-  assert(selects.join(' ').includes('查哪张卡'), `应有「查哪张卡」：${selects.join(' ').slice(0, 160)}`)
   // 导入：「只看预览」按钮
   tab('导入').props.onClick()
-  view = renderer.renderAndFlush(page.component, {})
+  let view = renderer.renderAndFlush(page.component, {})
   assert(textOf(view).join(' ').includes('只看预览'), '导入页应有「只看预览」')
   const previewBtn = findElement(view, (el) => el.type === 'button' && textOf(el).join('').trim() === '只看预览')
   assert(previewBtn, '应有预览按钮')
   // 运行状态：待采集清单
   tab('运行状态').props.onClick()
-  renderer.renderAndFlush(page.component, {}) // 这一次跑 effect（发起 status 请求）
+  renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
-  view = renderer.renderAndFlush(page.component, {}) // 这一次拿到已返回的 status
+  view = renderer.renderAndFlush(page.component, {})
   const text = textOf(view).join(' ')
   assert(text.includes('待采集指标'), `运行状态应有待采集清单：${text.slice(0, 200)}`)
   assert(text.includes('evidence-recall@5'), '清单应列出具体指标')
-  return '三处界面都能看到'
+  return '导入预览 + 待采集清单'
 })
 
 await check('CD-15', '文案统一：没有遗留旧说法', async () => {
@@ -789,10 +786,13 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 350))
   tree = renderer.renderAndFlush(page.component, {})
+  const tokenTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'Token')
+  assert(tokenTab, `应有 Token 页签：${textOf(tree).join(' ').slice(0, 200)}`)
+  tokenTab.props.onClick()
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
   let text = textOf(tree).join(' ')
-  assert(text.includes('Token 趋势'), `详情页应有 Token 趋势：${text.slice(0, 220)}`)
-  assert(text.includes('最近记忆'), '详情页应有最近记忆')
-  assert(text.includes('时间锚点'), '详情页应有时间锚点')
+  assert(text.includes('用量趋势'), `Token 页应有用量趋势：${text.slice(0, 220)}`)
   const svg = findElement(tree, (el) => el.type === 'svg')
   assert(svg, '应有折线图 svg')
   const range = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '7 天')
@@ -800,7 +800,7 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   range.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('Token 趋势'), '切换范围后仍应显示趋势')
+  assert(text.includes('用量趋势'), '切换范围后仍应显示趋势')
   return '趋势图 + 范围切换'
 })
 
@@ -853,6 +853,34 @@ await check('CD-22', '人物详情页：档案 + 相关记忆', async () => {
   const values = options.map((o) => String(o.props.value ?? ''))
   assert(values.includes('family'), '提交值仍应是英文 family')
   return '显示中文 / 存英文'
+})
+
+﻿await check('CD-29', '详情页签：详情/Token/人格/成长状态/记忆，且人格用中文', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const labels = ['详情', 'Token', '人格', '成长状态', '记忆']
+  for (const label of labels) {
+    const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
+    assert(btn, `应有「${label}」页签`)
+  }
+  const personaButtons = []
+  const walkBtn = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walkBtn(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '人格') personaButtons.push(el); for (const c of el.children ?? []) walkBtn(c) }
+  walkBtn(tree)
+  assert(personaButtons.length >= 1, '应有「人格」页签')
+  const persona = personaButtons[personaButtons.length - 1]
+  persona.props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('温度'), `人格页应显示中文维度：${text.slice(0, 200)}`)
+  assert(!text.includes('warmth'), '不应出现英文 warmth')
+  return '五个页签 + 中文标签'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

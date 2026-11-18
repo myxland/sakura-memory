@@ -967,6 +967,23 @@ export async function apply(ctx, config = {}) {
                 const r = lib.setBudget(String(body?.id ?? ''), body?.budget ?? 0)
                 return json(r.ok ? { ok: true, budget: r.budget } : { ok: false, error: r.reason })
               }
+              if (op === 'memories') {
+                const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                if (!card) return json({ ok: false, error: 'card_not_found' })
+                const q = String(body?.q ?? '').trim()
+                const page = Math.max(1, Number(body?.page) || 1)
+                const size = Math.max(1, Math.min(50, Number(body?.size) || 10))
+                const out = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+                  const like = q ? '%' + q + '%' : null
+                  const where = "lifecycle != 'deleted'" + (like ? ' AND (gist LIKE ? OR title LIKE ? OR quote LIKE ?)' : '')
+                  const args = like ? [like, like, like] : []
+                  const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
+                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
+                  return { total, page, size, items }
+                })
+                if (!out) return json({ ok: true, total: 0, page, size, items: [] })
+                return json({ ok: true, ...out })
+              }
               if (op === 'detail') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -1003,6 +1020,10 @@ export async function apply(ctx, config = {}) {
                     traits: parsed.traits ?? {},
                     timeAnchor: parsed.timeAnchor ?? {},
                     rules: parsed.rules ?? [],
+                    voice: parsed.voice ?? {},
+                    banned: parsed.banned ?? [],
+                    likes: parsed.likes ?? [],
+                    dislikes: parsed.dislikes ?? [],
                   },
                   db: dbInfo,
                   token: { stats: token, budget, muted: budget > 0 && token.today.total >= budget },
@@ -1890,7 +1911,6 @@ export async function apply(ctx, config = {}) {
           // - 预设实例（config.cards.cardId 有值）→ 认这张卡；
           // - host 级实例没有 cardId，默认**不领**（否则模式会被自动占用，选不出人）；
           // - 需要旧的自动分配时显式开 cards.autoClaim。
-          if (!presetCardId && config.cards?.autoClaim !== true) return
           if (roomMode) {
             // 房间模式：这个会话本身就是一个房间；不领卡
             const agentCtx0 = agent?.ctx ?? ctx
@@ -1932,6 +1952,7 @@ export async function apply(ctx, config = {}) {
             mounted.cards.bound += 1
             return
           }
+          if (!presetCardId && config.cards?.autoClaim !== true) return
           const card = lib.claim(sessionId, { cardId: presetCardId })
           if (!card) {
             mounted.cards.skipped += 1

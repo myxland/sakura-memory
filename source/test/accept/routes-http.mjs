@@ -707,6 +707,24 @@ await check('RH-37', '真实 HTTP：未绑定的卡拉不进房间', async () =>
   return '拒绝全未绑定；加未绑定 → 0'
 })
 
+await check('RH-38', '真实 HTTP：人物卡记忆分页与搜索', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '记忆卡', one_line: '记东西' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const cardData = path.join(root, 'd', 'cards', id, 'data')
+  fs.mkdirSync(cardData, { recursive: true })
+  const cm = createMind({ dataDir: cardData, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  for (let i = 0; i < 5; i += 1) cm.memory.remember({ text: '樱花第 ' + i + ' 条', gist: '樱花' + i, salience: 0.9, sensitivity: 'normal' })
+  cm.close?.()
+  const page1 = await post('/api/dsh-mind/cards', { op: 'memories', id, page: 1, size: 2, q: '樱花' })
+  assert(page1.json.ok, 'memories 应成功：' + JSON.stringify(page1.json).slice(0, 140))
+  eq(page1.json.total, 5, '总数 5')
+  eq(page1.json.items.length, 2, '第一页 2 条')
+  const page3 = await post('/api/dsh-mind/cards', { op: 'memories', id, page: 3, size: 2, q: '樱花' })
+  eq(page3.json.items.length, 1, '第三页 1 条')
+  return `total=${page1.json.total} 分页正常`
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

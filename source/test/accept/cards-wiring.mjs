@@ -545,6 +545,29 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return '预设含房间模式'
 })
 
+﻿await check('W26', '房间模式：新会话自动建房并绑定 sessionId', async () => {
+  const fake = makeCtx()
+  const dir = path.join(env.root, 'd26')
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: dir,
+    keystore: path.join(env.root, 'k26'),
+    cards: { profilePatch: path.join(env.root, 'patch-26.yml') },
+    roomMode: true,
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  assert(typeof onCreated === 'function', '应监听 agent/created')
+  onCreated({ agent: { id: 'sess-room-26' } })
+  const roomsFile = path.join(dir, 'rooms.json')
+  assert(fs.existsSync(roomsFile), '应生成 rooms.json')
+  const rooms = Object.values(JSON.parse(fs.readFileSync(roomsFile, 'utf8')).rooms)
+  eq(rooms.length, 1, '应建一个房间')
+  eq(rooms[0].sessionId, 'sess-room-26', '房间应绑定会话')
+  eq(rooms[0].participants.length, 0, '初始无参与者')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return rooms[0].name
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
