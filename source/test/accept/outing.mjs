@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { parseForum, parseThread, fetchForum, fetchThread, parseThreadReplies, fetchThreadReplies, classifyReplyTone } from '../../lib/world/tieba.js'
+import { parseGroupTopics, fetchGroup } from '../../lib/world/douban.js'
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from '../../lib/world/outing.js'
 
 const rows = []
@@ -122,6 +123,18 @@ await check('REPLY-2', '回复抓取：注入 fetch，带 Cookie', async () => {
   eq(seen.headers.cookie, 'BDUSS=x', 'Cookie')
   eq(classifyReplyTone('普通的一句话'), 'neutral', '中性')
   return '抓取'
+})
+
+await check('PLAT-1', '豆瓣小组只读解析', async () => {
+  const html = '<a href="https://www.douban.com/group/topic/123/">第一个话题</a><a href="https://www.douban.com/group/topic/123/">重复</a><a href="https://www.douban.com/group/topic/456/">第二个</a>'
+  const list = parseGroupTopics(html)
+  eq(list.length, 2, '两条')
+  eq(list[0].tid, '123', 'tid')
+  let seen = null
+  const r = await fetchGroup('g1', { fetchImpl: async (u) => { seen = u; return { ok: true, text: async () => html } } })
+  assert(r.ok && r.items.length === 2, '抓取')
+  assert(seen.includes('/group/g1/discussion'), 'URL')
+  return '豆瓣'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

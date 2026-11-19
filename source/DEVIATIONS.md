@@ -2227,3 +2227,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - desktop/package.json：electron-builder NSIS 配置与 dist 脚本；未实际打包（需环境）。
 - desktop/IP-NOTICE.md：非官方同人 AU、角色版权归 CLAMP、不销售、权利方异议即停。
 - 验收 DIST-2/3；全量 659 pass / 0 fail / 2 skip。
+
+## D-237 · v16 阶段 10.1：豆瓣只读适配（2026-11-19）
+
+- douban：groupUrl/parseGroupTopics/fetchGroup；只读公开列表，不登录不绕验证。
+- 验收 PLAT-1；全量 660 pass / 0 fail / 2 skip。
