@@ -1187,6 +1187,22 @@ await check('RH-71', '卡记忆温度/健康/隔离接口可用', async () => {
   return '温度/健康/隔离'
 })
 
+await check('RH-72', '登录 Cookie 只存内存，不落盘', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: 'Cookie卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const dataDir = path.join(root, 'd', 'cards', id, 'data')
+  const cm = createMind({ dataDir, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  const setr = await post('/api/dsh-mind/cards', { op: 'setOutingSettings', id, cookie: 'BDUSS=TOPSECRET' })
+  assert(setr.json.ok, '保存：' + JSON.stringify(setr.json))
+  const row = cm.db.prepare("SELECT v FROM meta WHERE k = 'outing.settings.v1'").get()
+  assert(row && !String(row.v).includes('TOPSECRET'), '落盘不得含 cookie：' + (row ? row.v : 'no row'))
+  const st = await post('/api/dsh-mind/cards', { op: 'outingSettings', id })
+  assert(st.json.ok && st.json.hasCookie === true && st.json.cookie === '', '只回 hasCookie：' + JSON.stringify(st.json))
+  cm.close?.()
+  return '内存态'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

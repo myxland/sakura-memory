@@ -2082,3 +2082,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 测试环境（假 React 无 Component）自动跳过包装，避免测试失真。
 - 全量 618 pass / 0 fail / 2 skip。
 - 待办：错误边界真机验证（测试环境无法模拟类组件崩溃）。
+
+## D-214 · v16 阶段 0.3：登录 Cookie 不落盘（2026-11-19）
+
+- 贴吧 Cookie 只存进程内存（outingCookies），卡库 meta 不再写明文。
+- 读取接口只回 hasCookie，不回 cookie；刷帖/读帖用内存值。
+- 重启后需重贴 Cookie，或用 Edge 独立 profile 保持登录。
+- 验收 RH-72；全量 619 pass / 0 fail / 2 skip。

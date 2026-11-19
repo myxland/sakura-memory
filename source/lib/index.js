@@ -946,6 +946,7 @@ export async function apply(ctx, config = {}) {
       const seeded = lib.stats().total === 0 ? lib.seedFrom({ dir: seedDir }) : { added: 0, skipped: 0, ids: [] }
 
       const cardMinds = new Map() // cardId → mind
+        const outingCookies = new Map() // cardId → cookie（只存内存，不落盘）
       const bound = new Map() // sessionId → { card, disposers }
 
       /**
@@ -1141,11 +1142,15 @@ if (op === 'probe') {
   return json({ ok: true, ...(r ?? { total: 0, hit: 0, score: 0, results: [] }) })
 }
 if (op === 'outingSettings') {
-  const st = withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => readOutingSettings(db))
-  return json({ ok: true, ...(st ?? { enabled: false, posting: false, review: true, forum: '', cookie: '' }) })
+  const id = String(body?.id ?? '')
+  const st = withCardDbReadOnly(lib.dataDirOf(id), (db) => readOutingSettings(db))
+  return json({ ok: true, ...(st ?? { enabled: false, posting: false, review: true, forum: '大肥鱼吧', cookie: '' }), cookie: '', hasCookie: outingCookies.has(id) })
 }
 if (op === 'setOutingSettings') {
-  return json(withCardDb(lib.dataDirOf(String(body?.id ?? '')), (db) => writeOutingSettings(db, body ?? {})))
+  const id = String(body?.id ?? '')
+                  const rawCookie = typeof body?.cookie === 'string' ? body.cookie : ''
+                  if (rawCookie) outingCookies.set(id, rawCookie)
+                  return json(withCardDb(lib.dataDirOf(id), (db) => writeOutingSettings(db, { ...(body ?? {}), cookie: '' })))
 }
 if (op === 'outingLogin') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -1200,7 +1205,7 @@ if (op === 'outingReplies') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
   if (!settings || !settings.enabled) return json({ ok: false, error: 'outing_disabled' })
-  const r = await fetchThreadReplies(String(body?.tid ?? ''), { page: body?.page ?? 1, cookie: settings.cookie })
+  const r = await fetchThreadReplies(String(body?.tid ?? ''), { page: body?.page ?? 1, cookie: outingCookies.get(card.id) ?? settings.cookie })
   return json(r.ok ? { ok: true, ...r } : { ok: false, error: r.reason })
 }
 if (op === 'outingRead') {
@@ -1208,7 +1213,7 @@ if (op === 'outingRead') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
   if (!settings || !settings.enabled) return json({ ok: false, error: 'outing_disabled' })
-  const r = await fetchThread(String(body?.tid ?? ''), { cookie: settings.cookie })
+  const r = await fetchThread(String(body?.tid ?? ''), { cookie: outingCookies.get(card.id) ?? settings.cookie })
   return json(r.ok ? { ok: true, ...r } : { ok: false, error: r.reason })
 }
 if (op === 'outingItems') {
