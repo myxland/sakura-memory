@@ -107,6 +107,7 @@ import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
 import { restoreBackup, verifyBackup } from './port/backup.js'
 import { hostCapabilities } from './port/host.js'
+import { take } from './sys/rate-limit.js'
 import { searchAll } from './search.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
@@ -2042,6 +2043,8 @@ if (op === 'restoreBackup') {
   if (!dir.startsWith(root + path.sep)) return json({ ok: false, error: 'bad_backup_dir' })
   const dest = String(body?.dest ?? '')
   if (!dest) return json({ ok: false, error: 'bad_dest' })
+  const gate = take('restore', { limit: 5, windowMs: 3600_000 })
+  if (!gate.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: gate.retryAfterMs })
   return json(restoreBackup({ dir, destDir: dest, nowMs: Date.now() }))
 }
 if (op === 'search') return json(searchAll({ db: mind.db, cards: lib.list().map((c) => ({ ...c, oneLine: lib.brief(c.id).oneLine })), q: body?.q, limit: body?.limit }))

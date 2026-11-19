@@ -18,6 +18,7 @@ import { createCardLibrary } from '../../lib/cards/library.js'
 import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
+import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
@@ -249,6 +250,17 @@ await check('HOST-1', '宿主能力明确降级，不假装', async () => {
   const n = notifyHost({ title: 'x' })
   assert(n.ok === false && n.reason === 'host_notify_unsupported', '通知降级')
   return '宿主能力'
+})
+
+await check('RATE-1', '限流窗口：超限拒绝、过期恢复', async () => {
+  resetRateLimits()
+  assert(take('x', { limit: 2, windowMs: 1000, nowMs: 0 }).ok, '1')
+  assert(take('x', { limit: 2, windowMs: 1000, nowMs: 1 }).ok, '2')
+  const blocked = take('x', { limit: 2, windowMs: 1000, nowMs: 2 })
+  assert(blocked.ok === false && blocked.retryAfterMs > 0, '超限')
+  assert(take('x', { limit: 2, windowMs: 1000, nowMs: 1001 }).ok, '过期恢复')
+  resetRateLimits()
+  return '限流'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -2599,3 +2599,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - RH-77：restoreBackup 拒绝 backups 根之外的路径。
 - Q3 真机清单仍需人工执行；文档明确列出外部依赖项。
 - 全量 739 pass / 0 fail / 2 skip。
+
+## D-297 · v25 Q7：本地限流（部分）（2026-11-19）
+
+- sys/rate-limit：内存窗口；take/reset；重启清零，不是安全边界。
+- 恢复接口限 5 次/小时，超限返回 rate_limited + retryAfterMs。
+- 验收 RATE-1；CI 84 文件通过。
+- 未接：导出/备份/LLM 调用；发帖已有独立 throttle。
