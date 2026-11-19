@@ -136,6 +136,9 @@ export function parseCard(markdown) {
     if (m) routine.push({ from: m[1], to: m[2], doing: plain(m[3]) })
   }
 
+  // 原作锚点（AU 改编时保留原作事实）
+  const canon = plain(pick('原作锚点').join('\n')).trim().slice(0, 800)
+
   // 判断框架 / 矛盾点
   const judgment = plain(pick('判断框架').join('\n').replace(/^\s*[-*]\s*/gm, '')).trim().slice(0, 500)
   const contradictions = []
@@ -183,6 +186,7 @@ export function parseCard(markdown) {
     banned,
     routine,
     judgment,
+    canon,
     relationClose,
     relationStranger,
     antiDialogues,

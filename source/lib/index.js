@@ -1214,6 +1214,7 @@ if (op === 'lint') {
                       world: card.world ?? '',
                       routine: card.routine ?? [],
                       judgment: card.judgment ?? '',
+          canon: card.canon ?? '',
                       relationClose: card.relationClose ?? '',
                       relationStranger: card.relationStranger ?? '',
                       antiDialogues: card.antiDialogues ?? [],
@@ -2594,6 +2595,7 @@ if (op === 'experienceDelete') {
             if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
             const taughtText = taughtBrief(mind.dataDir)
             if (taughtText) extraParts.push(taughtText)
+            if (parsedCard.canon) extraParts.push('【原作锚点】' + String(parsedCard.canon).slice(0, 400))
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
             if (parsedCard.relationClose) extraParts.push('【对熟人】' + String(parsedCard.relationClose).slice(0, 200))
             if (parsedCard.relationStranger) extraParts.push('【对陌生人】' + String(parsedCard.relationStranger).slice(0, 200))

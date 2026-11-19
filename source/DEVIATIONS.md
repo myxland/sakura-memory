@@ -1820,3 +1820,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - package.json 增 optionalDependencies: playwright-core；本机已装 1.65.1。
 - 实测：Edge 可启动；无头访问贴吧仍被「百度安全验证」拦，需在有头窗口登录/过验证。
 - 验收 BROWSER-1~3、CD-64；全量 530 pass / 0 fail / 2 skip。
+
+## D-173 · 原作锚点与小樱/知世补充（2026-11-19）
+
+- 卡解析新增 canon（原作锚点），注入【原作锚点】；AU 改编写明。
+- 小樱（木之本樱）、知世（大道寺知世）补原作事实：封印之杖/库洛牌、可鲁贝洛斯、知世服装摄影、桃矢/藤隆/抚子、财团/园美、喜好与性格。
+- 验收 W48；全量 533 pass / 0 fail / 2 skip。
+- 全量计划见 PLAN-像人与记忆-v11.md（A–J 批）。

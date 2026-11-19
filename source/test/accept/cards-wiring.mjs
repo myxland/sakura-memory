@@ -995,6 +995,23 @@ await check('W47', '关系分层/反例进前缀', async () => {
   return '分层/反例'
 })
 
+await check('W48', '原作锚点进前缀', async () => {
+  const root = path.join(env.root, 'd48')
+  const fake = makeCtx(); const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { root, profilePatch: path.join(env.root, 'patch-48.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: '# 锚点卡 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 锚点卡 |\n\n## 原作锚点\n\n- 会使用封印之杖\n' })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { root, profilePatch: path.join(env.root, 'patch-48.yml'), cardId: made.id } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-48', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【原作锚点】'), '应注入原作锚点')
+  assert(text.includes('封印之杖'), '锚点内容')
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '原作锚点'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
