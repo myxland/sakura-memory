@@ -1063,7 +1063,7 @@ if (op === 'outingRefresh') {
   if (!settings.enabled) return json({ ok: false, error: 'outing_disabled' })
   const forum = String(body?.forum ?? settings.forum ?? '').trim()
   if (!forum) return json({ ok: false, error: 'forum_required' })
-  const r = await fetchForum(forum, { page: body?.page ?? 1 })
+  const r = await fetchForum(forum, { page: body?.page ?? 1, cookie: settings.cookie })
   if (!r.ok) return json({ ok: false, error: r.reason })
   const ids = withCardDb(dataDir, (db) => r.items.map((item) => recordItem(db, { forum, item })))
   return json({ ok: true, forum, url: r.url, items: r.items, saved: ids.length })

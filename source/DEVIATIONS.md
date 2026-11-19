@@ -1740,3 +1740,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 默认审核开；审核只写本地草稿。
 - 验收 CD-58；全量 521 pass / 0 fail / 2 skip。
 - 待办：规则列表 + AI 辅助编辑、剩余 UI 快赢。
+
+## D-162 · 外出默认吧与登录 Cookie 入口（2026-11-19）
+
+- 默认吧名改为「大肥鱼吧」（settings 默认与输入框占位）。
+- fetchForum 支持 Cookie 透传；外出页新增「登录 Cookie（BDUSS）」输入与「存 Cookie」。
+- 实测未登录访问贴吧返回 HTTP 403（风控），只读也需要登录态。
+- 验收 OUT-1~5、CD-58；全量 521 pass / 0 fail / 2 skip。
+- 待办：真实发帖（未实现）、看消息/回复；登录页方案待定。

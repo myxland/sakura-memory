@@ -102,9 +102,9 @@ async function fetchHtml(url, { fetchImpl = globalThis.fetch, timeoutMs = 15000,
   }
 }
 
-export async function fetchForum(kw, { page = 1, fetchImpl, timeoutMs } = {}) {
+export async function fetchForum(kw, { page = 1, fetchImpl, timeoutMs, cookie = '' } = {}) {
   const url = forumUrl(kw, page)
-  const r = await fetchHtml(url, { fetchImpl, timeoutMs })
+  const r = await fetchHtml(url, { fetchImpl, timeoutMs, headers: cookie ? { cookie: String(cookie) } : {} })
   if (!r.ok) return { ok: false, reason: r.reason, items: [], url }
   const items = parseForum(r.html)
   return { ok: true, items, url, reason: items.length ? null : 'empty_or_unrecognized' }

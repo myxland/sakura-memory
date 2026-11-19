@@ -47,11 +47,11 @@ export function readOutingSettings(db) {
       enabled: raw.enabled === true,
       posting: raw.posting === true,
       review: raw.review !== false, // 默认审核开
-      forum: String(raw.forum ?? '').slice(0, 40),
+      forum: String(raw.forum ?? '大肥鱼吧').slice(0, 40),
       cookie: typeof raw.cookie === 'string' ? raw.cookie : '',
     }
   } catch {
-    return { enabled: false, posting: false, review: true, forum: '', cookie: '' }
+    return { enabled: false, posting: false, review: true, forum: '大肥鱼吧', cookie: '' }
   }
 }
 
