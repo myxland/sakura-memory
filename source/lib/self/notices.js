@@ -13,5 +13,8 @@ export function listNotices(db, { nowMs } = {}) {
   const pending = listReminders(db, { nowMs: now }).filter((x) => !x.due)
   for (const r of pending.slice(0, 5)) items.push({ kind: r.kind === 'goal' ? '目标' : '提醒', text: r.text, at: r.dueAt ?? null, urgent: false })
   for (const c of dueCapsules(db, { nowMs: now })) items.push({ kind: '胶囊', text: '有一封到时间了：' + String(c.text).slice(0, 40), at: c.openAt ?? null, urgent: true })
-  return { ok: true, items, due: items.filter((x) => x.urgent).length }
+  const seen = new Map()
+  for (const x of items) { const k = String(x.kind) + '|' + String(x.text).slice(0, 80); const prev = seen.get(k); if (!prev || (x.urgent && !prev.urgent)) seen.set(k, x) }
+  const deduped = [...seen.values()]
+  return { ok: true, items: deduped, due: deduped.filter((x) => x.urgent).length }
 }

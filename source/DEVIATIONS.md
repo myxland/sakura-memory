@@ -2563,3 +2563,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=outbox/outboxAdd/outboxStatus；成长页「投递队列」。
 - 验收 OUTBOX-1、CD-121；全量 735 pass / 0 fail / 2 skip。
 - 限制：入队/标记只做可视化，不真正发送；发送需宿主/适配层。
+
+## D-291 · v25 E11：通知去重（2026-11-19）
+
+- notices 按 kind+text 去重；同一件事紧急优先保留一条。
+- 验收 NOTICE-3；全量 736 pass / 0 fail / 2 skip。

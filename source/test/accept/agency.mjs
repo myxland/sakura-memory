@@ -174,6 +174,16 @@ await check('DRAFT-1', '主动消息草稿：可发/可丢', async () => {
   return '草稿箱'
 })
 
+await check('NOTICE-3', '重复通知去重', async () => {
+  const e = env()
+  makePromise({ db: e.db, text: '同一件事', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  makePromise({ db: e.db, text: '同一件事', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 + 1 })
+  const r = listNotices(e.db, { nowMs: T0 })
+  eq(r.items.filter((x) => x.text === '同一件事').length, 1, '去重')
+  e.cleanup()
+  return '去重'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 记忆温度/主动性/目标（AGENCY）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
