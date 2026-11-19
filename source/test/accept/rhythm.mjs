@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { rhythmBrief, planReply } from '../../lib/self/rhythm.js'
 import { expressionChoice, expressionBrief } from '../../lib/self/expression.js'
 import { typingPlan } from '../../lib/self/typing.js'
+import { evaluateReplies } from '../../lib/self/eval.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -59,6 +60,14 @@ await check('EXP-TYPING-1', '打字分段：长回复拆条，深夜更慢', asy
   assert(night.chunks[0].delayMs >= day.chunks[0].delayMs, '深夜不更快')
   eq(typingPlan('').reason, 'empty_text', '空')
   return '分段'
+})
+
+await check('EVAL-1', '轻量评测：重复/追问/长度扣分', async () => {
+  const bad = evaluateReplies(['真的吗？', '真的吗？', '真的吗？'])
+  assert(bad.repeatRate > 0.3 && bad.score < 100, '重复扣分：' + JSON.stringify(bad))
+  const good = evaluateReplies(['嗯，我在。', '刚看完书。'])
+  assert(good.score >= 90, '正常分：' + JSON.stringify(good))
+  return '评测'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

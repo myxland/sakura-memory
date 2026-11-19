@@ -80,6 +80,7 @@ import { expressionChoice, expressionBrief } from './self/expression.js'
 import { typingPlan } from './self/typing.js'
 import { deliveryPlan } from './self/delivery.js'
 import { proactiveDecision } from './self/proactive.js'
+import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
@@ -1907,6 +1908,7 @@ if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bun
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
+if (op === 'evaluate') return json(evaluateReplies(body?.samples ?? []))
 if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })

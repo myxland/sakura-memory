@@ -2262,3 +2262,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - diagnostics budgetSample：跑一次 buildInjection，返回 stateDropped/used/budget。
 - 验收 OBS-3；全量 668 pass / 0 fail / 2 skip。
+
+## D-244 · v16 阶段 8.3：轻量评测（2026-11-19）
+
+- evaluateReplies：平均长度、重复开头率、追问率、分数；diagnostics evaluate。
+- 验收 EVAL-1；全量 669 pass / 0 fail / 2 skip。
