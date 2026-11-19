@@ -645,6 +645,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4000); return () => clearTimeout(id) }, [toast])
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
+        const [formSimple, setFormSimple] = React.useState(true)
       const [lintResult, setLintResult] = React.useState(null)
       const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [trialResult, setTrialResult] = React.useState(null)
@@ -1440,6 +1441,7 @@ window.__ModuleLoader__.load({
             h('button', { style: S.ghost, onClick: () => setWizard(null) }, '存草稿'),
       h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, '取消')),
           step === 1 ? h('div', { style: S.grid2 },
+            h('div', { style: S.hint, marginBottom: 6 }, formSimple ? '简单模式：进阶内容折叠在「②」，六维和规则点开就能改。' : '完整模式：所有字段可见。'),
             h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: d.name, onChange: wizardSet('name') })),
             h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: d.address, onChange: wizardSet('address') })),
             h('div', { style: S.field }, h('span', { style: S.label }, '年龄'), h('input', { style: S.input, value: d.age, onChange: wizardSet('age') })),
@@ -1477,6 +1479,7 @@ window.__ModuleLoader__.load({
             'div',
             { style: { ...S.row, marginBottom: 12 } },
             h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : '新建人物卡'),
+            h('button', { style: S.ghost, onClick: () => setFormSimple((v) => !v) }, formSimple ? '简单模式' : '完整模式'),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
             h('button', { style: S.ghost, onClick: runAiReview, disabled: busy }, 'AI 建议'),
@@ -1544,7 +1547,7 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
-              h('details', { open: true, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '② 说话与行为 / ③ 场景、对话与世界（点开/收起）'),
+              h('details', { open: !formSimple, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '② 说话与行为 / ③ 场景、对话与世界（点开/收起）'),
               h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '④ 世界与关系'),
           h(
             'div',

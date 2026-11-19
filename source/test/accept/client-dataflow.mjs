@@ -2184,6 +2184,24 @@ await check('CD-110', '记忆页有查冲突入口', async () => {
   return '冲突入口'
 })
 
+await check('CD-111', '编辑表单有简单/完整模式', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建').props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('简单模式'), '应有模式：' + text.slice(0, 160))
+  const toggle = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '简单模式')
+  toggle.props.onClick()
+  await new Promise((r) => setTimeout(r, 60))
+  const text2 = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text2.includes('完整模式'), '应切到完整：' + text2.slice(0, 160))
+  return '简单/完整'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

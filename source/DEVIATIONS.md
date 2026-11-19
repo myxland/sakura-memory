@@ -2466,3 +2466,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - sem/conflicts：同一 fact_key 出现不同 value 视为冲突。
 - cards op=conflicts；记忆页「查冲突」+ 冲突列表（factKey：值/值）。
 - 验收 CONFLICT-1、CD-110；全量 712 pass / 0 fail / 2 skip。
+
+## D-277 · v25 C3：编辑表单简单/完整（部分）（2026-11-19）
+
+- 表单顶部加模式切换；简单模式默认折叠「② 说话/场景」进阶区。
+- 六维仍在简单模式可见（未拆字段）；提示文案如实说明"进阶折叠在②"。
+- 验收 CD-111；全量 714 pass / 0 fail / 2 skip。
