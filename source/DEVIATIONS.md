@@ -2591,4 +2591,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - PERF-3：3000 条记忆下 buildInjection < 10s；实测 3ms。
 - 说明：只测注入路径，不测模型生成；3ms 因为记忆召回门槛/查询快，不代表端到端。
-- 全量 737 pass / 0 fail / 2 skip。
+- 全量 738 pass / 0 fail / 2 skip。
+
+## D-296 · v25 Q3/Q6/Q9/Q11/Q12：发布前文档与安全校验（2026-11-19）
+
+- docs：SMOKE-QA、THREAT-MODEL、VERSION-MATRIX、ERROR-BUDGET、USER-GUIDE。
+- RH-77：restoreBackup 拒绝 backups 根之外的路径。
+- Q3 真机清单仍需人工执行；文档明确列出外部依赖项。
+- 全量 739 pass / 0 fail / 2 skip。

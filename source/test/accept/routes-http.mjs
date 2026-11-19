@@ -1255,6 +1255,12 @@ await check('RH-76', '注入预览返回 used', async () => {
   return '注入预览'
 })
 
+await check('RH-77', '恢复拒绝备份根之外的路径', async () => {
+  const evil = await post('/api/dsh-mind/diagnostics', { op: 'restoreBackup', dir: 'C:\\Windows', dest: 'C:\\temp\\x' })
+  assert(evil.json.ok === false && evil.json.error === 'bad_backup_dir', '越界：' + JSON.stringify(evil.json))
+  return '路径校验'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
