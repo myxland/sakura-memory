@@ -609,6 +609,7 @@ window.__ModuleLoader__.load({
         }, [growData, loadGrowth])
         // 房间页状态（P5）
       const [rooms, setRooms] = React.useState(null)
+        const [roomUnread, setRoomUnread] = React.useState({})
       const [roomId, setRoomId] = React.useState('')
       const [roomData, setRoomData] = React.useState(null)
       const [roomDraftName, setRoomDraftName] = React.useState('')
@@ -679,6 +680,7 @@ window.__ModuleLoader__.load({
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
         const [digestData, setDigestData] = React.useState(null)
+        const [collectionsData, setCollectionsData] = React.useState([])
         const [timelineItems, setTimelineItems] = React.useState([])
         const [feedItems, setFeedItems] = React.useState([])
         const [dailyQ, setDailyQ] = React.useState('')
@@ -762,11 +764,12 @@ window.__ModuleLoader__.load({
         if (tab === 'status' && status === null) loadStatus()
       }, [tab, status, loadStatus])
         // ── 房间（P5）：造房、发言、看消息（私密只显示 ***）────────
+        const loadRoomUnread = React.useCallback(async () => { try { const r = await call('api/dsh-mind/rooms', { op: 'roomUnread' }); if (r.ok) setRoomUnread(Object.fromEntries((r.items ?? []).map((x) => [x.roomId, x.unread]))) } catch { /* ignore */ } }, [])
         const loadRooms = React.useCallback(async () => {
           try {
             const r = await call('api/dsh-mind/rooms', { op: 'list' })
             if (!r.ok) throw new Error(r.error ?? 'unknown')
-            setRooms(r.rooms ?? [])
+            setRooms(r.rooms ?? []); loadRoomUnread()
             setRoomError(null)
           } catch (e) {
             setRoomError(String(e.message ?? e))
@@ -971,7 +974,7 @@ window.__ModuleLoader__.load({
                       { style: { ...S.row, justifyContent: 'space-between' } },
                       h('div', { style: { fontSize: 12, fontWeight: 600 } }, r.name),
                       h('div', { style: { ...S.row, gap: 6 } },
-                        h('span', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${r.closed_at ? ' · 已关' : ''}`),
+                        h('span', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${roomUnread[r.id] ? ' · ' + roomUnread[r.id] + ' 未读' : ''}${r.closed_at ? ' · 已关' : ''}`),
                           h('button', {
                             style: S.dangerBtn,
                             onClick: (ev) => {
@@ -1912,6 +1915,7 @@ const growthTab = h(
                       journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
                       h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
+                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共同回忆'), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
                       h('div', { style: { ...S.card, marginTop: 6 } },
                         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
                         timelineItems.length ? timelineItems.slice(0, 6).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, String(x.at).slice(0, 10)), ' ', String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '还没有事件。'),
@@ -2120,6 +2124,7 @@ const growthTab = h(
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
+          async function loadCollections(id) { try { const r = await call('api/dsh-mind/cards', { op: 'collections', id }); if (r.ok) setCollectionsData(r.items ?? []) } catch { /* ignore */ } }
           async function loadDigest(id) { try { const r = await call('api/dsh-mind/cards', { op: 'digest', id }); if (r.ok) setDigestData(r) } catch { /* ignore */ } }
           async function loadJournals(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journals', id }); if (r.ok) setJournals(r.items ?? []) } catch { /* ignore */ } }
           async function writeJournal(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journalGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadJournals(id); setNotice('日记写好了') } catch (e2) { setNotice('写日记失败：' + (e2.message ?? e2)) } }

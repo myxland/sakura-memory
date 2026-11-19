@@ -20,6 +20,8 @@ import { relationGraph } from '../../lib/self/relation-graph.js'
 import { repairTips } from '../../lib/self/relation-repair.js'
 import { relationHealth } from '../../lib/self/relation-health.js'
 import { weeklyDigest } from '../../lib/self/digest.js'
+import { unreadByRoom } from '../../lib/world/room-read.js'
+import { memoryCollections } from '../../lib/self/collections.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
@@ -321,6 +323,27 @@ await check('DIGEST-1', '每周摘要：事实统计不编造', async () => {
   assert(d.memories === 1 && d.text.includes('记下 1 件事'), '摘要：' + JSON.stringify(d))
   e.cleanup()
   return '摘要'
+})
+
+await check('COLLECTION-1', '共同回忆按人物归堆', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('co1', 'owner', 'user', 'episodic', '一起看海', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  e.db.prepare('INSERT INTO person_memories(person_id, memory_id) VALUES(?,?)').run(p.id, 'co1')
+  e.db.prepare("INSERT INTO person_episodes(id, person_id, at, kind, summary, created_at) VALUES(?,?,?,?,?,?)").run('ep1', p.id, new Date(T0).toISOString(), 'meet', '第一次见面', new Date(T0).toISOString())
+  const list = memoryCollections(e.db)
+  assert(list.length === 1 && list[0].person === '阿蓝', '合集：' + JSON.stringify(list))
+  assert(list[0].memories.some((m) => m.gist === '一起看海') && list[0].episodes.some((x) => x.text === '第一次见面'), '内容')
+  e.cleanup()
+  return '共同回忆'
+})
+
+await check('ROOM-READ-1', '房间未读按最后已读计算', async () => {
+  const rooms = [{ id: 'r1', name: '客厅', messages: [{ at: '2026-11-19T10:00:00Z' }, { at: '2026-11-19T12:00:00Z' }] }]
+  eq(unreadByRoom(rooms, {})[0].unread, 2, '全未读')
+  eq(unreadByRoom(rooms, { r1: '2026-11-19T11:00:00Z' })[0].unread, 1, '一条未读')
+  eq(unreadByRoom(rooms, { r1: '2026-11-19T13:00:00Z' })[0].unread, 0, '全读')
+  return '未读'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

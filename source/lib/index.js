@@ -84,6 +84,7 @@ import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
 import { weeklyDigest } from './self/digest.js'
+import { memoryCollections } from './self/collections.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
 import { relationGraph } from './self/relation-graph.js'
 import { repairTips } from './self/relation-repair.js'
@@ -93,6 +94,7 @@ import { dailyQuestion, questionBrief } from './self/question.js'
 import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
 import { listReminders, dueReminders } from './self/reminders.js'
 import { listNotices } from './self/notices.js'
+import { readMap, markRead, unreadByRoom } from './world/room-read.js'
 import { listVisibleNotices, snoozeNotice, dismissNotice } from './self/notice-actions.js'
 import { getQuietPrefs, setQuietPrefs } from './self/notice-prefs.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
@@ -1213,6 +1215,11 @@ if (op === 'memoryMute') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => body?.muted === false ? unmuteMemory(db, mid) : muteMemory(db, mid))
   return json(r ?? { ok: false, error: 'card_db_missing' })
 }
+if (op === 'collections') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
+}
 if (op === 'digest') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -2271,7 +2278,9 @@ if (op === 'experienceDelete') {
                   })
                   return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
                 }
-                if (op === 'clearMessages') {
+              if (op === 'roomUnread') { const rooms = listRooms(dir).map((x) => getRoom(dir, x.id)).filter(Boolean); return json({ ok: true, items: unreadByRoom(rooms, readMap(mind.db)) }) }
+              if (op === 'roomMarkRead') return json(markRead(mind.db, { roomId: body?.id, nowMs: Date.now() }))
+              if (op === 'clearMessages') {
                   const r = clearMessages(dir, String(body?.id ?? ''))
                   return json(r.ok ? { ok: true, removed: r.removed } : { ok: false, error: r.reason })
                 }

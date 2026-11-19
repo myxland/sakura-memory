@@ -2638,3 +2638,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - digest：最近 7 天记忆/共同经历/常提人物/最近话题，纯统计不编造。
 - cards op=digest；成长页「本周摘要」。
 - 验收 DIGEST-1、CD-125；CI 84 文件通过。
+
+## D-304 · v25 E10：房间未读汇总（2026-11-19）
+
+- room-read：按房间最后已读时间算未读；rooms op=roomUnread/roomMarkRead。
+- 房间列表显示「N 未读」。
+- 验收 ROOM-READ-1；CI 84 文件通过。
+- 未做：进入房间自动 markRead（先留接口）。
