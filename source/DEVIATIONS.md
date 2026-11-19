@@ -1896,3 +1896,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/self/goals：主动预算（一天 ≤2 次、间隔 4h）、短期目标增列完成、过期目标注入时要求承认。
 - diagnostics：temperature/memoryArchive/memoryWarm/reachOutCheck/reachOutNote/goals/goalAdd/goalDone。
 - 验收 AGENCY TEMP-1~2、INIT-1、GOAL-1~2；全量 563 pass / 0 fail / 2 skip。
+
+## D-184 · v11 全量收口（2026-11-19）
+
+- PLAN-像人与记忆-v11 增加执行状态表；A–J 全部有代码与验收。
+- 全量验收 563 pass / 0 fail / 2 skip；push。
