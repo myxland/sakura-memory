@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { addStudyNote, listStudy, studyBrief, pickTopic, studyPlan } from '../../lib/self/study.js'
+import { addStudyNote, listStudy, studyBrief, pickTopic, studyPlan, studyFlow } from '../../lib/self/study.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -58,6 +58,16 @@ await check('STUDY-MEM-1', '学习笔记同时进长期记忆', async () => {
   assert(row, '应写入记忆')
   e.cleanup()
   return '笔记入记忆'
+})
+
+await check('STUDY-FLOW-1', '自学闭环：有笔记就能回来聊', async () => {
+  const e = env()
+  addStudyNote(e.db, { topic: '植物', note: '绿萝耐阴', trust: 'unknown', nowMs: T0 })
+  const f = studyFlow(e.db, { nowMs: T0 })
+  assert(f.ok && f.readyToTalk, '可聊：' + JSON.stringify(f))
+  assert(f.lastNote && f.lastNote.note.includes('绿萝'), '最近笔记')
+  e.cleanup()
+  return '闭环'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

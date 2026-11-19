@@ -2168,3 +2168,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - dueGoals + diagnostics goalsDue：列出到点未完成的目标；注入仍用 goalBrief 提示承认。
 - 学习笔记写入时同步进长期记忆（origin=inferred，置信 0.5）。
 - 验收 GOAL-DUE-1、STUDY-MEM-1；全量 645 pass / 0 fail / 2 skip。
+
+## D-227 · v16 阶段 5.3/5.4：程序修正与自学闭环（2026-11-19）
+
+- reviseProcedure 改步骤；失败多于成功时给「换个做法」提示；diagnostics procedureRevise/procedureFix。
+- studyFlow：主题+步骤+最近笔记+readyToTalk；diagnostics studyFlow。
+- 验收 PROC-2、STUDY-FLOW-1；全量 647 pass / 0 fail / 2 skip。

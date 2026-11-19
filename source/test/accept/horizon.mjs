@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { makePromise } from '../../lib/self/promises.js'
-import { recordProcedure, listProcedures, procedureBrief } from '../../lib/self/procedures.js'
+import { recordProcedure, listProcedures, procedureBrief, reviseProcedure, procedureFixHint } from '../../lib/self/procedures.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -56,6 +56,18 @@ await check('HOR-3', '任务类 query 才注入做法', async () => {
   assert(!(String(inj2.tail) + ' ' + String(inj2.state)).includes('【做法】'), '闲聊不注入')
   e.cleanup()
   return '条件注入'
+})
+
+await check('PROC-2', '失败后改步骤，并给换个做法的提示', async () => {
+  const e = env()
+  recordProcedure(e.db, { name: '回帖', steps: ['读帖', '问一句'], success: false, nowMs: T0 })
+  recordProcedure(e.db, { name: '回帖', steps: ['读帖', '问一句'], success: false, nowMs: T0 })
+  assert(procedureFixHint(e.db, { name: '回帖' }).includes('换个做法'), '提示')
+  const r = reviseProcedure(e.db, { name: '回帖', steps: ['读帖', '接一句'], nowMs: T0 })
+  assert(r.ok, '改步骤')
+  eq(listProcedures(e.db)[0].steps[1], '接一句', '新步骤')
+  e.cleanup()
+  return '修正'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -67,3 +67,18 @@ export function studyPlan(db, { nowMs } = {}) {
     at: Number.isFinite(nowMs) ? nowMs : Date.now(),
   }
 }
+
+/** 自学闭环：主题 + 步骤 + 最近笔记 + 是否可以回来聊。 */
+export function studyFlow(db, { nowMs } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const topic = pickTopic(db) || '最近在想的主题'
+  const notes = listStudy(db).filter((x) => now - Number(x.at ?? 0) <= 7 * 86400 * 1000)
+  return {
+    ok: true,
+    topic,
+    steps: ['去贴吧搜这个话题', '挑 3 条不同来源', '记一条自己的看法', '回来跟他说一句，不装懂'],
+    lastNote: notes[0] ?? null,
+    readyToTalk: notes.length > 0,
+    noteCount: notes.length,
+  }
+}

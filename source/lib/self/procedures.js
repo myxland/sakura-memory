@@ -51,3 +51,22 @@ export function procedureBrief(db, { query = '' } = {}) {
   if (!top) return ''
   return '【做法】' + top.name + '：' + (top.steps ?? []).join('→')
 }
+
+/** 失败后改步骤：保留成功/失败计数，替换步骤。 */
+export function reviseProcedure(db, { name, steps, nowMs } = {}) {
+  const n = String(name ?? '').trim()
+  const list = (Array.isArray(steps) ? steps : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 8)
+  if (!n || !list.length) return { ok: false, reason: 'missing_name_or_steps' }
+  const all = listProcedures(db)
+  const i = all.findIndex((x) => x.name === n)
+  if (i < 0) return { ok: false, reason: 'not_found' }
+  all[i] = { ...all[i], steps: list, updated_at: new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString() }
+  try { setMeta(db, KEY, JSON.stringify(all)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+/** 失败多于成功时给一句"换个做法"的提示。 */
+export function procedureFixHint(db, { name } = {}) {
+  const p = listProcedures(db).find((x) => x.name === String(name))
+  if (!p || Number(p.fail ?? 0) <= Number(p.success ?? 0)) return ''
+  return '【换个做法】' + p.name + ' 上次没成，试试：' + ((p.steps ?? []).join('→') || '换个顺序')
+}

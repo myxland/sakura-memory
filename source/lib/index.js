@@ -77,7 +77,7 @@ import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
-import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan } from './self/study.js'
+import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
 import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/export.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
@@ -86,7 +86,7 @@ import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js
 import { listQuarantine, approveQuarantine, rejectQuarantine, decideAllQuarantine } from './sem/quarantine.js'
 import { editMemory, mergeMemories } from './sem/edit.js'
 import { auditEncryption } from './sem/audit.js'
-import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
+import { recordProcedure, listProcedures, procedureBrief, reviseProcedure, procedureFixHint } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -1845,6 +1845,8 @@ if (op === 'lint') {
 if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
 if (op === 'procedureRecord') return json(recordProcedure(mind.db, { name: body?.name, steps: body?.steps, success: body?.success, nowMs: Date.now() }))
 if (op === 'procedures') return json({ ok: true, procedures: listProcedures(mind.db) })
+if (op === 'procedureRevise') return json(reviseProcedure(mind.db, { name: body?.name, steps: body?.steps, nowMs: Date.now() }))
+if (op === 'procedureFix') return json({ ok: true, hint: procedureFixHint(mind.db, { name: body?.name }) })
 if (op === 'quarantineList') return json({ ok: true, items: listQuarantine(mind.db, { status: body?.status, limit: body?.limit }) })
 if (op === 'quarantineDecide') {
   const act = String(body?.action ?? 'approve')
@@ -1862,6 +1864,7 @@ if (op === 'ritualAdd') return json(addRitual(mind.db, { text: body?.text, kind:
 if (op === 'studyNotes') return json({ ok: true, notes: listStudy(mind.db) })
 if (op === 'studyAdd') return json(addStudyNote(mind.db, { topic: body?.topic, note: body?.note, source: body?.source, trust: body?.trust, nowMs: Date.now() }))
 if (op === 'studyPlan') return json(studyPlan(mind.db, { nowMs: Date.now() }))
+if (op === 'studyFlow') return json(studyFlow(mind.db, { nowMs: Date.now() }))
 if (op === 'studyTopic') return json({ ok: true, topic: pickTopic(mind.db) })
 if (op === 'safetyCheck') return json({ ok: true, ...assessSafety(body?.text ?? '') })
 if (op === 'safetyNote') return json(noteSafety(mind.db, body?.text ?? '', { nowMs: Date.now() }))
