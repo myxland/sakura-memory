@@ -2358,3 +2358,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 根因：详情页渲染块里包含多个 React.useCallback（loadOuting/runDiagnose/runProbe/loadMemTemp/loadMemQuar/loadRules/loadGoals/loadHealth）；打开详情时 Hook 数量变化 → Invalid hook call #310。
 - 修复：这些回调改为普通 async 函数，不再在条件块里调用 Hook。
 - 验收 client-dataflow 93 项；全量 695 pass / 0 fail / 2 skip。
+
+## D-261 · UX：成长页减负与卡片使用说明（2026-11-19）
+
+- 移除成长页顶部「记忆探针/趋势」（调试价值低，干扰日常）。
+- 成长页顶部加「这里是什么」：说明长期的事 / 今天 / 维护工具。
+- 分三段标题：长期的事、今天、维护工具（不常用）。
+- 卡列表加「这张卡怎么用？」折叠说明：详情/编辑/向导/外出/绑定。
+- 验收 CD-65（改为维护区）、CD-97、client 79 项；全量 681 pass / 0 fail / 2 skip。

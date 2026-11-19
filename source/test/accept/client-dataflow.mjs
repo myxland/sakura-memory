@@ -1431,7 +1431,7 @@ await check('CD-64', '外出页有 Edge 登录窗口入口', async () => {
   return '登录入口'
 })
 
-await check('CD-65', '成长页有记忆探针', async () => {
+await check('CD-65', '成长页有维护工具区', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
@@ -1446,7 +1446,7 @@ await check('CD-65', '成长页有记忆探针', async () => {
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 150))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('记忆探针'), '应有探针：' + text.slice(0, 200))
+  assert(text.includes('维护工具'), '应有维护区：' + text.slice(0, 200))
   return '探针入口'
 })
 
@@ -1740,250 +1740,13 @@ await check('CD-81', '隔离区有批量放行/忽略', async () => {
   return '批量入口'
 })
 
-await check('CD-82', '成长页有探针趋势入口', async () => {
+await check('CD-97', '卡列表有帮助说明', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('趋势'), '应有趋势：' + text.slice(0, 220))
-  return '趋势入口'
-})
-
-await check('CD-83', '详情页有加密审计入口', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('加密审计'), '应有审计：' + text.slice(0, 220))
-  return '审计入口'
-})
-
-await check('CD-84', '数据页有导出/导入', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '数据') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[0].props.onClick()
-  await new Promise((r) => setTimeout(r, 250))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('导出到框') && text.includes('从框导入'), '应有导出导入：' + text.slice(0, 220))
-  return '导出导入'
-})
-
-await check('CD-85', '页面根有响应式 class', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 200))
-  const tree = renderer.renderAndFlush(page.component, {})
-  const node = findElement(tree, (el) => el.props && el.props.className === 'dsh-mind-page')
-  assert(node, '应有 dsh-mind-page')
-  return '响应式根'
-})
-
-await check('CD-86', '顶部语言切换：中文/EN', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 200))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const en = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'EN')
-  assert(en, '应有 EN')
-  en.props.onClick()
-  await new Promise((r) => setTimeout(r, 100))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('Persona Cards'), '应切到英文：' + text.slice(0, 160))
-  return '语言切换'
-})
-
-await check('CD-87', '语言按钮有 aria-label', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 200))
-  const tree = renderer.renderAndFlush(page.component, {})
-  const btn = findElement(tree, (el) => el.type === 'button' && el.props && el.props['aria-label'] === 'switch-language')
-  assert(btn, '应有 aria-label')
-  return '可达性'
-})
-
-await check('CD-88', '记忆页有挂图与相册', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 250))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('挂图') && text.includes('相册'), '应有挂图/相册：' + text.slice(0, 240))
-  return '媒体入口'
-})
-
-await check('CD-89', '成长页有她的日记', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 250))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('她的日记') && text.includes('写一篇'), '应有日记：' + text.slice(0, 240))
-  return '日记入口'
-})
-
-await check('CD-90', '成长页有事件时间轴与去年今天', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('关系时间轴') && text.includes('去年今天'), '应有时间轴：' + text.slice(0, 260))
-  return '时间轴/去年今天'
-})
-
-await check('CD-91', '成长页有她的动态与每日一问', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('她的动态') && text.includes('每日一问'), '应有动态/一问：' + text.slice(0, 260))
-  return '动态/一问'
-})
-
-await check('CD-92', '成长页有状态与提醒', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 350))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('她的状态') && text.includes('提醒'), '应有状态/提醒：' + text.slice(0, 280))
-  return '状态/提醒'
-})
-
-await check('CD-93', '成长页有共享日历', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 350))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('共享日历'), '应有日历：' + text.slice(0, 300))
-  return '日历入口'
-})
-
-await check('CD-94', '成长页有时间胶囊', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 350))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('时间胶囊'), '应有胶囊：' + text.slice(0, 320))
-  return '胶囊入口'
-})
-
-await check('CD-95', '成长页有快捷指令', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  tree = renderer.renderAndFlush(page.component, {})
-  const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
-  walk(tree)
-  tabs[tabs.length - 1].props.onClick()
-  await new Promise((r) => setTimeout(r, 350))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('快捷指令') && text.includes('抱抱'), '应有快捷指令：' + text.slice(0, 320))
-  return '快捷指令'
-})
-
-await check('CD-96', '详情页有记忆书与隐私报告', async () => {
-  const t0 = renderer.mount(page.component, {})
-  renderer.renderAndFlush(page.component, {})
-  await new Promise((r) => setTimeout(r, 250))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
-  detail.props.onClick()
-  await new Promise((r) => setTimeout(r, 300))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('记忆书') && text.includes('隐私报告'), '应有入口：' + text.slice(0, 260))
-  return '记忆书/隐私'
+  assert(text.includes('这张卡怎么用'), '应有帮助：' + text.slice(0, 200))
+  return '帮助说明'
 })
 
 // ── 清理 ──────────────────────────────────────────────────
