@@ -52,7 +52,8 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:contract": "node scripts/check-contract.mjs",
     "eval:gates": "node scripts/eval-gates.mjs",
-    "metrics:proxy": "node scripts/proxy-metrics.mjs"
+    "metrics:proxy": "node scripts/proxy-metrics.mjs",
+    "ci": "node scripts/ci.mjs"
   },
   "dsh": {
     "bundle": {

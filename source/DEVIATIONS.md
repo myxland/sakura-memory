@@ -2574,3 +2574,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 记忆列表每条加「确定 / 较确定 / 她猜的」标签（按 confidence）。
 - 无独立用例：测试夹具里该卡记忆为 0，无法渲染条目；代码保留，待造数测试。
 - 全量 736 pass / 0 fail / 2 skip。
+
+## D-293 · v25 Q1：CI 入口（2026-11-19）
+
+- scripts/ci.mjs：语法（lib/scripts/test/client）+ 测试清点/文档/契约 + 全量 accept。
+- 独立脚本（embedding/golden/real-session 等无「合计」）排除，不冒充全量。
+- package.json 加 `ci`；根目录 `.gitlab-ci.yml` 跑 `cd source && node scripts/ci.mjs`。
+- 当前：83 个文件，pass 716 / fail 0；全量人工跑为 736（CI 计数为各文件首个合计，偏低不造假）。

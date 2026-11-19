@@ -1,0 +1,11 @@
+stages:
+  - test
+
+ci:
+  stage: test
+  image: node:22
+  before_script:
+    - cd source
+  script:
+    - node scripts/ci.mjs
+  timeout: 30m
