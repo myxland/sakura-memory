@@ -1444,7 +1444,7 @@ window.__ModuleLoader__.load({
               h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, '删')))),
             h('div', { style: { ...S.row, marginTop: 4 } },
               ruleUndo ? h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: (ruleUndo ?? []).join('\n') })) }, '撤销到打开时') : null,h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, '加一条'),
-              h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则'), h('button', { style: S.ghost, onClick: () => loadRules(form.id) }, '历史')),
+              h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则'), form.id ? h('button', { style: S.ghost, onClick: () => loadRules(form.id) }, '历史') : null),
             ruleHist.length ? h('div', { style: { marginTop: 6 } }, ruleHist.map((h, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 4 } }, h('span', { style: S.hint }, h.at ? String(h.at).slice(0, 16) : '历史'), h('button', { style: S.ghost, onClick: () => rollbackRule(form.id, i) }, '回滚')))) : null,
             ruleAi.length ? h('div', { style: { marginTop: 6 } }, ruleAi.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 4 } },
               h('div', null, x.after),

@@ -1529,6 +1529,20 @@ await check('CD-70', '详情页有记忆健康入口', async () => {
   return '健康入口'
 })
 
+await check('CD-71', '新建卡不显示规则历史', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const nb = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建')
+  nb.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 150))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(!text.includes('历史'), '新卡不应有历史：' + text.slice(0, 160))
+  return '新卡无历史'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

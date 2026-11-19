@@ -1,3 +1,5 @@
+import { looksSensitive } from '../util/text.js'
+
 /**
  * 数据导出与遗忘。
  * 导出：只带可读摘要与关系，不带敏感正文/原话。
@@ -8,8 +10,10 @@ export function exportBundle(db, { cards = [] } = {}) {
     try { return db.prepare(sql).all(...args) } catch { return [] }
   }
   const memories = pick("SELECT id, memory_type, gist, origin, confidence, importance, created_at FROM memories WHERE lifecycle != 'deleted' ORDER BY created_at DESC LIMIT 1000")
+    .map((m) => ({ ...m, gist: looksSensitive(m.gist ?? '') ? '[已脱敏]' : m.gist }))
   const persons = pick('SELECT id, name, role, created_at FROM persons')
   const facts = pick("SELECT person_id, fact_key, value, confidence FROM person_facts WHERE status = 'current'")
+    .map((f) => ({ ...f, value: looksSensitive(f.value ?? '') ? '[已脱敏]' : f.value }))
   const episodes = pick('SELECT person_id, at, summary, kind FROM person_episodes ORDER BY at DESC LIMIT 500')
   const lessons = pick("SELECT person_id, text, created_at FROM person_lessons WHERE status = 'active'")
   return {

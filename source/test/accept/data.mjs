@@ -58,6 +58,18 @@ await check('DATA-3', '单条记忆可忘记', async () => {
   return '单条'
 })
 
+await check('DATA-4', '导出会脱敏手机号/邮箱', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  addFact(e.db, { personId: p.id, factKey: '电话', value: '13800138000', nowMs: T0 })
+  const b = exportBundle(e.db)
+  const facts = b.facts.map((f) => f.value)
+  assert(facts.includes('[已脱敏]'), '应脱敏：' + JSON.stringify(facts))
+  assert(!JSON.stringify(b).includes('13800138000'), '不泄露号码')
+  e.cleanup()
+  return '脱敏'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 导出/遗忘（DATA）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
