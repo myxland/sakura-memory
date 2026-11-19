@@ -317,6 +317,15 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         if (!hcols.includes('evidence')) db.exec('ALTER TABLE trait_history ADD COLUMN evidence TEXT')
       },
     },
+    {
+      version: 16,
+      name: '关系事件种类与自我章节（person_episodes.kind / self_chapters）',
+      up(db) {
+        const cols = db.prepare('PRAGMA table_info(person_episodes)').all().map((c) => c.name)
+        if (!cols.includes('kind')) db.exec("ALTER TABLE person_episodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'event'")
+        db.exec('CREATE TABLE IF NOT EXISTS self_chapters (id TEXT PRIMARY KEY, title TEXT, summary TEXT NOT NULL, period_start TEXT, period_end TEXT, created_at TEXT NOT NULL)')
+      },
+    },
 ])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()

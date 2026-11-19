@@ -442,6 +442,7 @@ CREATE TABLE IF NOT EXISTS person_episodes (
   at         TEXT NOT NULL,
   summary    TEXT NOT NULL,
   event_refs TEXT NOT NULL DEFAULT '[]',
+  kind       TEXT NOT NULL DEFAULT 'event',
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_person_episodes ON person_episodes(person_id, at);
@@ -507,3 +508,12 @@ CREATE TABLE IF NOT EXISTS person_lessons (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_person_lessons ON person_lessons(person_id, created_at);
+
+CREATE TABLE IF NOT EXISTS self_chapters (
+  id           TEXT PRIMARY KEY,
+  title        TEXT,
+  summary      TEXT NOT NULL,
+  period_start TEXT,
+  period_end   TEXT,
+  created_at   TEXT NOT NULL
+);

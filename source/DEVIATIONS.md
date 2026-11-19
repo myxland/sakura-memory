@@ -1861,3 +1861,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/sem/cues.js：二元组相关 + 人物/地点加成 + 情绪一致；无命中直接空。
 - buildInjection 在记忆包后追加【线索】（最多 2 条），人物名从 query 提取，低落时偏负面记忆。
 - 验收 CUE-1~4；全量 548 pass / 0 fail / 2 skip。
+
+## D-179 · 关系时间线 + 自我章节（2026-11-19）
+
+- person_episodes 增 kind（meet/promise/conflict/makeup…）；episodeAdd 可传 kind，episodesFor 可按 kind 筛选。
+- self_chapters 表与 lib/self/selfstory：加章节/列章节/注入「她自己的近况」。
+- 修复 buildInjection 中 beliefs/experience 被误放进 catch 的结构问题；章节现在稳定注入。
+- 验收 STORY-1~3；全量 551 pass / 0 fail / 2 skip。

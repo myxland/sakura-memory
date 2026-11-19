@@ -263,15 +263,15 @@ export function applyImpression(db, { personId, dim, delta, evidenceRef = null, 
 }
 
 /** 记一段共同经历 */
-export function addEpisode(db, { personId, summary, at, refs = [], nowMs } = {}) {
+export function addEpisode(db, { personId, summary, at, refs = [], kind = 'event', nowMs } = {}) {
   const pid = String(personId ?? '')
   const text = String(summary ?? '').trim()
   if (!pid || !text) return { ok: false, reason: 'missing_person_or_summary' }
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const id = `pe_${ulid(now)}`
   try {
-    db.prepare('INSERT INTO person_episodes(id, person_id, at, summary, event_refs, created_at) VALUES(?,?,?,?,?,?)').run(
-      id, pid, String(at ?? new Date(now).toISOString()), text.slice(0, 300), JSON.stringify(refs.slice(0, 20)), new Date(now).toISOString(),
+db.prepare('INSERT INTO person_episodes(id, person_id, at, summary, event_refs, kind, created_at) VALUES(?,?,?,?,?,?,?)').run(
+    id, pid, String(at ?? new Date(now).toISOString()), text.slice(0, 300), JSON.stringify(refs.slice(0, 20)), String(kind ?? 'event').slice(0, 20), new Date(now).toISOString(),
     )
     return { ok: true, id }
   } catch (error) {
@@ -342,9 +342,11 @@ export function deleteEpisode(db, { personId, id } = {}) {
 }
 
 /** 某人的经历（最近 N 条） */
-export function episodesFor(db, personId, { limit = 10 } = {}) {
+export function episodesFor(db, personId, { limit = 10, kind = null } = {}) {
   try {
-    return db.prepare('SELECT id, at, summary, event_refs FROM person_episodes WHERE person_id = ? ORDER BY at DESC LIMIT ?').all(String(personId), Math.max(1, Math.min(50, Number(limit) || 10)))
+    return kind
+    ? db.prepare('SELECT id, at, summary, event_refs, kind FROM person_episodes WHERE person_id = ? AND kind = ? ORDER BY at DESC LIMIT ?').all(String(personId), String(kind), Math.max(1, Math.min(50, Number(limit) || 10)))
+    : db.prepare('SELECT id, at, summary, event_refs, kind FROM person_episodes WHERE person_id = ? ORDER BY at DESC LIMIT ?').all(String(personId), Math.max(1, Math.min(50, Number(limit) || 10)))
   } catch {
     return []
   }

@@ -64,6 +64,7 @@ import { listExperiences, listDispositions, addExperience, addDisposition, updat
 import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { runProbes } from './self/probe.js'
+import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -179,16 +180,18 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       const emo = describeLayers(advance(loadEmotion(mind.db), Date.now()))
       if (emo) bits.push(`【状态】${emo}`)
     } catch {
-      const beliefText = beliefsBrief(mind.db)
-      if (beliefText) bits.push(beliefText)
-      try {
-        const expText = experienceBrief(mind.db, { text: String(query ?? '') })
-        if (expText) bits.push(expText)
-      } catch {
-        /* ignore */
-      }
       /* ignore */
     }
+    const beliefText = beliefsBrief(mind.db)
+    if (beliefText) bits.push(beliefText)
+    try {
+      const expText = experienceBrief(mind.db, { text: String(query ?? '') })
+      if (expText) bits.push(expText)
+    } catch {
+      /* ignore */
+    }
+    const chapterText = chapterBrief(mind.db)
+    if (chapterText) bits.push(chapterText)
     if (stage) bits.push(`【阶段】${stage}`)
     if (band) bits.push(`【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`)
     let injected = ''
@@ -1637,6 +1640,8 @@ if (op === 'lint') {
                 }
                 if (op === 'consolidateNightly') return json(consolidateNightly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
 if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
+if (op === 'selfChapterAdd') return json(addChapter(mind.db, { title: body?.title, summary: body?.summary, periodStart: body?.periodStart, periodEnd: body?.periodEnd, nowMs: Date.now() }))
+if (op === 'selfChapters') return json({ ok: true, chapters: listChapters(mind.db, { limit: body?.limit ?? 10 }) })
 if (op === 'introspectRun') {
                   const r = introspectAt(mind.db, { nowMs: body?.nowMs ?? Date.now() })
                   return json(r)
