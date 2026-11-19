@@ -1268,6 +1268,21 @@ await check('CD-55', '学习页有教学开关与转教', async () => {
   return '教学入口'
 })
 
+await check('CD-56', '编辑卡含关系分层与反例', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('对熟人'), '应有对熟人：' + text.slice(0, 200))
+  assert(text.includes('反例对话'), '应有反例')
+  return '关系分层/反例'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -976,6 +976,25 @@ await check('W46', '判断框架/矛盾点进前缀', async () => {
   return '框架/矛盾'
 })
 
+await check('W47', '关系分层/反例进前缀', async () => {
+  const root = path.join(env.root, 'd47')
+  const fake = makeCtx(); const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { root, profilePatch: path.join(env.root, 'patch-47.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '分层卡', relationClose: '熟了会吐槽', relationStranger: '保持礼貌', antiDialogues: [{ user: '在吗', bad: '您好，请问有什么可以帮您' }] }) })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { root, profilePatch: path.join(env.root, 'patch-47.yml'), cardId: made.id } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-47', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【对熟人】'), '对熟人')
+  assert(text.includes('【对陌生人】'), '对陌生人')
+  assert(text.includes('【别这样】'), '反例')
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '分层/反例'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

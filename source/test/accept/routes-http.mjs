@@ -1106,6 +1106,15 @@ await check('RH-66', '真实 HTTP：教学开关与转教', async () => {
   return '开关+转教'
 })
 
+await check('RH-67', '真实 HTTP：关系分层/反例读写', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '分层卡', relationClose: '熟了会吐槽', relationStranger: '保持礼貌', antiDialogues: [{ user: '在吗', bad: '您好，有什么可以帮您' }] } })
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id: made.json.id })
+  eq(got.json.card.relationClose, '熟了会吐槽', '熟人')
+  eq(got.json.card.relationStranger, '保持礼貌', '陌生人')
+  eq(got.json.card.antiDialogues[0].bad, '您好，有什么可以帮您', '反例')
+  return '读写'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

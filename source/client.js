@@ -955,6 +955,9 @@ window.__ModuleLoader__.load({
             routine: String(d.routine ?? '').split('\n').map((s) => { const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(s.trim()); return m ? { from: m[1], to: m[2], doing: m[3] } : null }).filter(Boolean),
             judgment: String(form.judgment ?? ''),
             contradictions: String(form.contradictions ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
+            relationClose: String(form.relationClose ?? ''),
+            relationStranger: String(form.relationStranger ?? ''),
+            antiDialogues: String(form.antiDialogues ?? '').split('\n').map((s) => { const m = /^(.+?)\s*(?:=>|→)\s*(.+)$/.exec(s.trim()); return m ? { user: m[1], bad: m[2] } : null }).filter(Boolean),
           }
           const r = await call('api/dsh-mind/cards', { op: d.id ? 'update' : 'create', id: d.id ?? undefined, spec })
           if (!r.ok) throw new Error(r.error ?? '创建失败')
@@ -995,7 +998,7 @@ window.__ModuleLoader__.load({
             reactions: c.reactions ?? [],
             dialogues: c.dialogues ?? [],
             world: c.world ?? '',
-            routine: (c.routine ?? []).map((r) => `${r.from}-${r.to} ${r.doing}`).join('\n'), judgment: c.judgment ?? '', contradictions: (c.contradictions ?? []).join('\n'),
+            routine: (c.routine ?? []).map((r) => `${r.from}-${r.to} ${r.doing}`).join('\n'), judgment: c.judgment ?? '', contradictions: (c.contradictions ?? []).join('\n'), relationClose: c.relationClose ?? '', relationStranger: c.relationStranger ?? '', antiDialogues: (c.antiDialogues ?? []).map((x) => x.user + ' => ' + x.bad).join('\n'),
             relations: [],
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
@@ -1438,7 +1441,18 @@ window.__ModuleLoader__.load({
                 h('span', { style: S.label }, '矛盾点（一行一条）', h(Info, { text: '嘴硬心软、懒但认真——写她的张力。' })),
                 h('textarea', { style: { ...S.input, minHeight: 48 }, value: form.contradictions ?? '', onChange: (e2) => setForm((f) => ({ ...f, contradictions: e2.target.value })) }),
               ),
+              h('div', { style: S.field },
+                h('span', { style: S.label }, '对熟人 / 对陌生人', h(Info, { text: '关系分层：对熟人怎么说话，对陌生人怎么说话。' })),
+                h('textarea', { style: { ...S.input, minHeight: 44, marginBottom: 4 }, placeholder: '对熟人', value: form.relationClose ?? '', onChange: (e2) => setForm((f) => ({ ...f, relationClose: e2.target.value })) }),
+                h('textarea', { style: { ...S.input, minHeight: 44 }, placeholder: '对陌生人', value: form.relationStranger ?? '', onChange: (e2) => setForm((f) => ({ ...f, relationStranger: e2.target.value })) }),
+              ),
+              h('div', { style: S.field },
+                h('span', { style: S.label }, '反例对话（用户 => 别这样回）', h(Info, { text: '一组错误示范，只用于提醒不要这样说。' })),
+                h('textarea', { style: { ...S.input, minHeight: 48 }, value: form.antiDialogues ?? '', onChange: (e2) => setForm((f) => ({ ...f, antiDialogues: e2.target.value })) }),
+              ),
             h(
+              'div',
+              { style: S.field },
             h('span', { style: S.label }, '不主动提 / 不把话题拉回（空格或逗号分隔）', h(Info, { text: '写行为方向，不写禁词清单：例如「不把话题拉回吃饭」「不主动提成绩」。' })),
             h('input', { style: S.input, value: form.banned, onChange: set('banned'), placeholder: '嘛 啦 呀' }),
           ),

@@ -141,6 +141,12 @@ export function parseCard(markdown) {
   const contradictions = []
   for (const line of pick('矛盾点')) { const m = /^\s*[-*]?\s*(.+)$/.exec(line); if (m && m[1].trim()) contradictions.push(plain(m[1])) }
 
+  // 关系分层 + 反例
+  const relationClose = plain(pick('对熟人').join('\n')).trim().slice(0, 400)
+  const relationStranger = plain(pick('对陌生人').join('\n')).trim().slice(0, 400)
+  const antiDialogues = []
+  for (const line of pick('反例')) { const m = /^\s*[-*]?\s*(.+?)\s*(?:=>|→)\s*(.+)$/.exec(line); if (m) antiDialogues.push({ user: plain(m[1]), bad: plain(m[2]) }) }
+
   // 反应表：`- 场景：反应` 或 `场景：反应`
   const reactions = []
   for (const line of pick('反应表')) {
@@ -177,6 +183,9 @@ export function parseCard(markdown) {
     banned,
     routine,
     judgment,
+    relationClose,
+    relationStranger,
+    antiDialogues,
     contradictions,
     reactions,
     dialogues,

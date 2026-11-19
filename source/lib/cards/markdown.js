@@ -125,6 +125,9 @@ export function buildCardMarkdown(spec) {
     if (Array.isArray(spec.routine) && spec.routine.length) { lines.push('## 作息', ''); for (const r of spec.routine.slice(0, 20)) lines.push(`- ${String(r.from ?? r.start ?? '').trim()}-${String(r.to ?? r.end ?? '').trim()} ${String(r.doing ?? '').trim()}`); lines.push('') }
   if (spec.judgment && String(spec.judgment).trim()) lines.push('## 判断框架', '', String(spec.judgment).trim(), '')
   if (Array.isArray(spec.contradictions) && spec.contradictions.length) { lines.push('## 矛盾点', ''); for (const x of spec.contradictions.slice(0, 10)) lines.push('- ' + String(x).trim()); lines.push('') }
+  if (spec.relationClose) lines.push('## 对熟人', '', String(spec.relationClose).trim(), '')
+  if (spec.relationStranger) lines.push('## 对陌生人', '', String(spec.relationStranger).trim(), '')
+  if (Array.isArray(spec.antiDialogues) && spec.antiDialogues.length) { lines.push('## 反例对话', ''); for (const x of spec.antiDialogues.slice(0, 6)) lines.push('- ' + String(x.user).trim() + ' => ' + String(x.bad).trim()); lines.push('') }
 return lines.join('\n')
 }
 /**
@@ -242,6 +245,9 @@ return lines.join('\n')
     if (Array.isArray(patch.reactions)) upsertSection(['反应表'], ['## 反应表', '', ...patch.reactions.filter((r) => r && r.scene && r.reaction).map((r) => `- ${String(r.scene).trim()}：${String(r.reaction).trim()}`)])
     if (Array.isArray(patch.dialogues)) upsertSection(['示例对话'], ['## 示例对话', '', ...patch.dialogues.filter((d) => d && d.user && d.reply).flatMap((d) => [`用户：${String(d.user).trim()}`, `她：${String(d.reply).trim()}`, ''])])
     if (patch.world !== undefined) upsertSection(['世界与场景', '世界观', '场景'], ['## 世界与场景', '', String(patch.world).trim()])
+      if (patch.relationClose !== undefined) upsertSection(['对熟人'], ['## 对熟人', '', String(patch.relationClose).trim()])
+      if (patch.relationStranger !== undefined) upsertSection(['对陌生人'], ['## 对陌生人', '', String(patch.relationStranger).trim()])
+      if (Array.isArray(patch.antiDialogues)) upsertSection(['反例对话', '反例'], ['## 反例对话', '', ...patch.antiDialogues.map((x) => '- ' + String(x.user).trim() + ' => ' + String(x.bad).trim())])
       if (patch.judgment !== undefined) upsertSection(['判断框架'], ['## 判断框架', '', String(patch.judgment).trim()])
       if (Array.isArray(patch.contradictions)) upsertSection(['矛盾点'], ['## 矛盾点', '', ...patch.contradictions.map((x) => '- ' + String(x).trim())])
       if (Array.isArray(patch.routine)) upsertSection(['作息'], ['## 作息', '', ...patch.routine.filter((r) => r && r.doing).map((r) => `- ${String(r.from ?? '').trim()}-${String(r.to ?? '').trim()} ${String(r.doing).trim()}`)])

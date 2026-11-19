@@ -1113,6 +1113,9 @@ if (op === 'lint') {
                       world: card.world ?? '',
                       routine: card.routine ?? [],
                       judgment: card.judgment ?? '',
+                      relationClose: card.relationClose ?? '',
+                      relationStranger: card.relationStranger ?? '',
+                      antiDialogues: card.antiDialogues ?? [],
                       contradictions: card.contradictions ?? [],
                     },
                   })
@@ -1138,6 +1141,9 @@ if (op === 'lint') {
                     world: spec.world,
                     routine: spec.routine,
                     judgment: spec.judgment,
+                    relationClose: spec.relationClose,
+                    relationStranger: spec.relationStranger,
+                    antiDialogues: spec.antiDialogues,
                     contradictions: spec.contradictions,
                     banned: spec.voice?.banned ?? spec.banned,
                   }
@@ -2488,6 +2494,9 @@ if (op === 'experienceDelete') {
             const taughtText = taughtBrief(mind.dataDir)
             if (taughtText) extraParts.push(taughtText)
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
+            if (parsedCard.relationClose) extraParts.push('【对熟人】' + String(parsedCard.relationClose).slice(0, 200))
+            if (parsedCard.relationStranger) extraParts.push('【对陌生人】' + String(parsedCard.relationStranger).slice(0, 200))
+            if ((parsedCard.antiDialogues ?? []).length) extraParts.push('【别这样】' + parsedCard.antiDialogues.slice(0, 3).map((x) => x.user + ' → 不要回：' + x.bad).join('；'))
             if ((parsedCard.contradictions ?? []).length) extraParts.push('【她的矛盾】' + parsedCard.contradictions.slice(0, 4).join('；'))
             const extraText = extraParts.join('\n\n')
             const extraBudget = Number(config.cards?.sectionBudget ?? 900) || 900
