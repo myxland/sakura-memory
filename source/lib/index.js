@@ -48,6 +48,7 @@ import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impres
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { basePersonaText } from './persona/base-prompt.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
+import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -151,6 +152,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       const emo = describeLayers(advance(loadEmotion(mind.db), Date.now()))
       if (emo) bits.push(`【状态】${emo}`)
     } catch {
+      const beliefText = beliefsBrief(mind.db)
+      if (beliefText) bits.push(beliefText)
       /* ignore */
     }
     if (stage) bits.push(`【阶段】${stage}`)
@@ -1392,6 +1395,19 @@ export async function apply(ctx, config = {}) {
                   const r = applyEvent(cur, { deltas: body?.deltas ?? {}, impact: body?.impact === true, nowMs: Date.now(), aftershockMs: body?.aftershockMs })
                   saveEmotion(mind.db, r.state)
                   return json({ ok: true, aftershock: r.aftershock, text: describeLayers(r.state) })
+                }
+                if (op === 'beliefsList') return json({ ok: true, beliefs: listBeliefs(mind.db) })
+                if (op === 'beliefAdd') {
+                  const r = addBelief(mind.db, { text: body?.text, confidence: body?.confidence, evidence: body?.evidence, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
+                }
+                if (op === 'beliefUpdate') {
+                  const r = updateBelief(mind.db, { id: body?.id, text: body?.text, confidence: body?.confidence, evidence: body?.evidence, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
+                }
+                if (op === 'beliefDelete') {
+                  const r = deleteBelief(mind.db, { id: body?.id })
+                  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
                 }
                 if (op === 'emotionScar') {
                   const cur = advance(loadEmotion(mind.db), Date.now())

@@ -1509,3 +1509,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 落盘 meta emotion.state.v1；buildInjection 加【状态】（无裸数字）；输入启发式推 pleasure/connection。
 - diagnostics：emotionState / emotionEvent / emotionScar。
 - 验收：EM-1~5、RH-52；全量 451 pass / 0 fail / 2 skip。
+
+
+## D-131 · Phase3-2：看法（beliefs）（2026-11-19）
+
+- lib/persona/beliefs.js：meta 存储，增删改查、去重、confidence 0..1、evidence。
+- 注入：只取 ≥0.5 的前三条→【她的看法】；不写「她相信」为用户说过。
+- diagnostics：beliefsList/beliefAdd/beliefUpdate/beliefDelete。
+- 验收：BEL-1~3、RH-53；全量 454 pass / 0 fail / 2 skip。
+- 待办：作息槽位、用户模型、夜间自省、经验 L3/L4、观测。

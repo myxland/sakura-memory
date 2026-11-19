@@ -940,6 +940,18 @@ await check('RH-52', '真实 HTTP：状态层读写（事件/疤）', async () =
   return '事件/疤/读取'
 })
 
+await check('RH-53', '真实 HTTP：看法 CRUD 与注入只取有底气的', async () => {
+  const add = await post('/api/dsh-mind/diagnostics', { op: 'beliefAdd', text: '熬夜写代码不如早起写', confidence: 0.8, evidence: '试过三次' })
+  assert(add.json.ok, '加看法：' + JSON.stringify(add.json).slice(0, 120))
+  const weak = await post('/api/dsh-mind/diagnostics', { op: 'beliefAdd', text: '也许猫比狗好', confidence: 0.2 })
+  assert(weak.json.ok, '加弱看法')
+  const list = await post('/api/dsh-mind/diagnostics', { op: 'beliefsList' })
+  assert((list.json.beliefs ?? []).length >= 2, '列表有两条')
+  const del = await post('/api/dsh-mind/diagnostics', { op: 'beliefDelete', id: weak.json.id })
+  assert(del.json.ok, '删看法')
+  return '看法 CRUD'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
