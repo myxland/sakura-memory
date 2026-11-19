@@ -2215,3 +2215,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - schema 18 / migration 18：memories(created_at)、memories(origin)、person_facts(person_id,status)。
 - 验收 PERF-1；全量 656 pass / 0 fail / 2 skip。
+
+## D-235 · v16 阶段 9.1：独立壳骨架（2026-11-19）
+
+- desktop/：Electron 壳加载本机 DSH Web GUI；nodeIntegration=false、contextIsolation=true、sandbox=true；外链系统浏览器；DSH_WEB_URL 可覆盖。
+- 不是完整发行版：DSH 仍需运行；无安装器/自动更新（9.2 待做）。
+- 验收 DIST-1；全量 657 pass / 0 fail / 2 skip。
