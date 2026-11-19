@@ -142,3 +142,47 @@ export function undoConsolidation(db, parentId) {
     return { ok: false, reason: error.message }
   }
 }
+
+/** 模型辅助巩固：judge(group) 可拒绝合并或给更准的摘要；失败回落规则。 */
+export async function consolidateNightlyWithJudge(db, { judge, nowMs } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const rows = db.prepare("SELECT id, gist FROM memories WHERE memory_type = 'episodic' AND lifecycle = 'active' AND gist IS NOT NULL ORDER BY created_at DESC LIMIT 40").all()
+  const used = new Set()
+  const groups = []
+  for (let i = 0; i < rows.length; i += 1) {
+    if (used.has(rows[i].id)) continue
+    const base = tokens(rows[i].gist)
+    const group = [rows[i]]
+    for (let j = i + 1; j < rows.length && group.length < 5; j += 1) {
+      if (used.has(rows[j].id)) continue
+      if (similarity(base, tokens(rows[j].gist)) >= 2) group.push(rows[j])
+    }
+    if (group.length >= 3) { for (const g of group) used.add(g.id); groups.push(group) }
+  }
+  let created = 0
+  let dormant = 0
+  let skipped = 0
+  for (const group of groups) {
+    let gist = group.map((x) => String(x.gist).slice(0, 40)).join('；').slice(0, 200)
+    if (typeof judge === 'function') {
+      try {
+        const v = await judge(group.map((x) => ({ id: x.id, gist: x.gist })))
+        if (v && v.merge === false) { skipped += 1; continue }
+        if (v && typeof v.gist === 'string' && v.gist.trim()) gist = v.gist.trim().slice(0, 200)
+      } catch { /* 模型失败回落规则 */ }
+    }
+    const id = ulid(now)
+    try {
+      db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, confidence, importance, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(
+        id, 'owner', 'user', 'semantic', gist, 'derived', 'inferred', 0.6, 0.6, 'active', 'none', new Date(now).toISOString(),
+      )
+      for (const g of group) {
+        db.prepare("UPDATE memories SET lifecycle = 'dormant' WHERE id = ?").run(g.id)
+        try { db.prepare('INSERT OR IGNORE INTO memory_links(parent_id, child_id, at) VALUES(?,?,?)').run(id, g.id, new Date(now).toISOString()) } catch { /* ignore */ }
+      }
+      created += 1
+      dormant += group.length
+    } catch { /* 单组失败 */ }
+  }
+  return { ok: true, groups: groups.length, created, dormant, skipped }
+}

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { consolidateNightly, consolidateWeekly, consolidationRefs, undoConsolidation } from '../../lib/self/consolidate.js'
+import { consolidateNightly, consolidateWeekly, consolidateNightlyWithJudge, consolidationRefs, undoConsolidation } from '../../lib/self/consolidate.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -91,6 +91,25 @@ await check('CON-6', '撤销合并：原条复活、语义删除', async () => {
   eq(Number(e.db.prepare("SELECT COUNT(*) AS c FROM memories WHERE memory_type = 'semantic' AND origin = 'derived'").get().c), 0, '语义删除')
   e.cleanup()
   return '可撤销'
+})
+
+await check('MEM-MERGE-1', '模型判断：可拒绝合并；失败回落规则', async () => {
+  const e = env()
+  seed(e.db, ['一起去书店看樱花', '书店里聊樱花', '回家路上说书店和樱花'], T0)
+  const skipped = await consolidateNightlyWithJudge(e.db, { judge: async () => ({ merge: false }), nowMs: T0 })
+  eq(skipped.created, 0, '模型拒绝')
+  eq(skipped.skipped, 1, '跳过一组')
+  const e2 = env()
+  seed(e2.db, ['一起去书店看樱花', '书店里聊樱花', '回家路上说书店和樱花'], T0)
+  const ok = await consolidateNightlyWithJudge(e2.db, { judge: async () => ({ gist: '书店与樱花' }), nowMs: T0 })
+  eq(ok.created, 1, '模型给摘要')
+  eq(e2.db.prepare("SELECT gist FROM memories WHERE memory_type = 'semantic'").get().gist, '书店与樱花', '用模型摘要')
+  const e3 = env()
+  seed(e3.db, ['一起去书店看樱花', '书店里聊樱花', '回家路上说书店和樱花'], T0)
+  const fallback = await consolidateNightlyWithJudge(e3.db, { judge: async () => { throw new Error('model down') }, nowMs: T0 })
+  eq(fallback.created, 1, '回落规则')
+  e.cleanup(); e2.cleanup(); e3.cleanup()
+  return '模型/回落'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

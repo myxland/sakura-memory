@@ -2144,3 +2144,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics importBundle。
 - 验收 DATA-IMP-1；全量 638 pass / 0 fail / 2 skip。
 - 阶段 2 剩余：2.2 模型巩固、2.7 多模态。
+
+## D-223 · v16 阶段 2.2：模型辅助巩固（2026-11-19）
+
+- consolidateNightlyWithJudge：模型可拒绝合并或给更准摘要；模型失败/异常回落规则。
+- 验收 MEM-MERGE-1；全量 639 pass / 0 fail / 2 skip。
+- 尚未接宿主 llm 路由（函数就绪，接线下一步）。
