@@ -2423,3 +2423,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 记忆页顶部加「记忆书」。
 - 关系页顶部加「关系时间轴」+ 看时间轴。
 - 验收 CD-102/103/104；全量 705 pass / 0 fail / 2 skip。
+
+## D-270 · v25 U5/U13：骨架屏与术语解释（2026-11-19）
+
+- 详情加载态改为骨架屏 + 读屏文本（prefers-reduced-motion 关闭动画）。
+- 卡片帮助加术语：记忆温度、隔离、L-Sem。
+- 验收 CD-105；全量 706 pass / 0 fail / 2 skip。

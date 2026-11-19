@@ -2098,6 +2098,15 @@ await check('CD-104', '关系页有事件时间轴', async () => {
   return '关系时间轴'
 })
 
+await check('CD-105', '卡片帮助有术语解释', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('记忆温度') && text.includes('隔离'), '术语：' + text.slice(0, 240))
+  return '术语'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

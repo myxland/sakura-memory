@@ -428,7 +428,7 @@ window.__ModuleLoader__.load({
       if (document.getElementById('dsh-mind-responsive')) return undefined
       const el = document.createElement('style')
       el.id = 'dsh-mind-responsive'
-      el.textContent = '@media (max-width: 720px){.dsh-mind-page{padding:8px!important;font-size:13px}.dsh-mind-page button{min-height:34px}}.dsh-mind-page button:focus-visible,.dsh-mind-page input:focus-visible,.dsh-mind-page select:focus-visible,.dsh-mind-page textarea:focus-visible{outline:2px solid var(--dsw-alias-accent,#2f6feb);outline-offset:2px}'
+      el.textContent = '@media (max-width: 720px){.dsh-mind-page{padding:8px!important;font-size:13px}.dsh-mind-page button{min-height:34px}}.dsh-mind-skeleton{background:linear-gradient(90deg,rgba(127,127,127,.12),rgba(127,127,127,.22),rgba(127,127,127,.12));background-size:200% 100%;animation:dsh-mind-shimmer 1.2s infinite;border-radius:6px}@keyframes dsh-mind-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.dsh-mind-skeleton{animation:none}}.dsh-mind-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.dsh-mind-page button:focus-visible,.dsh-mind-page input:focus-visible,.dsh-mind-page select:focus-visible,.dsh-mind-page textarea:focus-visible{outline:2px solid var(--dsw-alias-accent,#2f6feb);outline-offset:2px}'
       document.head.appendChild(el)
       return undefined
     }, [])
@@ -1697,7 +1697,7 @@ window.__ModuleLoader__.load({
 
       // ── 列表 ────────────────────────────────────────────
         const cardDetailView = () => {
-          if (!cardDetailData) return h('div', { style: S.hint }, '载入中…')
+          if (!cardDetailData) return h('div', { style: { padding: 12 } }, h('div', { className: 'dsh-mind-sr' }, '载入中…'), h('div', { className: 'dsh-mind-skeleton', style: { height: 64, marginBottom: 8 } }), h('div', { className: 'dsh-mind-skeleton', style: { height: 96, marginBottom: 8 } }), h('div', { className: 'dsh-mind-skeleton', style: { height: 40, width: '60%' } }))
           const d = cardDetailData
           const c = d.card
           const stats = d.token.stats
@@ -2146,7 +2146,8 @@ const growthTab = h(
             h('div', { style: S.hint }, '详情：看她是谁、记得什么、最近怎么变。'),
             h('div', { style: S.hint }, '编辑：改人设与规则；用向导编辑：一步步改。'),
             h('div', { style: S.hint }, '外出：让她去贴吧看帖、写回复（默认只存草稿）。'),
-            h('div', { style: S.hint }, '绑定：一个窗口一张卡；解绑后才能删。')),
+            h('div', { style: S.hint }, '绑定：一个窗口一张卡；解绑后才能删。'),
+              h('div', { style: { ...S.hint, marginTop: 4 } }, '记忆温度：热=最近常想起，冷=很久没提；隔离=来源可疑，先不用；L-Sem=她自己的分层记忆。')),
           h(
             'div',
             { style: { ...S.row, marginBottom: 10 } },
