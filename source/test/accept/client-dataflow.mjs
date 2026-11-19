@@ -2130,6 +2130,24 @@ await check('CD-107', '命令面板：输入参数出现命令', async () => {
   return '命令面板'
 })
 
+await check('CD-108', '搜索结果点卡直达详情', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜索卡/记忆/人物'))
+  input.props.onChange({ target: { value: '小樱' } })
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  const hit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('卡：小樱'))
+  assert(hit, '应有卡结果：' + textOf(tree).join(' ').slice(0, 200))
+  hit.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('概览') && text.includes('小樱'), '应打开详情：' + text.slice(0, 200))
+  return '直达详情'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

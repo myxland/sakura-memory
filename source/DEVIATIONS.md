@@ -2449,3 +2449,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - RITUAL-1 恢复固定日期 T0；RITUAL-2 用当天日期（注入用真实时间）。
 - RH-46 token 日期改当天，不再硬编码 2026-11-19。
 - 全量 709 pass / 0 fail / 2 skip。
+
+## D-274 · v25 C9：搜索结果直达详情（2026-11-19）
+
+- 卡搜索结果改成按钮，点击关闭面板并 openCardDetail。
+- 验收 CD-108；全量 710 pass / 0 fail / 2 skip。

@@ -3405,7 +3405,7 @@ const growthTab = h(
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '命令'),
             commandList().filter((x) => !searchQ.trim() || x.label.includes(searchQ.trim())).map((x) => h('button', { key: x.label, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginBottom: 2 }, onClick: () => { setSearchOpen(false); setSearchQ(''); x.run() } }, x.label)),
             searchRes ? h('div', { style: S.hint }, '卡 ' + (searchRes.cards?.length ?? 0) + ' · 记忆 ' + (searchRes.memories?.length ?? 0) + ' · 人物 ' + (searchRes.persons?.length ?? 0)) : null,
-            (searchRes?.cards ?? []).map((x) => h('div', { key: 'c' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '卡：' + x.name + (x.oneLine ? ' · ' + x.oneLine : ''))),
+            (searchRes?.cards ?? []).map((x) => h('button', { key: 'c' + x.id, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginBottom: 2 }, onClick: () => { setSearchOpen(false); setSearchQ(''); openCardDetail(x.id) } }, '卡：' + x.name + (x.oneLine ? ' · ' + x.oneLine : ''))),
             (searchRes?.memories ?? []).map((x) => h('div', { key: 'm' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '记忆：' + String(x.gist).slice(0, 80))),
             (searchRes?.persons ?? []).map((x) => h('div', { key: 'p' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '人物：' + x.name))) : null,
           h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
