@@ -1394,6 +1394,24 @@ await check('CD-62', '编辑表单有分组标题', async () => {
   return '分组标题+折叠'
 })
 
+await check('CD-63', '课程删除走确认弹窗', async () => {
+  await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
+  await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const del = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '删')
+  assert(del, '应有删按钮')
+  del.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('删除课程') && text.includes('确认删除'), '应有确认弹窗：' + text.slice(0, 200))
+  return '课程确认'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -212,7 +212,7 @@ window.__ModuleLoader__.load({
               h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
                 h('option', { value: '' }, '选一条事实…'),
                 (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
-              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: async () => {
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: () => askConfirm('删除事实', '确定删除事实「' + archFactDel + '」？', async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
                   if (!r.ok) throw new Error(r.error ?? '失败')
@@ -220,7 +220,7 @@ window.__ModuleLoader__.load({
                   setArchFactDel('')
                   onSaved?.()
                 } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-              } }, '删事实'),
+              } ) }, '删事实'),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
@@ -1715,7 +1715,7 @@ window.__ModuleLoader__.load({
                 : null,
             (d.db.traits ?? []).length
                 ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)), h('label', { style: { fontSize: 11, marginLeft: 6 } }, h('input', { type: 'checkbox', checked: Boolean(t.core), onChange: async () => { try { const r = await call('api/dsh-mind/growth', { op: 'coreSet', dim: t.dim, core: !t.core }); if (!r.ok) throw new Error(r.error); await loadCardDetail(d.card.id) } catch (e) { setRelNotice('失败：' + (e.message ?? e)) } } }), '核心'))))
-              : h('div', { style: S.card }, h('div', { style: S.hint }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。')),
+              : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。'), h('button', { style: S.ghost, onClick: () => loadCardDetail(c.id) }, '刷新')),
             (d.db.history ?? []).length
               ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))
               : null,
@@ -1795,7 +1795,7 @@ window.__ModuleLoader__.load({
                     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '兴趣'),
                     (cardLearn.interests ?? []).length
                       ? (cardLearn.interests ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.topic), h('span', null, x.status)))
-                      : h('div', { style: S.hint }, '还没有兴趣。')),
+                       : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有兴趣。多聊几次，或刷新看看。'), h('button', { style: S.ghost, onClick: () => loadCardLearn(c.id) }, '刷新学习数据'))),
                   h('div', { style: S.card },
                     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '候选'),
                     (cardLearn.candidates ?? []).length
@@ -2687,7 +2687,7 @@ window.__ModuleLoader__.load({
             memories === null ? h('div', { style: S.hint }, '载入中…') : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? '(无摘要)'))) : h('div', { style: S.hint }, '还没有相关记忆。')),
           h('div', { key: 'lessons', style: S.card },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的领悟（课程）'),
-            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => { setArchLessonEditId(x.id); setArchLesson(String(x.text)) } }, '改'), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
+            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => { setArchLessonEditId(x.id); setArchLesson(String(x.text)) } }, '改'), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => askConfirm('删除课程', '确定删除这条课程？删了就没了。', async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } ) }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '用她的口吻写一条（2–4 句）', value: archLesson, onChange: (ev) => setArchLesson(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archLesson.trim(), onClick: async () => { try { const op = archLessonEditId ? 'lessonUpdate' : 'lessonAdd'; const payload = archLessonEditId ? { op, person: p.id, lessonId: archLessonEditId, text: archLesson.trim() } : { op, person: p.id, text: archLesson.trim() }; const r = await call('api/dsh-mind/persons', payload); if (!r.ok) throw new Error(r.error); setArchLesson(''); setArchLessonEditId(null); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, archLessonEditId ? '保存课程' : '加课程'),
