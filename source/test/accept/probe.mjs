@@ -55,6 +55,28 @@ await check('PROBE-3', '空库：不炸、0 分', async () => {
   return '空态'
 })
 
+await check('PROBE-4', '召回式探针：看注入里有没有，而不是查库', async () => {
+  const e = env()
+  const probes = [{ id: 'p', question: '草莓？', expect: '草莓', confidence: 0.9, source: 'fact' }]
+  const good = runProbes(e.db, { probes, recall: () => ({ data: { injected: '他说的：喜欢草莓' } }) })
+  eq(good.hit, 1, '召回命中')
+  assert(good.recallBased, '标记召回式')
+  const bad = runProbes(e.db, { probes, recall: () => ({ data: { injected: '只记得别的事' } }) })
+  eq(bad.hit, 0, '没召回不算记得')
+  e.cleanup()
+  return '召回式'
+})
+
+await check('PROBE-5', '来源混淆：把猜的说成他说的要计数', async () => {
+  const e = env()
+  const probes = [{ id: 'p', question: '西瓜？', expect: '西瓜', confidence: 0.6, source: 'fact' }]
+  const r = runProbes(e.db, { probes, recall: () => ({ data: { injected: '她自己猜的：可能喜欢西瓜' } }) })
+  eq(r.hit, 1, '命中')
+  eq(r.sourceConfusion, 1, '来源混淆')
+  e.cleanup()
+  return '混淆计数'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 记忆探针（PROBE）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

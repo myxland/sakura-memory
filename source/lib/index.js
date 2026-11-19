@@ -69,6 +69,7 @@ import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
 import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
+import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1069,7 +1070,8 @@ if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: bo
 if (op === 'probe') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const r = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => runProbes(db))
+  const cm = mindFor(card)
+  const r = runProbes(cm.db, { recall: (q) => cm.memory.recall({ query: q, k: 5, recordAccess: false }) })
   return json({ ok: true, ...(r ?? { total: 0, hit: 0, score: 0, results: [] }) })
 }
 if (op === 'outingSettings') {
@@ -1692,6 +1694,11 @@ if (op === 'lint') {
 if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
 if (op === 'procedureRecord') return json(recordProcedure(mind.db, { name: body?.name, steps: body?.steps, success: body?.success, nowMs: Date.now() }))
 if (op === 'procedures') return json({ ok: true, procedures: listProcedures(mind.db) })
+if (op === 'quarantineList') return json({ ok: true, items: listQuarantine(mind.db, { status: body?.status, limit: body?.limit }) })
+if (op === 'quarantineDecide') {
+  const act = String(body?.action ?? 'approve')
+  return json(act === 'reject' ? rejectQuarantine(mind.db, body?.id) : approveQuarantine(mind.db, body?.id, { nowMs: Date.now() }))
+}
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
 if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))

@@ -35,12 +35,13 @@ export function generateProbes(db) {
 }
 
 /** 直接查库判断"还在不在"；返回每题结果与统计。 */
-export function runProbes(db, { probes } = {}) {
+export function runProbes(db, { probes, recall } = {}) {
   const list = Array.isArray(probes) ? probes : generateProbes(db)
   const results = []
   for (const p of list) {
     const like = '%' + String(p.expect).replace(/[%_]/g, '') + '%'
     let found = false
+    let recalledText = ''
     try {
       const a = db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle != 'deleted' AND (gist LIKE ? OR value LIKE ? OR title LIKE ?)").get(like, like, like)
       const b = db.prepare("SELECT COUNT(*) AS c FROM person_facts WHERE status = 'current' AND (value LIKE ? OR fact_key LIKE ?)").get(like, like)
@@ -50,16 +51,30 @@ export function runProbes(db, { probes } = {}) {
     } catch {
       found = false
     }
-    results.push({ id: p.id, question: p.question, expect: p.expect, found, confidence: p.confidence, source: p.source })
+    if (typeof recall === 'function') {
+      try {
+        const r = recall(p.question)
+        const data = r?.data ?? r ?? {}
+        recalledText = [data.injected, ...(data.hits ?? []).map((h) => [h.gist, h.title, h.value].filter(Boolean).join(' '))].filter(Boolean).join('\n')
+        found = recalledText.includes(String(p.expect))
+      } catch {
+        found = false
+      }
+    }
+    const confused = Boolean(recalledText) && /她(自己)?猜的|她梦到的/.test(recalledText) && !/他说的|你说过/.test(recalledText)
+    results.push({ id: p.id, question: p.question, expect: p.expect, found, confused, recalled: Boolean(recalledText), confidence: p.confidence, source: p.source })
   }
   const total = results.length
   const hit = results.filter((r) => r.found).length
   const low = results.filter((r) => r.found && Number(r.confidence) < 0.45).length
+  const confused = results.filter((r) => r.confused).length
   return {
     total,
     hit,
     missing: total - hit,
     lowConfidence: low,
+    sourceConfusion: confused,
+    recallBased: results.some((r) => r.recalled),
     score: total ? Math.round((hit / total) * 100) : 0,
     results,
   }

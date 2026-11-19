@@ -225,7 +225,7 @@ export function createSemanticStore(args) {
           qid,
           new Date(now).toISOString(),
           `salience_below_gate(${sal.toFixed(3)})`,
-          JSON.stringify({ title: input.title ?? null, sensitivity }),
+          JSON.stringify({ title: input.title ?? null, sensitivity, ...(SENSITIVE.has(sensitivity) ? {} : { text: text.trim().slice(0, 500), gist: input.gist ?? text.trim().slice(0, 60), type: input.type ?? 'semantic', origin: input.origin ?? 'inferred' }) }),
           'pending',
         )
       })

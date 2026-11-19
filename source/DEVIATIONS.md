@@ -1928,3 +1928,16 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - buildInjection 改为块（状态/承诺/目标/阶段/信念/经验/做法/章节/心情/时间/短句），返回 stateDropped。
 - 优先级：承诺 95 > 状态 88 > 目标 86 > 阶段 80 > 信念 70 > 经验 65 > 做法 60 > 章节 55 > 心情 50 > 时间 40 > 短句 30。
 - 验收 BUDGET-1/2；全量 569 pass / 0 fail / 2 skip。
+
+## D-189 · 探针改召回式（2026-11-19）
+
+- runProbes 支持注入 recall：用卡自己的 memory.recall 判断注入里有没有，而不是查库。
+- 新增 sourceConfusion（把猜的说成他说的）、recallBased 标记。
+- cards op=probe 改用卡 mind 的 recall。
+- 验收 PROBE-4/5；全量 571 起。
+
+## D-190 · 隔离区审核（2026-11-19）
+
+- lib/sem/quarantine：列表、放行（写入长期）、忽略、幂等。
+- 显著性隔离 payload 带正文（敏感不存）；diagnostics 加 quarantineList/Decide。
+- 验收 QUAR-1~3；全量 574 pass / 0 fail / 2 skip。
