@@ -2682,3 +2682,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 新建/向导/编辑/删除/解绑/保存/取消/刷新 接入 L()：New/Guide/Edit/Delete/Unbind/Save/Cancel/Refresh。
 - 验收 CD-130（EN 下卡片列表出现 New/Guide）；CI 84 文件通过。
 - T5 仍非全量：表单字段、帮助、错误、设置页仍中文。
+
+## D-311 · v25 T5：i18n 覆盖审计（2026-11-19）
+
+- scripts/i18n-coverage.mjs：统计中文字面量/已包 L()。
+- 实测：947 个中文字面量，28 个已包，覆盖约 3%；T5 明确未完成。
+- docs/I18N-STATUS.md 记录现状与分批建议。
+- CI 84 文件通过。
