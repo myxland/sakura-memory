@@ -725,6 +725,8 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'params' && params === null) loadParams()
       }, [tab, params, loadParams])
+        const exportSettings = async () => { try { const r = await call('api/dsh-mind/params', { op: 'exportSettings' }); if (!r.ok) throw new Error(r.error ?? '失败'); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'dsh-mind-settings.json'; a.click(); URL.revokeObjectURL(url); setParamNotice('设置已导出') } catch (e) { setParamNotice('导出失败：' + (e.message ?? e)) } }
+        const importSettings = async () => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const raw = window.prompt('粘贴设置 JSON'); if (!raw) return; const data = JSON.parse(raw); const r = await call('api/dsh-mind/params', { op: 'importSettings', data }); if (!r.ok) throw new Error(r.error ?? '失败'); setParamNotice('已导入 ' + r.imported + ' 项'); await loadParams() } catch (e) { setParamNotice('导入失败：' + (e.message ?? e)) } }
         const saveParam = async (d, override) => {
           try {
             const raw = override ?? paramEdit[d.key] ?? String(d.value)
@@ -3397,6 +3399,7 @@ const growthTab = h(
               : h('div', { style: { ...S.hint, marginTop: 6 } }, '无告警'),
           ),
           paramNotice ? h('div', { style: { ...S.hint, marginBottom: 8, color: C.accent } }, paramNotice) : null,
+          h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, '导出设置'), h('button', { style: S.ghost, onClick: importSettings }, '导入设置')),
           group('检索与排序（scoring）', groups.scoring),
           group('在场与主动性（presence）', groups.presence),
           group('档案与编辑（archive）', groups.archive),

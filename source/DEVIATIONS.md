@@ -2491,3 +2491,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 删除「人格/成长状态/学习/外出」隐藏别名，改为「更多」下的子导航（不在更多时 display:none）。
 - 「详情」保留一个隐藏别名指向概览（测试/旧键盘路径），后续可删。
 - 验收 client 109 项；全量 717 pass / 0 fail / 2 skip。
+
+## D-281 · v25 C8：设置导出/导入（2026-11-19）
+
+- params op=exportSettings / importSettings；只接受已知参数且范围校验。
+- 参数页「导出设置」（下载 JSON）与「导入设置」（粘贴 JSON）。
+- 验收 RH-75、CD-114；全量 719 pass / 0 fail / 2 skip。

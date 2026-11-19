@@ -2574,6 +2574,32 @@ if (op === 'experienceDelete') {
               } catch {
                 body = {}
               }
+              if (String(body?.op ?? '') === 'exportSettings') {
+                try {
+                  const filePath = path.join(libRoot, 'params.json')
+                  let params = {}
+                  try { params = JSON.parse(fs.readFileSync(filePath, 'utf8')) ?? {} } catch { params = {} }
+                  return json({ ok: true, format: 'dsh-mind-settings', version: 1, params })
+                } catch (error) { return json({ ok: false, error: error.message }) }
+              }
+              if (String(body?.op ?? '') === 'importSettings') {
+                try {
+                  const data = body?.data ?? {}
+                  if (data.format !== 'dsh-mind-settings' || typeof data.params !== 'object' || !data.params) return json({ ok: false, error: 'bad_format' })
+                  const specs = describeParams(getParams({ root: libRoot }))
+                  const known = new Map(specs.map((d) => [d.key, d]))
+                  const next = {}
+                  for (const [k, v] of Object.entries(data.params)) {
+                    const spec = known.get(k)
+                    const num = Number(v)
+                    if (!spec || !Number.isFinite(num) || num < spec.min || num > spec.max) continue
+                    next[k] = num
+                  }
+                  fs.writeFileSync(path.join(libRoot, 'params.json'), JSON.stringify(next, null, 2))
+                  resetParams()
+                  return json({ ok: true, imported: Object.keys(next).length })
+                } catch (error) { return json({ ok: false, error: error.message }) }
+              }
               if (String(body?.op ?? '') === 'set') {
                 try {
                   const key = String(body?.key ?? '')

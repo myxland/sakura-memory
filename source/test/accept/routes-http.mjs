@@ -1239,6 +1239,16 @@ await check('RH-74', '新卡（无卡库）详情不报错', async () => {
   return '空库详情'
 })
 
+await check('RH-75', '设置导出/导入', async () => {
+  const ex = await post('/api/dsh-mind/params', { op: 'exportSettings' })
+  assert(ex.json.ok && ex.json.format === 'dsh-mind-settings', '导出：' + JSON.stringify(ex.json))
+  const im = await post('/api/dsh-mind/params', { op: 'importSettings', data: ex.json })
+  assert(im.json.ok, '导入：' + JSON.stringify(im.json))
+  const bad = await post('/api/dsh-mind/params', { op: 'importSettings', data: { format: 'x' } })
+  assert(bad.json.ok === false, '坏格式应拒绝')
+  return '设置导入导出'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

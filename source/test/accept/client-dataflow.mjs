@@ -2260,6 +2260,19 @@ await check('CD-113', '记忆筛选切换后重开仍保留', async () => {
   return '筛选保留'
 })
 
+await check('CD-114', '参数页有设置导出/导入', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数').props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('导出设置') && text.includes('导入设置'), '设置入口：' + text.slice(0, 200))
+  return '设置导入导出'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
