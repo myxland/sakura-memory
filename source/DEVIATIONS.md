@@ -2244,3 +2244,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/voice/tts：ttsAvailable/speak；宿主无 TTS 时明确 tts_unavailable，不伪造音频。
 - 验收 VOICE-TTS-1；全量 662 pass / 0 fail / 2 skip。
 - 外部依赖：真实语音需宿主提供 speak。
+
+## D-240 · v16 阶段 3.3：打字/分段计划（2026-11-19）
+
+- typingPlan：长回复拆 1–3 条，每条带 delayMs；深夜更慢。
+- diagnostics typingPlan；投递层可消费该计划。
+- 验收 EXP-TYPING-1；全量 663 pass / 0 fail / 2 skip。

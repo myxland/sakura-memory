@@ -77,6 +77,7 @@ import { getScope, setScope, canShareToOuting } from './cards/scope.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
+import { typingPlan } from './self/typing.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
@@ -1867,6 +1868,7 @@ if (op === 'quarantineDecide') {
   const act = String(body?.action ?? 'approve')
   return json(act === 'reject' ? rejectQuarantine(mind.db, body?.id) : approveQuarantine(mind.db, body?.id, { nowMs: Date.now() }))
 }
+if (op === 'typingPlan') return json({ ok: true, ...typingPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'rhythmPlan') return json({ ok: true, ...planReply(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'repairState') return json({ ok: true, state: repairState(mind.db) })
 if (op === 'conflictStart') return json(startConflict(mind.db, { note: body?.note, nowMs: Date.now() }))

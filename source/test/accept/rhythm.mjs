@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { rhythmBrief, planReply } from '../../lib/self/rhythm.js'
 import { expressionChoice, expressionBrief } from '../../lib/self/expression.js'
+import { typingPlan } from '../../lib/self/typing.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -48,6 +49,16 @@ await check('EXP-SILENT-1', '短接/表情：短句与深夜给短回提示', as
   assert(expressionBrief({ query: '哦' }).includes('很短'), '提示')
   assert(expressionBrief({ query: '今天过得怎么样，有没有什么想说的？' }) === '', '普通不提示')
   return '表达取舍'
+})
+
+await check('EXP-TYPING-1', '打字分段：长回复拆条，深夜更慢', async () => {
+  const text = '今天去书店了。看到一本讲植物的书。想起你说想养绿萝。要不要一起去看看？'
+  const day = typingPlan(text, { hour: 15 })
+  const night = typingPlan(text, { hour: 2 })
+  assert(day.ok && day.chunks.length >= 2 && day.chunks.length <= 3, '分段：' + day.chunks.length)
+  assert(night.chunks[0].delayMs >= day.chunks[0].delayMs, '深夜不更快')
+  eq(typingPlan('').reason, 'empty_text', '空')
+  return '分段'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
