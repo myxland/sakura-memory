@@ -1762,3 +1762,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 「AI 建议规则」只请求 rules 字段的建议，逐条采纳/忽略；采纳后追加到列表，不自动保存。
 - 验收 CD-59；CD-20 适配多删按钮；全量 523 pass / 0 fail / 2 skip。
 - 待办：卡列表卡片化、页签收敛、toast、删除确认、表单分组。
+
+## D-165 · 卡列表卡片化（第一版）（2026-11-19）
+
+- 卡列表每项加首字头像圆点、名字 13、简介单行（有 oneLine 时）。
+- 验收 client-dataflow 全绿；全量 523 pass / 0 fail / 2 skip。
+- 待办：页签收敛、toast、删除确认、表单分组、空状态动作。

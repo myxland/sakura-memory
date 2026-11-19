@@ -1892,7 +1892,11 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { style: S.row },
-                    h('span', { style: { fontSize: 12, fontWeight: 600 } }, c.name),
+                    h('span', { style: { width: 26, height: 26, borderRadius: 13, background: C.bg3, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600 } }, String(c.name ?? '?').slice(0, 1)),
+                      h('div', { style: { minWidth: 0 } },
+                        h('div', { style: { fontSize: 13, fontWeight: 600 } }, c.name),
+                        c.oneLine ? h('div', { style: { fontSize: 11, color: C.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 } }, c.oneLine) : null,
+                      ),
                     h('span', { style: S.badge(c.bound) }, c.bound ? '已绑定' : '可选'),
                     c.bound && c.boundAt
                       ? h(
