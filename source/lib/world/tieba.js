@@ -116,3 +116,52 @@ export async function fetchThread(tid, { fetchImpl, timeoutMs, cookie = '' } = {
   if (!r.ok) return { ok: false, reason: r.reason, url }
   return { ok: true, url, ...parseThread(r.html) }
 }
+
+const AGGRESSIVE = ['傻', '滚', '喷', '垃圾', '有病', '装', '恶心', '闭嘴']
+const FRIENDLY = ['谢谢', '喜欢', '支持', '可爱', '写得', '加油']
+
+/** 回复语气：friendly / neutral / aggressive（只做粗分，不代替审核）。 */
+export function classifyReplyTone(text) {
+  const s = String(text ?? '')
+  if (AGGRESSIVE.some((w) => s.includes(w))) return 'aggressive'
+  if (FRIENDLY.some((w) => s.includes(w))) return 'friendly'
+  return 'neutral'
+}
+
+/** 解析帖子回复：作者 + 正文 + 语气；解析不到给空数组。 */
+export function parseThreadReplies(html) {
+  const text = String(html ?? '')
+  const out = []
+  const seen = new Set()
+  const reField = /data-field="([^"]+)"/g
+  let m
+  while ((m = reField.exec(text))) {
+    let obj = null
+    try { obj = JSON.parse(m[1].replace(/&quot;/g, '"')) } catch { continue }
+    const content = obj?.content ?? {}
+    const body = stripTags(content.content ?? content.content_text ?? '').slice(0, 1000)
+    if (!body) continue
+    const pid = String(content.post_id ?? content.id ?? out.length)
+    if (seen.has(pid)) continue
+    seen.add(pid)
+    const author = String(obj?.author?.user_name ?? obj?.author?.name ?? '').trim()
+    out.push({ id: pid, author, text: body, tone: classifyReplyTone(body), floor: Number(content.floor ?? 0) || 0 })
+  }
+  if (out.length === 0) {
+    const reBody = /<div[^>]*class="[^"]*d_post_content[^"]*"[^>]*>([\s\S]*?)<\/div>/g
+    while ((m = reBody.exec(text))) {
+      const body = stripTags(m[1]).slice(0, 1000)
+      if (body) out.push({ id: 'f' + out.length, author: '', text: body, tone: classifyReplyTone(body), floor: 0 })
+    }
+  }
+  return out.slice(0, 30)
+}
+
+/** 抓帖子回复页；带 Cookie 时透传。 */
+export async function fetchThreadReplies(tid, { page = 1, fetchImpl, timeoutMs, cookie = '' } = {}) {
+  const pn = Math.max(1, Number(page) || 1)
+  const url = threadUrl(tid) + '?pn=' + pn
+  const r = await fetchHtml(url, { fetchImpl, timeoutMs, headers: cookie ? { cookie: String(cookie) } : {} })
+  if (!r.ok) return { ok: false, reason: r.reason, url }
+  return { ok: true, url, replies: parseThreadReplies(r.html) }
+}

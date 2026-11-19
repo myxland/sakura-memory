@@ -1999,3 +1999,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 主题取自 interests；studyPlan 给步骤，不自动出门。
 - 注入【这周看到的】优先级 57；diagnostics studyNotes/studyAdd/studyPlan/studyTopic。
 - 验收 STUDY-1~3；全量 599 pass / 0 fail / 2 skip。
+
+## D-200 · 帖子回复解析（2026-11-19）
+
+- tieba.parseThreadReplies：作者/正文/楼层/语气（friendly/aggressive/neutral）；fetchThreadReplies 带 Cookie。
+- cards op=outingReplies（需外出开启）；只读，不自动回复。
+- 验收 REPLY-1~2；全量 601 pass / 0 fail / 2 skip。

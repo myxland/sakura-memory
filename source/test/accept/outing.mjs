@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { parseForum, parseThread, fetchForum, fetchThread } from '../../lib/world/tieba.js'
+import { parseForum, parseThread, fetchForum, fetchThread, parseThreadReplies, fetchThreadReplies, classifyReplyTone } from '../../lib/world/tieba.js'
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from '../../lib/world/outing.js'
 
 const rows = []
@@ -101,6 +101,27 @@ await check('OUT-6', '读帖子正文（注入 fetch，带 Cookie 头）', async
   assert(r.ok && r.body.includes('看书'), '正文')
   assert(seen.headers.cookie === 'BDUSS=abc', 'Cookie 头')
   return '正文读取'
+})
+
+await check('REPLY-1', '解析回复：作者、正文、语气', async () => {
+  const html = '<div data-field="{&quot;content&quot;:{&quot;post_id&quot;:&quot;1&quot;,&quot;content&quot;:&quot;写得真好，支持&quot;},&quot;author&quot;:{&quot;user_name&quot;:&quot;阿蓝&quot;}}"></div>' +
+    '<div data-field="{&quot;content&quot;:{&quot;post_id&quot;:&quot;2&quot;,&quot;content&quot;:&quot;闭嘴吧，垃圾&quot;},&quot;author&quot;:{&quot;user_name&quot;:&quot;路人&quot;}}"></div>'
+  const list = parseThreadReplies(html)
+  eq(list.length, 2, '两条')
+  eq(list[0].author, '阿蓝', '作者')
+  eq(list[0].tone, 'friendly', '友好')
+  eq(list[1].tone, 'aggressive', '挑衅')
+  return '解析'
+})
+
+await check('REPLY-2', '回复抓取：注入 fetch，带 Cookie', async () => {
+  const html = '<div class="d_post_content">普通回复</div>'
+  let seen = null
+  const r = await fetchThreadReplies('123', { fetchImpl: async (url, opts) => { seen = opts; return { ok: true, text: async () => html } }, cookie: 'BDUSS=x' })
+  assert(r.ok && r.replies.length === 1, '抓到：' + JSON.stringify(r))
+  eq(seen.headers.cookie, 'BDUSS=x', 'Cookie')
+  eq(classifyReplyTone('普通的一句话'), 'neutral', '中性')
+  return '抓取'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
