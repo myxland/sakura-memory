@@ -2037,3 +2037,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 切换人物卡时清理记忆列表/温度/隔离/健康/探针/诊断/规则历史/学习，避免上一张的数据串到下一张。
 - 验收 CD-72；全量 612 pass / 0 fail / 2 skip。
+
+## D-206 · 迭代 3：补回缺失的卡记忆路由（2026-11-19）
+
+- 发现 memoryTemperature/memoryHealth/memoryArchive/memoryWarm/cardQuarantineList/Decide 路由未真正注册（UI 测试只查文字）。
+- 补齐路由，并加 RH-70/71：遗忘单条、温度/健康/隔离接口。
+- 验收 RH-70/71；全量 613 pass / 0 fail / 2 skip。

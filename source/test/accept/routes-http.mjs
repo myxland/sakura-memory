@@ -1157,6 +1157,36 @@ await check('RH-69', '规则历史与回滚', async () => {
   return '历史+回滚'
 })
 
+await check('RH-70', '单条卡记忆可忘记', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '忘记卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const dataDir = path.join(root, 'd', 'cards', id, 'data')
+  const cm = createMind({ dataDir, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  cm.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('mm1', 'owner', 'user', 'episodic', '要忘记的事', 'heard', 'observed', 'active', 'none', new Date().toISOString())
+  cm.close?.()
+  const r = await post('/api/dsh-mind/cards', { op: 'memoryForget', id, memoryId: 'mm1' })
+  assert(r.json.ok && r.json.changed === 1, '忘记：' + JSON.stringify(r.json))
+  return '删除'
+})
+
+await check('RH-71', '卡记忆温度/健康/隔离接口可用', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '健康卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const dataDir = path.join(root, 'd', 'cards', id, 'data')
+  const cm = createMind({ dataDir, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  cm.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('h1', 'owner', 'user', 'episodic', '一件旧事', 'heard', 'observed', 'active', 'none', new Date(Date.now() - 90 * 86400000).toISOString())
+  cm.close?.()
+  const temp = await post('/api/dsh-mind/cards', { op: 'memoryTemperature', id })
+  assert(temp.json.ok && temp.json.cold >= 1, '温度：' + JSON.stringify(temp.json))
+  const h = await post('/api/dsh-mind/cards', { op: 'memoryHealth', id })
+  assert(h.json.ok && h.json.active === 1 && h.json.quarantine === 0, '健康：' + JSON.stringify(h.json))
+  const q = await post('/api/dsh-mind/cards', { op: 'cardQuarantineList', id })
+  assert(q.json.ok && q.json.items.length === 0, '隔离：' + JSON.stringify(q.json))
+  return '温度/健康/隔离'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

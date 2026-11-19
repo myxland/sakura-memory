@@ -1091,6 +1091,48 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+                if (op === 'memoryTemperature') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json({ ok: true, ...(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => temperatureReport(db, { nowMs: Date.now() })) ?? { hot: 0, warm: 0, cold: 0, coldest: [] }) })
+                }
+                if (op === 'memoryHealth') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+                    const temp = temperatureReport(db, { nowMs: Date.now() })
+                    const q = listQuarantine(db, { status: 'pending' })
+                    let active = 0, dormant = 0
+                    try { active = Number(db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle = 'active'").get()?.c ?? 0) } catch { active = 0 }
+                    try { dormant = Number(db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle = 'dormant'").get()?.c ?? 0) } catch { dormant = 0 }
+                    return { ...temp, active, dormant, quarantine: q.length }
+                  })
+                  return json({ ok: true, ...(data ?? {}) })
+                }
+                if (op === 'memoryArchive' || op === 'memoryWarm') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => (op === 'memoryArchive' ? archiveCold(db, body?.memoryId) : warmMemory(db, body?.memoryId, { nowMs: Date.now() }))) ?? { ok: false, error: 'card_db_missing' })
+                }
+                if (op === 'memoryForget') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => {
+                    const r = db.prepare("UPDATE memories SET lifecycle = 'deleted' WHERE id = ? AND lifecycle != 'deleted'").run(String(body?.memoryId ?? ''))
+                    return { ok: true, changed: Number(r.changes ?? 0) }
+                  }) ?? { ok: false, error: 'card_db_missing' })
+                }
+                if (op === 'cardQuarantineList') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => listQuarantine(db, { status: body?.status })) ?? [] })
+                }
+                if (op === 'cardQuarantineDecide') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  const act = String(body?.action ?? 'approve')
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => (act === 'reject' ? rejectQuarantine(db, body?.qid) : approveQuarantine(db, body?.qid, { nowMs: Date.now() }))) ?? { ok: false, error: 'card_db_missing' })
+                }
 if (op === 'probe') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })

@@ -1850,6 +1850,7 @@ const growthTab = h(
           )
           const loadMemTemp = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }, [])
           const loadMemQuar = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }, [])
+          const forgetMem = async (id, memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
           const loadRules = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }, [])
