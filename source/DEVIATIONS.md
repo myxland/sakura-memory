@@ -1652,3 +1652,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 模板选择直接填充 spec；向导提交带 traits。
 - 验收 CD-52；CD-46/51 适配起点；全量 491 pass / 0 fail / 2 skip。
 - 待办：试聊预览、使用后诊断、判断框架等 P0 余项。
+
+## D-150 · 试聊预览与使用后诊断（2026-11-19）
+
+- lib/cards/trial.js：trialChat（三场景，用反应表，不写记忆）、diagnose（复读开头/客服腔/模板词/长度/问句结尾）。
+- cards ops：trial / diagnose；编辑卡「试聊」按钮显示三场景预览。
+- 验收 TR-1~4、CD-53；全量 494 pass / 0 fail / 2 skip。
+- 待办：诊断接真实对话样本 + 报告入口；判断框架/矛盾点等。

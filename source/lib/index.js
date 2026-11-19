@@ -37,6 +37,7 @@ import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
 import { composeCardPrefix, parseCard } from './cards/card.js'
 import { lintCard } from './cards/lint.js'
 import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
+import { trialChat, diagnose } from './cards/trial.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1037,6 +1038,17 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+if (op === 'trial') {
+  try {
+    const spec = body?.spec ?? (body?.id ? parseCard(lib.read(String(body.id)) ?? '') : null)
+    if (!spec) return json({ ok: false, error: 'spec_required' })
+    return json({ ok: true, ...trialChat(spec) })
+  } catch (error) { return json({ ok: false, error: error.message }) }
+}
+if (op === 'diagnose') {
+  const spec = body?.spec ?? (body?.id ? parseCard(lib.read(String(body.id)) ?? '') : {})
+  return json({ ok: true, ...diagnose({ samples: body?.samples ?? [], card: spec ?? {} }) })
+}
 if (op === 'lint') {
                 try {
                   const spec = body?.spec ?? null

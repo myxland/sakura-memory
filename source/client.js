@@ -539,6 +539,7 @@ window.__ModuleLoader__.load({
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
       const [lintResult, setLintResult] = React.useState(null)
       const [aiSuggestions, setAiSuggestions] = React.useState([])
+      const [trialResult, setTrialResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
         const [wizardTemplates, setWizardTemplates] = React.useState([])
@@ -1224,6 +1225,14 @@ window.__ModuleLoader__.load({
         })
         setAiSuggestions((xs) => xs.filter((x) => x !== s))
       }
+        const runTrial = React.useCallback(async () => {
+          try {
+            const spec = { name: String(form.name ?? '').trim(), oneLine: String(form.one_line ?? '').trim(), traits: Object.fromEntries(TRAITS.map((k) => [k, Number(form[k])])), reactions: form.reactions ?? [], rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean) }
+            const r = await call('api/dsh-mind/cards', { op: 'trial', spec })
+            if (!r.ok) throw new Error(r.error ?? '试聊失败')
+            setTrialResult(r)
+          } catch (e2) { setNotice('试聊失败：' + (e2.message ?? e2)) }
+        }, [form])
       const wizardView = () => {
         const d = wizard.data
         const step = wizard.step
@@ -1312,6 +1321,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
             h('button', { style: S.ghost, onClick: runAiReview, disabled: busy }, 'AI 建议'),
+            h('button', { style: S.ghost, onClick: runTrial, disabled: busy }, '试聊'),
             h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, '取消'),
             h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : '保存'),
           ),
@@ -1329,6 +1339,13 @@ window.__ModuleLoader__.load({
                     h('div', { style: S.hint }, s.reason),
                     h('button', { style: S.ghost, onClick: () => applySuggestion(s) }, '接受'),
                     h('button', { style: S.ghost, onClick: () => setAiSuggestions((xs) => xs.filter((x) => x !== s)) }, '忽略'))),
+                )
+              : null,
+            trialResult
+              ? h('div', { style: { ...S.card, marginBottom: 10 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '试聊预览'),
+                  (trialResult.scenes ?? []).map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 4 } }, h('div', { style: S.hint }, x.user), h('div', null, x.reply))),
+                  h('div', { style: S.hint }, trialResult.note ?? ''),
                 )
               : null,
           h(
