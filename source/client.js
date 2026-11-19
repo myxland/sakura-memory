@@ -573,6 +573,10 @@ window.__ModuleLoader__.load({
         const [ruleHist, setRuleHist] = React.useState([])
         const [goals, setGoals] = React.useState([])
         const [goalText, setGoalText] = React.useState('')
+        const [acts, setActs] = React.useState([])
+        const [actText, setActText] = React.useState('')
+        const [bds, setBds] = React.useState([])
+        const [bdText, setBdText] = React.useState('')
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
@@ -1631,7 +1635,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') loadLife(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1740,6 +1744,14 @@ const growthTab = h(
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的目标'),
                 goals.length ? goals.slice(0, 5).map((g) => h('div', { key: g.id, style: S.kv }, h('span', null, (g.done ? '✓ ' : '') + g.text), g.done ? null : h('button', { style: S.ghost, onClick: () => doneGoal(g.id) }, '完成'))) : h('div', { style: S.hint }, '还没有目标。'),
                 h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她想做的一件小事', value: goalText, onChange: (e) => setGoalText(e.target.value) }), h('button', { style: S.ghost, onClick: addGoalUi }, '加目标'))),
+                h('div', { style: { ...S.card, marginTop: 6 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '一起在做'),
+                  acts.length ? acts.slice(0, 5).map((a) => h('div', { key: a.id, style: S.kv }, h('span', null, (a.status === 'done' ? '✓ ' : '') + a.title))) : h('div', { style: S.hint }, '还没有一起做的事。'),
+                  h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '想一起看/听/读什么', value: actText, onChange: (e) => setActText(e.target.value) }), h('button', { style: S.ghost, onClick: addActUi }, '加'))),
+                h('div', { style: { ...S.card, marginTop: 6 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
+                  bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text), h('button', { style: S.ghost, onClick: () => removeBdUi(x.id) }, '撤销'))) : h('div', { style: S.hint }, '还没有边界。'),
+                  h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, '加'))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1859,6 +1871,10 @@ const growthTab = h(
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
+          async function loadLife() { try { const [a, bd] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []) } catch { /* ignore */ } }
+          async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
+          async function addBdUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'boundaryAdd', text: bdText }); if (!r.ok) throw new Error(r.error ?? '失败'); setBdText(''); await loadLife() } catch (e2) { setNotice('加边界失败：' + (e2.message ?? e2)) } }
+          async function removeBdUi(id) { try { await call('api/dsh-mind/diagnostics', { op: 'boundaryRemove', id }); await loadLife() } catch (e2) { setNotice('移除失败：' + (e2.message ?? e2)) } }
           const memoryTab = h(
             'div',
             null,

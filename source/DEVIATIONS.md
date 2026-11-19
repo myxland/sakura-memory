@@ -2048,3 +2048,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - CD-73 真点「温度/隔离区」，验证能取数、不是只有文字。
 - 全量 615 pass / 0 fail / 2 skip。
+
+## D-208 · 迭代 5：成长页生活区（2026-11-19）
+
+- 成长页新增「一起在做」「边界」：列表、添加、撤销；进入页自动加载。
+- 验收 CD-74；全量 616 pass / 0 fail / 2 skip。
