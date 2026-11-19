@@ -2250,3 +2250,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - typingPlan：长回复拆 1–3 条，每条带 delayMs；深夜更慢。
 - diagnostics typingPlan；投递层可消费该计划。
 - 验收 EXP-TYPING-1；全量 663 pass / 0 fail / 2 skip。
+
+## D-242 · v16 阶段 9.4/3.1/3.2：包清单、投递计划、主动决定（2026-11-19）
+
+- DIST-4：插件 files/dsh.bundle.patch/client.inject 可分发。
+- deliveryPlan：模式 + 延迟 + 分段，供投递层消费（真正发送仍在宿主）。
+- proactiveDecision：预算 + 到点目标 + 未闭环 + 承诺；真正唤醒由宿主调度器执行。
+- 验收 DIST-4、EXP-DELIV-1、PROACT-1；全量 666 pass / 0 fail / 2 skip。

@@ -78,6 +78,8 @@ import { repairBrief, startConflict, advanceRepair, repairState } from './self/r
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
 import { typingPlan } from './self/typing.js'
+import { deliveryPlan } from './self/delivery.js'
+import { proactiveDecision } from './self/proactive.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
@@ -90,6 +92,7 @@ import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js
 import { listQuarantine, approveQuarantine, rejectQuarantine, decideAllQuarantine } from './sem/quarantine.js'
 import { editMemory, mergeMemories } from './sem/edit.js'
 import { auditEncryption } from './sem/audit.js'
+import { attachMedia, listMedia, mediaFor } from './sem/media.js'
 import { recordProcedure, listProcedures, procedureBrief, reviseProcedure, procedureFixHint } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1868,6 +1871,8 @@ if (op === 'quarantineDecide') {
   const act = String(body?.action ?? 'approve')
   return json(act === 'reject' ? rejectQuarantine(mind.db, body?.id) : approveQuarantine(mind.db, body?.id, { nowMs: Date.now() }))
 }
+if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
+if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
 if (op === 'typingPlan') return json({ ok: true, ...typingPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'rhythmPlan') return json({ ok: true, ...planReply(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'repairState') return json({ ok: true, state: repairState(mind.db) })
@@ -1876,6 +1881,9 @@ if (op === 'repairAdvance') return json(advanceRepair(mind.db, { stage: body?.st
 if (op === 'openLoops') return json({ ok: true, loops: listOpenLoops(mind.db) })
 if (op === 'openLoopAdd') return json(addOpenLoop(mind.db, { topic: body?.topic, trigger: body?.trigger, nowMs: Date.now() }))
 if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, nowMs: Date.now() }))
+if (op === 'mediaAttach') return json(attachMedia(mind.db, { memoryId: body?.memoryId, kind: body?.kind, ref: body?.ref, desc: body?.desc, nowMs: Date.now() }))
+if (op === 'mediaList') return json({ ok: true, items: listMedia(mind.db) })
+if (op === 'mediaFor') return json({ ok: true, items: mediaFor(mind.db, body?.memoryId) })
 if (op === 'secrets') return json({ ok: true, secrets: listSecrets(mind.db) })
 if (op === 'secretAdd') return json(addSecret(mind.db, { text: body?.text, withName: body?.withName, nowMs: Date.now() }))
 if (op === 'rituals') return json({ ok: true, rituals: listRituals(mind.db) })

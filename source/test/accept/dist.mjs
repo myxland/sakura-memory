@@ -38,6 +38,15 @@ await check('DIST-3', '角色 IP 声明存在', async () => {
   return 'IP 声明'
 })
 
+await check('DIST-4', '插件包清单可分发', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  assert(Array.isArray(pkg.files) && pkg.files.includes('lib'), 'files.lib')
+  assert(pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch, 'dsh.bundle.patch')
+  assert(fs.existsSync(path.join(root, pkg.dsh.bundle.patch)), 'patch 文件存在')
+  assert(pkg.dsh.client && pkg.dsh.client.inject, 'client.inject')
+  return '包清单'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 独立壳（DIST）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

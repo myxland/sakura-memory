@@ -6,6 +6,8 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { gapPhrase, timeSense } from '../../lib/self/timesense.js'
 import { shouldSpeak, pickSpeakers, interjectAllowed } from '../../lib/world/rooms.js'
+import { deliveryPlan } from '../../lib/self/delivery.js'
+import { proactiveDecision } from '../../lib/self/proactive.js'
 import { recordSample } from '../../lib/cards/samples.js'
 import { buildInjection } from '../../lib/index.js'
 
@@ -60,6 +62,21 @@ await check('ROOM-TURN-2', '房间发言顺序：被点名优先、刚说过排�
   eq(interjectAllowed(room, { cardId: 'c', message: room.messages[0] }), false, '没点名不许插')
   eq(interjectAllowed(room, { cardId: 'b', message: room.messages[0] }), true, '被点名可接')
   return '顺序/插话'
+})
+
+await check('EXP-DELIV-1', '投递计划：模式/延迟/分段', async () => {
+  const p = deliveryPlan('今天去书店了。看到一本讲植物的书。', { hour: 15 })
+  assert(p.ok && p.chunks.length >= 1 && p.totalDelayMs > 0, '计划：' + JSON.stringify(p).slice(0, 160))
+  return '投递计划'
+})
+
+await check('PROACT-1', '主动决定：预算/到点/闭环/承诺', async () => {
+  const e = env()
+  const r = proactiveDecision(e.db, { nowMs: T0 })
+  assert(r.ok, '可以主动')
+  eq(r.reason, 'nothing', '没理由')
+  e.cleanup()
+  return '决定'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

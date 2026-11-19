@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { resolvePerson, addFact, linkMemory } from '../../lib/self/persons.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
 import { getScope, setScope, canShareToOuting } from '../../lib/cards/scope.js'
+import { attachMedia, mediaFor } from '../../lib/sem/media.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -115,6 +116,16 @@ await check('PERF-1', '常用查询索引存在（schema 18）', async () => {
   for (const n of ['idx_mem_created', 'idx_mem_origin', 'idx_pf_person_status']) assert(names.includes(n), '缺索引 ' + n + '：' + names.join(','))
   e.cleanup()
   return '索引'
+})
+
+await check('MEM-MM-1', '记忆可挂图片引用，不塞正文', async () => {
+  const e = env()
+  const r = attachMedia(e.db, { memoryId: 'm1', kind: 'image', ref: 'file:///a.png', desc: '书店门口', nowMs: T0 })
+  assert(r.ok, '挂引用')
+  eq(mediaFor(e.db, 'm1').length, 1, '按记忆查')
+  eq(mediaFor(e.db, 'm1')[0].desc, '书店门口', '描述')
+  e.cleanup()
+  return '多模态引用'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
