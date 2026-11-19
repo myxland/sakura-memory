@@ -9,6 +9,7 @@ import { shouldSpeak, pickSpeakers, interjectAllowed } from '../../lib/world/roo
 import { deliveryPlan } from '../../lib/self/delivery.js'
 import { proactiveDecision } from '../../lib/self/proactive.js'
 import { getStatus, setStatus, canBeInterrupted } from '../../lib/self/presence-status.js'
+import { addOutbox, listOutbox, setOutboxStatus } from '../../lib/self/outbox.js'
 import { recordSample } from '../../lib/cards/samples.js'
 import { buildInjection } from '../../lib/index.js'
 
@@ -91,6 +92,16 @@ await check('STATUS-1', '状态与打扰规则：忙/困/深夜不接', async ()
   eq(canBeInterrupted(e.db, { nowMs: night }).reason, 'night', '深夜不接')
   e.cleanup()
   return '状态/打扰'
+})
+
+await check('OUTBOX-1', '投递队列：待发/已发', async () => {
+  const e = env()
+  const r = addOutbox(e.db, { text: '今天想你了', hour: 15, nowMs: T0 })
+  assert(r.ok && r.item.status === 'queued' && r.item.chunks.length >= 1, '入队：' + JSON.stringify(r))
+  assert(setOutboxStatus(e.db, { id: r.item.id, status: 'sent', nowMs: T0 }).ok, '标记已发')
+  eq(listOutbox(e.db)[0].status, 'sent', '状态')
+  e.cleanup()
+  return '投递队列'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

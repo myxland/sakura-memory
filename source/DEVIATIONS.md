@@ -2556,3 +2556,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 通知面板「开启系统通知」：有浏览器 Notification 才请求权限，否则明说宿主不支持。
 - 验收 HOST-1、CD-120；全量 733 pass / 0 fail / 2 skip。
 - 限制：插件不主动弹系统通知；E2 的真实推送仍需宿主/浏览器环境。
+
+## D-290 · v25 E8：投递队列可视化（2026-11-19）
+
+- outbox：deliveryPlan 结果入队（chunks/delay/status）；queued/sent/failed/blocked。
+- diagnostics op=outbox/outboxAdd/outboxStatus；成长页「投递队列」。
+- 验收 OUTBOX-1、CD-121；全量 735 pass / 0 fail / 2 skip。
+- 限制：入队/标记只做可视化，不真正发送；发送需宿主/适配层。
