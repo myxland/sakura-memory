@@ -57,6 +57,7 @@ import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impres
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { setCore } from './persona/traits.js'
 import { basePersonaText } from './persona/base-prompt.js'
+import { factLine } from './self/source.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
 import { listExperiences, listDispositions, addExperience, addDisposition, updateExperience, updateDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
@@ -210,7 +211,7 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
         const facts = (getPerson(mind.db, p.id, { kek: mind.kek })?.facts ?? []).slice(0, 6)
         const imp = impressionOf(mind.db, p.id)
         const parts = []
-        if (facts.length) parts.push('事实：' + facts.map((f) => f.fact_key + '=' + String(f.value ?? '').slice(0, 40)).join('；'))
+        if (facts.length) parts.push('事实：' + facts.map((f) => factLine(f)).join('；'))
         const impKeys = Object.keys(imp ?? {})
         if (impKeys.length) parts.push('印象：' + impKeys.map((d) => d + ' ' + Number(imp[d]).toFixed(2)).join('、'))
         const lessons = listLessons(mind.db, p.id, { limit: 2 })
@@ -2599,6 +2600,8 @@ if (op === 'experienceDelete') {
             if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
             const taughtText = taughtBrief(mind.dataDir)
             if (taughtText) extraParts.push(taughtText)
+            const recentReplies = (() => { try { return listSamples(cardMind.db, { limit: 5 }).map((x) => String(x.assistant ?? '').slice(0, 6)).filter(Boolean) } catch { return [] } })()
+            if (recentReplies.length) extraParts.push('【避免重复】最近用过的开头：' + recentReplies.join('、') + '；不要再用同样的开头。')
             if (parsedCard.canon) extraParts.push('【原作锚点】' + String(parsedCard.canon).slice(0, 400))
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
             if (parsedCard.relationClose) extraParts.push('【对熟人】' + String(parsedCard.relationClose).slice(0, 200))

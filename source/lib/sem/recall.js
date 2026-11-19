@@ -13,6 +13,7 @@ import { SCORING, BUDGET } from '../constants.js'
 import { clamp01, quotaFor, queryTimeCue } from './scoring.js'
 import { getParams } from '../params.js'
 import { diceSimilarity } from '../util/text.js'
+import { sourceSuffix } from '../self/source.js'
 
 /** 落选主因优先级（§4.5，从左到右） */
 export const REASON_ORDER = Object.freeze([
@@ -159,7 +160,8 @@ export function renderMemorySection(hits, opts = {}) {
         ? `（记得有这么回事，细节模糊了：${String(h.gist ?? '').slice(0, 10)}…）`
         : (h.gist ?? h.title ?? '')
     const flag = h.weak ? '（不太确定）' : ''
-    return `- ${when}${body}${flag}`
+    const src = sourceSuffix({ origin: h.origin, confidence: h.confidence })
+    return `- ${when}${body}${src}${flag}`
   })
   const text = lines.join('\n')
   const max = opts.maxChars ?? BUDGET.memoryPack

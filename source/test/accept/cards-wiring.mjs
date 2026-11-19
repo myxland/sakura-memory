@@ -1012,6 +1012,30 @@ await check('W48', '原作锚点进前缀', async () => {
   return '原作锚点'
 })
 
+await check('W49', '最近开头进前缀，避免重复', async () => {
+  const root = path.join(env.root, 'd49')
+  const fake = makeCtx(); const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { root, profilePatch: path.join(env.root, 'patch-49.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { createMind } = await import('../../lib/api.js')
+  const { recordSample } = await import('../../lib/cards/samples.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: '# 重复卡 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 重复卡 |\n' })
+  const dataDir = lib.dataDirOf(made.id)
+  const cm = createMind({ dataDir, keystore: path.join(env.root, 'k49'), tz: 'Asia/Hong_Kong' })
+  recordSample(cm.db, { assistantText: '确实是这样。', nowMs: Date.now() })
+  recordSample(cm.db, { assistantText: '其实我觉得也行。', nowMs: Date.now() })
+  cm.close?.()
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { root, profilePatch: path.join(env.root, 'patch-49.yml'), cardId: made.id } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-49', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【避免重复】'), '应有避免重复')
+  assert(text.includes('确实'), '应含最近开头')
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '开头去重'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

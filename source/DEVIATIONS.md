@@ -1842,3 +1842,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 恢复 onnxruntime 未安装环境，E1 仍能验证「缺运行时如实降级」。
 - 卡 markdown 统一 LF，CP-3/5 逐字节通过。
 - 全量 537 pass / 0 fail / 2 skip。
+
+## D-176 · 来源监控与开头去重（2026-11-19）
+
+- lib/self/source.js：来源标签（他说的/她猜的/梦到的）、置信语气（好像是/记不太清）。
+- 记忆渲染带来源；人物事实注入用 factLine 带来源/置信。
+- 卡前缀加【避免重复】：最近 5 条回复开头进提示词，要求不要再用同样开头。
+- 验收 SRC-1~3、W49；全量 539 pass / 0 fail / 2 skip。
