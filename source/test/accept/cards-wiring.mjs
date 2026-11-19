@@ -937,6 +937,26 @@ await check('W41', '卡级反应表/示例对话/世界注入前缀', async () =
   return '三段注入'
 })
 
+await check('W45', '三段注入受 sectionBudget 限制', async () => {
+  const root = path.join(env.root, 'd45')
+  const fake = makeCtx()
+  const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { root, profilePatch: path.join(env.root, 'patch-45.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
+  const lib = createCardLibrary({ root })
+  const long = 'x'.repeat(500)
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '预算卡', reactions: Array.from({ length: 8 }, (_, i) => ({ scene: '场景' + i, reaction: long })), world: 'W'.repeat(500) }) })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { root, profilePatch: path.join(env.root, 'patch-45.yml'), cardId: made.id, sectionBudget: 300 } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-45', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【反应参考】'), '应有反应参考')
+  assert(!text.includes('x'.repeat(400)), '超预算内容应被截断')
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '预算生效'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

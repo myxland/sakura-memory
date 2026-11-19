@@ -422,6 +422,7 @@ window.__ModuleLoader__.load({
         const [archEpId, setArchEpId] = React.useState('')
         const [archEpText, setArchEpText] = React.useState('')
         const [archLesson, setArchLesson] = React.useState('')
+        const [archLessonEditId, setArchLessonEditId] = React.useState(null)
         const [archTemplate, setArchTemplate] = React.useState('')
         const [hostMemories, setHostMemories] = React.useState(null)
         const [relArchive, setRelArchive] = React.useState({})
@@ -904,11 +905,20 @@ window.__ModuleLoader__.load({
 
       const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
 
-      const openWizard = () => {
+      const openWizard = async (card) => {
+        setWizardLint(null)
+        if (card) {
+          try {
+            const r = await call('api/dsh-mind/cards', { op: 'get', id: card.id })
+            if (!r.ok) throw new Error(r.error ?? '读取失败')
+            const c = r.card
+            setWizard({ step: 1, data: { id: c.id, name: c.name ?? '', age: c.age ?? '', school: c.school ?? '', address: c.voice?.address ?? '你', oneLine: c.oneLine ?? '', rules: (c.rules ?? []).join('\n'), reactions: c.reactions?.length ? c.reactions : [{ scene: '被夸', reaction: '' }], dialogues: c.dialogues?.length ? c.dialogues : [{ user: '', reply: '' }], world: c.world ?? '', routine: (c.routine ?? []).map((x) => `${x.from}-${x.to} ${x.doing}`).join('\n') } })
+            return
+          } catch (err) { setNotice('读取失败：' + (err.message ?? err)); return }
+        }
         let draft = null
         try { draft = JSON.parse(localStorage.getItem('dsh-mind.wizard') ?? 'null') } catch { draft = null }
         setWizard(draft && draft.step ? draft : { step: 1, data: { name: '', age: '', school: '', address: '你', oneLine: '', rules: '', reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '' } })
-        setWizardLint(null)
       }
       const wizardSet = (k) => (ev) => setWizard((w) => {
         const next = { ...w, data: { ...w.data, [k]: ev.target.value } }
@@ -930,7 +940,7 @@ window.__ModuleLoader__.load({
             world: String(d.world ?? ''),
             routine: String(d.routine ?? '').split('\n').map((s) => { const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(s.trim()); return m ? { from: m[1], to: m[2], doing: m[3] } : null }).filter(Boolean),
           }
-          const r = await call('api/dsh-mind/cards', { op: 'create', spec })
+          const r = await call('api/dsh-mind/cards', { op: d.id ? 'update' : 'create', id: d.id ?? undefined, spec })
           if (!r.ok) throw new Error(r.error ?? '创建失败')
           const lr = await call('api/dsh-mind/cards', { op: 'lint', id: r.id })
           setWizardLint(lr.ok ? { score: lr.score, issues: lr.issues ?? [] } : null)
@@ -1740,6 +1750,7 @@ window.__ModuleLoader__.load({
                     h('div', { style: { flex: 1 } }),
                     h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, '详情'),
                     h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, '编辑'),
+                    h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, '用向导编辑'),
                     c.bound
                       ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, '解绑')
                       : null,
@@ -2488,10 +2499,10 @@ window.__ModuleLoader__.load({
             memories === null ? h('div', { style: S.hint }, '载入中…') : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? '(无摘要)'))) : h('div', { style: S.hint }, '还没有相关记忆。')),
           h('div', { key: 'lessons', style: S.card },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的领悟（课程）'),
-            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
+            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => { setArchLessonEditId(x.id); setArchLesson(String(x.text)) } }, '改'), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '用她的口吻写一条（2–4 句）', value: archLesson, onChange: (ev) => setArchLesson(ev.target.value) }),
-              h('button', { style: S.ghost, disabled: !archiveAllow || !archLesson.trim(), onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonAdd', person: p.id, text: archLesson.trim() }); if (!r.ok) throw new Error(r.error); setArchLesson(''); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '加课程'),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archLesson.trim(), onClick: async () => { try { const op = archLessonEditId ? 'lessonUpdate' : 'lessonAdd'; const payload = archLessonEditId ? { op, person: p.id, lessonId: archLessonEditId, text: archLesson.trim() } : { op, person: p.id, text: archLesson.trim() }; const r = await call('api/dsh-mind/persons', payload); if (!r.ok) throw new Error(r.error); setArchLesson(''); setArchLessonEditId(null); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, archLessonEditId ? '保存课程' : '加课程'),
             ),
             h('div', { style: { ...S.row, marginTop: 4 } },
               h('select', { style: { ...S.input, flex: 1 }, value: archTemplate, onChange: (ev) => setArchTemplate(ev.target.value) },

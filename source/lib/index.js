@@ -2413,7 +2413,10 @@ export async function apply(ctx, config = {}) {
             if (parsedCard.world) extraParts.push('【世界与场景】' + String(parsedCard.world).slice(0, 300))
             const routineText = routineNow(parsedCard.routine, Date.now())
             if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
-            const fullPrefixText = [baseText, prefixText, ...extraParts].filter(Boolean).join('\n\n')
+            const extraText = extraParts.join('\n\n')
+            const extraBudget = Number(config.cards?.sectionBudget ?? 900) || 900
+            const cappedExtra = extraText.length > extraBudget ? extraText.slice(0, extraBudget) : extraText
+            const fullPrefixText = [baseText, prefixText, cappedExtra].filter(Boolean).join('\n\n')
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
             const cardInj0 = buildInjection(cardMind, { identity })
             local.push(

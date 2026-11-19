@@ -1608,3 +1608,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - LLM 不可用/解析失败返回错误，客户端提示回落规则校对。
 - 编辑卡「AI 建议」：先 lint 再请求；建议逐条「接受/忽略」，接受才写入表单。
 - 验收 RH-60（假模型）、CD-47；全量 477 pass / 0 fail / 2 skip。
+
+## D-144 · 向导编辑模式 + 课程可改 + 注入预算（2026-11-19）
+
+- 向导支持编辑已有卡（详情「用向导编辑」），提交走 update；新建仍走 create；保存后自动 lint。
+- 课程列表加「改」：点改回填输入框，按钮变「保存课程」，走 lessonUpdate。
+- 卡前缀三段注入受 cards.sectionBudget（默认 900 字）限制，超出截断；W45。
+- 验收 CD-48、W45；全量 479 pass / 0 fail / 2 skip。
+- 剩：看法/经验面板、向导取消清草稿、真机 AI/向导走查。

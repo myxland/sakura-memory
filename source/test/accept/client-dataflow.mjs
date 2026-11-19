@@ -1134,6 +1134,20 @@ await check('CD-47', '编辑卡有「AI 建议」入口', async () => {
   return 'AI 入口可见'
 })
 
+await check('CD-48', '档案课程可改：出现「改/保存课程」', async () => {
+  await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
+  await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('改'), '应有改按钮：' + text.slice(0, 200))
+  assert(text.includes('加课程'), '应有加课程')
+  return '课程可改'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
