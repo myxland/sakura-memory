@@ -1427,7 +1427,7 @@ window.__ModuleLoader__.load({
             ),
           ),
             h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '② 说话与行为'),
-              h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '③ 场景与反应'),
+              h('details', { open: true, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '③ 场景、对话与世界（点开/收起）'),
               h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '④ 世界与关系'),
           h(
             'div',
@@ -1486,6 +1486,7 @@ window.__ModuleLoader__.load({
               h('div', { style: S.field },
                 h('span', { style: S.label }, '反例对话（用户 => 别这样回）', h(Info, { text: '一组错误示范，只用于提醒不要这样说。' })),
                 h('textarea', { style: { ...S.input, minHeight: 48 }, value: form.antiDialogues ?? '', onChange: (e2) => setForm((f) => ({ ...f, antiDialogues: e2.target.value })) }),
+              ),
               ),
             h(
               'div',

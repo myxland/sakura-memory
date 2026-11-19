@@ -1386,7 +1386,7 @@ await check('CD-62', '编辑表单有分组标题', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 300))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  for (const label of ['① 身份', '② 说话与行为', '③ 场景与反应', '④ 世界与关系']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
+  for (const label of ['① 身份', '② 说话与行为', '③ 场景、对话与世界（点开/收起）']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
   return '分组标题'
 })
 
