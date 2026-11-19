@@ -1552,3 +1552,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 代码侧齐：离线队列、wakeSelfTest、房间自检/唤醒按钮、RW 系列假体测试。
 - 本机检查：cards.json 所有卡 sessionId=null，无绑定活体会话，真实投递无法在无用户参与下完成。
 - ACCEPTANCE.md 已写入手动验证步骤；需用户绑定一张卡后执行一次并记录输出。
+
+## D-136 · P5-6 活体：已检测到绑定，但自检需在 GUI 内触发（2026-11-19）
+
+- cards.json 现在有绑定：澪 → session-16a98fff-7244-4a56-8a02-a4bcd7d3790c（其余四张仍 null）。
+- 尝试从外部 POST /api/dsh-mind/diagnostics 调用 wakeSelfTest，返回 401（DSH Web API 需鉴权），
+  不在插件外部伪造鉴权。
+- 结论：真实投递验证仍须在 GUI 房间面板点「唤醒自检」/「唤醒」，或用户明确授权我读取本机 API 凭据后由脚本调用。
