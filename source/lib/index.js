@@ -63,6 +63,7 @@ import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from
 import { listExperiences, listDispositions, addExperience, addDisposition, updateExperience, updateDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
 import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
+import { runProbes } from './self/probe.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -1046,6 +1047,12 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+if (op === 'probe') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => runProbes(db))
+  return json({ ok: true, ...(r ?? { total: 0, hit: 0, score: 0, results: [] }) })
+}
 if (op === 'outingSettings') {
   const st = withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => readOutingSettings(db))
   return json({ ok: true, ...(st ?? { enabled: false, posting: false, review: true, forum: '', cookie: '' }) })

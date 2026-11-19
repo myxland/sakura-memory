@@ -556,6 +556,7 @@ window.__ModuleLoader__.load({
       const [trialResult, setTrialResult] = React.useState(null)
       const [ruleAi, setRuleAi] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
+        const [probeResult, setProbeResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
         const [wizardTemplates, setWizardTemplates] = React.useState([])
@@ -1707,9 +1708,11 @@ window.__ModuleLoader__.load({
               setDiagResult({ score: r.score, issues: r.issues ?? [], stats: r.stats ?? {} })
             } catch (e) { setRelNotice('诊断失败：' + (e.message ?? e)) }
           }, [])
-          const growthTab = h(
+                      const runProbe = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'probe', id }); if (!r.ok) throw new Error(r.error ?? '探针失败'); setProbeResult(r) } catch (e2) { setRelNotice('探针失败：' + (e2.message ?? e2)) } }, [])
+const growthTab = h(
             'div',
             null,
+              h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => runProbe(d.card.id) }, '记忆探针'), probeResult ? h('span', { style: S.hint }, '命中 ' + probeResult.hit + '/' + probeResult.total + '（' + probeResult.score + ' 分）') : null),
               h('div', { style: { ...S.row, marginBottom: 6 } },
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
