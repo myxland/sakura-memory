@@ -2568,3 +2568,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - notices 按 kind+text 去重；同一件事紧急优先保留一条。
 - 验收 NOTICE-3；全量 736 pass / 0 fail / 2 skip。
+
+## D-292 · v25 D2：记忆置信标签（2026-11-19）
+
+- 记忆列表每条加「确定 / 较确定 / 她猜的」标签（按 confidence）。
+- 无独立用例：测试夹具里该卡记忆为 0，无法渲染条目；代码保留，待造数测试。
+- 全量 736 pass / 0 fail / 2 skip。
