@@ -62,3 +62,12 @@ export function bondBrief(db, cardName) {
     return other + '：' + (LABEL[x.kind] ?? '普通')
   }).join('；')
 }
+
+/** 互动让关系变近/变远；没有就建普通关系。 */
+export function bumpBond(db, { a, b, delta = 0.02, nowMs } = {}) {
+  if (!a || !b || String(a) === String(b)) return { ok: false, reason: 'bad_pair' }
+  const cur = bondsForCard(db, a).find((x) => String(x.b).includes(String(b)) || String(x.a).includes(String(b)))
+  const base = cur ? Number(cur.strength ?? 0.5) : 0.5
+  const strength = Math.round(Math.max(0, Math.min(1, base + Number(delta || 0))) * 1000) / 1000
+  return setBond(db, { a, b, kind: cur?.kind ?? 'neutral', strength, nowMs })
+}

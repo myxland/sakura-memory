@@ -2180,3 +2180,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - card-memory：房间里一张卡发言，其他参与卡记「X说：…」（origin heard，置信 0.6）。
 - 卡前缀注入【她听到】；房间 post 后自动写入。
 - 验收 CARDMEM-1；全量 648 pass / 0 fail / 2 skip。
+
+## D-229 · v16 阶段 4.3/4.4：关系演化与共同秘密（2026-11-19）
+
+- bumpBond：互动改变关系强度（0–1，三位小数）。
+- secrets：共同秘密只对指定的人提，对别人不注入；diagnostics secrets/secretAdd。
+- 验收 BOND-EVO-1、SECRET-1；全量 650 pass / 0 fail / 2 skip。

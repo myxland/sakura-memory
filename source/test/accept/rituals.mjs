@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { addRitual, listRituals, ritualBrief } from '../../lib/self/rituals.js'
+import { addSecret, listSecrets, secretBrief } from '../../lib/self/secrets.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -41,6 +42,16 @@ await check('RITUAL-2', '仪式进注入', async () => {
   assert(blob.includes('第一次见面'), '注入：' + blob.slice(0, 200))
   e.cleanup()
   return '注入'
+})
+
+await check('SECRET-1', '共同秘密只对这个人提', async () => {
+  const e = env()
+  addSecret(e.db, { text: '他怕黑，别笑他', withName: '小樱', nowMs: T0 })
+  assert(secretBrief(e.db, { withName: '小樱' }).includes('怕黑'), '对小樱提')
+  eq(secretBrief(e.db, { withName: '知世' }), '', '对别人不提')
+  eq(listSecrets(e.db).length, 1, '列表')
+  e.cleanup()
+  return '秘密'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

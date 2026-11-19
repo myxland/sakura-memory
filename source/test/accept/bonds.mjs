@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { listBonds, setBond, ensureCanonBonds, bondsForCard, bondBrief } from '../../lib/cards/bonds.js'
+import { listBonds, setBond, ensureCanonBonds, bondsForCard, bondBrief, bumpBond } from '../../lib/cards/bonds.js'
 import { recordCardSaid, cardSaidBrief } from '../../lib/world/card-memory.js'
 
 const rows = []
@@ -59,6 +59,17 @@ await check('CARDMEM-1', '卡记得另一张卡说过的话', async () => {
   assert(brief.includes('知世') && brief.includes('有点累'), '注入：' + brief)
   e.cleanup()
   return '卡间记忆'
+})
+
+await check('BOND-EVO-1', '互动让关系强度变化', async () => {
+  const e = env()
+  setBond(e.db, { a: '小樱', b: '知世', kind: 'ally', strength: 0.5, nowMs: T0 })
+  bumpBond(e.db, { a: '小樱', b: '知世', delta: 0.2, nowMs: T0 })
+  eq(listBonds(e.db)[0].strength, 0.7, '变近')
+  bumpBond(e.db, { a: '小樱', b: '知世', delta: -0.5, nowMs: T0 })
+  eq(listBonds(e.db)[0].strength, 0.2, '变远')
+  e.cleanup()
+  return '演化'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
