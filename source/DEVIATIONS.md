@@ -2365,4 +2365,6 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 成长页顶部加「这里是什么」：说明长期的事 / 今天 / 维护工具。
 - 分三段标题：长期的事、今天、维护工具（不常用）。
 - 卡列表加「这张卡怎么用？」折叠说明：详情/编辑/向导/外出/绑定。
-- 验收 CD-65（改为维护区）、CD-97、client 79 项；全量 681 pass / 0 fail / 2 skip。
+- 验收 CD-65（改为维护区）、CD-97、client 93 项；全量 695 pass / 0 fail / 2 skip。
+
+> 修正：D-261 首次提交误删了 client-dataflow 的 CD-83~CD-96 测试，已从 cd2fab1 恢复并重新加入 CD-97。
