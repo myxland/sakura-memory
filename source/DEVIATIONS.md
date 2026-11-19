@@ -2150,3 +2150,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - consolidateNightlyWithJudge：模型可拒绝合并或给更准摘要；模型失败/异常回落规则。
 - 验收 MEM-MERGE-1；全量 639 pass / 0 fail / 2 skip。
 - 尚未接宿主 llm 路由（函数就绪，接线下一步）。
+
+## D-224 · v16 阶段 3.4：短接/表情取舍（2026-11-19）
+
+- expressionChoice：短句/低落/深夜 → short；注入【表达】允许一句、一个嗯或一个表情。
+- 验收 EXP-SILENT-1；全量 640 pass / 0 fail / 2 skip。
+- 阶段 3 剩余：3.1 节奏接投递、3.2 主动唤醒、3.3 打字/分段、3.5 仪式、3.6 TTS。

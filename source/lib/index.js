@@ -74,6 +74,7 @@ import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
+import { expressionChoice, expressionBrief } from './self/expression.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan } from './self/study.js'
 import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
@@ -211,7 +212,9 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
+    const exprText = expressionBrief({ query, mood: band, nowMs: Date.now() })
+      if (exprText) add('expression', exprText, 33)
+      const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
       if (rhythmText) add('rhythm', rhythmText, 35)
       const repText = repairBrief(mind.db)
       if (repText) add('repair', repText, 87)

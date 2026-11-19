@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { rhythmBrief, planReply } from '../../lib/self/rhythm.js'
+import { expressionChoice, expressionBrief } from '../../lib/self/expression.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -39,6 +40,14 @@ await check('VOICE-3', '节奏进注入', async () => {
   mind.close?.()
   fs.rmSync(root, { recursive: true, force: true })
   return '注入'
+})
+
+await check('EXP-SILENT-1', '短接/表情：短句与深夜给短回提示', async () => {
+  assert(expressionChoice({ query: '嗯' }) === 'short', '短句')
+  assert(expressionChoice({ query: '在吗？', mood: 'low' }) === 'short', '低落')
+  assert(expressionBrief({ query: '哦' }).includes('很短'), '提示')
+  assert(expressionBrief({ query: '今天过得怎么样，有没有什么想说的？' }) === '', '普通不提示')
+  return '表达取舍'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
