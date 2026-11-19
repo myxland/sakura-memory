@@ -1573,3 +1573,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 已按其源码自签 dsh-auth Cookie 仍 401；wake-probe.jsonl 不存在，说明「唤醒自检」尚未在 GUI 点击。
 - 已尝试并清理临时密钥文件；未伪造鉴权、未改用户配置。
 - 结论：P5-6 真实投递验证被外部操作依赖阻塞，需用户点一次「唤醒自检」或提供 launchToken。
+
+## D-139 · 绑定自愈误伤：查不到会话不再自动解绑（2026-11-19）
+
+- 现象：重启后澪的绑定被释放（releasedAt 02:44），用户并未删聊天；房间「移除」只改 participants，不会解绑。
+- 根因：healStaleBindings 把 persistence.stat 查不到当成"聊天已删"并释放；关闭/未恢复的会话也会查不到。
+- 修复：查不到只记 stale，不自动 release；绑定保留到用户显式解绑。W24 预期同步改为"只标记"。
+- 影响：重启后绑定不会消失；已释放的卡需要重新绑一次。

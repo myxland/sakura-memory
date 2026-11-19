@@ -698,29 +698,24 @@ function listExports(dataDir) {
  * @returns {Promise<{checked:number, released:string[]}>}
  */
 export async function healStaleBindings({ lib, persistence = null, onChanged = null } = {}) {
-  const released = []
-  if (!lib || !persistence || typeof persistence.stat !== "function") return { checked: 0, released }
+  const stale = []
+  if (!lib || !persistence || typeof persistence.stat !== "function") return { checked: 0, stale, released: [] }
   for (const c of lib.list()) {
     if (!c.sessionId) continue
     try {
       const st = await persistence.stat(c.sessionId)
-      if (st === undefined || st === null) {
-        const r = lib.release(c.id)
-        if (r?.ok) released.push(c.name ?? c.id)
+      // 保守：查不到只标记 stale，不自动解绑。
+      // 关闭聊天后会话可能暂时查不到，但历史仍在；自动解绑会让用户"聊过的人消失"。
+      if (st === undefined || st === null) stale.push({ id: c.id, name: c.name, sessionId: c.sessionId })
+      } catch {
+        /* 查不到就留到下次 */
       }
-    } catch {
-      /* 查不到就留到下次 */
     }
-  }
-  if (released.length > 0 && typeof onChanged === "function") {
-    try {
-      onChanged()
-    } catch {
-      /* ignore */
+    if (stale.length > 0 && typeof onChanged === "function") {
+      try { onChanged() } catch { /* ignore */ }
     }
+    return { checked: lib.list().filter((c) => c.sessionId).length, stale, released: [] }
   }
-  return { checked: lib.list().filter((c) => c.sessionId).length, released }
-}
 
 export async function apply(ctx, config = {}) {
   // presence 配置：模型与投递通道都由宿主注入（本插件不内置模型）

@@ -506,7 +506,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   return 'agent/disposed → 释放 + 预设恢复'
 })
 
-﻿await check('W24', '自愈：绑定到不存在的会话 → 释放', async () => {
+﻿await check('W24', '自愈：查不到会话只标记 stale，不自动解绑（避免误伤关掉的聊天）', async () => {
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const libRoot = path.join(env.root, 'heal24')
   const lib = createCardLibrary({ root: libRoot })
@@ -522,10 +522,11 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const dead = lib.claim('sess-dead24', { cardId: made.id })
   assert(dead && dead.id === made.id, '应能改绑到死会话')
   const r2 = await plugin.healStaleBindings({ lib, persistence })
-  assert(r2.released.includes('阿测'), `应释放阿测：${JSON.stringify(r2)}`)
+  eq(r2.released.length, 0, '不应自动解绑')
+  assert(r2.stale.some((x) => x.id === made.id), `应标记 stale：${JSON.stringify(r2)}`)
   const after = lib.list().find((c) => c.id === made.id)
-  assert(!after.sessionId, '释放后应无绑定')
-  return '活会话保留 / 死会话释放'
+  eq(after.sessionId, 'sess-dead24', '绑定应保留')
+  return '活会话保留 / 死会话只标记'
 })
 
 ﻿await check('W25', '预设里有"房间模式"，且房间会话不领卡', async () => {
