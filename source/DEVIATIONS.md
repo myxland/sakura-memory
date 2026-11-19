@@ -2345,3 +2345,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 详情页「记忆书」（HTML，可打印成 PDF）与「隐私报告」（敏感计数）。
 - 验收 CMD-1、CD-95、CD-96；全量 694 pass / 0 fail / 2 skip。
 - Sprint 1+2 代码层收口；系统通知推送仍需宿主权限。
+
+## D-259 · 修复人物卡详情渲染崩溃（2026-11-19）
+
+- 根因：详情页会预先构造 memoryTab，其中 `onClick: loadMedia` 直接引用了后面才声明的 const，触发 TDZ（Cannot access 'loadMedia' before initialization）。
+- 修复：loadMedia 改为函数声明（提升），详情页不再在构造阶段取未初始化变量。
+- 另：detail 路由加 try/catch，异常返回 detail_failed 具体消息，便于定位。
+- 验收 RH-74、client-dataflow 93 项；全量 697 pass / 0 fail / 2 skip。

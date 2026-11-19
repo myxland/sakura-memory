@@ -1229,6 +1229,15 @@ await check('PROACT-2', '主动 tick：commit 才记预算', async () => {
   return 'tick'
 })
 
+await check('RH-74', '新卡（无卡库）详情不报错', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '无库卡', one_line: 'x' } })
+  const id = made.json.id
+  const d = await post('/api/dsh-mind/cards', { op: 'detail', id })
+  assert(d.json.ok, '详情：' + JSON.stringify(d.json))
+  assert(d.json.db && d.json.db.memories === 0, '空库计数')
+  return '空库详情'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

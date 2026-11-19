@@ -1607,6 +1607,7 @@ if (op === 'rulesHistory') {
               if (op === 'detail') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })
+                try {
                 const parsed = lib.parse(card.id)
                 const dataDir = lib.dataDirOf(card.id)
                 const dbInfo = withCardDbReadOnly(dataDir, (db) => {
@@ -1651,6 +1652,9 @@ if (op === 'rulesHistory') {
                   token: { stats: token, budget, muted: budget > 0 && token.today.total >= budget },
                   relations,
                 })
+                } catch (error) {
+                  return json({ ok: false, error: 'detail_failed: ' + String(error.message ?? error) })
+                }
               }
               if (op === 'relations') {
                 const rel = readRelations(lib.cardsDir, String(body?.id ?? ''))
