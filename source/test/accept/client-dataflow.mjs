@@ -1342,6 +1342,40 @@ await check('CD-59', '规则列表可增删，AI 只给规则建议', async () =
   return '规则列表'
 })
 
+await check('CD-60', '保存失败走统一 toast', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const nb = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '新建')
+  nb.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 100))
+  tree = renderer.renderAndFlush(page.component, {})
+  const save = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保存')
+  save.props.onClick()
+  await new Promise((r) => setTimeout(r, 200))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('失败') || text.includes('名字'), '应有失败提示：' + text.slice(0, 200))
+  return 'toast 可见'
+})
+
+await check('CD-61', '删除卡走确认弹窗', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 600))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const dels = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '删除' && !el.props?.disabled) dels.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(dels.length, '应有可删的卡')
+  dels[0].props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('确认删除') && text.includes('不可恢复'), '应有确认弹窗：' + text.slice(0, 200))
+  return '确认弹窗'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
 
     // ── 基础样式 ────────────────────────────────────────────
     const S = {
-      page: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: C.text, background: C.bg },
+      page: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: C.text, background: C.bg, position: 'relative' },
       header: {
         display: 'flex',
         alignItems: 'center',
@@ -543,7 +543,12 @@ window.__ModuleLoader__.load({
       const [rtError, setRtError] = React.useState(null)
       const [rtBusy, setRtBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
-      const [notice, setNotice] = React.useState(null)
+      const [notice, setNoticeState] = React.useState(null)
+        const [toast, setToast] = React.useState(null)
+        const [confirmBox, setConfirmBox] = React.useState(null)
+        const askConfirm = (title, message, onOk) => setConfirmBox({ title, message, onOk })
+        const setNotice = (msg) => { setNoticeState(msg); if (msg) setToast({ msg: String(msg), at: Date.now() }) }
+        React.useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4000); return () => clearTimeout(id) }, [toast])
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
       const [lintResult, setLintResult] = React.useState(null)
@@ -1940,7 +1945,7 @@ window.__ModuleLoader__.load({
                           'button',
                           {
                             style: S.linkBtn,
-                            onClick: () => setConfirmId(c.id),
+                            onClick: () => askConfirm('删除人物卡', '确定删除「' + c.name + '」？聊天与记忆会一起删除，不可恢复。', () => doDelete(c)),
                             disabled: busy || c.bound,
                             title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
                           },
@@ -3113,6 +3118,14 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
+            toast ? h('div', { style: { position: 'absolute', left: 12, right: 12, bottom: 12, padding: '8px 10px', borderRadius: 8, background: C.bg, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,.12)', fontSize: 12, zIndex: 40 } }, toast.msg) : null,
+            confirmBox ? h('div', { style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
+              h('div', { style: { background: C.bg, borderRadius: 12, padding: 16, width: 300, border: `1px solid ${C.border}`, boxShadow: '0 12px 40px rgba(0,0,0,.2)' } },
+                h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 6 } }, confirmBox.title),
+                h('div', { style: { fontSize: 12, color: C.dim, marginBottom: 12, lineHeight: 1.6 } }, confirmBox.message),
+                h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
+                  h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, '取消'),
+                  h('button', { style: S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, '确认删除')))) : null,
           tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
