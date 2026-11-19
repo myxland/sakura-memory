@@ -2534,3 +2534,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 关系页「关系网」：节点/关系数量 + 加载按钮。
 - 验收 GRAPH-1、CD-117；全量 727 pass / 0 fail / 2 skip。
 - 未做：图形渲染（SVG/力导向）；目前只是数据 + 计数。
+
+## D-287 · v25 E9：主动消息草稿箱（2026-11-19）
+
+- drafts：pending/approved/discarded；add/list/decide。
+- diagnostics op=drafts/draftAdd/draftDecide；成长页「主动消息草稿」，可发送（批准）/丢弃。
+- 验收 DRAFT-1、CD-118；全量 729 pass / 0 fail / 2 skip。
+- 限制：批准只代表可发，**插件不真正发送**；发送需宿主/适配层。

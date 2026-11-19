@@ -9,6 +9,7 @@ import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal, dueGoal
 import { listReminders, dueReminders } from '../../lib/self/reminders.js'
 import { makePromise } from '../../lib/self/promises.js'
 import { listNotices } from '../../lib/self/notices.js'
+import { addDraft, listDrafts, decideDraft } from '../../lib/self/drafts.js'
 import { listVisibleNotices, snoozeNotice, dismissNotice } from '../../lib/self/notice-actions.js'
 import { setQuietPrefs, inQuietHours } from '../../lib/self/notice-prefs.js'
 import { addCapsule } from '../../lib/self/capsule.js'
@@ -157,6 +158,20 @@ await check('QUIET-1', '免打扰只挡非紧急通知', async () => {
   assert(listVisibleNotices(e.db, { nowMs: night }).items.some((x) => x.text.includes('不紧急的事')), '关闭后恢复')
   e.cleanup()
   return '免打扰'
+})
+
+await check('DRAFT-1', '主动消息草稿：可发/可丢', async () => {
+  const e = env()
+  const d = addDraft(e.db, { text: '今天想你了', reason: 'open_loop', nowMs: T0 })
+  assert(d.ok, '草稿')
+  eq(listDrafts(e.db).length, 1, '列表')
+  assert(decideDraft(e.db, { id: d.item.id, action: 'approve', nowMs: T0 }).ok, '通过')
+  eq(listDrafts(e.db)[0].status, 'approved', '状态')
+  const d2 = addDraft(e.db, { text: '再一条', nowMs: T0 })
+  assert(decideDraft(e.db, { id: d2.item.id, action: 'discard', nowMs: T0 }).ok, '丢弃')
+  eq(listDrafts(e.db)[0].status, 'discarded', '丢弃状态')
+  e.cleanup()
+  return '草稿箱'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

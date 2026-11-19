@@ -682,6 +682,7 @@ window.__ModuleLoader__.load({
         const [capsItems, setCapsItems] = React.useState([])
         const [calTitle, setCalTitle] = React.useState('')
         const [reminderItems, setReminderItems] = React.useState([])
+        const [draftItems, setDraftItems] = React.useState([])
         const [todayItems, setTodayItems] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
@@ -1747,7 +1748,7 @@ window.__ModuleLoader__.load({
             })
             .join(' ')
           const openMemoryTab = (id) => { let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const openMoreTab = (key) => {
             setMoreTab(key)
             setCardTab('more')
@@ -1927,6 +1928,7 @@ const growthTab = h(
                             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '提醒'),
                             reminderItems.length ? reminderItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.due ? '⏰ ' : '') + x.text)) : h('div', { style: S.hint }, '没有提醒。'),
                             h('button', { style: S.ghost, onClick: loadReminders }, '刷新提醒')),
+            h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '主动消息草稿'), draftItems.length ? draftItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 50) + (x.status === 'pending' ? '' : '（' + x.status + '）')), x.status === 'pending' ? h('span', null, h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'approve') }, '发送'), h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'discard') }, '丢弃')) : null)) : h('div', { style: S.hint }, '没有草稿。'), h('button', { style: S.ghost, onClick: loadDrafts }, '加载草稿')),
                             h('div', { style: { ...S.card, marginTop: 6 } },
                               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'),
                               calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'),
@@ -2088,6 +2090,8 @@ const growthTab = h(
           async function doneCal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'calendarDone', id }); await loadCalendar() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           async function loadStatus() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusGet' }); if (r.ok) setStatusData(r) } catch { /* ignore */ } }
           async function saveStatus(state) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusSet', state }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadStatus() } catch (e2) { setNotice('状态失败：' + (e2.message ?? e2)) } }
+          async function loadDrafts() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'drafts' }); if (r.ok) setDraftItems(r.items ?? []) } catch { /* ignore */ } }
+          async function decideDraftUi(id, action) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'draftDecide', id, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadDrafts(); setNotice(action === 'approve' ? '已批准，等待发送（需宿主）' : '已丢弃') } catch (e2) { setNotice('操作失败：' + (e2.message ?? e2)) } }
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
