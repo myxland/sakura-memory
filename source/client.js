@@ -2294,20 +2294,20 @@ const growthTab = h(
                       )
                     })(),
                     pending[c.id]
-                      ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, '待删')
+                      ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, L('待删', 'Pending delete'))
                       : null,
                     h('div', { style: { flex: 1 } }),
                     h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
                     h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, L('编辑', 'Edit')),
-                    h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, '用向导编辑'),
+                    h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, L('用向导编辑', 'Edit with guide')),
                     c.bound
                       ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, L('解绑', 'Unbind'))
                       : null,
                     pending[c.id]
-                      ? h('button', { style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, '取消删除')
+                      ? h('button', { style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, L('取消删除', 'Cancel delete'))
                       : null,
                     confirmId === c.id
-                      ? h('button', { style: S.dangerBtn, onClick: () => doDelete(c), disabled: busy }, '确认删除')
+                      ? h('button', { style: S.dangerBtn, onClick: () => doDelete(c), disabled: busy }, L('确认删除', 'Confirm delete'))
                       : h(
                           'button',
                           {
@@ -2320,16 +2320,16 @@ const growthTab = h(
                         ),
                   ),
                   c.bound
-                    ? h('div', { style: { ...S.hint, marginTop: 4 } }, '已绑定到某个会话；删不了，只能先解绑。')
+                    ? h('div', { style: { ...S.hint, marginTop: 4 } }, L('已绑定到某个会话；删不了，只能先解绑。', 'Bound to a session; unbind before deleting.'))
                     : c.detachedSession
                       ? h(
                           'div',
                           { style: { ...S.hint, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 } },
-                          '已解绑：这个窗口不会再自动领回它。',
+                          L('已解绑：这个窗口不会再自动领回它。', 'Unbound: this window will not reclaim it.'),
                           h(
                             'button',
                             { style: S.linkBtn, onClick: () => doAttach(c), disabled: busy },
-                            '允许重新领回',
+                            L('允许重新领回', 'Allow reclaim'),
                           ),
                         )
                       : null,
@@ -2339,7 +2339,7 @@ const growthTab = h(
           h(
             'div',
             { style: { ...S.hint, marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
-            '一张卡只能绑一个聊天窗口；被领走后会从 DSH 的模式列表里消失。',
+            L('一张卡只能绑一个聊天窗口；被领走后会从 DSH 的模式列表里消失。', 'One card can bind to one chat window; once claimed it disappears from the DSH mode list.'),
           ),
         )
 
@@ -3521,7 +3521,7 @@ const growthTab = h(
                 h('div', { style: { fontSize: 12, color: C.dim, marginBottom: 12, lineHeight: 1.6 } }, confirmBox.message),
                 h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
                   h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, L('取消', 'Cancel')),
-                  h('button', { style: S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, '确认删除')))) : null,
+                  h('button', { style: S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, L('确认删除', 'Confirm delete'))))) : null,
           tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
