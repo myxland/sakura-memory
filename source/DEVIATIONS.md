@@ -2232,3 +2232,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - douban：groupUrl/parseGroupTopics/fetchGroup；只读公开列表，不登录不绕验证。
 - 验收 PLAT-1；全量 660 pass / 0 fail / 2 skip。
+
+## D-238 · v16 阶段 7.1：移动端基础（2026-11-19）
+
+- 页面根加 dsh-mind-page；注入 @media(max-width:720px) 的 padding/font/按钮高度。
+- 不做重排三栏；先保证窄屏可读可点。
+- 验收 CD-85；全量 661 pass / 0 fail / 2 skip。

@@ -1787,6 +1787,16 @@ await check('CD-84', '数据页有导出/导入', async () => {
   return '导出导入'
 })
 
+await check('CD-85', '页面根有响应式 class', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const node = findElement(tree, (el) => el.props && el.props.className === 'dsh-mind-page')
+  assert(node, '应有 dsh-mind-page')
+  return '响应式根'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -399,6 +399,16 @@ window.__ModuleLoader__.load({
     }
 
     function MindPanel() {
+    React.useEffect(() => {
+      if (typeof document === 'undefined') return undefined
+      if (document.getElementById('dsh-mind-responsive')) return undefined
+      const el = document.createElement('style')
+      el.id = 'dsh-mind-responsive'
+      el.textContent = '@media (max-width: 720px){.dsh-mind-page{padding:8px!important;font-size:13px}.dsh-mind-page button{min-height:34px}}'
+      document.head.appendChild(el)
+      return undefined
+    }, [])
+
       const [tab, setTab] = React.useState('cards')
         const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])
@@ -3230,7 +3240,7 @@ const growthTab = h(
 
       return h(
         'div',
-        { style: S.page },
+{ className: 'dsh-mind-page', style: S.page },
         h(
           'div',
           { style: S.header },
