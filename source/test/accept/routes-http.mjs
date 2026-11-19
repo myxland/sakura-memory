@@ -926,6 +926,20 @@ await check('RH-51', '真实 HTTP：自省课程增删查与开关', async () =>
   return '课程 CRUD + 开关'
 })
 
+await check('RH-52', '真实 HTTP：状态层读写（事件/疤）', async () => {
+  const st0 = await post('/api/dsh-mind/diagnostics', { op: 'emotionState' })
+  assert(st0.json.ok, '状态读取应成功')
+  assert(!/\d/.test(String(st0.json.text ?? '')) || st0.json.text === '', '描述不含数字：' + st0.json.text)
+  const ev = await post('/api/dsh-mind/diagnostics', { op: 'emotionEvent', deltas: { pleasure: 10 } })
+  assert(ev.json.ok, '事件应成功')
+  eq(ev.json.aftershock, true, '高冲击余震')
+  const scar = await post('/api/dsh-mind/diagnostics', { op: 'emotionScar', dim: 'connection', delta: 6 })
+  assert(scar.json.ok, '疤应成功')
+  const st1 = await post('/api/dsh-mind/diagnostics', { op: 'emotionState' })
+  assert(st1.json.ok, '再次读取')
+  return '事件/疤/读取'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

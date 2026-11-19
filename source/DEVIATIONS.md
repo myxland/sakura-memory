@@ -1500,3 +1500,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 按人注入：命中人物时带最近 2 条课程作为「她自己的话」。
 - 面板：档案「她自己的领悟（课程）」列表 + 输入加课程 + 5 条模板下拉「加模板」+ 删除。
 - 验收：RH-51、PS-10、CD-43；全量 445 pass / 0 fail / 2 skip。
+
+
+## D-130 · Phase3-1：PAD 六维 × 三层状态（2026-11-19）
+
+- 新增 lib/persona/state.js：六维（pleasure/arousal/dominance/curiosity/confidence/connection）×
+  三层（background 16h / primary 40min / social 5h），时间衰减、事件推动、高冲击余震（24–48h）、疤（不衰减基线）。
+- 落盘 meta emotion.state.v1；buildInjection 加【状态】（无裸数字）；输入启发式推 pleasure/connection。
+- diagnostics：emotionState / emotionEvent / emotionScar。
+- 验收：EM-1~5、RH-52；全量 451 pass / 0 fail / 2 skip。

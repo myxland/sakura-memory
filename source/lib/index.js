@@ -47,6 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode, addLesson, listLessons, updateLesson, deleteLesson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { basePersonaText } from './persona/base-prompt.js'
+import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -146,6 +147,12 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     const stage = st.data?.stage?.current ?? null
     const band = st.data?.mood?.expression?.band ?? null
     const bits = []
+    try {
+      const emo = describeLayers(advance(loadEmotion(mind.db), Date.now()))
+      if (emo) bits.push(`【状态】${emo}`)
+    } catch {
+      /* ignore */
+    }
     if (stage) bits.push(`【阶段】${stage}`)
     if (band) bits.push(`【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`)
     let injected = ''
@@ -1376,6 +1383,23 @@ export async function apply(ctx, config = {}) {
               const body = await req.json().catch(() => ({}))
               try {
                 const op = String(body?.op ?? 'selfcheck')
+                if (op === 'emotionState') {
+                  const st = advance(loadEmotion(mind.db), Date.now())
+                  return json({ ok: true, state: st, text: describeLayers(st) })
+                }
+                if (op === 'emotionEvent') {
+                  const cur = advance(loadEmotion(mind.db), Date.now())
+                  const r = applyEvent(cur, { deltas: body?.deltas ?? {}, impact: body?.impact === true, nowMs: Date.now(), aftershockMs: body?.aftershockMs })
+                  saveEmotion(mind.db, r.state)
+                  return json({ ok: true, aftershock: r.aftershock, text: describeLayers(r.state) })
+                }
+                if (op === 'emotionScar') {
+                  const cur = advance(loadEmotion(mind.db), Date.now())
+                  const r = addScar(cur, { dim: body?.dim, delta: body?.delta, nowMs: Date.now() })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  saveEmotion(mind.db, r.state)
+                  return json({ ok: true, text: describeLayers(r.state) })
+                }
                 if (op === 'wakeSelfTest') {
                   const cardId = String(body?.cardId ?? '')
                   const card = lib.list().find((c) => c.id === cardId)
@@ -2487,6 +2511,17 @@ export async function apply(ctx, config = {}) {
         const text2 = textOfUserMessage(payload?.message)
         if (text2) mind.observeUserQuery(text2)
         if (text2) noteHabits(mind.db, text2, Date.now())
+        if (text2) {
+          try {
+            const cur = advance(loadEmotion(mind.db), Date.now())
+            const deltas = {}
+            if (/谢谢|喜欢|厉害|可爱|温柔/.test(text2)) { deltas.pleasure = 5; deltas.connection = 2 }
+            if (/对不起|抱歉|生气/.test(text2)) deltas.pleasure = -4
+            if (Object.keys(deltas).length) saveEmotion(mind.db, applyEvent(cur, { deltas, nowMs: Date.now() }).state)
+          } catch {
+            /* ignore */
+          }
+        }
         if (text2) {
           try {
             autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
