@@ -34,6 +34,27 @@ window.__ModuleLoader__.load({
       danger: '#cf222e',
     }
 
+    const HUMAN_ERRORS = {
+      card_not_found: '这张卡不存在或已删除',
+      person_not_found: '这个人还没在档案里',
+      no_cookie: '还没填登录 Cookie',
+      not_logged_in: '登录已失效，请重新登录贴吧',
+      playwright_missing: '没安装 playwright-core，无法打开登录窗口',
+      review_on: '审核还开着：先去外出页关掉审核',
+      posting_disabled: '发言开关没开',
+      outing_disabled: '外出开关没开',
+      token_budget_exhausted: '这张卡今天的 token 预算用完了',
+      detail_failed: '详情加载失败',
+      tts_unavailable: '当前宿主没有语音能力',
+      edit_disabled: '编辑开关没打开',
+    }
+    function humanError(input) {
+      const s = String(input ?? '')
+      for (const key of Object.keys(HUMAN_ERRORS)) if (s.includes(key)) return HUMAN_ERRORS[key]
+      if (/Failed to fetch|NetworkError|Load failed/i.test(s)) return '连不上本地面板服务：确认 DSH 还在运行'
+      return s
+    }
+
     async function call(path, body) {
       const res = await fetch(path, {
         method: 'POST',
@@ -47,7 +68,7 @@ window.__ModuleLoader__.load({
       if (!ct.includes('json')) {
         const text = (await res.text().catch(() => '')).slice(0, 120)
         throw new Error(
-          `接口 ${path} 返回 ${res.status} ${text.trim() || '(空正文)'}｜多半是 Host 侧路由未注册（插件未加载或 connection 服务未就绪）`,
+          humanError(`接口 ${path} 返回 ${res.status} ${text.trim() || '(空正文)'}｜多半是 Host 侧路由未注册（插件未加载或 connection 服务未就绪）`),
         )
       }
       return res.json()
@@ -597,7 +618,7 @@ window.__ModuleLoader__.load({
         const [toast, setToast] = React.useState(null)
         const [confirmBox, setConfirmBox] = React.useState(null)
         const askConfirm = (title, message, onOk) => setConfirmBox({ title, message, onOk })
-        const setNotice = (msg) => { setNoticeState(msg); if (msg) setToast({ msg: String(msg), at: Date.now() }) }
+        const setNotice = (msg) => { const m = msg ? humanError(msg) : msg; setNoticeState(m); if (m) setToast({ msg: String(m), at: Date.now() }) }
         React.useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4000); return () => clearTimeout(id) }, [toast])
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态

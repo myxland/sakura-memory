@@ -1976,6 +1976,34 @@ await check('CD-97', '卡列表有帮助说明', async () => {
   return '帮助说明'
 })
 
+await check('CD-98', '详情反复打开/切记忆不崩溃', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const open = (el) => { el.props.onClick(); renderer.renderAndFlush(page.component, {}) }
+  let detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  open(detail)
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  tree = renderer.renderAndFlush(page.component, {})
+  const back = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('返回'))
+  open(back)
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
+  detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  open(detail)
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('详情') && text.includes('外出'), '详情应正常：' + text.slice(0, 200))
+  return '反复打开'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

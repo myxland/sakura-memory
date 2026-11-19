@@ -2382,3 +2382,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - EXP-SILENT-1 依赖当前小时；23 点后长句也返回短提示，测试偶发失败。
 - 测试显式传 hour:15，行为不变。
 - 全量 697 pass / 0 fail / 2 skip。
+
+## D-264 · v25 A1–A3：详情回归、测试清点、错误人话（2026-11-19）
+
+- A1：CD-98 详情反复打开/切记忆/返回再开，不崩溃。
+- A2：scripts/check-test-inventory.mjs 清点文件/用例数，低于阈值失败。
+- A3：常见错误码映射人话（card_not_found/no_cookie/review_on 等）；HTTP/网络错误也走 humanError。
+- 全量 698 pass / 0 fail / 2 skip。
