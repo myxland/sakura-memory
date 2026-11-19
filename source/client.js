@@ -1776,6 +1776,7 @@ window.__ModuleLoader__.load({
           const infoTab = h(
             'div',
             null,
+            h('div', { style: S.card }, h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 2 } }, String(d.card.name || '') + (c.bound ? ' · 已绑定' : ' · 未绑定')), h('div', { style: S.hint }, String(c.oneLine || '还没有一句话简介')), h('div', { style: { ...S.row, marginTop: 6 } }, h('span', { style: S.hint }, '记忆 ' + (d.db.memories ?? 0)), h('span', { style: S.hint }, '关系 ' + ((d.relations ?? []).length)), h('span', { style: S.hint }, d.token.budget > 0 ? ('预算 ' + d.token.budget + '/天') : '预算不限'))),
             h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近'),
@@ -1922,6 +1923,9 @@ const growthTab = h(
           )
 
           const relPanel = h('div', null,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
+              timelineItems.length ? timelineItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.at).slice(0, 10) + ' ' + String(x.text).slice(0, 50))) : h('div', { style: S.hint }, '还没加载。'),
+              h('button', { style: S.ghost, onClick: () => loadTimeline(c.id) }, '看时间轴')),
             h('div', { style: { ...S.hint, marginBottom: 6 } }, '关系边：她和某个人/某张卡的关系类型与强度。事实、印象、共同经历、相关记忆属于左侧【人物】档案，不在这里编辑。'),
             relNotice ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 6 } }, relNotice) : null,
             relList.length
@@ -2058,6 +2062,7 @@ const growthTab = h(
           const memoryTab = h(
             'div',
             null,
+            h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书')),
             h(
               'div',
               { style: { ...S.row, marginBottom: 8 } },

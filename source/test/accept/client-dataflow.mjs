@@ -2050,6 +2050,54 @@ await check('CD-101', '概览有最近记忆与最后活动', async () => {
   return '最近'
 })
 
+await check('CD-102', '概览有摘要与三个数字', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('记忆 ') && text.includes('关系 ') && (text.includes('预算') || text.includes('简介')), '摘要：' + text.slice(0, 200))
+  return '概览摘要'
+})
+
+await check('CD-103', '记忆页有记忆书', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const btns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  btns[btns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('记忆书'), '应有记忆书：' + text.slice(0, 200))
+  return '记忆书'
+})
+
+await check('CD-104', '关系页有事件时间轴', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const btns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '关系') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  btns[btns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('关系时间轴'), '应有时间轴：' + text.slice(0, 200))
+  return '关系时间轴'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
