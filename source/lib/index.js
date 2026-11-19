@@ -1662,6 +1662,7 @@ export async function apply(ctx, config = {}) {
                     resolveAgent,
                     followup,
                   })
+                  try { fs.appendFileSync(path.join(mind.dataDir, 'wake-probe.jsonl'), JSON.stringify({ op: 'wake', at: new Date().toISOString(), roomId: String(body?.id ?? ''), cardId: String(body?.cardId ?? ''), result: r }) + '\n') } catch { /* ignore */ }
                   return json(r)
                 }
                 if (op === 'pending') {
