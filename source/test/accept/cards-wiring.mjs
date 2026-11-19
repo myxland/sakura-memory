@@ -820,7 +820,7 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   const root = path.join(env.root, 'd37')
   const fake = makeCtx()
   let renamed = null
-  fake.services.sessionTitle = { get: () => undefined, rename: (s, t) => { renamed = t } }
+  fake.services.sessionTitle = { get: () => 'Session 1 continuation', rename: (s, t) => { renamed = t } }
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k37'),

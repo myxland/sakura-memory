@@ -1986,7 +1986,8 @@ export async function apply(ctx, config = {}) {
                 const sessionObj = agent?.session ?? null
                 if (titles && sessionObj && typeof titles.rename === 'function') {
                   const current = typeof titles.get === 'function' ? titles.get(sessionObj) : undefined
-                  if (current === undefined) titles.rename(sessionObj, String(room.name))
+                  const auto = current === undefined || /^Session\s+\d+/i.test(String(current)) || String(current) === '新聊天' || String(current) === '新会话'
+                  if (auto) titles.rename(sessionObj, String(room.name))
                 }
               } catch {
                 /* 命名失败不影响房间 */
