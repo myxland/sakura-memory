@@ -40,13 +40,14 @@ export function listDispositions(db) {
   return load(db).dispositions
 }
 
-export function addExperience(db, { trigger, action, outcome, evidence = [], counter = [], nowMs } = {}) {
+export function addExperience(db, { trigger, action, outcome, outcomeScore, evidence = [], counter = [], nowMs } = {}) {
   if (!trigger || !action || !outcome) return { ok: false, reason: 'missing_fields' }
   if (!Array.isArray(evidence) || evidence.length < 2) return { ok: false, reason: 'no_evidence' }
   if (!Array.isArray(counter) || counter.length < 1) return { ok: false, reason: 'no_counter' }
   const t = Number.isFinite(nowMs) ? nowMs : Date.now()
   const doc = load(db)
-  const item = { id: nid('ex', t), trigger: String(trigger).slice(0, 80), action: String(action).slice(0, 120), outcome: String(outcome).slice(0, 120), evidence: evidence.slice(0, 5), counter: counter.slice(0, 3), created_at: new Date(t).toISOString() }
+  const score = Number.isFinite(Number(outcomeScore)) ? Math.max(-1, Math.min(1, Number(outcomeScore))) : null
+  const item = { id: nid('ex', t), trigger: String(trigger).slice(0, 80), action: String(action).slice(0, 120), outcome: String(outcome).slice(0, 120), outcome_score: score, evidence: evidence.slice(0, 5), counter: counter.slice(0, 3), created_at: new Date(t).toISOString() }
   doc.experiences.unshift(item)
   save(db, doc)
   return { ok: true, id: item.id }
@@ -84,18 +85,19 @@ export function experienceBrief(db, { text = '', max = 1 } = {}) {
   const doc = load(db)
   const hit = doc.experiences.find((x) => String(x.trigger).split(/[、,，]/).some((k) => k && String(text).includes(k)))
   const parts = []
-  if (hit) parts.push(`【经验】${hit.trigger}时，${hit.action}，结果${hit.outcome}`)
+  if (hit) { const tone = hit.outcome_score > 0.2 ? '（结果不错）' : hit.outcome_score < -0.2 ? '（结果不太好）' : ''; parts.push(`【经验】${hit.trigger}时，${hit.action}，结果${hit.outcome}${tone}`) }
   const dp = doc.dispositions[0]
   if (dp) parts.push(`【她看事的路子】${dp.text}（不适用：${dp.limit}）`)
   return parts.slice(0, max + 1).join('\n')
 }
 
-export function updateExperience(db, { id, trigger, action, outcome, evidence, counter, nowMs } = {}) {
+export function updateExperience(db, { id, trigger, action, outcome, outcomeScore, evidence, counter, nowMs } = {}) {
   const doc = load(db)
   const i = doc.experiences.findIndex((x) => x.id === String(id))
   if (i < 0) return { ok: false, reason: 'not_found' }
   const cur = { ...doc.experiences[i] }
   for (const [k, v] of Object.entries({ trigger, action, outcome })) if (v !== undefined) cur[k] = String(v).slice(0, 120)
+  if (outcomeScore !== undefined) cur.outcome_score = Number.isFinite(Number(outcomeScore)) ? Math.max(-1, Math.min(1, Number(outcomeScore))) : null
   if (Array.isArray(evidence)) cur.evidence = evidence.slice(0, 5)
   if (Array.isArray(counter)) cur.counter = counter.slice(0, 3)
   doc.experiences[i] = cur

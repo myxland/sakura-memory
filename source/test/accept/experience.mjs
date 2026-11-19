@@ -60,6 +60,18 @@ await check('EXP-4', '套话闸门独立可用', async () => {
   return '闸门'
 })
 
+await check('EXP-5', '后果账本：结果好坏进入注入语气', async () => {
+  const e = env()
+  const good = addExperience(e.db, { trigger: '被冷落', action: '先问一句', outcome: '气消了', outcomeScore: 0.8, evidence: ['a','b'], counter: ['c'], nowMs: T0 })
+  assert(good.ok, '加经验')
+  const brief = experienceBrief(e.db, { text: '今天被冷落了' })
+  assert(brief.includes('结果不错'), '好结果语气：' + brief)
+  const bad = addExperience(e.db, { trigger: '被催', action: '马上回', outcome: '更烦', outcomeScore: -0.7, evidence: ['a','b'], counter: ['c'], nowMs: T0 })
+  assert(bad.ok, '加坏结果')
+  e.cleanup()
+  return '后果语气'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 经验验收（EXP）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

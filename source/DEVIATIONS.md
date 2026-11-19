@@ -1682,3 +1682,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 成长页「诊断最近回复」：读卡库样本 → 分数/问题/建议。
 - 验收 CD-54；全量 503 pass / 0 fail / 2 skip。
 - 待办：记忆显著性/来源、后果账本、教学开关、示例反例。
+
+## D-154 · 后果账本：经验带结果好坏（2026-11-19）
+
+- experience 增加 outcome_score（-1..1）；add/update 支持；注入按好坏加语气（结果不错/不太好）。
+- 验收 EXP-5；全量 504 pass / 0 fail / 2 skip。
+- 备注：记忆的 importance/confidence/origin/half-life 已在 schema 与 recall scoring 中存在（非新增）。

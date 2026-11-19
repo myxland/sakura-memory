@@ -1499,7 +1499,7 @@ if (op === 'lint') {
                 if (op === 'introspectGet') return json({ ok: true, text: introspectBrief(mind.db) })
                 if (op === 'experienceList') return json({ ok: true, experiences: listExperiences(mind.db), dispositions: listDispositions(mind.db) })
                 if (op === 'experienceAdd') {
-                  const r = addExperience(mind.db, { trigger: body?.trigger, action: body?.action, outcome: body?.outcome, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
+                  const r = addExperience(mind.db, { trigger: body?.trigger, action: body?.action, outcome: body?.outcome, outcomeScore: body?.outcomeScore, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
                   return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
                 }
                 if (op === 'dispositionAdd') {
@@ -1507,7 +1507,7 @@ if (op === 'lint') {
                   return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
                 }
                 if (op === 'experienceUpdate') {
-  const r = updateExperience(mind.db, { id: body?.id, trigger: body?.trigger, action: body?.action, outcome: body?.outcome, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
+  const r = updateExperience(mind.db, { id: body?.id, trigger: body?.trigger, action: body?.action, outcome: body?.outcome, outcomeScore: body?.outcomeScore, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
   return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
 }
 if (op === 'dispositionUpdate') {
