@@ -1,0 +1,63 @@
+/**
+ * 卡级备份：每张卡的 mind.db + 卡 markdown + 关系/规则元数据。
+ * 只读快照；不包含 KEK。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { ensureDir, statSafe, writeJsonAtomic, dirUsage } from '../util/atomic.js'
+import { sha256Hex } from '../util/hash.js'
+
+const FORMAT = 'dsh-mind-card-backup'
+
+export function cardBackupRoot(baseDir) {
+  return path.join(String(baseDir), 'card-backups')
+}
+
+/** @returns {{ok:boolean, dir?:string, manifest?:object, error?:string}} */
+export function backupCard({ cardId, dataDir, cardMarkdown = '', destRoot, nowMs } = {}) {
+  const id = String(cardId ?? '')
+  if (!id) return { ok: false, error: 'missing_card' }
+  const root = path.resolve(destRoot ?? cardBackupRoot(dataDir))
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-')
+  const dir = path.join(root, `${id}-${stamp}-${String(now % 1000).padStart(3, '0')}`)
+  ensureDir(dir)
+  const files = []
+  const dbFile = path.join(String(dataDir), 'mind.db')
+  if (statSafe(dbFile)) {
+    const dest = path.join(dir, 'mind.db')
+    try {
+      const db = new DatabaseSync(dbFile, { readOnly: true })
+      db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`)
+      db.close()
+      files.push({ path: 'mind.db', bytes: statSafe(dest).size, sha256: sha256Hex(fs.readFileSync(dest)) })
+    } catch (error) {
+      return { ok: false, error: 'db_snapshot_failed: ' + error.message }
+    }
+  }
+  if (cardMarkdown) {
+    const dest = path.join(dir, 'card.md')
+    fs.writeFileSync(dest, String(cardMarkdown))
+    files.push({ path: 'card.md', bytes: Buffer.byteLength(cardMarkdown), sha256: sha256Hex(cardMarkdown) })
+  }
+  const manifest = { format: FORMAT, version: 1, cardId: id, created_at: new Date(now).toISOString(), files, usage: dirUsage(dir) }
+  writeJsonAtomic(path.join(dir, 'manifest.json'), manifest)
+  return { ok: true, dir, manifest }
+}
+
+export function listCardBackups(baseDir) {
+  try {
+    return fs.readdirSync(baseDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => {
+        const dir = path.join(baseDir, d.name)
+        let manifest = null
+        try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) } catch { manifest = null }
+        return { dir, name: d.name, cardId: manifest?.cardId ?? null, created: manifest?.created_at ?? null, bytes: dirUsage(dir).bytes }
+      })
+      .sort((a, b) => String(b.name).localeCompare(String(a.name)))
+  } catch {
+    return []
+  }
+}

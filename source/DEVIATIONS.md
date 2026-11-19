@@ -2292,3 +2292,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 7.6 只翻译主框架，面板内文案未翻译。
 
 全量 671 pass / 0 fail / 2 skip。
+
+## D-248 · v19 地基 3：卡级备份（2026-11-19）
+
+- lib/port/card-backup：每卡 mind.db VACUUM 快照 + 卡 markdown + manifest。
+- cards op=backupCard/cardBackups。
+- 验收 CARD-BACKUP-1；全量 672 pass / 0 fail / 2 skip。

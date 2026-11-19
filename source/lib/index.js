@@ -87,6 +87,7 @@ import { listActivities, addActivity, updateActivity, activityBrief } from './se
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
 import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/export.js'
+import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
@@ -1416,7 +1417,18 @@ if (op === 'lint') {
                   return json({ ok: false, error: error.message })
                 }
               }
-                if (op === 'scopeGet') {
+                if (op === 'backupCard') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  let md = ''
+  try { md = lib.read(card.id) } catch { md = '' }
+  const r = backupCard({ cardId: card.id, dataDir: lib.dataDirOf(card.id), cardMarkdown: md, destRoot: cardBackupRoot(mind.dataDir), nowMs: Date.now() })
+  return json(r)
+}
+if (op === 'cardBackups') {
+  return json({ ok: true, items: listCardBackups(cardBackupRoot(mind.dataDir)) })
+}
+if (op === 'scopeGet') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, ...(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => getScope(db)) ?? { hostRead: true, teach: true, shareToOuting: false }) })

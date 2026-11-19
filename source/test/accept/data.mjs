@@ -8,6 +8,7 @@ import { resolvePerson, addFact, linkMemory } from '../../lib/self/persons.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
 import { getScope, setScope, canShareToOuting } from '../../lib/cards/scope.js'
 import { attachMedia, mediaFor } from '../../lib/sem/media.js'
+import { backupCard, listCardBackups, cardBackupRoot } from '../../lib/port/card-backup.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -126,6 +127,19 @@ await check('MEM-MM-1', '记忆可挂图片引用，不塞正文', async () => {
   eq(mediaFor(e.db, 'm1')[0].desc, '书店门口', '描述')
   e.cleanup()
   return '多模态引用'
+})
+
+await check('CARD-BACKUP-1', '卡级备份：快照 + 卡 markdown + 清单', async () => {
+  const e = env()
+  const root = cardBackupRoot(path.join(e.mind.dataDir, '..'))
+  const r = backupCard({ cardId: 'c1', dataDir: e.mind.dataDir, cardMarkdown: '# 卡\n', destRoot: root, nowMs: T0 })
+  assert(r.ok, '备份：' + JSON.stringify(r))
+  const list = listCardBackups(root)
+  eq(list.length, 1, '列表')
+  assert(list[0].cardId === 'c1' && list[0].created, '清单')
+  assert(fs.existsSync(path.join(list[0].dir, 'mind.db')), 'db 快照')
+  e.cleanup()
+  return '卡备份'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
