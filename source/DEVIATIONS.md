@@ -1350,6 +1350,16 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   `active === expectedPreset` 后才动作。相关套件 0 失败。
 - **live**：再次确认 0 绑定、0 房间；测试产生的 `_preset-log.jsonl` 已清掉。
 
+## D-113 · 卡会话第 2 轮起报错 "Cannot read properties of undefined (reading 'kind')"（2026-11-19，已修）
+
+- **现象**：澪的窗口第 1 条正常回答，之后发消息都没有回复；会话日志里 turn/end reason = error
+  `Cannot read properties of undefined (reading 'kind')`。
+- **原因**：所有卡会话都注册了 `agent/pre-step` 拦截（token 禁言闸），即使没设预算。pre-step 是 waterfall，
+  决策变成 undefined 时 loop 读 `decision.kind` 就崩；第 1 轮能过、之后挂。
+- **修复**：**只有设了每日 token 预算的卡**才注册这个闸；没设预算的会话完全不碰 pre-step。
+- **验证**：turn 1 的 reasoning 明确是"我是澪"，说明人设/记忆注入是对的；后续错误是闸导致的，不是身份错。
+  相关套件 0 失败。
+
 ## 待登记（实现中持续追加）
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。

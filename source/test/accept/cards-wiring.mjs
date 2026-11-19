@@ -816,6 +816,26 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   return '选中后补认领'
 })
 
+﻿await check('W37', '房间模式会话标题默认「聊天广场」', async () => {
+  const root = path.join(env.root, 'd37')
+  const fake = makeCtx()
+  let renamed = null
+  fake.services.sessionTitle = { get: () => undefined, rename: (s, t) => { renamed = t } }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k37'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-37.yml') },
+    roomMode: true,
+    presetId: 'room-mode',
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-room-37', session: { id: 'sess-room-37' } } })
+  eq(renamed, '聊天广场', '会话标题应为 聊天广场')
+  fake.disposeAll()
+  out.mind?.close?.()
+  return renamed
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

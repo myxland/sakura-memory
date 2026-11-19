@@ -1980,6 +1980,17 @@ export async function apply(ctx, config = {}) {
             if (room) {
               if (!mind.roomOfSession) mind.roomOfSession = new Map()
               mind.roomOfSession.set(String(sessionId), { roomId: room.id, cardId: '' })
+              // 房间模式：会话标题默认用房间名（聊天广场），已有标题不改
+              try {
+                const titles = ctx.get('sessionTitle')
+                const sessionObj = agent?.session ?? null
+                if (titles && sessionObj && typeof titles.rename === 'function') {
+                  const current = typeof titles.get === 'function' ? titles.get(sessionObj) : undefined
+                  if (current === undefined) titles.rename(sessionObj, String(room.name))
+                }
+              } catch {
+                /* 命名失败不影响房间 */
+              }
               if (typeof agentCtx0.on === 'function') {
                 agentCtx0.on('agent/inbox/claimed', (payload) => {
                   try {
@@ -2067,20 +2078,20 @@ export async function apply(ctx, config = {}) {
               }
             })
             if (typeof recUsage === 'function') local.push(recUsage)
-            const gateTokens = agentCtx.on('agent/pre-step', (payload, next) => {
-              try {
-                const fresh = lib.list().find((c) => c.id === card.id)
-                const budget = Number(fresh?.tokenBudgetPerDay ?? 0) || 0
-                if (budget > 0) {
-                  const m = checkMuted(cardMind.db, { budgetPerDay: budget, nowMs: Date.now(), tz: tokTz })
+            // 只有设了每日预算的卡才拦：没设预算的会话不要往 pre-step 里注册任何东西
+            const budgetNow = Number(lib.list().find((c) => c.id === card.id)?.tokenBudgetPerDay ?? 0) || 0
+            if (budgetNow > 0) {
+              const gateTokens = agentCtx.on('agent/pre-step', (payload, next) => {
+                try {
+                  const m = checkMuted(cardMind.db, { budgetPerDay: budgetNow, nowMs: Date.now(), tz: tokTz })
                   if (m.muted) return { kind: 'reject' }
+                } catch {
+                  /* 查询失败就不拦 */
                 }
-              } catch {
-                /* 查不到预算就不拦 */
-              }
-              return next()
-            })
-            if (typeof gateTokens === 'function') local.push(gateTokens)
+                return next()
+              })
+              if (typeof gateTokens === 'function') local.push(gateTokens)
+            }
           } catch {
             /* 记账失败不影响会话 */
           }

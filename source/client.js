@@ -2557,26 +2557,26 @@ window.__ModuleLoader__.load({
               room && (room.participants ?? []).length > 1
                 ? h('div', { style: { marginTop: 4 } }, '同聊：' + (room.participants ?? []).map((id) => (cardsAll.find((c) => c.id === id)?.name ?? id)).join('、'))
                 : null,
-              myCard
-                ? h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => { setPicker((v) => !v); setPicked([]) } }, picker ? '收起' : '选择人物')
+                myCard || mode === 'room'
+                  ? h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => { setPicker((v) => { const next = !v; setPicked(next ? (room?.participants ?? []).filter((id) => id !== (myCard?.id ?? '')) : []); return next }) } }, picker ? '收起' : '选择人物')
                 : null,
-              picker && myCard
+              picker && (myCard || mode === 'room')
                 ? h('div', { style: { marginTop: 6 } },
-                    cardsAll.filter((c) => c.id !== myCard.id).length
-                      ? cardsAll.filter((c) => c.id !== myCard.id).map((c) => h('label', { key: c.id, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, lineHeight: '20px' } },
+                    cardsAll.filter((c) => c.id !== (myCard?.id ?? '')).length
+                      ? cardsAll.filter((c) => c.id !== (myCard?.id ?? '')).map((c) => h('label', { key: c.id, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, lineHeight: '20px' } },
                           h('input', { type: 'checkbox', checked: picked.includes(c.id), onChange: (ev) => setPicked((xs) => ev.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)) }),
                           c.name))
                       : h('div', { style: { opacity: 0.7 } }, '没有其他已绑定的人物卡。'),
                     h('button', { style: { ...S.ghost, marginTop: 6 }, disabled: busy, onClick: async () => {
                       setBusy(true)
                       try {
-                        const r = await call('api/dsh-mind/rooms', { op: 'attachRoom', sessionId, cardId: myCard.id, participants: [myCard.id, ...picked] })
+                        const r = await call('api/dsh-mind/rooms', { op: 'attachRoom', sessionId, cardId: myCard?.id ?? null, participants: myCard ? [myCard.id, ...picked] : picked })
                         if (!r.ok) throw new Error(r.error ?? '失败')
                         setRoom(r.room)
                         setPicker(false)
                         setPicked([])
                       } catch (e) {
-                        setCardName(myCard.name + '（拉人失败：' + String(e.message ?? e) + '）')
+                        setCardName((myCard ? myCard.name : (roomName || '房间')) + '（拉人失败：' + String(e.message ?? e) + '）')
                       } finally {
                         setBusy(false)
                       }
