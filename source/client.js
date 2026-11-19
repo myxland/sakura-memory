@@ -447,6 +447,9 @@ window.__ModuleLoader__.load({
         const [memQuery, setMemQuery] = React.useState('')
         const [memLoading, setMemLoading] = React.useState(false)
         const [cardLearn, setCardLearn] = React.useState(null)
+        const [cardTeach, setCardTeach] = React.useState(null)
+        const [cardTaught, setCardTaught] = React.useState([])
+        const [teachTarget, setTeachTarget] = React.useState('')
         const [cardPresence, setCardPresence] = React.useState(null)
         const [relList, setRelList] = React.useState([])
         const [personsList, setPersonsList] = React.useState(null)
@@ -1050,6 +1053,16 @@ window.__ModuleLoader__.load({
           setCardLearn(r)
         } catch (e) { setError(String(e.message ?? e)) }
       }, [])
+      const loadTeaching = React.useCallback(async (id) => {
+        try {
+          const s = await call('api/dsh-mind/cards', { op: 'teachSettings', id })
+          if (s.ok) setCardTeach({ allowTeach: s.allowTeach === true, acceptTeach: s.acceptTeach === true })
+          const t = await call('api/dsh-mind/cards', { op: 'taught', id })
+          if (t.ok) setCardTaught(t.items ?? [])
+        } catch { /* ignore */ }
+      }, [])
+      const saveTeach = async (patch) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'setTeachSettings', id: cardDetailData.card.id, ...patch }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadTeaching(cardDetailData.card.id) } catch (e2) { setRelNotice('失败：' + (e2.message ?? e2)) } }
+      const doTeach = async () => { if (!cardDetailData || !teachTarget) return; try { const r = await call('api/dsh-mind/cards', { op: 'teach', fromId: cardDetailData.card.id, toId: teachTarget }); if (!r.ok) throw new Error(r.error ?? '转教失败'); setRelNotice('已教给 ' + (cards.find((x) => x.id === teachTarget)?.name ?? teachTarget)); await loadTeaching(cardDetailData.card.id) } catch (e2) { setRelNotice('转教失败：' + (e2.message ?? e2)) } }
       const loadCardPresence = React.useCallback(async () => {
         try {
           const r = await call('api/dsh-mind/diagnostics', { op: 'presence' })
@@ -1549,7 +1562,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
 
           const infoTab = h(
             'div',
@@ -1682,6 +1695,17 @@ window.__ModuleLoader__.load({
             'div',
             null,
             h('div', { style: { ...S.hint, marginBottom: 4 } }, '学习数据按卡读取；在场仍是全局状态。'),
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '教学'),
+              h('label', { style: { fontSize: 12 } }, h('input', { type: 'checkbox', checked: Boolean(cardTeach?.allowTeach), onChange: () => saveTeach({ allowTeach: !cardTeach?.allowTeach }) }), ' 愿意教别人'),
+              h('label', { style: { fontSize: 12, marginLeft: 10 } }, h('input', { type: 'checkbox', checked: Boolean(cardTeach?.acceptTeach), onChange: () => saveTeach({ acceptTeach: !cardTeach?.acceptTeach }) }), ' 愿意学别人教的'),
+              h('div', { style: { ...S.row, marginTop: 6 } },
+                h('select', { style: { ...S.input, flex: 1 }, value: teachTarget, onChange: (e2) => setTeachTarget(e2.target.value) },
+                  h('option', { value: '' }, '选一张卡接收…'),
+                  (cards ?? []).filter((x) => x.id !== cardDetailData.card.id).map((x) => h('option', { key: x.id, value: x.id }, x.name))),
+                h('button', { style: S.ghost, disabled: !teachTarget, onClick: doTeach }, '教给她')),
+              (cardTaught ?? []).length ? (cardTaught ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.trigger + '→' + x.action), h('span', null, (x.taught_by || '') + ' 教的'))) : h('div', { style: S.hint }, '还没有人教过她。'),
+            ),
             cardLearn
               ? h('div', null,
                   h('div', { style: S.card },

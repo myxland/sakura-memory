@@ -1248,6 +1248,26 @@ await check('CD-54', '成长页有诊断入口', async () => {
   return '诊断入口'
 })
 
+await check('CD-55', '学习页有教学开关与转教', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '学习') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(tabs.length, '应有学习页')
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['教学', '愿意教别人', '愿意学别人教的', '教给她']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
+  return '教学入口'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

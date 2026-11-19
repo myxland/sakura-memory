@@ -1696,3 +1696,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards ops：teachSettings/setTeachSettings/teach/taught。
 - 验收 TEACH-1~4、RH-66；全量 505 pass / 0 fail / 2 skip。
 - 待办：教学 UI、关系分层、示例反例、记忆面板展示。
+
+## D-156 · 教学 UI（2026-11-19）
+
+- 学习页新增「教学」卡：愿意教别人 / 愿意学别人教的开关；选目标卡「教给她」；列出被教来的经验与来源。
+- 打开学习页并行加载 teachSettings/taught。
+- 验收 CD-55；全量 509 pass / 0 fail / 2 skip。
+- 待办：关系分层、示例反例、记忆面板展示。
