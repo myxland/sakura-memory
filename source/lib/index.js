@@ -82,6 +82,7 @@ import { deliveryPlan } from './self/delivery.js'
 import { proactiveDecision } from './self/proactive.js'
 import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
+import { listJournals, generateJournal } from './self/journal.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
@@ -1113,7 +1114,17 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
-                if (op === 'memoryTemperature') {
+                if (op === 'journalGen') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => generateJournal(db, { nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'journals') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => listJournals(db)) ?? [] })
+}
+if (op === 'memoryTemperature') {
                   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                   if (!card) return json({ ok: false, error: 'card_not_found' })
                   return json({ ok: true, ...(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => temperatureReport(db, { nowMs: Date.now() })) ?? { hot: 0, warm: 0, cold: 0, coldest: [] }) })
@@ -1886,6 +1897,7 @@ if (op === 'quarantineDecide') {
 }
 if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
+if (op === 'proactiveTick') { const d = proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }); if (d.ok && d.reason === 'has_reason' && body?.commit === true) noteReachOut(mind.db, { nowMs: Date.now() }); return json(d) }
 if (op === 'typingPlan') return json({ ok: true, ...typingPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'rhythmPlan') return json({ ok: true, ...planReply(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'repairState') return json({ ok: true, state: repairState(mind.db) })

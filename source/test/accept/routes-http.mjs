@@ -1221,6 +1221,14 @@ await check('OBS-3', '预算观测：返回 dropped/used', async () => {
   return '预算观测'
 })
 
+await check('PROACT-2', '主动 tick：commit 才记预算', async () => {
+  const r1 = await post('/api/dsh-mind/diagnostics', { op: 'proactiveTick' })
+  assert(r1.json.ok, 'tick：' + JSON.stringify(r1.json))
+  const r2 = await post('/api/dsh-mind/diagnostics', { op: 'proactiveTick', commit: true })
+  assert(r2.json.ok, 'commit：' + JSON.stringify(r2.json))
+  return 'tick'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

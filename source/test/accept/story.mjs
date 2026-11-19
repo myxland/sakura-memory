@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { resolvePerson, addEpisode, episodesFor } from '../../lib/self/persons.js'
 import { addChapter, listChapters, chapterBrief } from '../../lib/self/selfstory.js'
+import { generateJournal, listJournals } from '../../lib/self/journal.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -51,6 +52,16 @@ await check('STORY-3', '章节进 buildInjection', async () => {
   assert(String(inj.tail).includes('她自己的近况'), '进注入：' + String(inj.tail).slice(0, 200))
   e.cleanup()
   return '注入'
+})
+
+await check('JOURNAL-1', '角色日记：统计最近的事，不编造', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('j1', 'owner', 'user', 'episodic', '一起去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const r = generateJournal(e.db, { nowMs: T0, days: 7 })
+  assert(r.ok && r.entry.text.includes('记下了 1 件事'), '日记：' + JSON.stringify(r))
+  eq(listJournals(e.db).length, 1, '列表')
+  e.cleanup()
+  return r.entry.text
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

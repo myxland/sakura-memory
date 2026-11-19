@@ -2298,3 +2298,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/port/card-backup：每卡 mind.db VACUUM 快照 + 卡 markdown + manifest。
 - cards op=backupCard/cardBackups。
 - 验收 CARD-BACKUP-1；全量 672 pass / 0 fail / 2 skip。
+
+## D-249 · v19 地基 2 + 1 + Sprint1 日记（2026-11-19）
+
+- 媒体 UI：记忆页「挂图」（给最近一条记忆挂图片引用/描述）+「相册」列表。
+- 主动 tick：proactiveTick，commit 才记预算。
+- 角色日记：journalGen/journals；成长页「她的日记」写一篇/刷新。
+- 验收 CD-88、PROACT-2、JOURNAL-1、CD-89；全量 674 pass / 0 fail / 2 skip。

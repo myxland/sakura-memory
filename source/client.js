@@ -494,6 +494,9 @@ window.__ModuleLoader__.load({
         const [onboarded, setOnboarded] = React.useState(() => { try { return localStorage.getItem('dsh-mind.onboarded') === '1' } catch { return false } })
         const [memView, setMemView] = React.useState('all')
         const [healthData, setHealthData] = React.useState(null)
+        const [mediaRef, setMediaRef] = React.useState('')
+        const [mediaDesc, setMediaDesc] = React.useState('')
+        const [mediaItems, setMediaItems] = React.useState([])
         const [memTemp, setMemTemp] = React.useState(null)
         const [memQuar, setMemQuar] = React.useState([])
         const [memPage, setMemPage] = React.useState(1)
@@ -614,6 +617,7 @@ window.__ModuleLoader__.load({
         const [chapters, setChapters] = React.useState([])
         const [chapterText, setChapterText] = React.useState('')
         const [bdText, setBdText] = React.useState('')
+        const [journals, setJournals] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
         const [probeHist, setProbeHist] = React.useState([])
@@ -1673,7 +1677,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') loadLife(); if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id) } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1808,6 +1812,10 @@ const growthTab = h(
                     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
                     chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),
                     h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, '加'))),
+                    h('div', { style: { ...S.card, marginTop: 6 } },
+                      h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
+                      journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
+                      h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1932,9 +1940,13 @@ const growthTab = h(
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           async function runAudit() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'encryptionAudit' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('敏感明文 ' + (r.issues ?? []).length + ' 条') } catch (e2) { setRelNotice('审计失败：' + (e2.message ?? e2)) } }
+          const loadMedia = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaList' }); if (r.ok) setMediaItems(r.items ?? []) } catch { /* ignore */ } }, [])
+          const attachMediaUi = async (memoryId) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaAttach', memoryId, kind: 'image', ref: mediaRef, desc: mediaDesc }); if (!r.ok) throw new Error(r.error ?? '失败'); setMediaRef(''); setMediaDesc(''); await loadMedia(); setRelNotice('已挂到最近一条记忆') } catch (e2) { setRelNotice('挂图失败：' + (e2.message ?? e2)) } }
           const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
           async function loadLife() { try { const [a, bd, ch] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' }), call('api/dsh-mind/diagnostics', { op: 'selfChapters' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []); if (ch.ok) setChapters(ch.chapters ?? []) } catch { /* ignore */ } }
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
+          async function loadJournals(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journals', id }); if (r.ok) setJournals(r.items ?? []) } catch { /* ignore */ } }
+          async function writeJournal(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journalGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadJournals(id); setNotice('日记写好了') } catch (e2) { setNotice('写日记失败：' + (e2.message ?? e2)) } }
           async function addChapterUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'selfChapterAdd', title: '这周', summary: chapterText }); if (!r.ok) throw new Error(r.error ?? '失败'); setChapterText(''); await loadLife() } catch (e2) { setNotice('加章节失败：' + (e2.message ?? e2)) } }
           async function addBdUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'boundaryAdd', text: bdText }); if (!r.ok) throw new Error(r.error ?? '失败'); setBdText(''); await loadLife() } catch (e2) { setNotice('加边界失败：' + (e2.message ?? e2)) } }
           async function removeBdUi(id) { try { await call('api/dsh-mind/diagnostics', { op: 'boundaryRemove', id }); await loadLife() } catch (e2) { setNotice('移除失败：' + (e2.message ?? e2)) } }
@@ -1951,11 +1963,13 @@ const growthTab = h(
             h('div', { style: { ...S.row, marginBottom: 6 } },
               h('button', { style: memView === 'all' ? S.primary : S.ghost, onClick: () => setMemView('all') }, '全部'),
               h('button', { style: memView === 'temp' ? S.primary : S.ghost, onClick: () => { setMemView('temp'); loadMemTemp(c.id) } }, '温度'),
+            h('button', { style: S.ghost, onClick: loadMedia }, '相册'),
               h('button', { style: memView === 'quar' ? S.primary : S.ghost, onClick: () => { setMemView('quar'); loadMemQuar(c.id) } }, '隔离区')),
             memView === 'temp' && memTemp ? h('div', { style: S.card },
               h('div', { style: S.hint, marginBottom: 4 }, `热 ${memTemp.hot} / 温 ${memTemp.warm} / 冷 ${memTemp.cold}`),
               (memTemp.coldest ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.gist), h('button', { style: S.ghost, onClick: () => archiveMem(c.id, x.id) }, '归档'))),
               (memTemp.coldest ?? []).length ? null : h('div', { style: S.hint }, '没有冷记忆。')) : null,
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '给最近一条记忆挂图'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '图片 URL/路径', value: mediaRef, onChange: (e2) => setMediaRef(e2.target.value) }), h('input', { style: { ...S.input, width: 120 }, placeholder: '描述', value: mediaDesc, onChange: (e2) => setMediaDesc(e2.target.value) }), h('button', { style: S.ghost, onClick: () => attachMediaUi((memData?.items ?? [])[0]?.id ?? '') }, '挂图')), mediaItems.length ? mediaItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.desc || x.ref))) : h('div', { style: S.hint }, '还没有图片。')),
             memView === 'quar' ? h('div', { style: S.card },
               h('div', { style: { ...S.row, marginBottom: 4 } },
                 h('button', { style: S.ghost, onClick: () => decideQuarBatch('approve') }, '全部放行'),
