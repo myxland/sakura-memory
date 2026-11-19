@@ -93,4 +93,4 @@
 
 - 主动预算与在场唤醒同源：presence 的 canWake 已按每日配额 + 最小间隔执行，接口 reachOutCheck/Note 供主动路径复用。
 - 冷记忆默认不进注入（renderMemorySection 过滤），被线索命中（cue）或弱提示时仍可捞回。
-- 后端 rulesHistory/Rollback 未验收，回滚以客户端为准（CD-66）。
+- 后端 rulesHistory/Rollback 已验收（RH-69），与客户端撤销并存。

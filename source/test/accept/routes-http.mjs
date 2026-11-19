@@ -1140,6 +1140,23 @@ await check('RH-68', '真实 HTTP：外出开关与审核队列', async () => {
   return '开关+审核'
 })
 
+await check('RH-69', '规则历史与回滚', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '规则卡', one_line: 'x', rules: ['旧的一条'] } })
+  const id = made.json.id
+  const up = await post('/api/dsh-mind/cards', { op: 'update', id, spec: { rules: ['新的一条', '再加一条'] } })
+  assert(up.json.ok, '更新应成功')
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id })
+  assert(JSON.stringify(got.json.card.rules) === JSON.stringify(['新的一条', '再加一条']), '更新后规则：' + JSON.stringify(got.json.rules))
+  const h = await post('/api/dsh-mind/cards', { op: 'rulesHistory', id })
+  assert(h.json.ok && h.json.history.length >= 1, '应有历史：' + JSON.stringify(h.json))
+  assert(JSON.stringify(h.json.history[0].rules) === JSON.stringify(['旧的一条']), '历史旧规则：' + JSON.stringify(h.json.history[0].rules))
+  const back = await post('/api/dsh-mind/cards', { op: 'rulesRollback', id, index: 0 })
+  assert(back.json.ok, '回滚：' + JSON.stringify(back.json))
+  const now = await post('/api/dsh-mind/cards', { op: 'get', id })
+  assert(JSON.stringify(now.json.card.rules) === JSON.stringify(['旧的一条']), '回滚后规则：' + JSON.stringify(now.json.rules))
+  return '历史+回滚'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

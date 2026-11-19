@@ -46,7 +46,7 @@ import { openLogin, fetchHtml as fetchBrowserHtml, browserStatus, closeBrowser, 
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
-import { schemaVersion } from './db/db.js'
+import { schemaVersion, getMeta, setMeta } from './db/db.js'
 import { getParams, describeParams, resetParams } from './params.js'
 import { promiseSummary, promiseLine } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport, exportIdentity, handoverPage } from './persona/identity.js'
@@ -1283,7 +1283,7 @@ if (op === 'lint') {
                       const cur = parseCard(lib.read(String(body?.id ?? '')) ?? '')
                       console.log('DBG cond', Boolean(cur), Array.isArray(spec.rules), JSON.stringify(spec.rules))
                         if (cur && Array.isArray(spec.rules) && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules)) {
-                        const key = 'rules.history.' + cur.id
+                        const key = 'rules.history.' + String(body?.id ?? cur.id ?? '')
                         const hist = JSON.parse(getMeta(mind.db, key, '[]') ?? '[]')
                         hist.unshift({ at: new Date().toISOString(), rules: cur.rules ?? [] })
                         setMeta(mind.db, key, JSON.stringify(hist.slice(0, 10)))

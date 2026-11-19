@@ -1908,3 +1908,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 主动预算与 presence canWake 同源（每日配额 + 最小间隔），reachOutCheck/Note 供主动路径。
 - 验收 TEMP-3；全量 564 pass / 0 fail / 2 skip。
 - 后端规则历史仍未验收，回滚以客户端为准。
+
+## D-186 · 后端规则历史与回滚修复（2026-11-19）
+
+- 根因：lib/index.js 使用了未导入的 getMeta/setMeta（快照静默失败）；快照 key 又用了 parseCard 没有的 id。
+- 修复：导入 meta 函数；key 用 body.id；RH-69 加强为「创建旧规则→更新→历史→回滚→内容校验」。
+- 验收 RH-69；全量 566 pass / 0 fail / 2 skip。
