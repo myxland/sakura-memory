@@ -470,6 +470,9 @@ window.__ModuleLoader__.load({
         const [outingData, setOutingData] = React.useState(null)
         const [outingForum, setOutingForum] = React.useState('大肥鱼吧')
         const [outingCookie, setOutingCookie] = React.useState('')
+        const [outingLoginState, setOutingLoginState] = React.useState(null)
+        const [outingMyThreads, setOutingMyThreads] = React.useState([])
+        const [outingPostText, setOutingPostText] = React.useState('')
         const [outingBusy, setOutingBusy] = React.useState(false)
         const [outingReading, setOutingReading] = React.useState(null)
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
@@ -1670,6 +1673,9 @@ window.__ModuleLoader__.load({
           const saveOuting = async (patch) => { if (!cardDetailData) return; try { const cur = outingData?.settings ?? {}; const r = await call('api/dsh-mind/cards', { op: 'setOutingSettings', id: cardDetailData.card.id, enabled: patch.enabled ?? cur.enabled, posting: patch.posting ?? cur.posting, review: patch.review ?? cur.review, forum: patch.forum ?? outingForum, cookie: patch.cookie ?? outingCookie }); if (!r.ok) throw new Error(r.error ?? '保存失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('外出保存失败：' + (e2.message ?? e2)) } }
           const refreshOuting = async () => { if (!cardDetailData) return; setOutingBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'outingRefresh', id: cardDetailData.card.id, forum: outingForum }); if (!r.ok) throw new Error(r.error ?? '刷帖失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('刷帖失败：' + (e2.message ?? e2)) } finally { setOutingBusy(false) } }
           const draftOuting = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDraft', id: cardDetailData.card.id, itemId: item.id, forum: item.forum, title: item.title, url: item.url, excerpt: item.excerpt }); if (!r.ok) throw new Error(r.error ?? '生成失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('生成失败：' + (e2.message ?? e2)) } }
+          const checkOutingLogin = async () => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingLoginCheck', id: cardDetailData.card.id }); setOutingLoginState(r) } catch (e2) { setRelNotice('检测失败：' + (e2.message ?? e2)) } }
+          const loadMyThreads = async () => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingMyThreads', id: cardDetailData.card.id }); if (!r.ok) throw new Error(r.error ?? '失败'); setOutingMyThreads(r.threads ?? []) } catch (e2) { setRelNotice('我的帖子失败：' + (e2.message ?? e2)) } }
+          const sendOutingPost = async () => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingPost', id: cardDetailData.card.id, content: outingPostText }); if (!r.ok) throw new Error(r.error ?? '发帖失败'); setOutingPostText(''); setRelNotice('已发帖') } catch (e2) { setRelNotice('发帖失败：' + (e2.message ?? e2)) } }
           const readOutingReplies = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingReplies', id: cardDetailData.card.id, tid: item.tid }); if (!r.ok) throw new Error(r.error ?? '读取失败'); setOutingRepliesData(r.replies ?? []) } catch (e2) { setRelNotice('读回复失败：' + (e2.message ?? e2)) } }
           const readOutingItem = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingRead', id: cardDetailData.card.id, tid: item.tid }); if (!r.ok) throw new Error(r.error ?? '读取失败'); setOutingReading({ title: r.title || item.title, body: r.body || '', url: r.url, item }) } catch (e2) { setRelNotice('读取失败：' + (e2.message ?? e2)) } }
           const decideOuting = async (id, status) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDecide', id: cardDetailData.card.id, draftId: id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
@@ -1691,6 +1697,14 @@ window.__ModuleLoader__.load({
     h('div', { style: { ...S.row, marginTop: 4 } },
       h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'outingLogin', id: cardDetailData.card.id }); if (!r.ok) throw new Error(r.error === 'playwright_missing' ? '未安装 playwright-core' : r.error); setRelNotice('登录窗口已打开，请在 Edge 里登录贴吧') } catch (e2) { setRelNotice('打开登录窗口失败：' + (e2.message ?? e2)) } } }, '打开登录窗口（Edge）'),
       h('button', { style: S.ghost, onClick: async () => { try { await call('api/dsh-mind/cards', { op: 'outingBrowserClose', id: cardDetailData.card.id }); setRelNotice('浏览器已关闭') } catch (e2) { setRelNotice('关闭失败：' + (e2.message ?? e2)) } } }, '关闭浏览器')),
+    h('div', { style: { ...S.row, marginTop: 4 } },
+      h('button', { style: S.ghost, onClick: checkOutingLogin }, '检测登录'),
+      h('button', { style: S.ghost, onClick: loadMyThreads }, '我的帖子'),
+      outingLoginState ? h('span', { style: S.hint }, outingLoginState.loggedIn ? '已登录' : (outingLoginState.reason === 'no_cookie' ? '未填 Cookie' : '未登录')) : null),
+    (outingData?.settings?.posting && outingData?.settings?.review === false) ? h('div', { style: { ...S.row, marginTop: 4 } },
+      h('input', { style: { ...S.input, flex: 1 }, placeholder: '发一条新帖（真实发布）', value: outingPostText, onChange: (e2) => setOutingPostText(e2.target.value) }),
+      h('button', { style: S.dangerBtn, onClick: sendOutingPost }, '发新帖')) : null,
+    outingMyThreads.length ? h('div', { style: S.card }, outingMyThreads.map((x) => h('div', { key: x.tid, style: S.kv }, h('span', null, x.title), h('a', { href: x.url, target: '_blank', rel: 'noreferrer', style: { fontSize: 12 } }, '打开')))) : null,
             ),
             outingReading ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, outingReading.title), h('div', { style: { fontSize: 12, whiteSpace: 'pre-wrap', marginBottom: 6 } }, outingReading.body || '（没读到正文）'), h('button', { style: S.ghost, onClick: () => draftOuting({ ...outingReading.item, title: outingReading.title, excerpt: outingReading.body, url: outingReading.url }) }, '就这篇生成回复'), h('button', { style: S.ghost, onClick: () => readOutingReplies(outingReading.item) }, '看回复')) : null,
             outingRepliesData ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '帖子回复'), outingRepliesData.length ? outingRepliesData.map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 4 } }, h('span', { style: S.hint }, (x.tone === 'aggressive' ? '⚠ ' : x.tone === 'friendly' ? '☺ ' : '') + (x.author || '匿名')), ' ', x.text)) : h('div', { style: S.hint }, '没有回复。')) : null,

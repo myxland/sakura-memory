@@ -2102,3 +2102,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 本次抓出 `set`（params 用 String(body.op) 比较），已纳入扫描。
 - 验收 route-contract；全量 621 pass / 0 fail / 2 skip。
 - 阶段 0 完成（错误面板沿用既有「最近失败」）。
+
+## D-217 · v16 阶段 1.1–1.3：登录检测/我的帖子/发帖协议（2026-11-19）
+
+- lib/world/tieba-auth：登录态（/dc/common/tbs）、我的帖子解析、发帖提交（kw/content/tbs）。
+- 发帖路由三重门：外出开 + 发言开 + 审核关 + Cookie + 登录 tbs；缺一即拒。
+- 外出页加「检测登录 / 我的帖子」；审核关+发言开时显示「发新帖」。
+- 验收 TIE-LOGIN-1、TIE-MSG-1、TIE-POST-1、CD-80；全量 624 pass / 0 fail / 2 skip。
+- 外部依赖：真实发帖需登录过验证，代码不绕验证码。

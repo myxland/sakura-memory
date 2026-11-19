@@ -43,6 +43,7 @@ import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief 
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from './world/outing.js'
 import { fetchForum, fetchThread, parseForum, fetchThreadReplies } from './world/tieba.js'
 import { openLogin, fetchHtml as fetchBrowserHtml, browserStatus, closeBrowser, edgeProfileDir } from './world/browser.js'
+import { fetchLoginStatus, fetchMyThreads, postReply } from './world/tieba-auth.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1151,6 +1152,34 @@ if (op === 'setOutingSettings') {
                   const rawCookie = typeof body?.cookie === 'string' ? body.cookie : ''
                   if (rawCookie) outingCookies.set(id, rawCookie)
                   return json(withCardDb(lib.dataDirOf(id), (db) => writeOutingSettings(db, { ...(body ?? {}), cookie: '' })))
+}
+if (op === 'outingLoginCheck') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const cookie = outingCookies.get(card.id) ?? ''
+  return json(await fetchLoginStatus({ cookie }))
+}
+if (op === 'outingMyThreads') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
+  if (!settings || !settings.enabled) return json({ ok: false, error: 'outing_disabled' })
+  const cookie = outingCookies.get(card.id) ?? settings.cookie
+  return json(await fetchMyThreads({ cookie }))
+}
+if (op === 'outingPost') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
+  if (!settings || !settings.enabled) return json({ ok: false, error: 'outing_disabled' })
+  if (!settings.posting) return json({ ok: false, error: 'posting_disabled' })
+  if (settings.review !== false) return json({ ok: false, error: 'review_on' })
+  const cookie = outingCookies.get(card.id) ?? settings.cookie
+  if (!cookie) return json({ ok: false, error: 'no_cookie' })
+  const login = await fetchLoginStatus({ cookie })
+  if (!login.ok || !login.loggedIn) return json({ ok: false, error: login.reason || 'not_logged_in' })
+  const r = await postReply({ forum: body?.forum ?? settings.forum, tid: body?.tid, content: body?.content, cookie, tbs: login.tbs })
+  return json(r)
 }
 if (op === 'outingLogin') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
