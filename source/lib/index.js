@@ -49,6 +49,8 @@ import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftO
 import { basePersonaText } from './persona/base-prompt.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
+import { listExperiences, listDispositions, addExperience, addDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
+import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -166,6 +168,12 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       const beliefText = beliefsBrief(mind.db)
       if (beliefText) bits.push(beliefText)
+      try {
+        const expText = experienceBrief(mind.db, { text: String(query ?? '') })
+        if (expText) bits.push(expText)
+      } catch {
+        /* ignore */
+      }
       /* ignore */
     }
     if (stage) bits.push(`【阶段】${stage}`)
@@ -1414,6 +1422,24 @@ export async function apply(ctx, config = {}) {
                   saveEmotion(mind.db, r.state)
                   return json({ ok: true, aftershock: r.aftershock, text: describeLayers(r.state) })
                 }
+                if (op === 'introspectRun') {
+                  const r = introspectAt(mind.db, { nowMs: body?.nowMs ?? Date.now() })
+                  return json(r)
+                }
+                if (op === 'introspectGet') return json({ ok: true, text: introspectBrief(mind.db) })
+                if (op === 'experienceList') return json({ ok: true, experiences: listExperiences(mind.db), dispositions: listDispositions(mind.db) })
+                if (op === 'experienceAdd') {
+                  const r = addExperience(mind.db, { trigger: body?.trigger, action: body?.action, outcome: body?.outcome, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
+                }
+                if (op === 'dispositionAdd') {
+                  const r = addDisposition(mind.db, { text: body?.text, because: body?.because, limit: body?.limit, evidence: body?.evidence, nowMs: Date.now() })
+                  return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
+                }
+                if (op === 'experienceDelete') {
+                  const r = deleteExperience(mind.db, { id: body?.id, kind: body?.kind })
+                  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
+                }
                 if (op === 'beliefsList') return json({ ok: true, beliefs: listBeliefs(mind.db) })
                 if (op === 'beliefAdd') {
                   const r = addBelief(mind.db, { text: body?.text, confidence: body?.confidence, evidence: body?.evidence, nowMs: Date.now() })
@@ -2547,6 +2573,7 @@ export async function apply(ctx, config = {}) {
         const text2 = textOfUserMessage(payload?.message)
         if (text2) mind.observeUserQuery(text2)
         if (text2) noteHabits(mind.db, text2, Date.now())
+        try { introspectAt(mind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
         if (text2) {
           try {
             const cur = advance(loadEmotion(mind.db), Date.now())

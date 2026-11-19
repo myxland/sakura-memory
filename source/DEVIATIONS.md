@@ -1526,3 +1526,13 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=observation：情绪快照（三层+疤）、看法摘要、习惯列表，可复现。
 - 用户模型决定复用人物档案事实/印象，不另建表。
 - 验收：W41、RH-54、RH-55、CD-42；全量 458 pass / 0 fail / 2 skip。
+
+
+## D-133 · Phase3 收口：经验 L3/L4 + 夜间自省（2026-11-19）
+
+- experience.js：L3 经验（≥2 证据 + ≥1 反证）、L4 路子（≥3 证据 + because + limit + 反套话闸门）；
+  存储 meta experience.v1；注入最多一条经验（触发词命中）+ 一条路子（带不适用）。
+- introspect.js：23:00–02:00 一天一次，从情绪/看法/经验/习惯/课程归纳；不编日记、不当新事实。
+- diagnostics：experienceList/Add/Delete、dispositionAdd、introspectRun/Get；输入时自动尝试夜间自省。
+- 验收：EXP-1~4、RH-56、RH-57；全量 460 pass / 0 fail / 2 skip。
+- Phase3 完整版（状态/作息/看法/用户模型复用决定/自省/L3-L4/观测）至此齐。

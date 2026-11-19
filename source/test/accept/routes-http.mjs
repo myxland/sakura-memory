@@ -972,6 +972,31 @@ await check('RH-55', '真实 HTTP：观测快照（情绪/看法/习惯）', asy
   return '观测可用'
 })
 
+await check('RH-56', '真实 HTTP：经验/路子门槛与列表', async () => {
+  const bad = await post('/api/dsh-mind/diagnostics', { op: 'experienceAdd', trigger: '被冷落', action: '先问', outcome: '好了', evidence: ['a'], counter: ['b'] })
+  eq(bad.json.error, 'no_evidence', '单证据拒绝')
+  const ok = await post('/api/dsh-mind/diagnostics', { op: 'experienceAdd', trigger: '被冷落', action: '先问一句', outcome: '气消了', evidence: ['上次', '上上次'], counter: ['有一次更烦'] })
+  assert(ok.json.ok, '加经验')
+  const dp = await post('/api/dsh-mind/diagnostics', { op: 'dispositionAdd', text: '先看人再看事，别急着给方案', because: '吃过亏', limit: '对方明确求助时', evidence: ['a', 'b', 'c'] })
+  assert(dp.json.ok, '加路子')
+  const list = await post('/api/dsh-mind/diagnostics', { op: 'experienceList' })
+  assert((list.json.experiences ?? []).length >= 1 && (list.json.dispositions ?? []).length >= 1, '列表有内容')
+  return '经验/路子'
+})
+
+await check('RH-57', '真实 HTTP：夜间自省一天一次', async () => {
+  await post('/api/dsh-mind/diagnostics', { op: 'beliefAdd', text: '早起更好', confidence: 0.8 })
+  const outside = await post('/api/dsh-mind/diagnostics', { op: 'introspectRun', nowMs: Date.parse('2026-11-19T12:00:00+08:00') })
+  eq(outside.json.reason, 'not_night', '白天拒绝')
+  const night = await post('/api/dsh-mind/diagnostics', { op: 'introspectRun', nowMs: Date.parse('2026-11-19T23:30:00+08:00') })
+  assert(night.json.ok, '夜里应成功：' + JSON.stringify(night.json).slice(0, 120))
+  const again = await post('/api/dsh-mind/diagnostics', { op: 'introspectRun', nowMs: Date.parse('2026-11-19T23:40:00+08:00') })
+  eq(again.json.reason, 'already_done', '同一天只一次')
+  const got = await post('/api/dsh-mind/diagnostics', { op: 'introspectGet' })
+  assert(String(got.json.text ?? '').length > 0, '应能读回')
+  return '夜间自省'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
