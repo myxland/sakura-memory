@@ -2429,3 +2429,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 详情加载态改为骨架屏 + 读屏文本（prefers-reduced-motion 关闭动画）。
 - 卡片帮助加术语：记忆温度、隔离、L-Sem。
 - 验收 CD-105；全量 706 pass / 0 fail / 2 skip。
+
+## D-271 · v25 C1：全局搜索（基础）（2026-11-19）
+
+- lib/search：卡（名字/一句话）、宿主记忆 gist、人物名，分组返回。
+- diagnostics op=search；头部搜索框 + Ctrl/Cmd+K 聚焦 + 结果面板。
+- 范围：暂不搜卡内记忆/对话原话。
+- 验收 SEARCH-1、CD-106；全量 708 pass / 0 fail / 2 skip。

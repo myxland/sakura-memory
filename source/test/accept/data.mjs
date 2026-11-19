@@ -12,6 +12,7 @@ import { backupCard, listCardBackups, cardBackupRoot } from '../../lib/port/card
 import { privacyReport } from '../../lib/self/privacy.js'
 import { buildMemoryBook } from '../../lib/self/book.js'
 import { buildDiagnosticsPack, dataCheck } from '../../lib/port/diag-pack.js'
+import { searchAll } from '../../lib/search.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -180,6 +181,17 @@ await check('DATA-CHECK-1', '数据自检：库版本与缺失卡库', async () 
   assert(r.issues.some((x) => x.code === 'card_db_missing'), '缺失卡库')
   e.cleanup()
   return '自检'
+})
+
+await check('SEARCH-1', '全局搜索：卡/记忆/人物分组', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('s1', 'owner', 'user', 'episodic', '一起去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  resolvePerson(e.db, '书店老板', { create: true, nowMs: T0 })
+  const r = searchAll({ db: e.db, cards: [{ id: 'c1', name: '小樱', oneLine: '爱逛书店' }], q: '书店' })
+  assert(r.cards.length === 1 && r.memories.length === 1 && r.persons.length === 1, '分组：' + JSON.stringify(r))
+  assert(searchAll({ db: e.db, cards: [], q: '' }).cards.length === 0, '空查询')
+  e.cleanup()
+  return '搜索'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

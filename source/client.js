@@ -516,6 +516,12 @@ window.__ModuleLoader__.load({
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
+        const [searchQ, setSearchQ] = React.useState('')
+        const [searchRes, setSearchRes] = React.useState(null)
+        const [searchOpen, setSearchOpen] = React.useState(false)
+        const searchRef = React.useRef(null)
+        React.useEffect(() => { if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined; const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() } if (e.key === 'Escape') setSearchOpen(false) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [])
+        const runSearch = async (q) => { setSearchQ(q); if (!q.trim()) { setSearchRes(null); setSearchOpen(false); return } try { const r = await call('api/dsh-mind/diagnostics', { op: 'search', q }); if (r.ok) { setSearchRes(r); setSearchOpen(true) } } catch { /* ignore */ } }
         const [onboarded, setOnboarded] = React.useState(() => { try { return localStorage.getItem('dsh-mind.onboarded') === '1' } catch { return false } })
         const [memView, setMemView] = React.useState('all')
         const [healthData, setHealthData] = React.useState(null)
@@ -3386,6 +3392,12 @@ const growthTab = h(
           'div',
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
+          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), 'aria-label': '全局搜索' }),
+          searchOpen && searchRes ? h('div', { style: { position: 'fixed', top: 52, left: 20, right: 20, maxHeight: '60vh', overflow: 'auto', zIndex: 50, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
+            h('div', { style: S.hint }, '卡 ' + (searchRes.cards?.length ?? 0) + ' · 记忆 ' + (searchRes.memories?.length ?? 0) + ' · 人物 ' + (searchRes.persons?.length ?? 0)),
+            (searchRes.cards ?? []).map((x) => h('div', { key: 'c' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '卡：' + x.name + (x.oneLine ? ' · ' + x.oneLine : ''))),
+            (searchRes.memories ?? []).map((x) => h('div', { key: 'm' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '记忆：' + String(x.gist).slice(0, 80))),
+            (searchRes.persons ?? []).map((x) => h('div', { key: 'p' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '人物：' + x.name))) : null,
           h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
           h(
             'div',

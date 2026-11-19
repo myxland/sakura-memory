@@ -100,6 +100,7 @@ import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/export.js'
 import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.js'
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
+import { searchAll } from './search.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
@@ -1994,6 +1995,7 @@ if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.p
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
 if (op === 'dailyQuestion') return json(dailyQuestion({ nowMs: Date.now() }))
 if (op === 'evaluate') return json(evaluateReplies(body?.samples ?? []))
+if (op === 'search') return json(searchAll({ db: mind.db, cards: lib.list().map((c) => ({ ...c, oneLine: lib.brief(c.id).oneLine })), q: body?.q, limit: body?.limit }))
 if (op === 'diagPack') return json(buildDiagnosticsPack({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), nowMs: Date.now() }))
 if (op === 'dataCheck') return json(dataCheck({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), expectedVersion: VERSIONS.DB_SCHEMA_VERSION }))
 if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }

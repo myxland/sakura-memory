@@ -2107,6 +2107,16 @@ await check('CD-105', '卡片帮助有术语解释', async () => {
   return '术语'
 })
 
+await check('CD-106', '头部有全局搜索入口', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜索卡/记忆/人物'))
+  assert(input, '应有搜索框')
+  return '搜索入口'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
