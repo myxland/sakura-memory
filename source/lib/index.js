@@ -83,6 +83,7 @@ import { proactiveDecision } from './self/proactive.js'
 import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
+import { timelineFor, onThisDay } from './self/timeline.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
@@ -1114,7 +1115,17 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
-                if (op === 'journalGen') {
+                if (op === 'timelineFor') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => timelineFor(db, { limit: body?.limit })) ?? [] })
+}
+if (op === 'onThisDay') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => onThisDay(db, { nowMs: Date.now(), tz: config.tz ?? 'Asia/Hong_Kong' })) ?? [] })
+}
+if (op === 'journalGen') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDb(lib.dataDirOf(card.id), (db) => generateJournal(db, { nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })

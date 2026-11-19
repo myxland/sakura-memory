@@ -2305,3 +2305,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 主动 tick：proactiveTick，commit 才记预算。
 - 角色日记：journalGen/journals；成长页「她的日记」写一篇/刷新。
 - 验收 CD-88、PROACT-2、JOURNAL-1、CD-89；全量 674 pass / 0 fail / 2 skip。
+
+## D-252 · v19 Sprint 1：关系时间轴与去年今天（2026-11-19）
+
+- timeline：事件 + 记忆按时间倒序；onThisDay：同月同日、非今年。
+- 成长页「关系时间轴」「去年今天」。
+- 验收 TIMELINE-1、ONTHISDAY-1、CD-90；全量 679 pass / 0 fail / 2 skip。

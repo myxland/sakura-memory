@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { resolvePerson, addEpisode, episodesFor } from '../../lib/self/persons.js'
 import { addChapter, listChapters, chapterBrief } from '../../lib/self/selfstory.js'
 import { generateJournal, listJournals } from '../../lib/self/journal.js'
+import { timelineFor, onThisDay } from '../../lib/self/timeline.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -62,6 +63,29 @@ await check('JOURNAL-1', '角色日记：统计最近的事，不编造', async 
   eq(listJournals(e.db).length, 1, '列表')
   e.cleanup()
   return r.entry.text
+})
+
+await check('TIMELINE-1', '时间轴：事件与记忆按时间倒序', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  addEpisode(e.db, { personId: p.id, summary: '第一次见面', kind: 'meet', nowMs: T0 - 3 * 86400000 })
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('t1', 'owner', 'user', 'episodic', '一起吃饭', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const list = timelineFor(e.db)
+  assert(list.length >= 2 && list[0].text.includes('吃饭'), '最新在前：' + JSON.stringify(list))
+  e.cleanup()
+  return '时间轴'
+})
+
+await check('ONTHISDAY-1', '去年今天：同月同日、非今年', async () => {
+  const e = env()
+  const lastYear = new Date('2025-11-19T12:00:00+08:00').toISOString()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('y1', 'owner', 'user', 'episodic', '去年今天下雨', 'heard', 'observed', 'active', 'none', lastYear)
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('y2', 'owner', 'user', 'episodic', '今年今天晴天', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const list = onThisDay(e.db, { nowMs: T0, tz: 'Asia/Hong_Kong' })
+  assert(list.some((x) => x.text.includes('去年今天下雨')), '应找到去年：' + JSON.stringify(list))
+  assert(!list.some((x) => x.text.includes('今年今天')), '不包含今年')
+  e.cleanup()
+  return '去年今天'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
