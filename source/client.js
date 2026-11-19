@@ -415,6 +415,8 @@ window.__ModuleLoader__.load({
         const [newBelief, setNewBelief] = React.useState('')
         const [expDraft, setExpDraft] = React.useState({ trigger: '', action: '', outcome: '', evidence: '', counter: '' })
         const [dispDraft, setDispDraft] = React.useState({ text: '', because: '', limit: '', evidence: '' })
+        const [expEditId, setExpEditId] = React.useState(null)
+        const [dispEditId, setDispEditId] = React.useState(null)
         const [archKey, setArchKey] = React.useState('')
         const [archValue, setArchValue] = React.useState('')
         const [archDim, setArchDim] = React.useState('trust')
@@ -1235,7 +1237,8 @@ window.__ModuleLoader__.load({
           h('div', { style: { ...S.row, marginBottom: 10 } },
             h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/7 步`),
             h('div', { style: { flex: 1 } }),
-            h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, '取消')),
+            h('button', { style: S.ghost, onClick: () => setWizard(null) }, '存草稿'),
+      h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, '取消')),
           step === 1 ? h('div', { style: S.grid2 },
             h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: d.name, onChange: wizardSet('name') })),
             h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: d.address, onChange: wizardSet('address') })),
@@ -2649,12 +2652,12 @@ window.__ModuleLoader__.load({
             ),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '经验（L3）'),
-              (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.trigger} → ${x.action} → ${x.outcome}`)) : h('div', { style: S.hint }, '还没有经验。'),
+              (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.trigger} → ${x.action} → ${x.outcome}`), h('button', { style: S.ghost, onClick: () => { setExpEditId(x.id); setExpDraft({ trigger: x.trigger ?? '', action: x.action ?? '', outcome: x.outcome ?? '', evidence: (x.evidence ?? []).join('\n'), counter: (x.counter ?? []).join('\n') }) } }, '改'))) : h('div', { style: S.hint }, '还没有经验。'),
             ),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加经验（L3，门槛：2 证据 + 1 反证）'),
               ['trigger', 'action', 'outcome', 'evidence', 'counter'].map((k) => h('input', { key: k, style: { ...S.input, marginBottom: 3 }, placeholder: ({ trigger: '触发场景', action: '我做了什么', outcome: '结果', evidence: '证据（一行一条，至少 2）', counter: '反证（至少 1）' })[k], value: expDraft[k], onChange: (e) => setExpDraft((d) => ({ ...d, [k]: e.target.value })) })),
-              h('button', { style: S.ghost, disabled: !expDraft.trigger.trim() || !expDraft.action.trim() || !expDraft.outcome.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', { op: 'experienceAdd', trigger: expDraft.trigger.trim(), action: expDraft.action.trim(), outcome: expDraft.outcome.trim(), evidence: split(expDraft.evidence), counter: split(expDraft.counter) }); if (!r.ok) throw new Error(r.error); setExpDraft({ trigger: '', action: '', outcome: '', evidence: '', counter: '' }); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加经验'),
+              h('button', { style: S.ghost, disabled: !expDraft.trigger.trim() || !expDraft.action.trim() || !expDraft.outcome.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', expEditId ? { op: 'experienceUpdate', id: expEditId, trigger: expDraft.trigger.trim(), action: expDraft.action.trim(), outcome: expDraft.outcome.trim(), evidence: split(expDraft.evidence), counter: split(expDraft.counter) } : { op: 'experienceAdd', trigger: expDraft.trigger.trim(), action: expDraft.action.trim(), outcome: expDraft.outcome.trim(), evidence: split(expDraft.evidence), counter: split(expDraft.counter) }); if (!r.ok) throw new Error(r.error); setExpDraft({ trigger: '', action: '', outcome: '', evidence: '', counter: '' }); setExpEditId(null); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加经验'),
             ),
 
             h('div', { style: S.card },
@@ -2662,10 +2665,10 @@ window.__ModuleLoader__.load({
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加路子（L4，门槛：3 证据 + because + limit）'),
               ['text', 'because', 'limit', 'evidence'].map((k) => h('input', { key: k, style: { ...S.input, marginBottom: 3 }, placeholder: ({ text: '她看事的路子', because: '为什么（经历）', limit: '什么时候不适用', evidence: '证据（一行一条，至少 3）' })[k], value: dispDraft[k], onChange: (e) => setDispDraft((d) => ({ ...d, [k]: e.target.value })) })),
-              h('button', { style: S.ghost, disabled: !dispDraft.text.trim() || !dispDraft.because.trim() || !dispDraft.limit.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', { op: 'dispositionAdd', text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) }); if (!r.ok) throw new Error(r.error); setDispDraft({ text: '', because: '', limit: '', evidence: '' }); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加路子'),
+              h('button', { style: S.ghost, disabled: !dispDraft.text.trim() || !dispDraft.because.trim() || !dispDraft.limit.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', dispEditId ? { op: 'dispositionUpdate', id: dispEditId, text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) } : { op: 'dispositionAdd', text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) }); if (!r.ok) throw new Error(r.error); setDispDraft({ text: '', because: '', limit: '', evidence: '' }); setDispEditId(null); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加路子'),
             ),
 
-              (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.text}（不适用：${x.limit}）`)) : h('div', { style: S.hint }, '还没有路子。'),
+              (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（不适用：${x.limit}）`), h('button', { style: S.ghost, onClick: () => { setDispEditId(x.id); setDispDraft({ text: x.text ?? '', because: x.because ?? '', limit: x.limit ?? '', evidence: (x.evidence ?? []).join('\n') }) } }, '改'))) : h('div', { style: S.hint }, '还没有路子。'),
             ),
           ) : h('div', { style: S.hint }, '载入中…'),
         )

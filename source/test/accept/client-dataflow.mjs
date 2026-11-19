@@ -1171,6 +1171,20 @@ await check('CD-50', '宿主档案可加经验/路子', async () => {
   return '新增入口可见'
 })
 
+await check('CD-51', '向导有「存草稿」', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '向导')
+  btn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 100))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('存草稿'), '应有存草稿：' + text.slice(0, 160))
+  return '可存草稿'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

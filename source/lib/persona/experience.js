@@ -89,3 +89,29 @@ export function experienceBrief(db, { text = '', max = 1 } = {}) {
   if (dp) parts.push(`【她看事的路子】${dp.text}（不适用：${dp.limit}）`)
   return parts.slice(0, max + 1).join('\n')
 }
+
+export function updateExperience(db, { id, trigger, action, outcome, evidence, counter, nowMs } = {}) {
+  const doc = load(db)
+  const i = doc.experiences.findIndex((x) => x.id === String(id))
+  if (i < 0) return { ok: false, reason: 'not_found' }
+  const cur = { ...doc.experiences[i] }
+  for (const [k, v] of Object.entries({ trigger, action, outcome })) if (v !== undefined) cur[k] = String(v).slice(0, 120)
+  if (Array.isArray(evidence)) cur.evidence = evidence.slice(0, 5)
+  if (Array.isArray(counter)) cur.counter = counter.slice(0, 3)
+  doc.experiences[i] = cur
+  save(db, doc)
+  return { ok: true }
+}
+
+export function updateDisposition(db, { id, text, because, limit, evidence, nowMs } = {}) {
+  const doc = load(db)
+  const i = doc.dispositions.findIndex((x) => x.id === String(id))
+  if (i < 0) return { ok: false, reason: 'not_found' }
+  const cur = { ...doc.dispositions[i] }
+  for (const [k, v] of Object.entries({ text, because, limit })) if (v !== undefined) cur[k] = String(v).slice(0, 120)
+  if (Array.isArray(evidence)) cur.evidence = evidence.slice(0, 5)
+  if (isPlatitude(cur.text)) return { ok: false, reason: 'platitude' }
+  doc.dispositions[i] = cur
+  save(db, doc)
+  return { ok: true }
+}

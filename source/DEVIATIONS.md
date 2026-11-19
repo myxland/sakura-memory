@@ -1630,3 +1630,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 宿主档案「加经验」「加路子」表单，前端拆证据行，服务端门槛（2+1 / 3+because+limit）照旧。
 - 验收 CD-50、CD-46（7 步）；全量 481 pass / 0 fail / 2 skip。
 - v7 目标：向导、规则校对、AI diff、面板编辑、注入预算全部落地。
+
+## D-147 · 经验/路子可改 + 向导存草稿（2026-11-19）
+
+- experienceUpdate / dispositionUpdate（含套话闸门）；宿主档案每条经验/路子加「改」，回填草稿后保存。
+- 向导新增「存草稿」（保留 localStorage 关闭）；取消仍清草稿。
+- 验收 RH-61、CD-51；全量 483 pass / 0 fail / 2 skip。

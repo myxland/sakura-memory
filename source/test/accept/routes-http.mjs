@@ -1037,6 +1037,17 @@ await check('RH-60', '真实 HTTP：AI 建议只返回字段 diff（假模型）
   return 'AI diff'
 })
 
+await check('RH-61', '真实 HTTP：经验/路子可改', async () => {
+  const ex = await post('/api/dsh-mind/diagnostics', { op: 'experienceAdd', trigger: '被冷落', action: '问一句', outcome: '好了', evidence: ['a','b'], counter: ['c'] })
+  assert(ex.json.ok, '先加经验')
+  const up = await post('/api/dsh-mind/diagnostics', { op: 'experienceUpdate', id: ex.json.id, action: '先等一会儿' })
+  assert(up.json.ok, '改经验')
+  const dp = await post('/api/dsh-mind/diagnostics', { op: 'dispositionAdd', text: '先看人再看事，别急着给方案', because: '吃过亏', limit: '对方求助时', evidence: ['a','b','c'] })
+  const dup = await post('/api/dsh-mind/diagnostics', { op: 'dispositionUpdate', id: dp.json.id, limit: '对方明确说怎么办时' })
+  assert(dup.json.ok, '改路子')
+  return '可改'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

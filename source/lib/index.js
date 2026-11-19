@@ -50,7 +50,7 @@ import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftO
 import { basePersonaText } from './persona/base-prompt.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
-import { listExperiences, listDispositions, addExperience, addDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
+import { listExperiences, listDispositions, addExperience, addDisposition, updateExperience, updateDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
 import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1478,7 +1478,15 @@ export async function apply(ctx, config = {}) {
                   const r = addDisposition(mind.db, { text: body?.text, because: body?.because, limit: body?.limit, evidence: body?.evidence, nowMs: Date.now() })
                   return json(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.reason })
                 }
-                if (op === 'experienceDelete') {
+                if (op === 'experienceUpdate') {
+  const r = updateExperience(mind.db, { id: body?.id, trigger: body?.trigger, action: body?.action, outcome: body?.outcome, evidence: body?.evidence, counter: body?.counter, nowMs: Date.now() })
+  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
+}
+if (op === 'dispositionUpdate') {
+  const r = updateDisposition(mind.db, { id: body?.id, text: body?.text, because: body?.because, limit: body?.limit, evidence: body?.evidence, nowMs: Date.now() })
+  return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
+}
+if (op === 'experienceDelete') {
                   const r = deleteExperience(mind.db, { id: body?.id, kind: body?.kind })
                   return json(r.ok ? { ok: true } : { ok: false, error: r.reason })
                 }
