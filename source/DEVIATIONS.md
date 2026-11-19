@@ -2581,3 +2581,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 独立脚本（embedding/golden/real-session 等无「合计」）排除，不冒充全量。
 - package.json 加 `ci`；根目录 `.gitlab-ci.yml` 跑 `cd source && node scripts/ci.mjs`。
 - 当前：83 个文件，pass 716 / fail 0；全量人工跑为 736（CI 计数为各文件首个合计，偏低不造假）。
+
+## D-294 · v25 Q2：迁移回滚演练（2026-11-19）
+
+- test/accept/migration-drill：v17 库 + 缺 v18 迁移条目 → 事务回滚、user_version 仍 17、备份可只读打开；随后真实迁移到 18。
+- 验收 MIGRATE-DRILL-1；CI 83 文件通过。
