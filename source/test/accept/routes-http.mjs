@@ -1215,6 +1215,12 @@ await check('RH-73', '探针历史与加密审计', async () => {
   return '趋势/审计'
 })
 
+await check('OBS-3', '预算观测：返回 dropped/used', async () => {
+  const r = await post('/api/dsh-mind/diagnostics', { op: 'budgetSample', query: '在吗' })
+  assert(r.json.ok && Array.isArray(r.json.dropped), 'dropped：' + JSON.stringify(r.json))
+  return '预算观测'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

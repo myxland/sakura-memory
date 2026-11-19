@@ -1907,6 +1907,7 @@ if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bun
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
+if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalsDue') return json({ ok: true, goals: dueGoals(mind.db, { nowMs: Date.now() }) })

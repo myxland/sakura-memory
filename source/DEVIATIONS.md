@@ -2257,3 +2257,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - deliveryPlan：模式 + 延迟 + 分段，供投递层消费（真正发送仍在宿主）。
 - proactiveDecision：预算 + 到点目标 + 未闭环 + 承诺；真正唤醒由宿主调度器执行。
 - 验收 DIST-4、EXP-DELIV-1、PROACT-1；全量 666 pass / 0 fail / 2 skip。
+
+## D-243 · v16 阶段 8.2：预算观测（2026-11-19）
+
+- diagnostics budgetSample：跑一次 buildInjection，返回 stateDropped/used/budget。
+- 验收 OBS-3；全量 668 pass / 0 fail / 2 skip。
