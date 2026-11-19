@@ -75,6 +75,9 @@ window.__ModuleLoader__.load({
     }
 
     // ── 基础样式 ────────────────────────────────────────────
+    const TYPE = { xs: 11, sm: 12, md: 13, lg: 15, xl: 18 }
+    const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 }
+
     const S = {
       page: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: C.text, background: C.bg, position: 'relative' },
       header: {
@@ -84,10 +87,10 @@ window.__ModuleLoader__.load({
         padding: '10px 14px',
         borderBottom: `1px solid ${C.border}`,
       },
-      title: { fontSize: 13, fontWeight: 600, letterSpacing: '.02em' },
+      title: { fontSize: TYPE.md, fontWeight: 600, letterSpacing: '.02em' },
       tabs: { display: 'flex', gap: 2, marginLeft: 8, background: C.bg2, padding: 2, borderRadius: 8 },
       tab: (active) => ({
-        fontSize: 12,
+        fontSize: TYPE.sm,
         padding: '3px 10px',
         borderRadius: 6,
         border: 'none',
@@ -97,7 +100,7 @@ window.__ModuleLoader__.load({
         boxShadow: active ? '0 1px 2px rgba(0,0,0,.08)' : 'none',
       }),
       ghost: {
-        fontSize: 12,
+        fontSize: TYPE.sm,
         padding: '4px 10px',
         borderRadius: 6,
         border: `1px solid ${C.border}`,
@@ -2200,7 +2203,7 @@ const growthTab = h(
                           'button',
                           {
                             style: S.linkBtn,
-                            onClick: () => askConfirm('删除人物卡', '确定删除「' + c.name + '」？聊天与记忆会一起删除，不可恢复。', () => doDelete(c)),
+                            onClick: () => askConfirm('删除人物卡', (() => { const n = cardStats[c.id]?.memoryCount; return '确定删除「' + c.name + '」？' + (Number(n) >= 0 ? '她记得的 ' + n + ' 条记忆和' : '聊天与记忆') + '会一起删除，不可恢复。' })(), () => doDelete(c)),
                             disabled: busy || c.bound,
                             title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
                           },

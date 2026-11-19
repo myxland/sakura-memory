@@ -2395,3 +2395,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - A6：focus-visible 样式；确认弹窗 role=dialog/aria-modal；Esc 关闭。
 - A7：PERF-2 在 300 条记忆下测 buildInjection 与记忆渲染（23ms）。
 - 验收 CD-99、PERF-2；全量 699 pass / 0 fail / 2 skip。
+
+## D-266 · v25 U2/U7：字号 token 与删除说明（2026-11-19）
+
+- 新增 TYPE/SPACE token，标题/页签/按钮字号改用 token。
+- 删除卡确认文案带「她记得的 N 条记忆」；没有计数时回落到「聊天与记忆」。
+- 验收 CD-100；全量 701 pass / 0 fail / 2 skip。
+- U1 组件原语仍未做，留待下一步。

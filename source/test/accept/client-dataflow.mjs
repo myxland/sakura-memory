@@ -2021,6 +2021,22 @@ await check('CD-99', '确认弹窗有 dialog/aria-modal', async () => {
   return '无障碍弹窗'
 })
 
+await check('CD-100', '删除确认写清会丢什么', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const dels = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '删除' && !el.props?.disabled) dels.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(dels.length, '应有可删的卡')
+  dels[0].props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('不可恢复') && (text.includes('条记忆') || text.includes('聊天与记忆')), '文案：' + text.slice(0, 200))
+  return '删除说明'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
