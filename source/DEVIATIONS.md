@@ -2053,3 +2053,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 成长页新增「一起在做」「边界」：列表、添加、撤销；进入页自动加载。
 - 验收 CD-74；全量 616 pass / 0 fail / 2 skip。
+
+## D-209 · 迭代 6：外出页回复入口（2026-11-19）
+
+- 外出页加「看回复」：帖子行与顶部入口；显示作者、语气、正文。
+- 验收 CD-75；全量 617 pass / 0 fail / 2 skip。
