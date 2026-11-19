@@ -643,9 +643,11 @@ await check('CD-20', '人物卡表单：关系编辑器可加可删', async () =
   const walk = (el) => { if (!el) return; if (el.type === 'select') selects.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   assert(selects.length >= 2, `应有两个下拉（对象类型/关系类型），实际 ${selects.length}`)
-  const del = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '删')
-  assert(del, '应有删除按钮')
-  del.props.onClick()
+    const dels = []
+    const walk2 = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk2(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '删') dels.push(el); for (const c of el.children ?? []) walk2(c) }
+    walk2(tree)
+    assert(dels.length >= 2, '应有规则与关系的删除按钮')
+    dels[dels.length - 1].props.onClick()
   tree = renderer.renderAndFlush(page.component, {})
   const gone = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('名字 / 卡 id'))
   assert(!gone, '删除后对象输入框应消失')
@@ -1324,6 +1326,20 @@ await check('CD-58', '卡详情有外出页', async () => {
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   for (const label of ['出门（贴吧）', '刷帖', '审核']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
   return '外出页可见'
+})
+
+await check('CD-59', '规则列表可增删，AI 只给规则建议', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['行为规则（一条一行，可加可删）', '加一条', 'AI 建议规则']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
+  return '规则列表'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

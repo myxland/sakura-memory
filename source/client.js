@@ -549,6 +549,7 @@ window.__ModuleLoader__.load({
       const [lintResult, setLintResult] = React.useState(null)
       const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [trialResult, setTrialResult] = React.useState(null)
+      const [ruleAi, setRuleAi] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
@@ -1237,6 +1238,17 @@ window.__ModuleLoader__.load({
           if (!(r.suggestions ?? []).length) setNotice('AI 没有给出修改建议')
         } catch (e) { setNotice('AI 校对失败：' + (e.message ?? e)) }
       }, [form])
+      const runRulesAi = React.useCallback(async () => {
+        try {
+          const spec = { name: String(form.name ?? '').trim(), oneLine: String(form.one_line ?? '').trim(), rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean), reactions: form.reactions ?? [], dialogues: form.dialogues ?? [], world: String(form.world ?? ''), voice: { address: form.address } }
+          const lint = await call('api/dsh-mind/cards', { op: 'lint', spec })
+          const r = await call('api/dsh-mind/cards', { op: 'aiReview', spec, issues: lint.ok ? lint.issues : [] })
+          if (!r.ok) throw new Error(r.error === 'llm_unavailable' ? '宿主没有提供模型' : (r.error ?? 'AI 失败'))
+          const only = (r.suggestions ?? []).filter((s) => s.field === 'rules')
+          setRuleAi(only)
+          if (!only.length) setNotice('AI 没有给出规则建议')
+        } catch (e) { setNotice('AI 规则建议失败：' + (e.message ?? e)) }
+      }, [form])
       const applySuggestion = (s) => {
         setForm((f) => {
           const next = { ...f }
@@ -1411,8 +1423,18 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: S.field },
-            h('span', { style: S.label }, '行为规则（一行一条）', h(Info, { text: '她"怎么做"的具体规矩。写"想要什么/不要什么"，比堆一串禁令更像活人。' })),
-            h('textarea', { style: { ...S.input, minHeight: 72, resize: 'vertical' }, value: form.rules, onChange: set('rules') }),
+            h('span', { style: S.label }, '行为规则（一条一行，可加可删）', h(Info, { text: '她"怎么做"的具体规矩。AI 只给规则建议，采纳后才写入。' })),
+            ...(String(form.rules ?? '').split('\n').map((rule, idx) => h('div', { key: idx, style: { ...S.row, marginBottom: 4 } },
+              h('input', { style: { ...S.input, flex: 1 }, value: rule, onChange: (ev) => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr[idx] = ev.target.value; return { ...f, rules: arr.join('\n') } }) }),
+              h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, '删')))),
+            h('div', { style: { ...S.row, marginTop: 4 } },
+              h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, '加一条'),
+              h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则')),
+            ruleAi.length ? h('div', { style: { marginTop: 6 } }, ruleAi.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 4 } },
+              h('div', null, x.after),
+              h('div', { style: S.hint }, x.reason),
+              h('button', { style: S.ghost, onClick: () => { let arr = []; try { arr = JSON.parse(x.after) } catch { arr = [x.after] } setForm((f) => ({ ...f, rules: [...String(f.rules ?? '').split('\n').map((z) => z.trim()).filter(Boolean), ...(Array.isArray(arr) ? arr : [arr]).map(String)].join('\n') })); setRuleAi((xs) => xs.filter((z) => z !== x)) } }, '采纳'),
+              h('button', { style: S.ghost, onClick: () => setRuleAi((xs) => xs.filter((z) => z !== x)) }, '忽略')))) : null,
           ),
             h('div', { style: S.field },
               h('span', { style: S.label }, '反应表（场景 → 反应）', h(Info, { text: '具体到行为：被夸、被冷落、被误解、饿了……比形容词更能让人物稳住。' })),
