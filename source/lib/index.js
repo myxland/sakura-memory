@@ -71,6 +71,7 @@ import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBri
 import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
+import { rhythmBrief, planReply } from './self/rhythm.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
@@ -201,7 +202,9 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const repText = repairBrief(mind.db)
+    const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
+      if (rhythmText) add('rhythm', rhythmText, 35)
+      const repText = repairBrief(mind.db)
       if (repText) add('repair', repText, 87)
       const loopText = openLoopBrief(mind.db, { nowMs: Date.now() })
       if (loopText) add('loop', loopText, 84)
@@ -1707,6 +1710,7 @@ if (op === 'quarantineDecide') {
   const act = String(body?.action ?? 'approve')
   return json(act === 'reject' ? rejectQuarantine(mind.db, body?.id) : approveQuarantine(mind.db, body?.id, { nowMs: Date.now() }))
 }
+if (op === 'rhythmPlan') return json({ ok: true, ...planReply(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'repairState') return json({ ok: true, state: repairState(mind.db) })
 if (op === 'conflictStart') return json(startConflict(mind.db, { note: body?.note, nowMs: Date.now() }))
 if (op === 'repairAdvance') return json(advanceRepair(mind.db, { stage: body?.stage, rule: body?.rule, nowMs: Date.now() }))

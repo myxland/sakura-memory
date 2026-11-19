@@ -1979,3 +1979,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/cards/bonds：同盟/竞争/在意/普通；按卡查；强度；原作默认小樱-知世同盟。
 - 卡前缀注入【和她人的关系】；diagnostics bonds/bondSet。
 - 验收 BOND-1~3；全量 590 pass / 0 fail / 2 skip。
+
+## D-197 · 声音与节奏（2026-11-19）
+
+- lib/self/rhythm：短输入短回、深夜别长篇、低落慢/短；planReply 分条与延迟（深夜更慢）。
+- 注入【节奏】优先级 35；diagnostics rhythmPlan。
+- 验收 VOICE-1~3；全量 593 pass / 0 fail / 2 skip。
