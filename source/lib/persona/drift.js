@@ -19,7 +19,7 @@ const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOStri
  * @returns {{ok:boolean, from?:number, to?:number, code?:string, reason?:string, eventOk?:boolean}}
  */
 export function applyDrift(db, { eventsFile, dim, delta, evidence, reason, nowMs, sessionId, writerEpoch } = {}) {
-  const r = driftTrait(db, { dim, delta, reason, nowMs })
+  const r = driftTrait(db, { dim, delta, reason, evidence, nowMs })
   if (!r.ok) return r
   let eventOk = false
   if (eventsFile) {
@@ -49,8 +49,8 @@ export function traitHistory(db, { dim = null, limit = 20 } = {}) {
   try {
     const n = Math.max(1, Math.min(100, Number(limit) || 20))
     return dim
-      ? db.prepare('SELECT id, dim, from_value, to_value, reason, at FROM trait_history WHERE dim = ? ORDER BY at DESC LIMIT ?').all(String(dim), n)
-      : db.prepare('SELECT id, dim, from_value, to_value, reason, at FROM trait_history ORDER BY at DESC LIMIT ?').all(n)
+      ? db.prepare('SELECT id, dim, from_value, to_value, reason, evidence, at FROM trait_history WHERE dim = ? ORDER BY at DESC LIMIT ?').all(String(dim), n)
+      : db.prepare('SELECT id, dim, from_value, to_value, reason, evidence, at FROM trait_history ORDER BY at DESC LIMIT ?').all(n)
   } catch {
     return []
   }

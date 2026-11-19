@@ -51,6 +51,7 @@ import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode, addLesson, listLessons, updateLesson, deleteLesson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
+import { setCore } from './persona/traits.js'
 import { basePersonaText } from './persona/base-prompt.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
@@ -1773,6 +1774,10 @@ if (op === 'experienceDelete') {
                 const op = String(body?.op ?? 'list')
                 if (op === 'list') {
                   return json({ ok: true, traits: getTraits(mind.db), history: traitHistory(mind.db, { limit: body?.limit ?? 10 }), habits: listHabits(mind.db) })
+                }
+                if (op === 'coreSet') {
+                  const r = setCore(mind.db, String(body?.dim ?? ''), body?.core === true)
+                  return json(r.ok ? { ok: true, core: r.core } : { ok: false, error: r.reason })
                 }
                 if (op === 'history') return json({ ok: true, history: traitHistory(mind.db, { dim: body?.dim ?? null, limit: body?.limit ?? 20 }) })
                 if (op === 'drift') {

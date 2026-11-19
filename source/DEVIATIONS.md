@@ -1666,3 +1666,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 卡新增【判断框架】【矛盾点】：解析/生成/补丁/表单/注入（【她怎么看事】【她的矛盾】）。
 - 验收 TR-5、W46、RH-64；全量 497 pass / 0 fail / 2 skip。
 - 待办：诊断报告 UI、核心/边缘、记忆显著性等。
+
+## D-152 · 核心维度与漂移证据（2026-11-19）
+
+- schema 15：traits.core、trait_history.evidence；常量化 15。
+- setCore：核心维度 driftTrait 直接 POLICY_DENIED；getTraits 暴露 core。
+- applyDrift 把 evidence 写入历史；traitHistory 返回 evidence。
+- growth op=coreSet；验收 CORE-1~3、RH-65；全量 501 pass / 0 fail / 2 skip。
+- 待办：成长页核心开关与证据展示、记忆显著性等。

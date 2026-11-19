@@ -1070,6 +1070,20 @@ await check('RH-64', '真实 HTTP：判断框架/矛盾点读写', async () => {
   return '读写'
 })
 
+await check('RH-65', '真实 HTTP：核心维度拒绝漂移', async () => {
+  const c = await post('/api/dsh-mind/growth', { op: 'coreSet', dim: 'rationality', core: true })
+  assert(c.json.ok && c.json.core === true, '设核心')
+  const bad = await post('/api/dsh-mind/growth', { op: 'drift', dim: 'rationality', delta: 1 })
+  eq(bad.json.code, 'POLICY_DENIED', '核心拒绝漂移')
+  const off = await post('/api/dsh-mind/growth', { op: 'coreSet', dim: 'rationality', core: false })
+  assert(off.json.ok, '取消核心')
+  const ok = await post('/api/dsh-mind/growth', { op: 'drift', dim: 'rationality', delta: 1, evidence: 'rh-65' })
+  assert(ok.json.ok, '边缘可漂：' + JSON.stringify(ok.json).slice(0, 120))
+  const hist = await post('/api/dsh-mind/growth', { op: 'history', dim: 'rationality' })
+  assert((hist.json.history ?? []).some((x) => x.evidence === 'rh-65'), '历史带证据')
+  return '核心拒绝'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

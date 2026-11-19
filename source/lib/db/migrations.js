@@ -307,6 +307,16 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         db.exec('CREATE INDEX IF NOT EXISTS idx_person_lessons ON person_lessons(person_id, created_at)')
       },
     },
+    {
+      version: 15,
+      name: '特质核心标记与漂移证据（traits.core / trait_history.evidence）',
+      up(db) {
+        const tcols = db.prepare('PRAGMA table_info(traits)').all().map((c) => c.name)
+        if (!tcols.includes('core')) db.exec('ALTER TABLE traits ADD COLUMN core INTEGER NOT NULL DEFAULT 0')
+        const hcols = db.prepare('PRAGMA table_info(trait_history)').all().map((c) => c.name)
+        if (!hcols.includes('evidence')) db.exec('ALTER TABLE trait_history ADD COLUMN evidence TEXT')
+      },
+    },
 ])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()

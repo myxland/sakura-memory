@@ -97,6 +97,7 @@ export function getTraits(db) {
       enabled: r.enabled === 1,
       injectionEnabled: r.injection_enabled === 1,
       evolutionEnabled: r.evolution_enabled === 1,
+      core: r.core === 1,
       baselineHuman: r.baseline_human == null ? null : Number(r.baseline_human),
       baselineModel: r.baseline_model == null ? null : Number(r.baseline_model),
       arc: [Number(r.arc_lo), Number(r.arc_hi)],
@@ -135,7 +136,8 @@ export function driftTrait(db, args) {
   if (!budget) return { ok: false, code: 'VALIDATION_ERROR', reason: `未知维度 ${dim}` }
   const row = db.prepare('SELECT * FROM traits WHERE dim = ?').get(dim)
   if (!row) return { ok: false, code: 'NOT_FOUND', reason: '未初始化的维度' }
-  if (row.evolution_enabled !== 1) return { ok: false, code: 'POLICY_DENIED', reason: '该维未开启演化' }
+  if (row.core === 1) return { ok: false, code: 'POLICY_DENIED', reason: '该维是核心，不可漂移' }
+    if (row.evolution_enabled !== 1) return { ok: false, code: 'POLICY_DENIED', reason: '该维未开启演化' }
 
   const from = Number(row.value)
   const delta = Number(args.delta)
@@ -161,11 +163,18 @@ export function driftTrait(db, args) {
   const now = new Date(args.nowMs ?? Date.now()).toISOString()
   withTx(db, () => {
     db.prepare('UPDATE traits SET value = ?, updated_at = ? WHERE dim = ?').run(to, now, dim)
-    db.prepare('INSERT INTO trait_history(id, dim, from_value, to_value, reason, at) VALUES(?,?,?,?,?,?)').run(
-      ulid(), dim, from, to, args.reason ?? null, now,
+    db.prepare('INSERT INTO trait_history(id, dim, from_value, to_value, reason, evidence, at) VALUES(?,?,?,?,?,?,?)').run(
+      ulid(), dim, from, to, args.reason ?? null, args.evidence ? String(args.evidence).slice(0, 500) : null, now,
     )
   })
   return { ok: true, from, to }
+}
+
+/** 标记/取消「核心维度」：核心不可漂移。 */
+export function setCore(db, dim, core) {
+  if (!TRAIT_DIMS.includes(dim)) return { ok: false, code: 'VALIDATION_ERROR', reason: '未知维度' }
+  db.prepare('UPDATE traits SET core = ?, updated_at = ? WHERE dim = ?').run(core ? 1 : 0, new Date().toISOString(), dim)
+  return { ok: true, core: Boolean(core) }
 }
 
 /** 开启/关闭某维的注入（必须显式，且有基线） */

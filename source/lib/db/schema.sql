@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS traits (
   baseline_model    REAL,
   arc_lo            REAL,
   arc_hi            REAL,
+  core              INTEGER NOT NULL DEFAULT 0,
   updated_at        TEXT NOT NULL
 );
 
@@ -215,6 +216,7 @@ CREATE TABLE IF NOT EXISTS trait_history (
   from_value REAL,
   to_value   REAL,
   reason     TEXT,
+  evidence   TEXT,
   at         TEXT NOT NULL
 );
 
