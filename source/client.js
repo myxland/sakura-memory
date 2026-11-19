@@ -575,6 +575,8 @@ window.__ModuleLoader__.load({
         const [goals, setGoals] = React.useState([])
         const [goalText, setGoalText] = React.useState('')
         const [acts, setActs] = React.useState([])
+        const [studyNotes, setStudyNotes] = React.useState([])
+        const [studyText, setStudyText] = React.useState('')
         const [actText, setActText] = React.useState('')
         const [bds, setBds] = React.useState([])
         const [bdText, setBdText] = React.useState('')
@@ -1636,7 +1638,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') loadLife(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') loadLife(); if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1822,6 +1824,10 @@ const growthTab = h(
           const learnPanel = h(
             'div',
             null,
+            h('div', { style: { ...S.card, marginBottom: 6 } },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '学习笔记'),
+              studyNotes.length ? studyNotes.slice(0, 4).map((n) => h('div', { key: n.id, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, n.topic), '：', String(n.note).slice(0, 80))) : h('div', { style: S.hint }, '还没有笔记。'),
+              h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '看到什么，记一句', value: studyText, onChange: (e) => setStudyText(e.target.value) }), h('button', { style: S.ghost, onClick: addStudyUi }, '记'))),
             h('div', { style: { ...S.hint, marginBottom: 4 } }, '学习数据按卡读取；在场仍是全局状态。'),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '教学'),
@@ -1878,6 +1884,8 @@ const growthTab = h(
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
           async function addBdUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'boundaryAdd', text: bdText }); if (!r.ok) throw new Error(r.error ?? '失败'); setBdText(''); await loadLife() } catch (e2) { setNotice('加边界失败：' + (e2.message ?? e2)) } }
           async function removeBdUi(id) { try { await call('api/dsh-mind/diagnostics', { op: 'boundaryRemove', id }); await loadLife() } catch (e2) { setNotice('移除失败：' + (e2.message ?? e2)) } }
+          async function loadStudy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'studyNotes' }); if (r.ok) setStudyNotes(r.notes ?? []) } catch { /* ignore */ } }
+          async function addStudyUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'studyAdd', topic: '随手记', note: studyText }); if (!r.ok) throw new Error(r.error ?? '失败'); setStudyText(''); await loadStudy() } catch (e2) { setNotice('记笔记失败：' + (e2.message ?? e2)) } }
           const memoryTab = h(
             'div',
             null,
