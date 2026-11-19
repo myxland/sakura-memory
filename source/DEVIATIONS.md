@@ -1992,3 +1992,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/self/boundaries：话题/称呼/行为边界，可撤销；注入【边界】优先级 92。
 - diagnostics：activities/activityAdd/activityUpdate/boundaries/boundaryAdd/boundaryRemove。
 - 验收 ACT-1、BOUND-1~2；全量 596 pass / 0 fail / 2 skip。
+
+## D-199 · 兴趣自学闭环（2026-11-19）
+
+- lib/self/study：笔记（主题/正文/来源/可信度），来源不明标「看到有人说」，官方标「官方资料」。
+- 主题取自 interests；studyPlan 给步骤，不自动出门。
+- 注入【这周看到的】优先级 57；diagnostics studyNotes/studyAdd/studyPlan/studyTopic。
+- 验收 STUDY-1~3；全量 599 pass / 0 fail / 2 skip。
