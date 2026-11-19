@@ -25,6 +25,7 @@ import { memoryCollections } from '../../lib/self/collections.js'
 import { quizQuestions } from '../../lib/self/quiz.js'
 
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
+import { deliver as deliverHost, wake as wakeHost } from '../../lib/port/delivery-host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
 import { getFeatures, setFeature } from '../../lib/sys/features.js'
@@ -356,6 +357,14 @@ await check('QUIZ-1', '自测题来自当前事实', async () => {
   assert(q.length === 1 && q[0].question.includes('阿蓝') && q[0].answer === '三月', '题目：' + JSON.stringify(q))
   e.cleanup()
   return '自测'
+})
+
+await check('HOST-2', '投递/唤醒明确降级，不冒充发送', async () => {
+  const d = deliverHost({ text: 'hi', chunks: [{ text: 'a' }] })
+  assert(d.ok === false && d.reason === 'host_deliver_unsupported' && d.chunks[0] === 'a', '投递：' + JSON.stringify(d))
+  const w = wakeHost({ reason: 'open_loop', text: 'x' })
+  assert(w.ok === false && w.reason === 'host_wake_unsupported', '唤醒')
+  return '降级'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

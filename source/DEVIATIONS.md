@@ -2657,3 +2657,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - presence-status：每次 setStatus 追加历史（最多 50 条）；statusHistory。
 - diagnostics op=statusHistory；成长页状态卡「最近状态」。
 - 验收 STATUS-HIST-1、CD-128；CI 84 文件通过。
+
+## D-307 · v25 E3/E4：投递/唤醒适配层（2026-11-19）
+
+- delivery-host：deliver/wake 统一返回 host_deliver_unsupported / host_wake_unsupported，保留计划与原因，不冒充发送。
+- diagnostics op=deliver/wake。
+- 验收 HOST-2；CI 84 文件通过。
+- 外部依赖：真实发送/调度仍需宿主；插件侧代码已就位。

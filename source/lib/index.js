@@ -114,6 +114,7 @@ import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
 import { restoreBackup, verifyBackup } from './port/backup.js'
 import { hostCapabilities } from './port/host.js'
+import { deliver as deliverHost, wake as wakeHost } from './port/delivery-host.js'
 import { take } from './sys/rate-limit.js'
 import { getFeatures, setFeature } from './sys/features.js'
 import { searchAll } from './search.js'
@@ -2040,6 +2041,8 @@ if (op === 'draftDecide') return json(decideDraft(mind.db, { id: body?.id, actio
 if (op === 'explain') { const q = String(body?.q ?? '').trim(); const inj = buildInjection(mind, { identity: { name: String(body?.name ?? '她') }, query: q }); return json({ ok: true, q, used: inj.used ?? [], tail: String(inj.tail ?? '').slice(0, 4000) }) }
 if (op === 'features') return json({ ok: true, features: getFeatures(mind.db) })
 if (op === 'featureSet') return json(setFeature(mind.db, { key: body?.key, enabled: body?.enabled }))
+if (op === 'deliver') return json(deliverHost({ text: body?.text, chunks: body?.chunks }))
+if (op === 'wake') return json(wakeHost({ reason: body?.reason, text: body?.text }))
 if (op === 'hostCaps') return json(hostCapabilities())
 if (op === 'notices') return json(listVisibleNotices(mind.db, { nowMs: Date.now() }))
 if (op === 'noticePrefs') return json({ ok: true, ...getQuietPrefs(mind.db) })
