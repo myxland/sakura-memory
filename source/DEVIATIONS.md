@@ -1397,3 +1397,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 面板「编辑档案」补齐：加事实/记印象/加经历 + 删事实/设为/改经历/删经历。
 - 修正印象维度：印象是 trust/closeness/respect/attraction/resentment，不是 19 维人格；UI 中文映射改为信任/亲近/敬重/心动/怨气。
 - 验收：RH-43、CD-36。
+
+
+## D-118 · 房间别名点名 + 自动接力冷却（2026-11-19，已实现）
+
+- **别名**：房间 `aliases`（cardId → 别名数组，≤5 个/卡，≤20 字），`pickAddressed` 支持数组；
+  面板房间参与者行可编辑别名并保存；点名支持 名字/@名字/别名 开头。
+- **冷却**：房间选项 `cooldownMs`；`autoRelay` 冷却内返回 `cooldown`；盖章前重读 doc，避免覆盖 rounds/messages。
+- 验收：RO-22/RO-23、RH-44/RH-45。

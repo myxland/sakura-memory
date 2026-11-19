@@ -492,6 +492,8 @@ window.__ModuleLoader__.load({
       const [roomAddCard, setRoomAddCard] = React.useState('')
       const [roomAuto, setRoomAuto] = React.useState(false)
       const [roomCap, setRoomCap] = React.useState('0')
+      const [roomAlias, setRoomAlias] = React.useState({})
+      const [roomCooldown, setRoomCooldown] = React.useState('0')
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -599,6 +601,8 @@ window.__ModuleLoader__.load({
             setRoomData(r.room)
             setRoomAuto(Boolean(r.room.auto))
             setRoomCap(String(r.room.cap ?? 0))
+            setRoomAlias(r.room.aliases ?? {})
+            setRoomCooldown(String(Math.round((r.room.cooldownMs ?? 0) / 1000)))
             setRoomError(null)
           } catch (e) {
             setRoomError(String(e.message ?? e))
@@ -686,7 +690,7 @@ window.__ModuleLoader__.load({
         const saveRoomOptions = React.useCallback(async () => {
           if (!roomId) return
           try {
-            const r = await call('api/dsh-mind/rooms', { op: 'setOptions', id: roomId, auto: roomAuto, cap: Number(roomCap) || 0 })
+            const r = await call('api/dsh-mind/rooms', { op: 'setOptions', id: roomId, auto: roomAuto, cap: Number(roomCap) || 0, cooldownMs: (Number(roomCooldown) || 0) * 1000 })
             if (!r.ok) throw new Error(r.error === 'auto_requires_cap' ? '自动接力需要先设轮次上限（≥1）' : (r.error ?? '保存失败'))
             setRoomData(r.room)
             setRoomAuto(Boolean(r.room.auto))
@@ -696,7 +700,19 @@ window.__ModuleLoader__.load({
           } catch (e) {
             setRoomError(String(e.message ?? e))
           }
-        }, [roomId, roomAuto, roomCap, loadRooms])
+        }, [roomId, roomAuto, roomCap, roomCooldown, loadRooms])
+        const saveRoomAliases = React.useCallback(async (id) => {
+          if (!roomId) return
+          try {
+            const arr = String(roomAlias[id] ?? '').split(/[,，、\s]+/).map((x) => x.trim()).filter(Boolean)
+            const next = { ...(roomData?.aliases ?? {}), [id]: arr }
+            const r = await call('api/dsh-mind/rooms', { op: 'setOptions', id: roomId, aliases: next })
+            if (!r.ok) throw new Error(r.error ?? '保存失败')
+            setRoomData(r.room)
+            setRoomAlias(r.room.aliases ?? {})
+            setRoomNotice('别名已保存')
+          } catch (e) { setRoomError(String(e.message ?? e)) }
+        }, [roomId, roomAlias, roomData, loadRooms])
 
         const roomsView = () => {
           if (!rooms) return h('div', { style: S.hint }, '载入中…')
@@ -763,6 +779,8 @@ window.__ModuleLoader__.load({
                         ' 自动接力（卡与卡互投）',
                       ),
                       h('input', { style: { ...S.input, width: 64 }, type: 'number', min: 0, value: roomCap, onChange: (ev) => setRoomCap(ev.target.value) }),
+                      h('span', { style: { fontSize: 11, color: C.dim } }, '冷却秒'),
+                      h('input', { style: { ...S.input, width: 56 }, type: 'number', min: 0, value: roomCooldown, onChange: (ev) => setRoomCooldown(ev.target.value) }),
                       h('button', { style: S.ghost, onClick: saveRoomOptions }, '保存选项'),
                     ),
                     h('div', { style: { ...S.hint, marginBottom: 2 } }, '参与者（只有绑定了会话的卡能真的回话）：'),
@@ -770,7 +788,9 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { key: id, style: { ...S.row, justifyContent: 'space-between', padding: '2px 0' } },
+                        h('input', { style: { ...S.input, width: 110 }, placeholder: '别名（逗号分隔）', value: roomAlias[id] ?? '', onChange: (ev) => setRoomAlias((x) => ({ ...x, [id]: ev.target.value })) }),
                         h('span', { style: { fontSize: 12 } }, `${cardName(id)}${bound(id) ? '' : '（未绑定，只会排队）'}`),
+                        h('button', { style: S.linkBtn, onClick: () => saveRoomAliases(id) }, '存别名'),
                         h('button', { style: S.linkBtn, onClick: () => removeParticipant(id) }, '移除'),
                       ),
                     ),

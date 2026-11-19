@@ -812,6 +812,29 @@ await check('RH-43', '真实 HTTP：档案删除/回退/经历编辑（受开关
   return '删/回退/改经历 + 开关'
 })
 
+await check('RH-44', '真实 HTTP：房间别名保存并可读回', async () => {
+  const card = await boundOne()
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '别名房', participants: [card] })
+  assert(made.json.ok, '造房应成功')
+  const id = made.json.room.id
+  const set = await post('/api/dsh-mind/rooms', { op: 'setOptions', id, aliases: { [card]: ['阿澪', '小澪'] } })
+  assert(set.json.ok, '保存别名应成功：' + JSON.stringify(set.json).slice(0, 120))
+  const by = await post('/api/dsh-mind/rooms', { op: 'get', id })
+  eq((by.json.room.aliases ?? {})[card].join(','), '阿澪,小澪', '按会话读回别名')
+  return '别名读写'
+})
+
+await check('RH-45', '真实 HTTP：自动接力冷却写读', async () => {
+  const card = await boundOne()
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '冷却房', participants: [card] })
+  const id = made.json.room.id
+  const set = await post('/api/dsh-mind/rooms', { op: 'setOptions', id, auto: true, cap: 3, cooldownMs: 30000 })
+  assert(set.json.ok, '设置应成功：' + JSON.stringify(set.json).slice(0, 120))
+  const by = await post('/api/dsh-mind/rooms', { op: 'get', id })
+  eq(by.json.room.cooldownMs, 30000, '读回 30 秒')
+  return '冷却写读'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

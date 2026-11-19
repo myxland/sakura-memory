@@ -67,15 +67,28 @@ export function pickAddressed(text, participants = [], nameOf = () => '') {
   const s = String(text ?? '').trim()
   const hits = []
   for (const id of participants ?? []) {
-    const name = String(nameOf(id) ?? '').trim()
-    if (!name) continue
-    if (s.startsWith(name) || s.startsWith('@' + name) || s.startsWith('＠' + name)) hits.push(id)
+    const names = (Array.isArray(nameOf(id)) ? nameOf(id) : [nameOf(id)]).map((x) => String(x ?? '').trim()).filter(Boolean)
+    for (const name of names) {
+      if (s.startsWith(name) || s.startsWith('@' + name) || s.startsWith('＠' + name)) { hits.push(id); break }
+    }
   }
   return hits
 }
 
+/** 别名表清洗：{cardId: [别名...]}，最多 5 个、每个 20 字 */
+export function cleanAliases(input) {
+  const out = {}
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out
+  for (const [id, list] of Object.entries(input)) {
+    const arr = (Array.isArray(list) ? list : String(list ?? '').split(/[,，、\s]+/))
+      .map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 5)
+    if (arr.length) out[String(id)] = arr.map((x) => x.slice(0, 20))
+  }
+  return out
+}
+
 /** 造房 */
-export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, sessionId, sessionCardId, nowMs } = {}) {
+export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, aliases = {}, cooldownMs = 0, sessionId, sessionCardId, nowMs } = {}) {
   const doc = load(dataDir)
   const id = `room_${ulid(nowMs)}`
   const at = nowIso(nowMs)
@@ -88,6 +101,8 @@ export function createRoom(dataDir, { name, participants = [], cap = 0, stopWord
     stop_words: stopWords.map(String).filter(Boolean).slice(0, 10),
     auto: Boolean(auto) && Math.max(0, Number(cap) || 0) > 0, // 自动接力必须有轮次上限，否则会互投到死
     ...(sessionId ? { sessionId: String(sessionId), sessionCardId: sessionCardId ? String(sessionCardId) : null } : {}),
+    aliases: cleanAliases(aliases),
+    cooldown_ms: Math.max(0, Math.min(86400000, Number(cooldownMs) || 0)),
     rounds: 0,
     messages: [],
     pending: [],
@@ -139,12 +154,14 @@ export function setParticipants(dataDir, roomId, participants = []) {
 }
 
 /** 改房间选项（自动接力必须配轮次上限；不配就拒绝） */
-export function setRoomOptions(dataDir, roomId, { auto, cap, stopWords } = {}) {
+export function setRoomOptions(dataDir, roomId, { auto, cap, stopWords, aliases, cooldownMs } = {}) {
   const doc = load(dataDir)
   const room = doc.rooms[String(roomId)]
   if (!room) return { ok: false, reason: "room_not_found" }
   if (cap !== undefined) room.cap = Math.max(0, Number(cap) || 0)
   if (stopWords !== undefined) room.stop_words = stopWords.map(String).filter(Boolean).slice(0, 10)
+  if (aliases !== undefined) room.aliases = cleanAliases(aliases)
+  if (cooldownMs !== undefined) room.cooldown_ms = Math.max(0, Math.min(86400000, Number(cooldownMs) || 0))
   if (auto !== undefined) {
     if (auto && !(Number(room.cap) > 0)) return { ok: false, reason: "auto_requires_cap" }
     room.auto = Boolean(auto)
@@ -219,6 +236,8 @@ export function viewForUser(room) {
     name: room.name,
     participants: room.participants,
     closed_at: room.closed_at ?? null,
+    aliases: room.aliases ?? {},
+    cooldownMs: room.cooldown_ms ?? 0,
     sessionId: room.sessionId ?? null,
     sessionCardId: room.sessionCardId ?? null,
     cap: room.cap ?? 0,
@@ -292,7 +311,23 @@ export function autoRelay(dataDir, roomId, reply, { agents = null, stopWords = n
   const words = (Array.isArray(stopWords) ? stopWords : room.stop_words ?? []).map((w) => String(w)).filter(Boolean)
   const text = String(reply?.text ?? '')
   if (words.some((w) => text.includes(w))) return { ok: false, reason: 'stop_word' }
-  return relayMessage(dataDir, roomId, reply, { agents, nowMs })
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const cooldown = Math.max(0, Number(room.cooldown_ms) || 0)
+  if (cooldown > 0 && room.last_auto_relay_at) {
+    const last = Date.parse(room.last_auto_relay_at)
+    if (Number.isFinite(last) && now - last < cooldown) return { ok: false, reason: 'cooldown', waitMs: cooldown - (now - last) }
+  }
+  const res = relayMessage(dataDir, roomId, reply, { agents, nowMs: now })
+  if (res.ok) {
+    // 重新读，避免用旧 doc 盖章把 relay 的 rounds/messages 写回去
+    const fresh = load(dataDir)
+    const r2 = fresh.rooms[String(roomId)]
+    if (r2) {
+      r2.last_auto_relay_at = new Date(now).toISOString()
+      save(dataDir, fresh)
+    }
+  }
+  return res
 }
 
 /**

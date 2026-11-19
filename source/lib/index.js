@@ -1406,6 +1406,8 @@ export async function apply(ctx, config = {}) {
                     auto: body?.auto,
                     cap: body?.cap,
                     stopWords: body?.stopWords,
+                    aliases: body?.aliases,
+                    cooldownMs: body?.cooldownMs,
                   })
                   return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
                 }
@@ -2033,7 +2035,7 @@ export async function apply(ctx, config = {}) {
                   try {
                     const text = textOfUserMessage(payload?.message)
                     if (!text) return
-                    const hits = pickAddressed(text, room.participants ?? [], (id) => lib.list().find((c) => c.id === id)?.name)
+                    const hits = pickAddressed(text, room.participants ?? [], (id) => [lib.list().find((c) => c.id === id)?.name, ...(room.aliases?.[id] ?? [])])
                     const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text, to: hits })
                     if (!msg.ok) return
                     const rawAgents = ctx.get('agents') ?? null
@@ -2363,7 +2365,7 @@ export async function apply(ctx, config = {}) {
             if (room?.sessionCardId) {
               const recipients = room.participants.filter((id) => id !== room.sessionCardId)
               if (recipients.length) {
-                const hits = pickAddressed(text2, recipients, (id) => cardLib.list().find((c) => c.id === id)?.name)
+                const hits = pickAddressed(text2, recipients, (id) => [cardLib.list().find((c) => c.id === id)?.name, ...(room.aliases?.[id] ?? [])])
       const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: hits.length ? hits : recipients })
                 if (msg.ok) {
                   const rawAgents = ctx.get('agents') ?? null

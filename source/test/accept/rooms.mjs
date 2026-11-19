@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, attachRoom, roomOfSession, pickAddressed, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, attachRoom, roomOfSession, pickAddressed, cleanAliases, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -381,6 +381,34 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   eq(pickAddressed('大家早上好', ['card_a', 'card_b'], who).length, 0, '没点名 → 空（投给所有人）')
   eq(pickAddressed('我想找小樱', ['card_a', 'card_b'], who).length, 0, '不在开头不算点名')
   return '点名/不点名 都对'
+})
+
+﻿await check('RO-22', '房间别名：可点名、清洗为数组', async () => {
+  const names = { card_a: '澪' }
+  const aliases = { card_a: ['小澪', '阿澪'] }
+  const who = (id) => [names[id], ...(aliases[id] ?? [])]
+  eq(pickAddressed('阿澪，在么', ['card_a', 'card_b'], who).join(','), 'card_a', '别名可点名')
+  eq(pickAddressed('@小澪 早', ['card_a'], who).join(','), 'card_a', '@别名')
+  eq(pickAddressed('澪，早', ['card_a'], who).join(','), 'card_a', '本名仍可')
+  const cleaned = cleanAliases({ a: '阿澪,小澪、澪酱', b: [], c: ['x'.repeat(30)] })
+  eq(cleaned.a.length, 3, '逗号/顿号切分')
+  eq(cleaned.c[0].length, 20, '单个别名截到 20 字')
+  assert(!('b' in cleaned), '空别名不保留')
+  return '别名点名 + 清洗'
+})
+
+﻿await check('RO-23', '自动接力冷却：冷却期内不再互投', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '冷却', participants: ['card_a', 'card_b'], auto: true, cap: 5, cooldownMs: 60000, nowMs: T0 })
+  const first = autoRelay(e.dir, room.id, { cardId: 'card_a', text: '第一句', sender: { kind: 'card', id: 'card_a' } }, { nowMs: T0 })
+  assert(first.ok, '第一句应投：' + JSON.stringify(first).slice(0, 120))
+  const blocked = autoRelay(e.dir, room.id, { cardId: 'card_a', text: '第二句', sender: { kind: 'card', id: 'card_a' } }, { nowMs: T0 + 1000 })
+  eq(blocked.ok, false, '冷却期应拒绝')
+  eq(blocked.reason, 'cooldown', '原因')
+  const later = autoRelay(e.dir, room.id, { cardId: 'card_a', text: '第三句', sender: { kind: 'card', id: 'card_a' } }, { nowMs: T0 + 61000 })
+  assert(later.ok, '冷却过后应放行')
+  e.cleanup()
+  return '冷却生效'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
