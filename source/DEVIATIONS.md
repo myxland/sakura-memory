@@ -2436,3 +2436,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=search；头部搜索框 + Ctrl/Cmd+K 聚焦 + 结果面板。
 - 范围：暂不搜卡内记忆/对话原话。
 - 验收 SEARCH-1、CD-106；全量 708 pass / 0 fail / 2 skip。
+
+## D-272 · v25 C2：命令面板（2026-11-19）
+
+- Ctrl/Cmd+K 打开搜索/命令面板；空查询也显示命令。
+- 命令：新建卡、向导、参数、运行状态、数据/备份、房间。
+- 输入过滤命令；点选执行并关闭面板。
+- 验收 CD-107；全量 709 pass / 0 fail / 2 skip。

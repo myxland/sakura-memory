@@ -2117,6 +2117,19 @@ await check('CD-106', '头部有全局搜索入口', async () => {
   return '搜索入口'
 })
 
+await check('CD-107', '命令面板：输入参数出现命令', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜索卡/记忆/人物'))
+  input.props.onChange({ target: { value: '参数' } })
+  await new Promise((r) => setTimeout(r, 80))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('命令') && text.includes('打开参数设置'), '命令：' + text.slice(0, 200))
+  return '命令面板'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
