@@ -767,6 +767,25 @@ await check('RH-41', '真实 HTTP：编辑档案开关（默认关，开后放�
   return '默认拒绝 / 开后写入'
 })
 
+await check('RH-42', '真实 HTTP：学习数据按卡读取（不与全局混）', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '学习卡', one_line: '爱记东西' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const cardData = path.join(root, 'd', 'cards', id, 'data')
+  fs.mkdirSync(cardData, { recursive: true })
+  const cm = createMind({ dataDir: cardData, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  cm.db.exec("INSERT INTO interests(id, topic, weight, evidence_json, status, updated_at) VALUES('i1','樱花',0.6,'[]','active','2026-11-19T00:00:00Z')")
+  cm.db.exec("INSERT INTO learning_candidates(id, source_id, kind, text, quote, confidence, status, evidence_count, first_seen, last_seen) VALUES('c1','s1','fact','她提到旧书店',NULL,0.8,'quarantined',1,'2026-11-19T00:00:00Z','2026-11-19T00:00:00Z')")
+  cm.close?.()
+  const one = await post('/api/dsh-mind/cards', { op: 'learn', id })
+  assert(one.json.ok, 'cards learn 应成功：' + JSON.stringify(one.json).slice(0, 140))
+  eq(one.json.interests[0]?.topic, '樱花', '这张卡的兴趣')
+  assert(String(one.json.candidates[0]?.text).includes('旧书店'), '这张卡的候选')
+  const global = await post('/api/dsh-mind/learn', { op: 'list' })
+  assert(!(global.json.interests ?? []).some((x) => x.topic === '樱花'), '全局不应混入卡数据')
+  return '按卡隔离'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

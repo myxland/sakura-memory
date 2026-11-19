@@ -784,10 +784,12 @@ export async function apply(ctx, config = {}) {
    * 随 agent 销毁而移除；插件卸载时由下面的 disposer 兜底。
    */
   const cardsEnabled = config.cards?.enabled !== false
+  let cardLib = null
   if (cardsEnabled) {
     try {
       const libRoot = config.cards?.root ?? (presetCardId ? cardRootEarly : mind.dataDir)
       const lib = createCardLibrary({ root: libRoot })
+      cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
       const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
       const seeded = lib.stats().total === 0 ? lib.seedFrom({ dir: seedDir }) : { added: 0, skipped: 0, ids: [] }
@@ -966,6 +968,12 @@ export async function apply(ctx, config = {}) {
               if (op === 'setTokenBudget') {
                 const r = lib.setBudget(String(body?.id ?? ''), body?.budget ?? 0)
                 return json(r.ok ? { ok: true, budget: r.budget } : { ok: false, error: r.reason })
+              }
+              if (op === 'learn') {
+                const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                if (!card) return json({ ok: false, error: 'card_not_found' })
+                const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db) }))
+                return json({ ok: true, ...(data ?? { interests: [], candidates: [] }) })
               }
               if (op === 'memories') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -2305,90 +2313,95 @@ export async function apply(ctx, config = {}) {
     if (typeof tailDispose === 'function') disposers.push(() => tailDispose?.())
     mounted.sections += 1
 
-    /** 兼容旧接口：显式刷新（顺手把 query 记下来，供函数提供者使用） */
-    // 记下用户消息（global 模式；卡模式在 agent 作用域里另有监听）
-    try {
-      if (typeof ctx.on === 'function') {
-        ctx.on('agent/inbox/claimed', (payload) => {
-          const text2 = textOfUserMessage(payload?.message)
-          if (text2) mind.observeUserQuery(text2)
-          if (text2) {
-            try {
-              const sid = payload?.session?.id ?? payload?.sessionId ?? null
-              const room = roomOfSession(mind.dataDir, sid)
-              if (room?.sessionCardId) {
-                const recipients = room.participants.filter((id) => id !== room.sessionCardId)
-                if (recipients.length) {
-                  const hits = pickAddressed(text2, recipients, (id) => lib.list().find((c) => c.id === id)?.name)
-        const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: hits.length ? hits : recipients })
-                  if (msg.ok) {
-                    const rawAgents = ctx.get('agents') ?? null
-                    const cardList = lib.list()
-                    const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
-                    relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
-                  }
-                }
-              }
-            } catch {
-              /* 投递失败不影响会话 */
-            }
-          }
-        }, { global: true })
-        // P5：卡在房间里说完话 → 收回消息。宿主事件是 session/event（type=assistant/message）
-        ctx.on('session/event', (session, event) => {
-          try {
-            const sid = session?.id ?? session?.sessionId ?? null
-            if (!sid || !mind.roomOfSession) return
-            let binding = mind.roomOfSession.get(String(sid))
-            if (!binding) {
-              const room = roomOfSession(mind.dataDir, sid)
-              if (room?.sessionCardId) binding = { roomId: room.id, cardId: room.sessionCardId }
-            }
-            if (!binding) return
-            const text = assistantTextOf(event)
-            if (!text) return
-            appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
-            // 房间模式：把卡的回话尽量同步进房间会话（开发者消息；失败就只留在房间页）
-            try {
-              const roomForView = getRoom(mind.dataDir, binding.roomId)
-              if (roomForView?.sessionId) {
-                const ra = ctx.get('agents')?.get?.(roomForView.sessionId)
-                const cardName = lib.list().find((c) => c.id === binding.cardId)?.name ?? binding.cardId
-                ra?.session?.append?.('developer/message', {
-                  message: {
-                    id: 'room_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                    role: 'developer',
-                    source: { kind: 'room-card', cardId: binding.cardId },
-                    content: [{ type: 'text', text: '【' + cardName + '】' + text }],
-                  },
-                })
-              }
-            } catch {
-              /* 显示同步失败不影响房间 */
-            }
-            // 房间开了"自动接力"：把这条回复继续投给其他卡（有轮次上限与停止词兜底）
-            const room = getRoom(mind.dataDir, binding.roomId)
-            if (room?.auto) {
-              const last = room.messages[room.messages.length - 1]
-              const rawAgents = ctx.get('agents') ?? null
-              const cardList = lib.list()
-              const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
-              if (last && last.sender?.kind === 'card') autoRelay(mind.dataDir, binding.roomId, last, { agents: mapped })
-            }
-          } catch {
-            /* 回收失败不影响会话 */
-          }
-        }, { global: true })
-      }
-    } catch {
-      /* 事件不可用不影响挂载 */
-    }
 
     mind.refreshTail = (input = {}) => {
       const q = input?.query ?? input?.text
       if (q) mind.observeUserQuery(q)
       return buildInjection(mind, { identity: config.identity, query: mind.lastUserQuery }).tail
     }
+  }
+
+  /** 兼容旧接口：显式刷新（顺手把 query 记下来，供函数提供者使用） */
+  // 记下用户消息（global 模式；卡模式在 agent 作用域里另有监听）
+  try {
+    if (typeof ctx.on === 'function') {
+      ctx.on('agent/inbox/claimed', (payload) => {
+        const text2 = textOfUserMessage(payload?.message)
+        if (text2) mind.observeUserQuery(text2)
+        if (text2) {
+          try {
+            const sid = payload?.session?.id ?? payload?.sessionId ?? null
+            const room = roomOfSession(mind.dataDir, sid)
+            if (room?.sessionCardId) {
+              const recipients = room.participants.filter((id) => id !== room.sessionCardId)
+              if (recipients.length) {
+                const hits = pickAddressed(text2, recipients, (id) => cardLib.list().find((c) => c.id === id)?.name)
+      const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: hits.length ? hits : recipients })
+                if (msg.ok) {
+                  const rawAgents = ctx.get('agents') ?? null
+                  const cardList = cardLib.list()
+                  const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
+                  relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
+                }
+              }
+            }
+          } catch {
+            /* 投递失败不影响会话 */
+          }
+        }
+      }, { global: true })
+      // P5：卡在房间里说完话 → 收回消息。宿主事件是 session/event（type=assistant/message）
+      ctx.on('session/event', (session, event) => {
+        try {
+          const sid = session?.id ?? session?.sessionId ?? null
+          if (!sid) return
+              if (!mind.roomOfSession) mind.roomOfSession = new Map()
+          let binding = mind.roomOfSession.get(String(sid))
+          if (!binding) {
+            const room = roomOfSession(mind.dataDir, sid)
+            if (room) {
+              const boundCard = room.sessionCardId ?? null
+              binding = { roomId: room.id, cardId: boundCard ?? '' }
+            }
+          }
+          if (!binding) return
+          const text = assistantTextOf(event)
+          if (!text) return
+          appendReply(mind.dataDir, binding.roomId, { cardId: binding.cardId || String(sid), text })
+          // 房间模式：把卡的回话尽量同步进房间会话（开发者消息；失败就只留在房间页）
+          try {
+            const roomForView = getRoom(mind.dataDir, binding.roomId)
+            if (roomForView?.sessionId) {
+              const ra = ctx.get('agents')?.get?.(roomForView.sessionId)
+              const cardName = (() => { try { return cardLib.list().find((c) => c.id === binding.cardId)?.name ?? binding.cardId } catch { return binding.cardId } })()
+              ra?.session?.append?.('developer/message', {
+                message: {
+                  id: 'room_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                  role: 'developer',
+                  source: { kind: 'room-card', cardId: binding.cardId },
+                  content: [{ type: 'text', text: '【' + cardName + '】' + text }],
+                },
+              })
+            }
+          } catch {
+            /* 显示同步失败不影响房间 */
+          }
+          // 房间开了"自动接力"：把这条回复继续投给其他卡（有轮次上限与停止词兜底）
+          const room = getRoom(mind.dataDir, binding.roomId)
+          if (room?.auto) {
+            const last = room.messages[room.messages.length - 1]
+            const rawAgents = ctx.get('agents') ?? null
+            const cardList = cardLib.list()
+            const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
+            if (last && last.sender?.kind === 'card') autoRelay(mind.dataDir, binding.roomId, last, { agents: mapped })
+          }
+        } catch {
+          /* 回收失败不影响会话 */
+        }
+      }, { global: true })
+    }
+  } catch {
+    /* 事件不可用不影响挂载 */
   }
 
   // 3) 生命周期

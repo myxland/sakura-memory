@@ -844,9 +844,9 @@ window.__ModuleLoader__.load({
           setMemLoading(false)
         }
       }, [])
-      const loadCardLearn = React.useCallback(async () => {
+      const loadCardLearn = React.useCallback(async (id) => {
         try {
-          const r = await call('api/dsh-mind/learn', { op: 'list' })
+          const r = await call('api/dsh-mind/cards', { op: 'learn', id })
           if (!r.ok) throw new Error(r.error ?? '载入失败')
           setCardLearn(r)
         } catch (e) { setError(String(e.message ?? e)) }
@@ -1151,7 +1151,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
 
           const infoTab = h(
             'div',

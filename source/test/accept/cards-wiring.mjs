@@ -660,7 +660,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
     cards: { profilePatch: path.join(env.root, 'patch-31.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
-  const { createRoom } = await import('../../lib/world/rooms.js')
+  const { createRoom, roomOfSession } = await import('../../lib/world/rooms.js')
   const lib = createCardLibrary({ root })
   const card = lib.list()[0]
   const room = createRoom(root, { name: '房间X', participants: [], sessionId: 'sess-room-card', sessionCardId: null })
@@ -834,6 +834,38 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   fake.disposeAll()
   out.mind?.close?.()
   return renamed
+})
+
+﻿await check('W38', '房间里的卡回话会同步成会话里的 developer 消息', async () => {
+  const root = path.join(env.root, 'd38')
+  const fake = makeCtx()
+  fake.services.systemPrompt = { section: () => () => {}, getSectionOrder: () => undefined }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k38'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-38.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { createRoom, roomOfSession } = await import('../../lib/world/rooms.js')
+  const lib = createCardLibrary({ root })
+  const card = lib.list()[0]
+  lib.claim('sess-room-38', { cardId: card.id })
+  const made = createRoom(root, { name: '聊天广场', participants: [card.id], sessionId: 'sess-room-38', sessionCardId: card.id })
+  assert(made.ok, '建房应成功')
+  assert(roomOfSession(root, 'sess-room-38'), 'roomOfSession 应能找到房间')
+  let captured = null
+  const roomAgent = { session: { append: (type, data) => { captured = { type, data } } } }
+  fake.services.agents = { get: (id) => (id === 'sess-room-38' ? roomAgent : undefined) }
+  const onEvent = fake.handlers.get('session/event')
+  assert(typeof onEvent === 'function', '应有 session/event 监听')
+  onEvent({ id: 'sess-room-38' }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '在。' }] } } })
+  assert(captured, '应尝试写 developer/message')
+  eq(captured.type, 'developer/message', '消息类型')
+  const text = (captured.data.message.content ?? []).map((b) => b.text).join('')
+  assert(text.includes(card.name) && text.includes('在。'), `内容应带卡名与回话：${text}`)
+  fake.disposeAll()
+  out.mind?.close?.()
+  return 'developer/message 已写入'
 })
 
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
