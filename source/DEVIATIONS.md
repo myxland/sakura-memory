@@ -1966,3 +1966,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - observeUserQuery 自动记录；注入【还没聊完】优先级 84。
 - diagnostics：openLoops/openLoopAdd/openLoopClose。
 - 验收 LOOP-1~3；全量 584 pass / 0 fail / 2 skip。
+
+## D-195 · 冲突修复（2026-11-19）
+
+- lib/self/repair：cold→thaw→repair→resolved；只能前进；各阶段不同约束，修复后不再提。
+- 注入【还在别扭/缓和/修复】优先级 87；关系事件 kind=conflict 自动进入冷战。
+- diagnostics：repairState/conflictStart/repairAdvance。
+- 验收 REPAIR-1~3；全量 587 pass / 0 fail / 2 skip。
