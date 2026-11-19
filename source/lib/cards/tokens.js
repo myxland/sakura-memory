@@ -106,6 +106,21 @@ export function tokenStats(db, { nowMs, tz = 'Asia/Hong_Kong', days = 30 } = {})
   }
 }
 
+/** 可写打开卡库（仅用于插件自己的卡库写入；调用方保证单进程） */
+export function withCardDb(dataDir, fn) {
+  const file = path.join(String(dataDir), 'mind.db')
+  if (!fs.existsSync(file)) return null
+  let db = null
+  try {
+    db = new DatabaseSync(file)
+    return fn(db)
+  } catch {
+    return null
+  } finally {
+    try { db?.close() } catch { /* ignore */ }
+  }
+}
+
 /** 只读打开卡库（不带锁、不建库） */
 export function withCardDbReadOnly(dataDir, fn) {
   const file = path.join(String(dataDir), 'mind.db')

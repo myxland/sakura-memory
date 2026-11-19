@@ -1115,6 +1115,31 @@ await check('RH-67', '真实 HTTP：关系分层/反例读写', async () => {
   return '读写'
 })
 
+await check('RH-68', '真实 HTTP：外出开关与审核队列', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '外出卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const { recordItem, createDraft } = await import('../../lib/world/outing.js')
+  const dataDir = path.join(root, 'd', 'cards', id, 'data')
+  const cm = createMind({ dataDir, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  const st = await post('/api/dsh-mind/cards', { op: 'outingSettings', id })
+  eq(st.json.review, true, '默认审核开')
+  const set = await post('/api/dsh-mind/cards', { op: 'setOutingSettings', id, enabled: true, forum: '读书' })
+  assert(set.json.ok && set.json.forum === '读书', '写入开关')
+  recordItem(cm.db, { forum: '读书', item: { tid: '1', title: '下雨', url: 'u', excerpt: '看书' } })
+  const items = await post('/api/dsh-mind/cards', { op: 'outingItems', id })
+  eq(items.json.items.length, 1, '帖子列表')
+  const d = createDraft(cm.db, { item: items.json.items[0], reply: '我也喜欢。' })
+  cm.close?.()
+  const drafts = await post('/api/dsh-mind/cards', { op: 'outingDrafts', id })
+  eq(drafts.json.drafts.length, 1, '待审')
+  const dec = await post('/api/dsh-mind/cards', { op: 'outingDecide', id, draftId: d.id, status: 'approved' })
+  assert(dec.json.ok, '审核通过')
+  const after = await post('/api/dsh-mind/cards', { op: 'outingDrafts', id })
+  eq(after.json.drafts.length, 0, '已清空')
+  return '开关+审核'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

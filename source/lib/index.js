@@ -40,8 +40,10 @@ import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
 import { trialChat, diagnose } from './cards/trial.js'
 import { recordSample, listSamples } from './cards/samples.js'
 import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief } from './cards/teaching.js'
+import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from './world/outing.js'
+import { fetchForum } from './world/tieba.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
-import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
+import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams, resetParams } from './params.js'
@@ -1041,6 +1043,66 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+if (op === 'outingSettings') {
+  const st = withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => readOutingSettings(db))
+  return json({ ok: true, ...(st ?? { enabled: false, posting: false, review: true, forum: '', cookie: '' }) })
+}
+if (op === 'setOutingSettings') {
+  return json(withCardDb(lib.dataDirOf(String(body?.id ?? '')), (db) => writeOutingSettings(db, body ?? {})))
+}
+if (op === 'outingRefresh') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
+  if (budget > 0) {
+    const stats = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' }))
+    if (stats && stats.today.total >= budget) return json({ ok: false, error: 'token_budget_exhausted' })
+  }
+  const dataDir = lib.dataDirOf(card.id)
+  const settings = withCardDbReadOnly(dataDir, (db) => readOutingSettings(db))
+  if (!settings.enabled) return json({ ok: false, error: 'outing_disabled' })
+  const forum = String(body?.forum ?? settings.forum ?? '').trim()
+  if (!forum) return json({ ok: false, error: 'forum_required' })
+  const r = await fetchForum(forum, { page: body?.page ?? 1 })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  const ids = withCardDb(dataDir, (db) => r.items.map((item) => recordItem(db, { forum, item })))
+  return json({ ok: true, forum, url: r.url, items: r.items, saved: ids.length })
+}
+if (op === 'outingItems') {
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => listItems(db, { limit: body?.limit ?? 30 })) })
+}
+if (op === 'outingDraft') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const spec = parseCard(lib.read(card.id) ?? '')
+  const excerpt = String(body?.excerpt ?? '').slice(0, 800)
+  const title = String(body?.title ?? '').slice(0, 200)
+  let reply = ''
+  const llm = ctx.get('llm')
+  if (llm && typeof llm.stream === 'function') {
+    try {
+      const providers = await llm.listProviders()
+      const provider = config.cards?.reviewProvider ?? providers[0]
+      const models = provider ? await llm.listModels(provider) : []
+      const model = config.cards?.reviewModel ?? models[0]?.id
+      if (provider && model) {
+        const prompt = ['你是贴吧用户，用她的口吻回帖。只输出回复正文，不要解释。', '她的一句话：' + String(spec.oneLine ?? ''), '她的规则：' + (spec.rules ?? []).slice(0, 5).join('；'), '帖子标题：' + title, '帖子内容：' + excerpt, '要求：1-2 句，具体，不写客套话，不写AI腔。'].join('\n')
+        for await (const chunk of llm.stream({ provider, model, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }] })) {
+          if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') reply += chunk.text
+        }
+      }
+    } catch { reply = '' }
+  }
+  if (!reply.trim()) reply = '看到「' + (title || '这个帖子') + '」，' + (String(spec.oneLine ?? '').slice(0, 40) || '有点想法') + '。'
+  const d = withCardDb(lib.dataDirOf(card.id), (db) => createDraft(db, { item: { id: body?.itemId, forum: body?.forum, title, url: body?.url, excerpt }, reply: reply.trim() }))
+  return json(d)
+}
+if (op === 'outingDrafts') {
+  return json({ ok: true, drafts: withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => listDrafts(db, { status: body?.status ?? 'pending', limit: body?.limit ?? 30 })) })
+}
+if (op === 'outingDecide') {
+  return json(withCardDb(lib.dataDirOf(String(body?.id ?? '')), (db) => decideDraft(db, { id: body?.draftId, status: body?.status, note: body?.note })))
+}
 if (op === 'teachSettings') {
   const id = String(body?.id ?? '')
   const dir = lib.dataDirOf(id)

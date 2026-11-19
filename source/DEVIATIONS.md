@@ -1724,3 +1724,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 标题 14、tab/按钮 13、危险/链接 12。
 - 验收 CD-57；全量 514 pass / 0 fail / 2 skip。
 - 功能路线图见 PLAN-功能路线图-v9.md。
+
+## D-160 · 贴吧外出第一阶段后端（2026-11-19）
+
+- lib/world/tieba.js：吧列表/帖子页只读抓取与解析（不登录、不带 Cookie）。
+- lib/world/outing.js：卡库 outing_items/outing_drafts；开关（外出/发言/审核，默认审核开）；记录、草稿、审核。
+- cards ops：outingSettings/setOutingSettings/outingRefresh/outingItems/outingDraft/outingDrafts/outingDecide；
+  刷帖前按卡 token 预算拦；回复优先宿主 llm，失败回落模板。
+- 验收 OUT-1~5、RH-68；全量 519 pass / 0 fail / 2 skip。
+- 待办：外出 tab UI、真实发帖（默认关）、看回复。
