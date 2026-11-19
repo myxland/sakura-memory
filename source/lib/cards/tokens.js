@@ -17,6 +17,15 @@ const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOStri
 /** 确保卡库里有 token_usage 表（懒建，不改 schema 版本） */
 export function ensureTokenTable(db) {
   try {
+    db.exec(`CREATE TABLE IF NOT EXISTS token_usage_model (
+      day TEXT NOT NULL,
+      model TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      total_tokens INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (day, model)
+    )`)
     db.exec(`CREATE TABLE IF NOT EXISTS token_usage (
       day TEXT PRIMARY KEY,
       input_tokens INTEGER NOT NULL DEFAULT 0,
@@ -39,12 +48,22 @@ export function usageNumbers(usage) {
 }
 
 /** 记一笔（同一天累加） */
-export function recordTokenUsage(db, usage, { nowMs, tz = 'Asia/Hong_Kong' } = {}) {
+export function recordTokenUsage(db, usage, { nowMs, tz = 'Asia/Hong_Kong', model = null } = {}) {
   const n = usageNumbers(usage)
   if (n.total <= 0 && n.input <= 0 && n.output <= 0) return { ok: false, reason: 'empty_usage' }
   if (!ensureTokenTable(db)) return { ok: false, reason: 'no_table' }
   const day = localDate(nowMs, tz)
   try {
+    if (model) {
+      db.prepare(
+        `INSERT INTO token_usage_model(day, model, input_tokens, output_tokens, total_tokens, updated_at) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(day, model) DO UPDATE SET
+           input_tokens = input_tokens + excluded.input_tokens,
+           output_tokens = output_tokens + excluded.output_tokens,
+           total_tokens = total_tokens + excluded.total_tokens,
+           updated_at = excluded.updated_at`,
+      ).run(day, String(model), n.input, n.output, n.total, nowIso(nowMs))
+    }
     db.prepare(
       `INSERT INTO token_usage(day, input_tokens, output_tokens, total_tokens, updated_at) VALUES(?,?,?,?,?)
        ON CONFLICT(day) DO UPDATE SET
@@ -67,6 +86,10 @@ export function tokenStats(db, { nowMs, tz = 'Asia/Hong_Kong', days = 30 } = {})
     ensureTokenTable(db)
     const today = db.prepare('SELECT input_tokens, output_tokens, total_tokens FROM token_usage WHERE day = ?').get(day)
     const sum = db.prepare('SELECT COALESCE(SUM(input_tokens),0) AS i, COALESCE(SUM(output_tokens),0) AS o, COALESCE(SUM(total_tokens),0) AS t FROM token_usage').get()
+    let byModel = []
+    try {
+      byModel = db.prepare('SELECT model, COALESCE(SUM(total_tokens),0) AS t FROM token_usage_model GROUP BY model ORDER BY t DESC LIMIT 10').all().map((r) => ({ model: r.model, total: Number(r.t) }))
+    } catch { byModel = [] }
     const daily = db
       .prepare('SELECT day, input_tokens, output_tokens, total_tokens FROM token_usage ORDER BY day DESC LIMIT ?')
       .all(Math.max(1, Math.min(365, Number(days) || 30)))
@@ -76,9 +99,10 @@ export function tokenStats(db, { nowMs, tz = 'Asia/Hong_Kong', days = 30 } = {})
       today: today ? { day, input: Number(today.input_tokens), output: Number(today.output_tokens), total: Number(today.total_tokens) } : empty,
       total: { input: Number(sum?.i ?? 0), output: Number(sum?.o ?? 0), total: Number(sum?.t ?? 0) },
       daily,
+      byModel,
     }
   } catch {
-    return { day, today: empty, total: { input: 0, output: 0, total: 0 }, daily: [] }
+    return { day, today: empty, total: { input: 0, output: 0, total: 0 }, daily: [], byModel: [] }
   }
 }
 

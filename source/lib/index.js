@@ -2151,9 +2151,14 @@ export async function apply(ctx, config = {}) {
           try {
             ensureTokenTable(cardMind.db)
             const tokTz = config.tz ?? 'Asia/Hong_Kong'
+            let cardModel = null
             const recUsage = agentCtx.on('session/event', (session, event) => {
+              if (event?.type === 'request/header') {
+                const m = event.data?.header?.config?.model
+                if (typeof m === 'string' && m) cardModel = m
+              }
               if (event?.type === 'assistant/message' && event.data?.usage) {
-                recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz })
+                recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz, model: cardModel })
               }
             })
             if (typeof recUsage === 'function') local.push(recUsage)

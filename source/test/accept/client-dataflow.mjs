@@ -1012,6 +1012,37 @@ await check('CD-38', '参数 0/1 项显示为开关', async () => {
   return `${boxes.length} 个开关`
 })
 
+﻿await check('CD-39', '人格页可编辑行为规则', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const btns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '人格') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(btns.length, '应有「人格」页签')
+  btns[btns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 200))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('保存规则') && text.includes('加一条'), `应有规则编辑：${text.slice(0, 220)}`)
+  return '规则可编辑'
+})
+
+await check('CD-40', '宿主档案可导出', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('导出档案'), `应有导出档案：${text.slice(0, 220)}`)
+  return '可导出'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

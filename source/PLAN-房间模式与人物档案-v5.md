@@ -97,3 +97,10 @@
 - token：用量 ≥80% 预算时 tokenStats 返回 warn，卡详情/编辑卡提示；按模型拆分未做（表无 model 列）。
 - 参数：min=0/max=1 的参数显示为开关，勾选即保存。
 - 学习：learn 接口返回 sources / candidateStats（按 status 计数），卡详情学习页展示来源统计。
+
+
+## 11 · 收尾（2026-11-19）
+
+- token：`token_usage_model(day, model)` 按模型累加；记录时从 `request/header` 取 model；tokenStats 返回 byModel，Token 页展示。
+- 人格：详情「人格」页可直接编辑行为规则并保存（仍然走 cards op=update，不会冲掉其它内容）。
+- 档案：事实显示 quote 证据；宿主档案可「导出档案」为 Markdown（事实/印象/经历/相关记忆）。

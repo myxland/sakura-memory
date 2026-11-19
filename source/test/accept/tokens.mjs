@@ -123,6 +123,19 @@ await check('TK-5', '跨卡摘要：今日/总计/预算', async () => {
   return '甲 50 / 乙 0'
 })
 
+await check('TK-6', '按模型统计：同一天不同模型分开累加', async () => {
+  const e = env('6')
+  ensureTokenTable(e.db)
+  recordTokenUsage(e.db, { inputTokens: 10, outputTokens: 0 }, { nowMs: T0, tz: TZ, model: 'model-a' })
+  recordTokenUsage(e.db, { inputTokens: 20, outputTokens: 0 }, { nowMs: T0, tz: TZ, model: 'model-b' })
+  const s = tokenStats(e.db, { nowMs: T0, tz: TZ })
+  const map = Object.fromEntries((s.byModel ?? []).map((x) => [x.model, x.total]))
+  eq(map['model-a'], 10, 'a=10')
+  eq(map['model-b'], 20, 'b=20')
+  e.cleanup()
+  return '按模型分开'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 人物卡 token 记账与预算验收')
 console.log('')

@@ -868,6 +868,26 @@ await check('RH-46', '真实 HTTP：清空房间消息 / token 80% 警告 / 学�
   return '清空/token 警告/学习统计'
 })
 
+await check('RH-47', '真实 HTTP：tokenStats 返回按模型统计', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '模型卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const { ensureTokenTable, recordTokenUsage } = await import('../../lib/cards/tokens.js')
+  const cardData = path.join(root, 'd', 'cards', id, 'data')
+  fs.mkdirSync(cardData, { recursive: true })
+  const cm = createMind({ dataDir: cardData, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  ensureTokenTable(cm.db)
+  recordTokenUsage(cm.db, { inputTokens: 15, outputTokens: 0 }, { nowMs: Date.now(), tz: 'Asia/Hong_Kong', model: 'deepseek-flash' })
+  recordTokenUsage(cm.db, { inputTokens: 5, outputTokens: 0 }, { nowMs: Date.now(), tz: 'Asia/Hong_Kong', model: 'deepseek-chat' })
+  cm.close?.()
+  const st = await post('/api/dsh-mind/cards', { op: 'tokenStats', id })
+  assert(st.json.ok, '应成功')
+  const map = Object.fromEntries((st.json.stats.byModel ?? []).map((x) => [x.model, x.total]))
+  eq(map['deepseek-flash'], 15, 'flash 15')
+  eq(map['deepseek-chat'], 5, 'chat 5')
+  return '按模型统计'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

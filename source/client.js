@@ -431,6 +431,7 @@ window.__ModuleLoader__.load({
         const [cardDetailData, setCardDetailData] = React.useState(null)
         const [chartDays, setChartDays] = React.useState('14')
         const [cardTab, setCardTab] = React.useState('info')
+        const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
         const [memPage, setMemPage] = React.useState(1)
         const [memQuery, setMemQuery] = React.useState('')
@@ -997,6 +998,14 @@ window.__ModuleLoader__.load({
           setRelNotice(`失败：${e.message ?? e}`)
         }
       }, [])
+      const saveCardRules = React.useCallback(async (id, rules) => {
+        try {
+          const r = await call('api/dsh-mind/cards', { op: 'update', id, spec: { rules } })
+          if (!r.ok) throw new Error(r.error ?? '保存失败')
+          setRelNotice('规则已保存')
+          await loadCardDetail(id)
+        } catch (e) { setRelNotice('失败：' + (e.message ?? e)) }
+      }, [])
       const submit = async () => {
         setBusy(true)
         setNotice(null)
@@ -1264,7 +1273,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
 
           const infoTab = h(
             'div',
@@ -1289,6 +1298,10 @@ window.__ModuleLoader__.load({
               h('div', { style: S.row }, ['7', '14', '30'].map((n) => h('button', { key: n, style: S.tab(String(chartDays) === n), onClick: () => loadCardDetail(c.id, n) }, `${n} 天`))),
               h('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: 'block', marginTop: 6 } }, daily.length ? h('polyline', { points: pts, fill: 'none', stroke: C.accent, strokeWidth: 2 }) : h('line', { x1: PAD, y1: H - PAD, x2: W - PAD, y2: H - PAD, stroke: C.border, strokeWidth: 1 })),
               daily.length ? h('div', { style: { ...S.hint, marginTop: 2 } }, `${daily[0].day} 至 ${daily[daily.length - 1].day}，峰值 ${max}`) : h('div', { style: { ...S.hint, marginTop: 4 } }, '这段时间没有用量。'),
+              (d.token.stats.byModel ?? []).length ? h('div', { style: S.card },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '按模型'),
+                (d.token.stats.byModel ?? []).map((x) => h('div', { key: x.model, style: S.kv }, h('span', null, x.model), h('span', null, String(x.total)))),
+              ) : null,
             ),
           )
 
@@ -1300,6 +1313,18 @@ window.__ModuleLoader__.load({
             (c.likes ?? []).length ? kv2('喜欢', (c.likes ?? []).join('、')) : null,
             (c.dislikes ?? []).length ? kv2('讨厌', (c.dislikes ?? []).join('、')) : null,
             (c.banned ?? []).length ? kv2('不说', (c.banned ?? []).join('、')) : null,
+          h('div', { style: S.card },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '行为规则'),
+            cardRulesEdit === null
+              ? h('div', { style: S.hint }, '点开这个页签后可编辑。')
+              : h('div', null,
+                  cardRulesEdit.map((rule, idx) => h('div', { key: idx, style: { ...S.row, marginBottom: 3 } },
+                    h('input', { style: { ...S.input, flex: 1 }, value: rule, onChange: (ev) => setCardRulesEdit((xs) => (xs ?? []).map((x, j) => (j === idx ? ev.target.value : x))) }),
+                    h('button', { style: S.ghost, onClick: () => setCardRulesEdit((xs) => (xs ?? []).filter((_, j) => j !== idx)) }, '删'))),
+                  h('div', { style: { ...S.row, marginTop: 4 } },
+                    h('button', { style: S.ghost, onClick: () => setCardRulesEdit((xs) => [...(xs ?? []), '']) }, '加一条'),
+                    h('button', { style: S.ghost, onClick: () => saveCardRules(c.id, cardRulesEdit ?? []) }, '保存规则'))),
+          ),
           )
 
           const growthTab = h(
@@ -2243,7 +2268,7 @@ window.__ModuleLoader__.load({
         }, [])
         const personArchiveBlocks = (p, memories, onSaved) => [
           h('div', { key: 'facts', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `事实（${(p.facts ?? []).length}）`),
-            (p.facts ?? []).length ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', { style: { color: C.dim } }, String(f.value ?? '')))) : h('div', { style: S.hint }, '还没有事实。')),
+            (p.facts ?? []).length ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', { style: { color: C.dim } }, (String(f.value ?? '') + (f.quote ? '（证据：' + String(f.quote).slice(0, 60) + '）' : ''))))) : h('div', { style: S.hint }, '还没有事实。')),
           h('div', { key: 'imp', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '印象'),
             Object.keys(p.impressions ?? {}).length ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, DIM_LABEL[d] ?? d), h('span', null, Number(v).toFixed(2)))) : h('div', { style: S.hint }, '还没有印象。')),
           h('div', { key: 'ep', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `共同经历（${(p.episodes ?? []).length}）`),
@@ -2345,8 +2370,31 @@ window.__ModuleLoader__.load({
             ),
           ),
         ]
+        const exportPersonArchive = (p, memories) => {
+          try {
+            const out = ['# ' + (p.name ?? p.id), '', '## 事实']
+            for (const f of p.facts ?? []) out.push('- ' + f.fact_key + '：' + String(f.value ?? '') + (f.quote ? '（证据：' + String(f.quote) + '）' : ''))
+            out.push('', '## 印象')
+            for (const [d, v] of Object.entries(p.impressions ?? {})) out.push('- ' + d + '：' + Number(v).toFixed(2))
+            out.push('', '## 共同经历')
+            for (const e of p.episodes ?? []) out.push('- ' + String(e.at ?? '').slice(0, 10) + ' ' + (e.summary ?? ''))
+            out.push('', '## 相关记忆')
+            for (const m of memories ?? []) out.push('- ' + (m.gist ?? m.title ?? ''))
+            const text = out.join('\n')
+            if (typeof document === 'undefined' || typeof Blob === 'undefined') return
+            const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }))
+            const a = document.createElement('a')
+            a.href = url
+            a.download = (p.name ?? 'person') + '.md'
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 1000)
+          } catch {
+            /* ignore */
+          }
+        }
         const hostView = () => h('div', null,
           h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, '宿主档案（你）'),
+          h('button', { style: S.ghost, onClick: () => exportPersonArchive(hostPerson, hostMemories) }, '导出档案'),
           h('div', { style: { ...S.hint, marginBottom: 6 } }, '这是你自己那条档案（role=owner）。卡的关系页里看到的是对方的档案。'),
           hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories, loadHostArchive)) : h('div', { style: S.hint }, '载入中…'),
         )

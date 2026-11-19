@@ -1423,3 +1423,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 参数：0/1 渲染为开关。
 - 学习：sources / candidateStats 统计并展示。
 - 验收：RO-24、RH-46、CD-37/38；全量 432 pass / 0 fail / 2 skip。
+
+
+## D-121 · 收尾三项：token 按模型 / 人格页改规则 / 档案导出与证据（2026-11-19）
+
+- token：新增 token_usage_model(day,model)；记录从 request/header 取 model；tokenStats 返回 byModel，Token 页展示。
+- 人格：详情「人格」页可编辑行为规则并保存（cards op=update spec.rules）。
+- 档案：事实显示 quote 证据；宿主档案「导出档案」Markdown。
+- 验收：TK-6、RH-47、CD-39、CD-40；全量 436 pass / 0 fail / 2 skip；gates 12/0/7。
+- v5 审计列出的可做未完成项（6~18 与 714 调查）至此全部收口。
