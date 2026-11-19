@@ -1688,3 +1688,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - experience 增加 outcome_score（-1..1）；add/update 支持；注入按好坏加语气（结果不错/不太好）。
 - 验收 EXP-5；全量 504 pass / 0 fail / 2 skip。
 - 备注：记忆的 importance/confidence/origin/half-life 已在 schema 与 recall scoring 中存在（非新增）。
+
+## D-155 · 教学开关与转教（2026-11-19）
+
+- 每卡 teach.json：allowTeach / acceptTeach，默认全关。
+- 转教：源经验（experience.v1）→ 目标卡 taught.json，带 taught_by 来源；注入【别人教她的】。
+- cards ops：teachSettings/setTeachSettings/teach/taught。
+- 验收 TEACH-1~4、RH-66；全量 505 pass / 0 fail / 2 skip。
+- 待办：教学 UI、关系分层、示例反例、记忆面板展示。

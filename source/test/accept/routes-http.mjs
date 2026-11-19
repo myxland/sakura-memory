@@ -1084,6 +1084,28 @@ await check('RH-65', '真实 HTTP：核心维度拒绝漂移', async () => {
   return '核心拒绝'
 })
 
+await check('RH-66', '真实 HTTP：教学开关与转教', async () => {
+  const a = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '老师卡', one_line: 'x' } })
+  const b = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '学生卡', one_line: 'y' } })
+  const aid = a.json.id; const bid = b.json.id
+  await post('/api/dsh-mind/cards', { op: 'setTeachSettings', id: aid, allowTeach: true })
+  await post('/api/dsh-mind/cards', { op: 'setTeachSettings', id: bid, acceptTeach: true })
+  const st = await post('/api/dsh-mind/cards', { op: 'teachSettings', id: aid })
+  eq(st.json.allowTeach, true, '源开关')
+  const { createMind } = await import('../../lib/api.js')
+  const { setMeta } = await import('../../lib/db/db.js')
+  const srcData = path.join(root, 'd', 'cards', aid, 'data')
+  fs.mkdirSync(srcData, { recursive: true })
+  const sm = createMind({ dataDir: srcData, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  setMeta(sm.db, 'experience.v1', JSON.stringify({ experiences: [{ id: 'x1', trigger: '被冷落', action: '先问一句', outcome: '气消了' }] }))
+  sm.close?.()
+  const teach = await post('/api/dsh-mind/cards', { op: 'teach', fromId: aid, toId: bid, ids: ['x1'] })
+  assert(teach.json.ok && teach.json.taught === 1, '转教应成功：' + JSON.stringify(teach.json).slice(0, 160))
+  const taught = await post('/api/dsh-mind/cards', { op: 'taught', id: bid })
+  assert((taught.json.items ?? []).length === 1 && taught.json.items[0].taught_by === '老师卡', '目标带来源')
+  return '开关+转教'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

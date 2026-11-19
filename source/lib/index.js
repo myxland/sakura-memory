@@ -39,6 +39,7 @@ import { lintCard } from './cards/lint.js'
 import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
 import { trialChat, diagnose } from './cards/trial.js'
 import { recordSample, listSamples } from './cards/samples.js'
+import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief } from './cards/teaching.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1040,6 +1041,31 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+if (op === 'teachSettings') {
+  const id = String(body?.id ?? '')
+  const dir = lib.dataDirOf(id)
+  return json({ ok: true, ...readSettings(dir) })
+}
+if (op === 'setTeachSettings') {
+  const id = String(body?.id ?? '')
+  const r = writeSettings(lib.dataDirOf(id), { allowTeach: body?.allowTeach, acceptTeach: body?.acceptTeach })
+  return json(r)
+}
+if (op === 'taught') {
+  return json({ ok: true, items: listTaught(lib.dataDirOf(String(body?.id ?? ''))) })
+}
+if (op === 'teach') {
+  const fromId = String(body?.fromId ?? '')
+  const toId = String(body?.toId ?? '')
+  if (!fromId || !toId || fromId === toId) return json({ ok: false, error: 'invalid_ids' })
+  const fromDir = lib.dataDirOf(fromId)
+  const toDir = lib.dataDirOf(toId)
+  const s = readSettings(fromDir)
+  const tset = readSettings(toDir)
+  const fromCard = lib.list().find((c) => c.id === fromId)
+  const r = withCardDbReadOnly(fromDir, (db) => teachExperiences({ sourceDb: db, toDataDir: toDir, fromName: fromCard?.name ?? fromId, ids: body?.ids ?? [], allow: s.allowTeach, accept: tset.acceptTeach }))
+  return json(r ?? { ok: false, error: 'source_unavailable' })
+}
 if (op === 'trial') {
   try {
     const spec = body?.spec ?? (body?.id ? parseCard(lib.read(String(body.id)) ?? '') : null)
@@ -2459,6 +2485,8 @@ if (op === 'experienceDelete') {
             if (parsedCard.world) extraParts.push('【世界与场景】' + String(parsedCard.world).slice(0, 300))
             const routineText = routineNow(parsedCard.routine, Date.now())
             if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
+            const taughtText = taughtBrief(mind.dataDir)
+            if (taughtText) extraParts.push(taughtText)
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
             if ((parsedCard.contradictions ?? []).length) extraParts.push('【她的矛盾】' + parsedCard.contradictions.slice(0, 4).join('；'))
             const extraText = extraParts.join('\n\n')
