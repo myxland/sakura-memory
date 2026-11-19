@@ -541,6 +541,7 @@ window.__ModuleLoader__.load({
       const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
+        const [wizardTemplates, setWizardTemplates] = React.useState([])
       const [confirmId, setConfirmId] = React.useState(null)
 
       const loadCards = React.useCallback(async () => {
@@ -925,7 +926,8 @@ window.__ModuleLoader__.load({
         }
         let draft = null
         try { draft = JSON.parse(localStorage.getItem('dsh-mind.wizard') ?? 'null') } catch { draft = null }
-        setWizard(draft && draft.step ? draft : { step: 1, data: { name: '', age: '', school: '', address: '你', oneLine: '', rules: '', reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '' } })
+        try { const tp = await call('api/dsh-mind/cards', { op: 'templates' }); if (tp.ok) setWizardTemplates(tp.templates ?? []) } catch { /* ignore */ }
+  setWizard(draft && typeof draft.step === 'number' ? draft : { step: 0, data: { name: '', age: '', school: '', address: '你', oneLine: '', rules: '', traits: {}, reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '', scenes: {}, axes: {} } })
       }
       const wizardSet = (k) => (ev) => setWizard((w) => {
         const next = { ...w, data: { ...w.data, [k]: ev.target.value } }
@@ -939,7 +941,7 @@ window.__ModuleLoader__.load({
           if (!String(d.name ?? '').trim()) throw new Error('名字不能为空')
           const spec = {
             name: String(d.name).trim(), age: d.age, school: d.school,
-            one_line: String(d.oneLine ?? '').trim(), form: d.address,
+            one_line: String(d.oneLine ?? '').trim(), form: d.address, traits: d.traits ?? {},
             rules: String(d.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
             voice: { address: d.address },
             reactions: (d.reactions ?? []).filter((r) => r.scene && r.reaction),
@@ -1232,7 +1234,37 @@ window.__ModuleLoader__.load({
           try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ }
           return next
         })
-        const go = (n) => setWizard((w) => { const next = { ...w, step: n }; try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ } return next })
+        const applyDraftSpec = (spec, keepName) => setWizard((w) => ({ ...w, step: 1, data: { ...w.data, name: keepName ? w.data.name : (spec.name ?? w.data.name), oneLine: spec.oneLine ?? spec.one_line ?? w.data.oneLine, rules: Array.isArray(spec.rules) ? spec.rules.join('\n') : (spec.rules ?? w.data.rules), traits: spec.traits ?? w.data.traits, reactions: spec.reactions && spec.reactions.length ? spec.reactions : w.data.reactions, dialogues: spec.dialogues && spec.dialogues.length ? spec.dialogues : w.data.dialogues, world: spec.world ?? w.data.world, routine: Array.isArray(spec.routine) ? spec.routine.map((x) => x.from + '-' + x.to + ' ' + x.doing).join('\n') : (w.data.routine ?? '') } }))
+  const useTemplate = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'template', id }); if (!r.ok) throw new Error(r.error); applyDraftSpec(r.spec) } catch (e) { setNotice('模板失败：' + (e.message ?? e)) } }
+  const runInfer = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'inferScene', scenes: wizard.data.scenes ?? {}, axes: wizard.data.axes ?? {} }); if (!r.ok) throw new Error(r.error); applyDraftSpec({ oneLine: r.oneLine, rules: r.rules, reactions: r.reactions, dialogues: r.dialogues, traits: r.traits }, true) } catch (e) { setNotice('反推失败：' + (e.message ?? e)) } }
+  if (step === 0) return h('div', null,
+    h('div', { style: { ...S.title, fontSize: 13, marginBottom: 8 } }, '从哪里开始？'),
+    h('div', { style: S.hint }, '选一个最接近的起点，之后都能改。'),
+    h('div', { style: { ...S.row, flexWrap: 'wrap', gap: 6, marginTop: 8 } },
+      (wizardTemplates ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => useTemplate(x.id) }, x.name))),
+    h('div', { style: { ...S.row, marginTop: 12 } },
+      h('button', { style: S.primary, onClick: () => setWizard((w) => ({ ...w, step: -1 })) }, '场景反推'),
+      h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, step: 1 })) }, '空白开始')),
+    h('button', { style: S.ghost, marginTop: 10, onClick: () => setWizard(null) }, '取消'),
+  )
+  if (step === -1) return h('div', null,
+    h('div', { style: { ...S.title, fontSize: 13, marginBottom: 8 } }, '回答三个场景'),
+    h('div', { style: S.hint }, '用你自己的话写她会怎么说；写不出也可以只选轴。'),
+    ['praise', 'cold', 'wrong'].map((k) => h('div', { key: k, style: S.field },
+      h('span', { style: S.label }, ({ praise: '他夸她今天好看，她会怎么反应？', cold: '他半天没回消息，她会怎么做？', wrong: '她误会了他，后来发现是自己错了，会怎么办？' })[k]),
+      h('textarea', { style: { ...S.input, minHeight: 48 }, value: wizard.data.scenes && wizard.data.scenes[k] ? wizard.data.scenes[k] : '', onChange: (e) => setWizard((w) => ({ ...w, data: { ...w.data, scenes: { ...(w.data.scenes ?? {}), [k]: e.target.value } } })) }))),
+    h('div', { style: { ...S.row, flexWrap: 'wrap', gap: 6 } },
+      ['verbosity', 'emotion', 'initiative', 'boundary'].map((k) => h('select', { key: k, style: { ...S.input, width: 150 }, value: wizard.data.axes && wizard.data.axes[k] ? wizard.data.axes[k] : '', onChange: (e) => setWizard((w) => ({ ...w, data: { ...w.data, axes: { ...(w.data.axes ?? {}), [k]: e.target.value } } })) },
+        h('option', { value: '' }, ({ verbosity: '话量：自动', emotion: '情绪：自动', initiative: '主动：自动', boundary: '边界：自动' })[k]),
+        h('option', { value: 'short' }, '话少'), h('option', { value: 'long' }, '话多'),
+        h('option', { value: 'direct' }, '直说'), h('option', { value: 'tsundere' }, '嘴硬'),
+        h('option', { value: 'wait' }, '等你说'), h('option', { value: 'active' }, '主动'),
+        h('option', { value: 'soft' }, '尽量接'), h('option', { value: 'refuse' }, '会拒绝')))),
+    h('div', { style: { ...S.row, marginTop: 10 } },
+      h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, step: 0 })) }, '返回'),
+      h('button', { style: S.primary, onClick: runInfer }, '生成草稿')),
+  )
+  const go = (n) => setWizard((w) => { const next = { ...w, step: n }; try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ } return next })
         return h('div', null,
           h('div', { style: { ...S.row, marginBottom: 10 } },
             h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/7 步`),

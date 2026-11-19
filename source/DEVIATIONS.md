@@ -1644,3 +1644,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards ops：templates/template/behaviorAxes/inferScene。
 - 验收 SCN-1~4、RH-62；全量 486 pass / 0 fail / 2 skip。
 - 待办：向导接入模板选择/场景模式/轴点选/试聊。
+
+## D-149 · 向导接入模板/场景反推（2026-11-19）
+
+- 向导新增起点页：6 模板按钮 + 场景反推 + 空白开始。
+- 场景页：三个场景 textarea + 四轴 select → 生成草稿（traits/一句话/规则/反应/对话），回到第 1 步。
+- 模板选择直接填充 spec；向导提交带 traits。
+- 验收 CD-52；CD-46/51 适配起点；全量 491 pass / 0 fail / 2 skip。
+- 待办：试聊预览、使用后诊断、判断框架等 P0 余项。
