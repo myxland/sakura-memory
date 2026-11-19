@@ -1796,3 +1796,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - ① 身份、② 说话与行为保留分组标题。
 - 验收 CD-62；全量 527 pass / 0 fail / 2 skip。
 - 剩余 UI 收口：视觉打磨与真机走查。
+
+## D-170 · 全部分组折叠、房间删除确认、空状态动作（2026-11-19）
+
+- ① 身份也包进 details；② 说话与行为/③ 场景合并为一个 details summary；两组均可折叠。
+- 房间删除改为确认弹窗（deleteRoomNow 直接删，弹窗负责确认）。
+- 空状态动作：房间空 → 新建房间；关系空 → 去编辑关系。
+- 验收 CD-62（details>=2）、CD-21；全量 526 pass / 0 fail / 2 skip。
+- 待办：事实/课程删除确认；更多空状态；Edge 登录窗口（下个目标）。

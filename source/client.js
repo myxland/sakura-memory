@@ -683,11 +683,6 @@ window.__ModuleLoader__.load({
           if (tab === 'rooms' && rooms === null) loadRooms()
         }, [tab, rooms, loadRooms])
         const deleteRoomNow = React.useCallback(async (id) => {
-          if (roomConfirm !== id) {
-            setRoomConfirm(id)
-            setRoomNotice('再点一次确认删除（房间消息会一起删）')
-            return
-          }
           try {
             const r = await call('api/dsh-mind/rooms', { op: 'delete', id })
             if (!r.ok) throw new Error(r.error ?? '删除失败')
@@ -698,7 +693,7 @@ window.__ModuleLoader__.load({
           } catch (e) {
             setRoomError(String(e.message ?? e))
           }
-        }, [roomConfirm, loadRooms])
+        }, [loadRooms])
         const addParticipant = React.useCallback(async (id) => {
           if (!roomId || !id) return
           const next = [...(roomData?.participants ?? []), id]
@@ -822,7 +817,7 @@ window.__ModuleLoader__.load({
             roomNotice ? h('div', { style: { ...S.hint, color: C.accent } }, roomNotice) : null,
             roomError ? h('div', { style: S.error }, `房间：${roomError}`) : null,
             rooms.length === 0
-              ? h('div', { style: S.hint }, '还没有房间。')
+              ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有房间。建一个，把卡拉进来就能一起聊。'), h('button', { style: S.primary, onClick: createRoom, disabled: busy }, '新建房间'))
               : rooms.map((r) =>
                   h(
                     'div',
@@ -833,13 +828,13 @@ window.__ModuleLoader__.load({
                       h('div', { style: { fontSize: 12, fontWeight: 600 } }, r.name),
                       h('div', { style: { ...S.row, gap: 6 } },
                         h('span', { style: S.hint }, `${r.participants.length} 人 · ${r.messages} 条${r.closed_at ? ' · 已关' : ''}`),
-                        h('button', {
-                          style: S.dangerBtn,
-                          onClick: (ev) => {
-                            ev?.stopPropagation?.()
-                            deleteRoomNow(r.id)
-                          },
-                        }, roomConfirm === r.id ? '确认删除' : '删除'),
+                          h('button', {
+                            style: S.dangerBtn,
+                            onClick: (ev) => {
+                              ev?.stopPropagation?.()
+                              askConfirm('删除房间', '确定删除「' + r.name + '」？房间消息会一起删除，不可恢复。', () => deleteRoomNow(r.id))
+                            },
+                          }, '删除'),
                       ),
                     ),
                   ),
@@ -1390,13 +1385,14 @@ window.__ModuleLoader__.load({
                   h('div', { style: S.hint }, trialResult.note ?? ''),
                 )
               : null,
-            h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '① 身份'),
+            h('details', { open: true, style: { ...S.card, padding: '6px 10px', marginBottom: 8 } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '① 身份（点开/收起）'),
           h(
             'div',
             { style: S.grid2 },
             h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: form.name, onChange: set('name'), placeholder: '小澄' })),
             h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: form.address, onChange: set('address'), placeholder: '你' })),
           ),
+            ),
           h(
             'div',
             { style: S.field },
@@ -1426,8 +1422,7 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
-            h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '② 说话与行为'),
-              h('details', { open: true, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '③ 场景、对话与世界（点开/收起）'),
+              h('details', { open: true, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '② 说话与行为 / ③ 场景、对话与世界（点开/收起）'),
               h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '④ 世界与关系'),
           h(
             'div',
@@ -1756,7 +1751,7 @@ window.__ModuleLoader__.load({
                       : null,
                     h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, '删除'),
                   )))
-              : h('div', { style: S.hint }, '还没有关系。'),
+              : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有关系。'), h('button', { style: S.ghost, onClick: () => openEdit(c), disabled: busy }, '去编辑关系')),
             h('div', { style: { ...S.card, marginTop: 8 } },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加一条关系'),
               h('div', { style: S.row },

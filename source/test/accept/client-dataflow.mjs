@@ -692,12 +692,12 @@ await check('CD-20', '人物卡表单：关系编辑器可加可删', async () =
   await new Promise((r) => setTimeout(r, 150))
   tree = renderer.renderAndFlush(page.component, {})
   const confirmBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '确认删除')
-  assert(confirmBtn, '第一次点击后应变成「确认删除」')
+  assert(confirmBtn, '点击删除后应出现确认弹窗')
   confirmBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 350))
   text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   assert(text.includes('已删除房间'), `应提示已删：${text.slice(0, 240)}`)
-  return '参与者可加；两步删房生效'
+  return '参与者可加；确认弹窗删房生效'
 })
 
 await check('CD-22', '宿主档案：进去直接看自己（事实/印象/经历/记忆）', async () => {
@@ -1387,7 +1387,11 @@ await check('CD-62', '编辑表单有分组标题', async () => {
   await new Promise((r) => setTimeout(r, 300))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   for (const label of ['① 身份', '② 说话与行为', '③ 场景、对话与世界（点开/收起）']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
-  return '分组标题'
+  const details = []
+  const walkD = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walkD(x); return }; if (el.type === 'details') details.push(el); for (const c of el.children ?? []) walkD(c) }
+  walkD(renderer.renderAndFlush(page.component, {}))
+  assert(details.length >= 2, 'details 分组应至少两个：' + details.length)
+  return '分组标题+折叠'
 })
 
 // ── 清理 ──────────────────────────────────────────────────
