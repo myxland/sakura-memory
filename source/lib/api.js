@@ -55,6 +55,7 @@ import { BACKUP_FORMAT } from './port/backup.js'
 import { MindError, ok, fail } from './errors.js'
 import { INTERFACE_VERSION, BUDGET, VERSIONS } from './constants.js'
 import { ulid } from './util/ids.js'
+import { noteOpenLoop } from './self/openloops.js'
 import { nowMs as clock, localDate } from './util/time.js'
 import { readJsonLines } from './util/atomic.js'
 
@@ -1168,6 +1169,7 @@ export function createMind(opts = {}) {
     /** 记下最近一条用户消息（供提示词尾部按当前问题召回；只存内存，不落盘） */
     observeUserQuery: (text) => {
       lastUserQuery = String(text ?? '').slice(0, 4000)
+      try { noteOpenLoop(db, lastUserQuery, { nowMs: clock() }) } catch { /* ignore */ }
       return lastUserQuery
     },
     get lastUserQuery() {

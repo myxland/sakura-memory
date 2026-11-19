@@ -1959,3 +1959,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/self/life：日常池，同一天稳定、隔天换一条；lifeSentence 纯函数供卡前缀；recordLife 标 offscreen。
 - 卡前缀注入【今天】一句；生活事件不冒充用户说过的话。
 - 验收 LIFE-1~3、W50；全量 580 pass / 0 fail / 2 skip。
+
+## D-194 · 未闭环话题（2026-11-19）
+
+- lib/self/openloops：识别回头聊/下次再说等，存话题；同话题不重复；关闭；12 小时后才提示。
+- observeUserQuery 自动记录；注入【还没聊完】优先级 84。
+- diagnostics：openLoops/openLoopAdd/openLoopClose。
+- 验收 LOOP-1~3；全量 584 pass / 0 fail / 2 skip。

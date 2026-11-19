@@ -69,6 +69,7 @@ import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
 import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
 import { lifeSentence } from './self/life.js'
+import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
@@ -198,7 +199,9 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const goalText = goalBrief(mind.db, { nowMs: Date.now() })
+    const loopText = openLoopBrief(mind.db, { nowMs: Date.now() })
+      if (loopText) add('loop', loopText, 84)
+      const goalText = goalBrief(mind.db, { nowMs: Date.now() })
       if (goalText) add('goal', goalText, 86)
       const sense = timeSense(mind.db, { nowMs: Date.now() })
       if (sense.gapMs !== null && sense.gapMs > 3600 * 1000) add('time', '【时间感】上次说话是' + sense.phrase, 40)
@@ -1700,6 +1703,9 @@ if (op === 'quarantineDecide') {
   const act = String(body?.action ?? 'approve')
   return json(act === 'reject' ? rejectQuarantine(mind.db, body?.id) : approveQuarantine(mind.db, body?.id, { nowMs: Date.now() }))
 }
+if (op === 'openLoops') return json({ ok: true, loops: listOpenLoops(mind.db) })
+if (op === 'openLoopAdd') return json(addOpenLoop(mind.db, { topic: body?.topic, trigger: body?.trigger, nowMs: Date.now() }))
+if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, nowMs: Date.now() }))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
 if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))
