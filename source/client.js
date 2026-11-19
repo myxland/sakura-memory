@@ -383,6 +383,21 @@ window.__ModuleLoader__.load({
     }
 
     /** 左侧面板：人物卡管理 + 参数 */
+    class ErrorBoundary extends (React.Component ?? class {}) {
+      constructor(props) { super(props); this.state = { error: null } }
+      static getDerivedStateFromError(error) { return { error } }
+      componentDidCatch(error, info) { try { console.error('dsh-mind panel error', error?.message, info?.componentStack) } catch { /* ignore */ } }
+      render() {
+        if (this.state.error) {
+          return h('div', { style: { padding: 16, fontSize: 12, color: '#cf222e' } },
+            h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '面板出错了'),
+            h('div', { style: { marginBottom: 8, color: 'inherit' } }, String(this.state.error?.message ?? this.state.error)),
+            h('button', { style: { fontSize: 12, padding: '4px 10px', cursor: 'pointer' }, onClick: () => this.setState({ error: null }) }, '重试'))
+        }
+        return this.props.children
+      }
+    }
+
     function MindPanel() {
       const [tab, setTab] = React.useState('cards')
         const [advanced, setAdvanced] = React.useState(false)
@@ -3369,10 +3384,12 @@ const growthTab = h(
       )
     }
 
+    const Panel = React.Component ? (props) => h(ErrorBoundary, null, h(MindPanel, props)) : MindPanel
+
     return {
       inject: ['slots'],
       apply(ctx) {
-        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-mind' }, MindPanel))
+        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-mind' }, Panel))
         ctx.slots.inject('sidebar.panellist', () =>
           ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-mind', order: 21, label: () => '人物卡管理' }, MindIcon),
         )
