@@ -9,6 +9,8 @@ import { exportBundle, importBundle, forgetPerson, forgetMemory } from '../../li
 import { getScope, setScope, canShareToOuting } from '../../lib/cards/scope.js'
 import { attachMedia, mediaFor } from '../../lib/sem/media.js'
 import { backupCard, listCardBackups, cardBackupRoot } from '../../lib/port/card-backup.js'
+import { privacyReport } from '../../lib/self/privacy.js'
+import { buildMemoryBook } from '../../lib/self/book.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -140,6 +142,24 @@ await check('CARD-BACKUP-1', '卡级备份：快照 + 卡 markdown + 清单', as
   assert(fs.existsSync(path.join(list[0].dir, 'mind.db')), 'db 快照')
   e.cleanup()
   return '卡备份'
+})
+
+await check('PRIVACY-1', '隐私仪表盘：敏感计数', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, sensitivity, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run('p1', 'owner', 'user', 'episodic', '敏感事', 'heard', 'observed', 'sensitive', 'active', 'none', new Date(T0).toISOString())
+  const r = privacyReport(e.db)
+  assert(r.memories >= 1 && r.sensitive >= 1, '报告：' + JSON.stringify(r))
+  e.cleanup()
+  return '隐私'
+})
+
+await check('BOOK-1', '记忆书 HTML：含记忆与人物', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('b1', 'owner', 'user', 'episodic', '一起去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const r = buildMemoryBook(e.db, { name: '小樱', nowMs: T0 })
+  assert(r.ok && r.html.includes('小樱的记忆书') && r.html.includes('一起去书店'), '记忆书：' + r.html.slice(0, 120))
+  e.cleanup()
+  return '记忆书'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

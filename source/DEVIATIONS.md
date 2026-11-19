@@ -2331,3 +2331,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - calendar：事件增/列/完成；今天/明天可见；注入【日历】。
 - 成长页「共享日历」。
 - 验收 CAL-1、CD-93；全量 687 pass / 0 fail / 2 skip。
+
+## D-256 · v19 Sprint 2：时间胶囊、隐私仪表盘、记忆书（2026-11-19）
+
+- capsule：写给未来，未到时间打不开；到期注入提示；成长页「时间胶囊」。
+- privacy：记忆/敏感/人物/事实/经历/课程汇总；diagnostics privacyReport。
+- book：记忆书 HTML（记忆 + 人物，可打印成 PDF）；cards op=memoryBook。
+- 验收 CAPSULE-1、PRIVACY-1、BOOK-1、CD-94；全量 691 pass / 0 fail / 2 skip。

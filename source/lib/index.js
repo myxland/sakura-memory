@@ -89,6 +89,9 @@ import { dailyQuestion, questionBrief } from './self/question.js'
 import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
 import { listReminders, dueReminders } from './self/reminders.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
+import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
+import { privacyReport } from './self/privacy.js'
+import { buildMemoryBook } from './self/book.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
@@ -231,6 +234,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     }
     const secretText = secretBrief(mind.db, {})
       if (secretText) add('secret', secretText, 90)
+      const capDue = dueCapsules(mind.db, { nowMs: Date.now() })
+      if (capDue.length) add('capsule', '【时间胶囊】有一封到时间了，可以打开：' + String(capDue[0].text).slice(0, 40), 43)
       const calText = calendarBrief(mind.db, { nowMs: Date.now() })
       if (calText) add('calendar', calText, 46)
       const stText = statusBrief(mind.db, { nowMs: Date.now() })
@@ -1151,6 +1156,11 @@ if (op === 'journalGen') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDb(lib.dataDirOf(card.id), (db) => generateJournal(db, { nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
 }
+if (op === 'memoryBook') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => buildMemoryBook(db, { name: card.name, title: body?.title, limit: body?.limit, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+}
 if (op === 'journals') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -1931,6 +1941,10 @@ if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, {
 if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
 if (op === 'statusGet') return json({ ok: true, ...getStatus(mind.db), canInterrupt: canBeInterrupted(mind.db, { nowMs: Date.now() }) })
 if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, note: body?.note, until: body?.until, nowMs: Date.now() }))
+if (op === 'privacyReport') return json(privacyReport(mind.db))
+if (op === 'capsules') return json({ ok: true, items: listCapsules(mind.db), due: dueCapsules(mind.db, { nowMs: Date.now() }) })
+if (op === 'capsuleAdd') return json(addCapsule(mind.db, { text: body?.text, openAt: body?.openAt, nowMs: Date.now() }))
+if (op === 'capsuleOpen') return json(openCapsule(mind.db, { id: body?.id, nowMs: Date.now() }))
 if (op === 'calendarList') return json({ ok: true, items: listEvents(mind.db), upcoming: upcomingEvents(mind.db, { nowMs: Date.now() }) })
 if (op === 'calendarAdd') return json(addEvent(mind.db, { title: body?.title, date: body?.date, time: body?.time, nowMs: Date.now() }))
 if (op === 'calendarDone') return json(completeEvent(mind.db, { id: body?.id }))

@@ -623,6 +623,8 @@ window.__ModuleLoader__.load({
         const [dailyQ, setDailyQ] = React.useState('')
         const [statusData, setStatusData] = React.useState(null)
         const [calendarItems, setCalendarItems] = React.useState([])
+        const [capsText, setCapsText] = React.useState('')
+        const [capsItems, setCapsItems] = React.useState([])
         const [calTitle, setCalTitle] = React.useState('')
         const [reminderItems, setReminderItems] = React.useState([])
         const [todayItems, setTodayItems] = React.useState([])
@@ -1685,7 +1687,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1855,6 +1857,10 @@ const growthTab = h(
                               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'),
                               calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'),
                               h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '今天/明天要做的事', value: calTitle, onChange: (e) => setCalTitle(e.target.value) }), h('button', { style: S.ghost, onClick: addCalUi }, '加'))),
+                              h('div', { style: { ...S.card, marginTop: 6 } },
+                                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间胶囊'),
+                                capsItems.length ? capsItems.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, (x.opened ? '已打开：' : '未到时间：') + String(x.text).slice(0, 40))) : h('div', { style: S.hint }, '还没有胶囊。'),
+                                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '写给明天的话', value: capsText, onChange: (e) => setCapsText(e.target.value) }), h('button', { style: S.ghost, onClick: addCapsuleUi }, '封存'))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1986,6 +1992,8 @@ const growthTab = h(
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
           async function loadFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedList', id }); if (r.ok) setFeedItems(r.items ?? []) } catch { /* ignore */ } }
           async function writeFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadFeed(id) } catch (e2) { setNotice('写动态失败：' + (e2.message ?? e2)) } }
+          async function loadCapsules() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'capsules' }); if (r.ok) setCapsItems(r.items ?? []) } catch { /* ignore */ } }
+          async function addCapsuleUi() { try { const openAt = new Date(Date.now() + 86400000).toISOString(); const r = await call('api/dsh-mind/diagnostics', { op: 'capsuleAdd', text: capsText, openAt }); if (!r.ok) throw new Error(r.error ?? '失败'); setCapsText(''); await loadCapsules(); setNotice('胶囊写好了（明天可打开）') } catch (e2) { setNotice('写胶囊失败：' + (e2.message ?? e2)) } }
           async function loadCalendar() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'calendarList' }); if (r.ok) setCalendarItems(r.items ?? []) } catch { /* ignore */ } }
           async function addCalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'calendarAdd', title: calTitle, date: new Date().toISOString().slice(0, 10) }); if (!r.ok) throw new Error(r.error ?? '失败'); setCalTitle(''); await loadCalendar() } catch (e2) { setNotice('加日历失败：' + (e2.message ?? e2)) } }
           async function doneCal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'calendarDone', id }); await loadCalendar() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }

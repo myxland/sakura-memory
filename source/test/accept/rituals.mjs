@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { addRitual, listRituals, ritualBrief } from '../../lib/self/rituals.js'
 import { addSecret, listSecrets, secretBrief } from '../../lib/self/secrets.js'
+import { addCapsule, openCapsule, dueCapsules } from '../../lib/self/capsule.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -52,6 +53,18 @@ await check('SECRET-1', '共同秘密只对这个人提', async () => {
   eq(listSecrets(e.db).length, 1, '列表')
   e.cleanup()
   return '秘密'
+})
+
+await check('CAPSULE-1', '时间胶囊：未到时间打不开', async () => {
+  const e = env()
+  const r = addCapsule(e.db, { text: '明年再读', openAt: new Date(T0 + 86400000).toISOString(), nowMs: T0 })
+  assert(r.ok, '写胶囊')
+  eq(openCapsule(e.db, { id: r.item.id, nowMs: T0 }).reason, 'not_yet', '未到时间')
+  eq(dueCapsules(e.db, { nowMs: T0 }).length, 0, '未到')
+  const ok = openCapsule(e.db, { id: r.item.id, nowMs: T0 + 2 * 86400000 })
+  assert(ok.ok && ok.text === '明年再读', '到时可读')
+  e.cleanup()
+  return '胶囊'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
