@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { addActivity, updateActivity, listActivities, activityBrief } from '../../lib/self/activities.js'
 import { addBoundary, removeBoundary, listBoundaries, boundaryBrief } from '../../lib/self/boundaries.js'
+import { addEvent, completeEvent, listEvents, upcomingEvents, calendarBrief } from '../../lib/self/calendar.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -56,6 +57,22 @@ await check('BOUND-2', '边界与活动都进注入', async () => {
   assert(blob.includes('【一起在做】'), '活动注入：' + blob.slice(0, 200))
   e.cleanup()
   return '注入'
+})
+
+await check('CAL-1', '共享日历：今天/明天可见，完成即消失', async () => {
+  const e = env()
+  const today = new Date(T0).toISOString().slice(0, 10)
+  const r1 = addEvent(e.db, { title: '一起吃饭', date: today, time: '19:00', nowMs: T0 })
+  const r2 = addEvent(e.db, { title: '下周的事', date: '2026-12-01', nowMs: T0 })
+  assert(r1.ok && r2.ok, '加事件')
+  const up = upcomingEvents(e.db, { nowMs: T0, days: 1 })
+  assert(up.some((x) => x.title === '一起吃饭'), '今天可见')
+  assert(!up.some((x) => x.title === '下周的事'), '下周不出现')
+  assert(calendarBrief(e.db, { nowMs: T0 }).includes('一起吃饭'), '注入')
+  completeEvent(e.db, { id: r1.item.id })
+  assert(!upcomingEvents(e.db, { nowMs: T0 }).some((x) => x.title === '一起吃饭'), '完成消失')
+  e.cleanup()
+  return '日历'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

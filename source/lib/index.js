@@ -88,6 +88,7 @@ import { listFeed, generateFeed } from './self/feed.js'
 import { dailyQuestion, questionBrief } from './self/question.js'
 import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
 import { listReminders, dueReminders } from './self/reminders.js'
+import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
@@ -230,6 +231,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     }
     const secretText = secretBrief(mind.db, {})
       if (secretText) add('secret', secretText, 90)
+      const calText = calendarBrief(mind.db, { nowMs: Date.now() })
+      if (calText) add('calendar', calText, 46)
       const stText = statusBrief(mind.db, { nowMs: Date.now() })
       if (stText) add('status', stText, 44)
       const qText = questionBrief(mind.db, { nowMs: Date.now(), tz: mind.tz ?? 'Asia/Hong_Kong' })
@@ -1928,6 +1931,9 @@ if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, {
 if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
 if (op === 'statusGet') return json({ ok: true, ...getStatus(mind.db), canInterrupt: canBeInterrupted(mind.db, { nowMs: Date.now() }) })
 if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, note: body?.note, until: body?.until, nowMs: Date.now() }))
+if (op === 'calendarList') return json({ ok: true, items: listEvents(mind.db), upcoming: upcomingEvents(mind.db, { nowMs: Date.now() }) })
+if (op === 'calendarAdd') return json(addEvent(mind.db, { title: body?.title, date: body?.date, time: body?.time, nowMs: Date.now() }))
+if (op === 'calendarDone') return json(completeEvent(mind.db, { id: body?.id }))
 if (op === 'reminders') return json({ ok: true, items: listReminders(mind.db, { nowMs: Date.now() }), due: dueReminders(mind.db, { nowMs: Date.now() }) })
 if (op === 'proactiveTick') { const d = proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }); if (d.ok && d.reason === 'has_reason' && body?.commit === true) noteReachOut(mind.db, { nowMs: Date.now() }); return json(d) }
 if (op === 'typingPlan') return json({ ok: true, ...typingPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })

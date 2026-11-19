@@ -2325,3 +2325,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - reminders：到点承诺 + 到点目标，due 排前；diagnostics statusGet/Set/reminders。
 - 成长页「她的状态」「提醒」。
 - 验收 STATUS-1、REMIND-1、CD-92；全量 685 pass / 0 fail / 2 skip。
+
+## D-255 · v19 Sprint 2：共享日历（2026-11-19）
+
+- calendar：事件增/列/完成；今天/明天可见；注入【日历】。
+- 成长页「共享日历」。
+- 验收 CAL-1、CD-93；全量 687 pass / 0 fail / 2 skip。
