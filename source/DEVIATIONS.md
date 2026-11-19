@@ -1914,3 +1914,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 根因：lib/index.js 使用了未导入的 getMeta/setMeta（快照静默失败）；快照 key 又用了 parseCard 没有的 id。
 - 修复：导入 meta 函数；key 用 body.id；RH-69 加强为「创建旧规则→更新→历史→回滚→内容校验」。
 - 验收 RH-69；全量 566 pass / 0 fail / 2 skip。
+
+## D-187 · v14 合并计划与巩固证据链（2026-11-19）
+
+- PLAN-合并-v14.md：v12 优化 + v13 功能 + 10 轮迭代的执行顺序。
+- 新增 memory_links（schema 17 / migration 17）：语义记忆记录原条证据。
+- consolidate 合并时写链接；新增 consolidationRefs / undoConsolidation（原条复活、语义删除）。
+- 验收 CON-5/6；全量 567 pass / 0 fail / 2 skip。

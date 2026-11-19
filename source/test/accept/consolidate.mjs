@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { consolidateNightly, consolidateWeekly } from '../../lib/self/consolidate.js'
+import { consolidateNightly, consolidateWeekly, consolidationRefs, undoConsolidation } from '../../lib/self/consolidate.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -67,6 +67,30 @@ await check('CON-4', '没有素材时不硬写', async () => {
   eq(r.created, 0, '不写')
   e.cleanup()
   return '空态'
+})
+
+await check('CON-5', '合并留证据链：语义指向原条', async () => {
+  const e = env()
+  seed(e.db, ['一起去书店看樱花', '书店里聊樱花', '回家路上说书店和樱花'], T0)
+  consolidateNightly(e.db, { nowMs: T0 })
+  const row = e.db.prepare("SELECT id FROM memories WHERE memory_type = 'semantic' AND origin = 'derived'").get()
+  const refs = consolidationRefs(e.db, row.id)
+  eq(refs.length, 3, '三条证据')
+  e.cleanup()
+  return '证据链'
+})
+
+await check('CON-6', '撤销合并：原条复活、语义删除', async () => {
+  const e = env()
+  seed(e.db, ['一起去书店看樱花', '书店里聊樱花', '回家路上说书店和樱花'], T0)
+  consolidateNightly(e.db, { nowMs: T0 })
+  const row = e.db.prepare("SELECT id FROM memories WHERE memory_type = 'semantic' AND origin = 'derived'").get()
+  const r = undoConsolidation(e.db, row.id)
+  assert(r.ok && r.restored === 3, '撤销：' + JSON.stringify(r))
+  eq(Number(e.db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle = 'active'").get().c), 3, '三条复活')
+  eq(Number(e.db.prepare("SELECT COUNT(*) AS c FROM memories WHERE memory_type = 'semantic' AND origin = 'derived'").get().c), 0, '语义删除')
+  e.cleanup()
+  return '可撤销'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

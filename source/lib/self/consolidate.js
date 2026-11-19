@@ -66,7 +66,10 @@ export function consolidateNightly(db, { nowMs } = {}) {
       db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, confidence, importance, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(
         id, 'owner', 'user', 'semantic', gist, 'derived', 'inferred', 0.6, 0.6, 'active', 'none', nowIso(now),
       )
-      for (const g of group) db.prepare("UPDATE memories SET lifecycle = 'dormant' WHERE id = ?").run(g.id)
+      for (const g of group) {
+        db.prepare("UPDATE memories SET lifecycle = 'dormant' WHERE id = ?").run(g.id)
+        try { db.prepare('INSERT OR IGNORE INTO memory_links(parent_id, child_id, at) VALUES(?,?,?)').run(id, g.id, nowIso(now)) } catch { /* ignore */ }
+      }
       created += 1
       dormant += group.length
     } catch {
@@ -106,4 +109,36 @@ export function consolidateWeekly(db, { nowMs } = {}) {
   }
   setMeta(db, WEEK_KEY, JSON.stringify({ week, at: now, created: 1 }))
   return { ok: true, created: 1 }
+}
+
+/** 这条语义由哪些原条合并而来。 */
+export function consolidationRefs(db, parentId) {
+  try {
+    return db.prepare('SELECT child_id FROM memory_links WHERE parent_id = ?').all(String(parentId)).map((r) => r.child_id)
+  } catch {
+    return []
+  }
+}
+
+/** 撤销一次合并：原条恢复 active，删掉语义与链接。 */
+export function undoConsolidation(db, parentId) {
+  const id = String(parentId ?? '')
+  if (!id) return { ok: false, reason: 'missing_id' }
+  try {
+    const refs = consolidationRefs(db, id)
+    const tx = db.transaction ? db.transaction(() => {
+      for (const child of refs) db.prepare("UPDATE memories SET lifecycle = 'active' WHERE id = ? AND lifecycle = 'dormant'").run(child)
+      db.prepare('DELETE FROM memory_links WHERE parent_id = ?').run(id)
+      db.prepare("DELETE FROM memories WHERE id = ? AND memory_type = 'semantic' AND origin = 'derived'").run(id)
+    }) : null
+    if (tx) tx()
+    else {
+      for (const child of refs) db.prepare("UPDATE memories SET lifecycle = 'active' WHERE id = ? AND lifecycle = 'dormant'").run(child)
+      db.prepare('DELETE FROM memory_links WHERE parent_id = ?').run(id)
+      db.prepare("DELETE FROM memories WHERE id = ? AND memory_type = 'semantic' AND origin = 'derived'").run(id)
+    }
+    return { ok: true, restored: refs.length }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
 }

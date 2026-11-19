@@ -326,7 +326,15 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         db.exec('CREATE TABLE IF NOT EXISTS self_chapters (id TEXT PRIMARY KEY, title TEXT, summary TEXT NOT NULL, period_start TEXT, period_end TEXT, created_at TEXT NOT NULL)')
       },
     },
-])
+    {
+      version: 17,
+      name: '巩固证据链（memory_links）',
+      up(db) {
+        db.exec('CREATE TABLE IF NOT EXISTS memory_links (parent_id TEXT NOT NULL, child_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (parent_id, child_id))')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_memory_links_child ON memory_links(child_id)')
+      },
+    },
+  ])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
 
