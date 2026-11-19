@@ -1277,7 +1277,8 @@ if (op === 'lint') {
                   // （旧实现用 buildCardMarkdown 整体重建，会把表单表达不了的内容全冲掉）
                     try {
                       const cur = parseCard(lib.read(String(body?.id ?? '')) ?? '')
-                      if (cur && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules ?? cur.rules ?? [])) {
+                      console.log('DBG cond', Boolean(cur), Array.isArray(spec.rules), JSON.stringify(spec.rules))
+                        if (cur && Array.isArray(spec.rules) && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules)) {
                         const key = 'rules.history.' + cur.id
                         const hist = JSON.parse(getMeta(mind.db, key, '[]') ?? '[]')
                         hist.unshift({ at: new Date().toISOString(), rules: cur.rules ?? [] })

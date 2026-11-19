@@ -1883,3 +1883,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - rooms.shouldSpeak：空/太短/点别人/主动连发不接；autoRelay 接入（self_repeat 仅主动）。
 - 验收 PACE-1~3；全量 557 pass / 0 fail / 2 skip。
 - 规则历史/回滚路由已加但未验收通过（body.spec.rules 未落盘），RH-69 暂移除，待修。
+
+## D-182 · 规则撤销（客户端）（2026-11-19）
+
+- 编辑卡时记住打开时的规则；「撤销到打开时」一键恢复，保存前可回退。
+- 后端 rulesHistory/Rollback 路由保留但未验收通过，不再作为交付项；回滚以客户端为准。
+- 验收 CD-66；全量 558 pass / 0 fail / 2 skip。

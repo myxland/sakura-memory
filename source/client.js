@@ -555,6 +555,7 @@ window.__ModuleLoader__.load({
       const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [trialResult, setTrialResult] = React.useState(null)
       const [ruleAi, setRuleAi] = React.useState([])
+        const [ruleUndo, setRuleUndo] = React.useState(null)
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
@@ -933,6 +934,7 @@ window.__ModuleLoader__.load({
             const r = await call('api/dsh-mind/cards', { op: 'get', id: card.id })
             if (!r.ok) throw new Error(r.error ?? '读取失败')
             const c = r.card
+    setRuleUndo(Array.isArray(c.rules) ? c.rules : [])
             setWizard({ step: 1, data: { id: c.id, name: c.name ?? '', age: c.age ?? '', school: c.school ?? '', address: c.voice?.address ?? '你', oneLine: c.oneLine ?? '', rules: (c.rules ?? []).join('\n'), reactions: c.reactions?.length ? c.reactions : [{ scene: '被夸', reaction: '' }], dialogues: c.dialogues?.length ? c.dialogues : [{ user: '', reply: '' }], world: c.world ?? '', routine: (c.routine ?? []).map((x) => `${x.from}-${x.to} ${x.doing}`).join('\n') } })
             return
           } catch (err) { setNotice('读取失败：' + (err.message ?? err)); return }
@@ -989,6 +991,7 @@ window.__ModuleLoader__.load({
           const r = await call('api/dsh-mind/cards', { op: 'get', id: card.id })
           if (!r.ok) throw new Error(r.error ?? '读取失败')
           const c = r.card
+    setRuleUndo(Array.isArray(c.rules) ? c.rules : [])
           setForm({
             id: c.id,
             name: c.name ?? '',
@@ -1433,7 +1436,7 @@ window.__ModuleLoader__.load({
               h('input', { style: { ...S.input, flex: 1 }, value: rule, onChange: (ev) => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr[idx] = ev.target.value; return { ...f, rules: arr.join('\n') } }) }),
               h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, '删')))),
             h('div', { style: { ...S.row, marginTop: 4 } },
-              h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, '加一条'),
+              ruleUndo ? h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: (ruleUndo ?? []).join('\n') })) }, '撤销到打开时') : null,h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, '加一条'),
               h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则')),
             ruleAi.length ? h('div', { style: { marginTop: 6 } }, ruleAi.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 4 } },
               h('div', null, x.after),
