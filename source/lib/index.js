@@ -41,7 +41,8 @@ import { trialChat, diagnose } from './cards/trial.js'
 import { recordSample, listSamples } from './cards/samples.js'
 import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief } from './cards/teaching.js'
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from './world/outing.js'
-import { fetchForum, fetchThread } from './world/tieba.js'
+import { fetchForum, fetchThread, parseForum } from './world/tieba.js'
+import { openLogin, fetchHtml as fetchBrowserHtml, browserStatus, closeBrowser, edgeProfileDir } from './world/browser.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1050,6 +1051,26 @@ if (op === 'outingSettings') {
 if (op === 'setOutingSettings') {
   return json(withCardDb(lib.dataDirOf(String(body?.id ?? '')), (db) => writeOutingSettings(db, body ?? {})))
 }
+if (op === 'outingLogin') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  try {
+    const r = await openLogin(edgeProfileDir(lib.dataDirOf(card.id)))
+    return json(r)
+  } catch (error) {
+    return json({ ok: false, error: error.code === 'PLAYWRIGHT_MISSING' ? 'playwright_missing' : String(error.message ?? error) })
+  }
+}
+if (op === 'outingBrowserStatus') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, ...browserStatus(edgeProfileDir(lib.dataDirOf(card.id))) })
+}
+if (op === 'outingBrowserClose') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(await closeBrowser(edgeProfileDir(lib.dataDirOf(card.id))))
+}
 if (op === 'outingRefresh') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -1063,10 +1084,20 @@ if (op === 'outingRefresh') {
   if (!settings.enabled) return json({ ok: false, error: 'outing_disabled' })
   const forum = String(body?.forum ?? settings.forum ?? '').trim()
   if (!forum) return json({ ok: false, error: 'forum_required' })
-  const r = await fetchForum(forum, { page: body?.page ?? 1, cookie: settings.cookie })
+  let r = await fetchForum(forum, { page: body?.page ?? 1, cookie: settings.cookie })
+  let usedBrowser = false
+  if (!r.ok || !r.items.length) {
+    try {
+      const html = await fetchBrowserHtml(edgeProfileDir(dataDir), r.url ?? ('https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=1'))
+      const items = parseForum(html)
+      if (items.length) { r = { ok: true, items, url: r.url, reason: null }; usedBrowser = true }
+    } catch (error) {
+      if (!r.ok) return json({ ok: false, error: error.code === 'PLAYWRIGHT_MISSING' ? 'playwright_missing' : (r.reason ?? String(error.message ?? error)) })
+    }
+  }
   if (!r.ok) return json({ ok: false, error: r.reason })
   const ids = withCardDb(dataDir, (db) => r.items.map((item) => recordItem(db, { forum, item })))
-  return json({ ok: true, forum, url: r.url, items: r.items, saved: ids.length })
+  return json({ ok: true, forum, url: r.url, items: r.items, saved: ids.length, browser: usedBrowser })
 }
 if (op === 'outingRead') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

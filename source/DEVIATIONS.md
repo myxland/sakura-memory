@@ -1811,3 +1811,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 学习空 → 刷新学习数据；成长无数据 → 刷新。
 - 验收 CD-63；全量 527 pass / 0 fail / 2 skip。
 - UI 目标收口（深色/骨架屏/三栏属 A+B 换壳）。
+
+## D-172 · Edge 登录窗口与浏览器兜底（2026-11-19）
+
+- 新增 lib/world/browser.js：playwright-core + 系统 Edge（channel msedge），独立 profile；不下载 Chromium。
+- cards ops：outingLogin（有头登录窗口）、outingBrowserStatus/outingBrowserClose；outingRefresh HTTP 失败或空列表时用浏览器取 DOM 再解析。
+- 外出页加「打开登录窗口（Edge）/关闭浏览器」。
+- package.json 增 optionalDependencies: playwright-core；本机已装 1.65.1。
+- 实测：Edge 可启动；无头访问贴吧仍被「百度安全验证」拦，需在有头窗口登录/过验证。
+- 验收 BROWSER-1~3、CD-64；全量 530 pass / 0 fail / 2 skip。

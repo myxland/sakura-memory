@@ -14,6 +14,9 @@
     "persona"
   ],
   "license": "MIT",
+  "optionalDependencies": {
+    "playwright-core": "^1.65.1"
+  },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"
   },
