@@ -2676,3 +2676,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 详情主 tab/更多子导航/详情按钮接入 L()：Overview/Memory/Relations/More/Persona/Growth/Learning/Outing/Details。
 - 验收 CD-129（切 EN 后详情页签为英文）；CI 84 文件通过。
 - T5 仍是大工程：列表/表单/帮助/错误大部分仍是中文，不声称全量。
+
+## D-310 · v25 T5：英文常用动作（部分）（2026-11-19）
+
+- 新建/向导/编辑/删除/解绑/保存/取消/刷新 接入 L()：New/Guide/Edit/Delete/Unbind/Save/Cancel/Refresh。
+- 验收 CD-130（EN 下卡片列表出现 New/Guide）；CI 84 文件通过。
+- T5 仍非全量：表单字段、帮助、错误、设置页仍中文。

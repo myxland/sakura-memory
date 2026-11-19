@@ -984,7 +984,7 @@ window.__ModuleLoader__.load({
                               ev?.stopPropagation?.()
                               askConfirm('删除房间', '确定删除「' + r.name + '」？房间消息会一起删除，不可恢复。', () => deleteRoomNow(r.id))
                             },
-                          }, '删除'),
+                          }, L('删除', 'Delete')),
                       ),
                     ),
                   ),
@@ -1443,7 +1443,7 @@ window.__ModuleLoader__.load({
     h('div', { style: { ...S.row, marginTop: 12 } },
       h('button', { style: S.primary, onClick: () => setWizard((w) => ({ ...w, step: -1 })) }, '场景反推'),
       h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, step: 1 })) }, '空白开始')),
-    h('button', { style: S.ghost, marginTop: 10, onClick: () => setWizard(null) }, '取消'),
+    h('button', { style: S.ghost, marginTop: 10, onClick: () => setWizard(null) }, L('取消', 'Cancel')),
   )
   if (step === -1) return h('div', null,
     h('div', { style: { ...S.title, fontSize: 13, marginBottom: 8 } }, '回答三个场景'),
@@ -1468,7 +1468,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/7 步`),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.ghost, onClick: () => setWizard(null) }, '存草稿'),
-      h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, '取消')),
+      h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, L('取消', 'Cancel'))),
           step === 1 ? h('div', { style: S.grid2 },
             h('div', { style: S.hint, marginBottom: 6 }, formSimple ? '简单模式：进阶内容折叠在「②」，六维和规则点开就能改。' : '完整模式：所有字段可见。'),
             h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: d.name, onChange: wizardSet('name') })),
@@ -1513,8 +1513,8 @@ window.__ModuleLoader__.load({
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
             h('button', { style: S.ghost, onClick: runAiReview, disabled: busy }, 'AI 建议'),
             h('button', { style: S.ghost, onClick: runTrial, disabled: busy }, '试聊'),
-            h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, '取消'),
-            h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : '保存'),
+            h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, L('取消', 'Cancel')),
+            h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : L('保存', 'Save')),
           ),
             lintResult
               ? h('div', { style: { ...S.card, marginBottom: 10 } },
@@ -1830,7 +1830,7 @@ window.__ModuleLoader__.load({
             null,
             h('div', { style: S.card }, h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 2 } }, String(d.card.name || '') + (c.bound ? ' · 已绑定' : ' · 未绑定')), h('div', { style: S.hint }, String(c.oneLine || '还没有一句话简介')), h('div', { style: { ...S.row, marginTop: 6 } }, h('span', { style: S.hint }, '记忆 ' + (d.db.memories ?? 0)), h('span', { style: S.hint }, '关系 ' + ((d.relations ?? []).length)), h('span', { style: S.hint }, d.token.budget > 0 ? ('预算 ' + d.token.budget + '/天') : '预算不限'))),
             h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
-            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? L('刷新', 'Refresh') : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近'),
               (d.db.recent ?? []).length ? (d.db.recent ?? []).slice(0, 3).map((m, i) => h('div', { key: m.id ?? i, style: { fontSize: 12, marginBottom: 3 } }, '· ' + String(m.gist ?? m.title ?? '(无摘要)').slice(0, 60))) : h('div', { style: S.hint }, '还没有记忆。聊几句就有了。'),
               h('div', { style: S.hint }, '最后活动：' + (d.db.lastAt ? String(d.db.lastAt).slice(0, 16).replace('T', ' ') : '—'))),
@@ -1916,7 +1916,7 @@ const growthTab = h(
                     h('div', { style: { ...S.card, marginTop: 6 } },
                       h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
                       journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
-                      h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
+                      h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, L('刷新', 'Refresh')))),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共同回忆'), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '考考她'), quizItems.length ? quizItems.slice(0, 4).map((q, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, q.question + (quizShow[i] ? ' → ' + q.answer : ''), h('button', { style: S.ghost, onClick: () => setQuizShow((x) => ({ ...x, [i]: !x[i] })) }, quizShow[i] ? '藏答案' : '看答案'))) : h('div', { style: S.hint }, '还没有可出的题。'), h('button', { style: S.ghost, onClick: () => loadQuiz(d.card.id) }, '出题')),
@@ -1931,7 +1931,7 @@ const growthTab = h(
                         h('div', { style: { ...S.card, marginTop: 6 } },
                           h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的动态（只给你看）'),
                           feedItems.length ? feedItems.slice(0, 4).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有动态。'),
-                          h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeFeed(d.card.id) }, '写一条'), h('button', { style: S.ghost, onClick: () => loadFeed(d.card.id) }, '刷新'))),
+                          h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeFeed(d.card.id) }, '写一条'), h('button', { style: S.ghost, onClick: () => loadFeed(d.card.id) }, L('刷新', 'Refresh')))),
                         h('div', { style: { ...S.card, marginTop: 6 } },
                           h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '每日一问'),
                           dailyQ ? h('div', { style: { fontSize: 12 } }, dailyQ) : h('div', { style: S.hint }, '今天的问题还没取。'),
@@ -1973,7 +1973,7 @@ const growthTab = h(
                 : null,
             (d.db.traits ?? []).length
                 ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)), h('label', { style: { fontSize: 11, marginLeft: 6 } }, h('input', { type: 'checkbox', checked: Boolean(t.core), onChange: async () => { try { const r = await call('api/dsh-mind/growth', { op: 'coreSet', dim: t.dim, core: !t.core }); if (!r.ok) throw new Error(r.error); await loadCardDetail(d.card.id) } catch (e) { setRelNotice('失败：' + (e.message ?? e)) } } }), '核心'))))
-              : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。'), h('button', { style: S.ghost, onClick: () => loadCardDetail(c.id) }, '刷新')),
+              : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。'), h('button', { style: S.ghost, onClick: () => loadCardDetail(c.id) }, L('刷新', 'Refresh'))),
             (d.db.history ?? []).length
               ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))
               : null,
@@ -1999,7 +1999,7 @@ const growthTab = h(
                     h('select', { style: { ...S.input, width: 90 }, value: r.kind ?? 'friend', onChange: (ev) => setRelList((xs) => xs.map((x, j) => j === idx ? { ...x, kind: ev.target.value } : x)) },
                       ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k))),
                     h('input', { style: { ...S.input, width: 72 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength ?? 0.5, onChange: (ev) => setRelList((xs) => xs.map((x, j) => j === idx ? { ...x, strength: Number(ev.target.value) } : x)) }),
-                    h('button', { style: S.ghost, onClick: () => saveCardRelations(c.id, relList) }, '保存'),
+                    h('button', { style: S.ghost, onClick: () => saveCardRelations(c.id, relList) }, L('保存', 'Save')),
                     h('button', { style: S.ghost, onClick: async () => {
                       try {
                         const ref = r.subject_ref
@@ -2013,7 +2013,7 @@ const growthTab = h(
                     relArchive[r.subject_ref]
                       ? h('div', { style: { marginTop: 6 } }, ...personArchiveBlocks(relArchive[r.subject_ref], relArchiveMem[r.subject_ref] ?? null, () => loadRelArchive(r.subject_ref)))
                       : null,
-                    h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, '删除'),
+                    h('button', { style: S.ghost, onClick: () => setRelList(relList.filter((_, j) => j !== idx)) }, L('删除', 'Delete')),
                   )))
               : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有关系。'), h('button', { style: S.ghost, onClick: () => openEdit(c), disabled: busy }, '去编辑关系')),
             h('div', { style: { ...S.card, marginTop: 8 } },
@@ -2189,7 +2189,7 @@ const growthTab = h(
               { style: { ...S.row, marginBottom: 8 } },
               h('button', { style: S.ghost, onClick: () => { setCardDetail(null); setCardDetailData(null); setMemData(null) } }, '← 返回'),
               h('div', { style: { flex: 1 } }),
-              h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
+              h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, L('编辑', 'Edit')),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
             h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
@@ -2234,8 +2234,8 @@ const growthTab = h(
             { style: { ...S.row, marginBottom: 10 } },
             h('div', { style: { fontSize: 12, color: C.dim } }, stats ? `共 ${stats.total} 张 · 可用 ${stats.free} · 已绑定 ${stats.bound}` : '载入中…'),
             h('div', { style: { flex: 1 } }),
-            h('button', { style: S.primary, onClick: openCreate, disabled: busy }, '新建'),
-            h('button', { style: S.ghost, onClick: openWizard, disabled: busy }, '向导'),
+            h('button', { style: S.primary, onClick: openCreate, disabled: busy }, L('新建', 'New')),
+            h('button', { style: S.ghost, onClick: openWizard, disabled: busy }, L('向导', 'Guide')),
           ),
           Object.keys(pending).length > 0
             ? h(
@@ -2298,10 +2298,10 @@ const growthTab = h(
                       : null,
                     h('div', { style: { flex: 1 } }),
                     h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
-                    h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, '编辑'),
+                    h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, L('编辑', 'Edit')),
                     h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, '用向导编辑'),
                     c.bound
-                      ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, '解绑')
+                      ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, L('解绑', 'Unbind'))
                       : null,
                     pending[c.id]
                       ? h('button', { style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, '取消删除')
@@ -2316,7 +2316,7 @@ const growthTab = h(
                             disabled: busy || c.bound,
                             title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
                           },
-                          '删除',
+                          L('删除', 'Delete'),
                         ),
                   ),
                   c.bound
@@ -3435,7 +3435,7 @@ const growthTab = h(
               (d.min === 0 && d.max === 1)
                 ? h('input', { type: 'checkbox', checked: Number(paramEdit[d.key] ?? d.value) === 1, onChange: (ev) => saveParam(d, ev.target.checked ? '1' : '0') })
                 : h('input', { style: { ...S.input, width: 84 }, type: 'number', value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
-              h('button', { style: S.ghost, onClick: () => saveParam(d) }, '保存'),
+              h('button', { style: S.ghost, onClick: () => saveParam(d) }, L('保存', 'Save')),
             )),
           )
         return h(
@@ -3508,7 +3508,7 @@ const growthTab = h(
               ),
             ),
           h('div', { style: { flex: 1 } }),
-          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy }, '刷新'),
+          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy }, L('刷新', 'Refresh')),
         ),
         h(
           'div',
@@ -3520,7 +3520,7 @@ const growthTab = h(
                 h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 6 } }, confirmBox.title),
                 h('div', { style: { fontSize: 12, color: C.dim, marginBottom: 12, lineHeight: 1.6 } }, confirmBox.message),
                 h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
-                  h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, '取消'),
+                  h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, L('取消', 'Cancel')),
                   h('button', { style: S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, '确认删除')))) : null,
           tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),

@@ -2514,6 +2514,19 @@ await check('CD-129', '英文模式详情页签', async () => {
   return '英文页签'
 })
 
+await check('CD-130', '英文模式常用动作', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const lang = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language')
+  lang.props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('New') && text.includes('Guide'), '英文动作：' + text.slice(0, 240))
+  return '英文动作'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
