@@ -579,6 +579,8 @@ window.__ModuleLoader__.load({
         const [studyText, setStudyText] = React.useState('')
         const [actText, setActText] = React.useState('')
         const [bds, setBds] = React.useState([])
+        const [chapters, setChapters] = React.useState([])
+        const [chapterText, setChapterText] = React.useState('')
         const [bdText, setBdText] = React.useState('')
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
@@ -1757,6 +1759,10 @@ const growthTab = h(
                   h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
                   bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text), h('button', { style: S.ghost, onClick: () => removeBdUi(x.id) }, '撤销'))) : h('div', { style: S.hint }, '还没有边界。'),
                   h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, '加'))),
+                  h('div', { style: { ...S.card, marginTop: 6 } },
+                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
+                    chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),
+                    h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, '加'))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1880,8 +1886,9 @@ const growthTab = h(
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
-          async function loadLife() { try { const [a, bd] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []) } catch { /* ignore */ } }
+          async function loadLife() { try { const [a, bd, ch] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' }), call('api/dsh-mind/diagnostics', { op: 'selfChapters' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []); if (ch.ok) setChapters(ch.chapters ?? []) } catch { /* ignore */ } }
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
+          async function addChapterUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'selfChapterAdd', title: '这周', summary: chapterText }); if (!r.ok) throw new Error(r.error ?? '失败'); setChapterText(''); await loadLife() } catch (e2) { setNotice('加章节失败：' + (e2.message ?? e2)) } }
           async function addBdUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'boundaryAdd', text: bdText }); if (!r.ok) throw new Error(r.error ?? '失败'); setBdText(''); await loadLife() } catch (e2) { setNotice('加边界失败：' + (e2.message ?? e2)) } }
           async function removeBdUi(id) { try { await call('api/dsh-mind/diagnostics', { op: 'boundaryRemove', id }); await loadLife() } catch (e2) { setNotice('移除失败：' + (e2.message ?? e2)) } }
           async function loadStudy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'studyNotes' }); if (r.ok) setStudyNotes(r.notes ?? []) } catch { /* ignore */ } }
