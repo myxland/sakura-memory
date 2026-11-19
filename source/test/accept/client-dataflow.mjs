@@ -2424,6 +2424,24 @@ await check('CD-124', '关系页有健康度入口', async () => {
   return '健康度'
 })
 
+await check('CD-125', '成长页有本周摘要', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('本周摘要') && text.includes('看摘要'), '摘要：' + text.slice(0, 260))
+  return '本周摘要'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

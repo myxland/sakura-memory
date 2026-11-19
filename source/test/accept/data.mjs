@@ -19,6 +19,7 @@ import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
 import { repairTips } from '../../lib/self/relation-repair.js'
 import { relationHealth } from '../../lib/self/relation-health.js'
+import { weeklyDigest } from '../../lib/self/digest.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
@@ -311,6 +312,15 @@ await check('HEALTH-1', '关系健康度：强度+经历+学习', async () => {
   const low = relationHealth({ relations: [{ subject_ref: 'p2', kind: 'friend', strength: 0.1 }] })
   assert(low[0].band === '需要维护', '低')
   return '健康度'
+})
+
+await check('DIGEST-1', '每周摘要：事实统计不编造', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('wd1', 'owner', 'user', 'episodic', '一起去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const d = weeklyDigest(e.db, { nowMs: T0, name: '小樱' })
+  assert(d.memories === 1 && d.text.includes('记下 1 件事'), '摘要：' + JSON.stringify(d))
+  e.cleanup()
+  return '摘要'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

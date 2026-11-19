@@ -678,6 +678,7 @@ window.__ModuleLoader__.load({
         const [chapterText, setChapterText] = React.useState('')
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
+        const [digestData, setDigestData] = React.useState(null)
         const [timelineItems, setTimelineItems] = React.useState([])
         const [feedItems, setFeedItems] = React.useState([])
         const [dailyQ, setDailyQ] = React.useState('')
@@ -1910,6 +1911,7 @@ const growthTab = h(
                       h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
                       journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
                       h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
+                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
                       h('div', { style: { ...S.card, marginTop: 6 } },
                         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
                         timelineItems.length ? timelineItems.slice(0, 6).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, String(x.at).slice(0, 10)), ' ', String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '还没有事件。'),
@@ -2118,6 +2120,7 @@ const growthTab = h(
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
+          async function loadDigest(id) { try { const r = await call('api/dsh-mind/cards', { op: 'digest', id }); if (r.ok) setDigestData(r) } catch { /* ignore */ } }
           async function loadJournals(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journals', id }); if (r.ok) setJournals(r.items ?? []) } catch { /* ignore */ } }
           async function writeJournal(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journalGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadJournals(id); setNotice('日记写好了') } catch (e2) { setNotice('写日记失败：' + (e2.message ?? e2)) } }
           async function addChapterUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'selfChapterAdd', title: '这周', summary: chapterText }); if (!r.ok) throw new Error(r.error ?? '失败'); setChapterText(''); await loadLife() } catch (e2) { setNotice('加章节失败：' + (e2.message ?? e2)) } }

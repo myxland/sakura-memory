@@ -2632,3 +2632,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - relation-health：强度 0.6 + 共同经历 0.2 + 相关记忆 0.15 + 学习 0.05；band 稳/一般/需要维护。
 - cards op=relationHealth；关系页「关系健康度」。
 - 验收 HEALTH-1、CD-124；CI 84 文件通过。
+
+## D-302 · v25 D5：每周摘要（2026-11-19）
+
+- digest：最近 7 天记忆/共同经历/常提人物/最近话题，纯统计不编造。
+- cards op=digest；成长页「本周摘要」。
+- 验收 DIGEST-1、CD-125；CI 84 文件通过。

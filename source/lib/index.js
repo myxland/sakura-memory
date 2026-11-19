@@ -83,6 +83,7 @@ import { proactiveDecision } from './self/proactive.js'
 import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
+import { weeklyDigest } from './self/digest.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
 import { relationGraph } from './self/relation-graph.js'
 import { repairTips } from './self/relation-repair.js'
@@ -1211,6 +1212,11 @@ if (op === 'memoryMute') {
   if (!mid) return json({ ok: false, error: 'missing_memory' })
   const r = withCardDb(lib.dataDirOf(card.id), (db) => body?.muted === false ? unmuteMemory(db, mid) : muteMemory(db, mid))
   return json(r ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'digest') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => weeklyDigest(db, { nowMs: Date.now(), name: card.name })) ?? { ok: false, error: 'card_db_missing' })
 }
 if (op === 'conflicts') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
