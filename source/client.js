@@ -529,6 +529,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
+      const [lintResult, setLintResult] = React.useState(null)
       const [confirmId, setConfirmId] = React.useState(null)
 
       const loadCards = React.useCallback(async () => {
@@ -1124,6 +1125,24 @@ window.__ModuleLoader__.load({
         )
 
       // ── 表单 ────────────────────────────────────────────
+      const runCardLint = React.useCallback(async () => {
+        try {
+          const spec = {
+            name: String(form.name ?? '').trim(),
+            oneLine: String(form.one_line ?? '').trim(),
+            traits: Object.fromEntries(TRAITS.map((k) => [k, Number(form[k])])),
+            voice: { address: form.address, examples: form.examples ?? '' },
+            rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
+            banned: String(form.banned ?? '').split(/[\s,，、]+/).filter(Boolean),
+            reactions: form.reactions ?? [],
+            dialogues: form.dialogues ?? [],
+            world: String(form.world ?? ''),
+          }
+          const r = await call('api/dsh-mind/cards', { op: 'lint', spec })
+          if (!r.ok) throw new Error(r.error ?? '校对失败')
+          setLintResult({ score: r.score, issues: r.issues ?? [] })
+        } catch (e) { setNotice('校对失败：' + (e.message ?? e)) }
+      }, [form])
       const formView = () =>
         h(
           'div',
@@ -1133,9 +1152,16 @@ window.__ModuleLoader__.load({
             { style: { ...S.row, marginBottom: 12 } },
             h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : '新建人物卡'),
             h('div', { style: { flex: 1 } }),
+            h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
             h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, '取消'),
             h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : '保存'),
           ),
+            lintResult
+              ? h('div', { style: { ...S.card, marginBottom: 10 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `建卡校对：${lintResult.score} 分（${lintResult.issues.length} 条）`),
+                  lintResult.issues.length === 0 ? h('div', { style: S.hint }, '没发现问题。') : lintResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'error' ? C.danger : x.level === 'warn' ? '#9a6700' : C.dim } }, `${x.level === 'error' ? '✗' : x.level === 'warn' ? '!' : '·'} ${x.message}`, h('div', { style: { ...S.hint, marginLeft: 10 } }, '建议：' + x.fix))),
+                )
+              : null,
           h(
             'div',
             { style: S.grid2 },

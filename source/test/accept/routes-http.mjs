@@ -1007,6 +1007,17 @@ await check('RH-58', '唤醒自检留下探针记录', async () => {
   return '探针已记'
 })
 
+await check('RH-59', '真实 HTTP：建卡校对返回分级问题与建议', async () => {
+  const bad = await post('/api/dsh-mind/cards', { op: 'lint', spec: { name: '', oneLine: '温柔可爱', rules: ['不要说吃饭'], banned: ['a','b','c','d','e','f'], reactions: [{ scene: '被夸', reaction: '可爱' }] } })
+  assert(bad.json.ok, '校对应成功')
+  const ids = (bad.json.issues ?? []).map((x) => x.id)
+  for (const id of ['name.missing', 'oneLine.generic', 'rules.negative', 'banned.long']) assert(ids.includes(id), '缺 ' + id + '：' + JSON.stringify(ids))
+  assert((bad.json.issues ?? []).every((x) => x.fix && x.fix.length > 3), '每条都有建议')
+  const good = await post('/api/dsh-mind/cards', { op: 'lint', spec: { name: '阿澄', oneLine: '话少，只说自己确定的事', voice: { address: '你', examples: '嗯。' }, rules: ['直接说事', '不确定就说不确定', '被夸会转移话题'], reactions: [{ scene: '被夸', reaction: '愣一下' }, { scene: '被冷落', reaction: '话更短' }, { scene: '被误解', reaction: '先沉默' }], dialogues: [{ user: '累', reply: '几点到家' }, { user: '生气', reply: '没有' }] } })
+  assert(good.json.score >= 80, '好卡分数高：' + good.json.score)
+  return '校对接口'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

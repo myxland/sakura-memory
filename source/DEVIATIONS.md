@@ -1586,3 +1586,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 修复唤醒取 sessionId、绑定自愈误释放后，用户在 GUI 完成绑定 + 自检 + 唤醒。
 - wake-probe：delivered=1、pending=0；澪的会话文件随即更新；队列清零。
 - P5-6 闭环；Phase1-4 全部完成。
+
+## D-141 · 建卡校对规则引擎 + 编辑卡「校对」入口（2026-11-19）
+
+- lib/cards/lint.js：缺字段/泛形容词/禁词规则/名单过长/反应空泛/示例不足/世界与作息提示；score + issues(fix)。
+- cards op=lint（当前表单 spec 或卡 id）；编辑卡表单「校对」按钮逐条显示建议。
+- 验收 LINT-1~4、RH-59、CD-45；全量 474 pass / 0 fail / 2 skip。
+- 建卡分步向导 + AI 建议 diff 方案见 PLAN-建卡向导与未完成清单-v7.md。

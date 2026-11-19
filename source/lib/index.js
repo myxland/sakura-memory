@@ -35,6 +35,7 @@ import os from 'node:os'
 import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
 import { composeCardPrefix, parseCard } from './cards/card.js'
+import { lintCard } from './cards/lint.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
@@ -991,6 +992,16 @@ export async function apply(ctx, config = {}) {
                   return json({ ok: false, error: error.message })
                 }
               }
+              if (op === 'lint') {
+                try {
+                  const spec = body?.spec ?? null
+                  const card = spec ? spec : parseCard(lib.read(String(body?.id ?? '')) ?? '')
+                  const payload = spec ? { ...spec, traits: spec.traits ?? {}, voice: spec.voice ?? {}, reactions: spec.reactions ?? [], dialogues: spec.dialogues ?? [] } : card
+                  return json({ ok: true, ...lintCard(payload) })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
               if (op === 'get') {
                 try {
                   const card = lib.parse(String(body?.id ?? ''))
@@ -1345,7 +1356,7 @@ export async function apply(ctx, config = {}) {
               try {
                 const op = String(body?.op ?? 'list')
                 if (op === 'list') return json({ ok: true, imports: listIdentityImports(mind.db, { status: body?.status ?? null, limit: body?.limit ?? 20 }) })
-                if (op === 'get') {
+                  if (op === 'get') {
                   const rec = getIdentityImport(mind.db, String(body?.id ?? ''))
                   return json(rec ? { ok: true, import: rec } : { ok: false, error: 'import_not_found' })
                 }
