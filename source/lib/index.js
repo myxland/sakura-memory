@@ -47,7 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -1997,7 +1997,8 @@ export async function apply(ctx, config = {}) {
                   try {
                     const text = textOfUserMessage(payload?.message)
                     if (!text) return
-                    const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text })
+                    const hits = pickAddressed(text, room.participants ?? [], (id) => lib.list().find((c) => c.id === id)?.name)
+                    const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text, to: hits })
                     if (!msg.ok) return
                     const rawAgents = ctx.get('agents') ?? null
                     const cardList = lib.list()
@@ -2318,7 +2319,8 @@ export async function apply(ctx, config = {}) {
               if (room?.sessionCardId) {
                 const recipients = room.participants.filter((id) => id !== room.sessionCardId)
                 if (recipients.length) {
-                  const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: recipients })
+                  const hits = pickAddressed(text2, recipients, (id) => lib.list().find((c) => c.id === id)?.name)
+        const msg = postMessage(mind.dataDir, { roomId: room.id, sender: { kind: 'user', id: 'user' }, text: text2, to: hits.length ? hits : recipients })
                   if (msg.ok) {
                     const rawAgents = ctx.get('agents') ?? null
                     const cardList = lib.list()

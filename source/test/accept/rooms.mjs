@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, attachRoom, roomOfSession, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
+import { createRoom, listRooms, getRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, boundOnly, attachRoom, roomOfSession, pickAddressed, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf } from '../../lib/world/rooms.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -371,6 +371,16 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   eq(roomOfSession(e.dir, 'sess-x').id, a.room.id, '按会话能找回')
   e.cleanup()
   return '升级 + 改人 + 按会话找'
+})
+
+﻿await check('RO-21', '点名：只有被点名的卡收到消息', async () => {
+  const names = { card_a: '小樱', card_b: '澪' }
+  const who = (id) => names[id]
+  eq(pickAddressed('小樱，早上好', ['card_a', 'card_b'], who).join(','), 'card_a', '开头名字')
+  eq(pickAddressed('@澪 在么', ['card_a', 'card_b'], who).join(','), 'card_b', '@名字')
+  eq(pickAddressed('大家早上好', ['card_a', 'card_b'], who).length, 0, '没点名 → 空（投给所有人）')
+  eq(pickAddressed('我想找小樱', ['card_a', 'card_b'], who).length, 0, '不在开头不算点名')
+  return '点名/不点名 都对'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

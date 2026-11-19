@@ -62,6 +62,18 @@ export function boundOnly(participants = [], cards = []) {
   return [...new Set((participants ?? []).map(String).filter((id) => bound.has(id)))]
 }
 
+/** 点名：消息以某张卡的名字（或 @名字）开头，就只投给她；没人被点名返回空数组 */
+export function pickAddressed(text, participants = [], nameOf = () => '') {
+  const s = String(text ?? '').trim()
+  const hits = []
+  for (const id of participants ?? []) {
+    const name = String(nameOf(id) ?? '').trim()
+    if (!name) continue
+    if (s.startsWith(name) || s.startsWith('@' + name) || s.startsWith('＠' + name)) hits.push(id)
+  }
+  return hits
+}
+
 /** 造房 */
 export function createRoom(dataDir, { name, participants = [], cap = 0, stopWords = [], auto = false, sessionId, sessionCardId, nowMs } = {}) {
   const doc = load(dataDir)
