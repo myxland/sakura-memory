@@ -2626,3 +2626,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=repairTips；关系页「修复建议」。
 - 验收 REPAIR-1、CD-123；CI 84 文件通过。
 - 注意：首次实现误覆盖 self/repair.js（原 repairBrief/advanceRepair），已从 git 恢复，新模块改名 relation-repair.js。
+
+## D-301 · v25 D4：关系健康度（2026-11-19）
+
+- relation-health：强度 0.6 + 共同经历 0.2 + 相关记忆 0.15 + 学习 0.05；band 稳/一般/需要维护。
+- cards op=relationHealth；关系页「关系健康度」。
+- 验收 HEALTH-1、CD-124；CI 84 文件通过。

@@ -86,6 +86,7 @@ import { listJournals, generateJournal } from './self/journal.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
 import { relationGraph } from './self/relation-graph.js'
 import { repairTips } from './self/relation-repair.js'
+import { relationHealth } from './self/relation-health.js'
 import { listFeed, generateFeed } from './self/feed.js'
 import { dailyQuestion, questionBrief } from './self/question.js'
 import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
@@ -1174,6 +1175,20 @@ if (op === 'memoryBook') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => buildMemoryBook(db, { name: card.name, title: body?.title, limit: body?.limit, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'relationHealth') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  try {
+    const rels = readRelations(lib.cardsDir, card.id).relations ?? []
+    const episodes = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => db.prepare('SELECT person_id, COUNT(*) AS c FROM person_episodes GROUP BY person_id').all()) ?? []
+    const lessons = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => db.prepare("SELECT person_id, COUNT(*) AS c FROM person_lessons WHERE status = 'active' GROUP BY person_id").all()) ?? []
+    const mems = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => db.prepare('SELECT person_id, COUNT(*) AS c FROM person_memories GROUP BY person_id').all()) ?? []
+    const em = Object.fromEntries(episodes.map((x) => [x.person_id, x.c]))
+    const lm = Object.fromEntries(lessons.map((x) => [x.person_id, x.c]))
+    const mm = Object.fromEntries(mems.map((x) => [x.person_id, x.c]))
+    return json({ ok: true, items: relationHealth({ relations: rels, episodesByPerson: em, lessonsByPerson: lm, memoriesByPerson: mm }) })
+  } catch (error) { return json({ ok: false, error: error.message }) }
 }
 if (op === 'repairTips') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

@@ -18,6 +18,7 @@ import { createCardLibrary } from '../../lib/cards/library.js'
 import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
 import { repairTips } from '../../lib/self/relation-repair.js'
+import { relationHealth } from '../../lib/self/relation-health.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
@@ -302,6 +303,14 @@ await check('REPAIR-1', '关系修复建议按强度/类型给下一步', async 
   assert(rival[0].text.includes('边界'), '对抗')
   assert(repairTips([])[0].level === 'none', '空')
   return '修复建议'
+})
+
+await check('HEALTH-1', '关系健康度：强度+经历+学习', async () => {
+  const good = relationHealth({ relations: [{ subject_ref: 'p1', kind: 'friend', strength: 0.8 }], episodesByPerson: { p1: 5 }, lessonsByPerson: { p1: 3 }, memoriesByPerson: { p1: 10 } })
+  assert(good[0].score >= 0.85 && good[0].band === '稳', '高：' + JSON.stringify(good))
+  const low = relationHealth({ relations: [{ subject_ref: 'p2', kind: 'friend', strength: 0.1 }] })
+  assert(low[0].band === '需要维护', '低')
+  return '健康度'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
