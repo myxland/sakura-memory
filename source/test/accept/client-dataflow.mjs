@@ -618,7 +618,7 @@ await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
   detail.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
-  for (const label of ['成长状态', '学习', '在场']) {
+  for (const label of ['成长状态', '学习', '外出']) {
     const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
     assert(btn, `卡详情应有「${label}」页签`)
   }
@@ -784,8 +784,8 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 350))
   tree = renderer.renderAndFlush(page.component, {})
-  const tokenTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'Token')
-  assert(tokenTab, `应有 Token 页签：${textOf(tree).join(' ').slice(0, 200)}`)
+  const tokenTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  assert(tokenTab, `应有详情页签：${textOf(tree).join(' ').slice(0, 200)}`)
   tokenTab.props.onClick()
   await new Promise((r) => setTimeout(r, 150))
   tree = renderer.renderAndFlush(page.component, {})
@@ -862,7 +862,7 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
   detail.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
-  const labels = ['详情', 'Token', '人格', '成长状态', '记忆', '学习', '在场']
+  const labels = ['详情', '人格', '成长状态', '记忆', '学习', '外出']
   for (const label of labels) {
     const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
     assert(btn, `应有「${label}」页签`)

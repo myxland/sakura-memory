@@ -1846,8 +1846,8 @@ window.__ModuleLoader__.load({
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场'), tabBtn('outing', '外出')),
-            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : cardTab === 'outing' ? outingPanel : infoTab,
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('outing', '外出')),
+            cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'outing' ? outingPanel : h('div', null, infoTab, tokenTab, presencePanel),
           )
         }
 

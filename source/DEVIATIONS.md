@@ -1768,3 +1768,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 卡列表每项加首字头像圆点、名字 13、简介单行（有 oneLine 时）。
 - 验收 client-dataflow 全绿；全量 523 pass / 0 fail / 2 skip。
 - 待办：页签收敛、toast、删除确认、表单分组、空状态动作。
+
+## D-166 · 卡详情页签收敛（2026-11-19）
+
+- 去掉 Token、在场两个独立页签；内容并入「详情」页（info + token + presence）。
+- 页签变为：详情/人格/成长状态/关系/记忆/学习/外出。
+- 验收 CD-19/26/29 适配；全量 523 pass / 0 fail / 2 skip。
+- 待办：toast、删除确认、表单分组、空状态动作。
