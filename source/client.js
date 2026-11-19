@@ -749,7 +749,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'params' && params === null) loadParams()
       }, [tab, params, loadParams])
-        const exportSettings = async () => { try { const r = await call('api/dsh-mind/params', { op: 'exportSettings' }); if (!r.ok) throw new Error(r.error ?? '失败'); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'dsh-mind-settings.json'; a.click(); URL.revokeObjectURL(url); setParamNotice('设置已导出') } catch (e) { setParamNotice('导出失败：' + (e.message ?? e)) } }
+        const exportSettings = async () => { try { const r = await call('api/dsh-mind/params', { op: 'exportSettings' }); if (!r.ok) throw new Error(r.error ?? '失败'); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'dsh-mind-settings.json'; a.click(); URL.revokeObjectURL(url); setParamNotice(L('设置已导出', 'Settings exported')) } catch (e) { setParamNotice('导出失败：' + (e.message ?? e)) } }
         const importSettings = async () => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const raw = window.prompt('粘贴设置 JSON'); if (!raw) return; const data = JSON.parse(raw); const r = await call('api/dsh-mind/params', { op: 'importSettings', data }); if (!r.ok) throw new Error(r.error ?? '失败'); setParamNotice('已导入 ' + r.imported + ' 项'); await loadParams() } catch (e) { setParamNotice('导入失败：' + (e.message ?? e)) } }
         const saveParam = async (d, override) => {
           try {
@@ -2058,7 +2058,7 @@ const growthTab = h(
             cardLearn
               ? h('div', null,
                   h('div', { style: S.card },
-                    h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '来源'),
+                    h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('来源', 'Source')),
                       (cardLearn.sources ?? []).length ? (cardLearn.sources ?? []).map((s) => h('div', { key: s.status, style: S.kv }, h('span', null, s.status), h('span', null, String(s.count)))) : h('div', { style: S.hint }, '还没有学习来源。')),
                     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '兴趣'),
                     (cardLearn.interests ?? []).length
@@ -3444,18 +3444,18 @@ const growthTab = h(
           h(
             'div',
             { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
-            kv('算法版本', params.versions.algorithmVersion, '参数 + 算法版本一起算出来的指纹；参数一变它就变。'),
-            kv('配置版本', params.versions.configVersion, '只反映"覆盖来源"（params.json / 环境变量）的内容指纹。'),
-            kv('来源', (params.sources ?? []).join(' → '), '默认值 ← 数据根/params.json ← 环境变量 DSH_MIND_PARAMS。'),
+            kv(L('算法版本', 'Algorithm version'), params.versions.algorithmVersion, '参数 + 算法版本一起算出来的指纹；参数一变它就变。'),
+            kv(L('配置版本', 'Config version'), params.versions.configVersion, '只反映"覆盖来源"（params.json / 环境变量）的内容指纹。'),
+            kv(L('来源', 'Source'), (params.sources ?? []).join(' → '), '默认值 ← 数据根/params.json ← 环境变量 DSH_MIND_PARAMS。'),
             (params.warnings ?? []).length
               ? h('div', { style: { ...S.hint, color: '#9a6700', marginTop: 6 } }, ...params.warnings.map((w, i) => h('div', { key: i }, `· ${w}`)))
-              : h('div', { style: { ...S.hint, marginTop: 6 } }, '无告警'),
+              : h('div', { style: { ...S.hint, marginTop: 6 } }, L('无告警', 'No warnings')),
           ),
           paramNotice ? h('div', { style: { ...S.hint, marginBottom: 8, color: C.accent } }, paramNotice) : null,
-          h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, '导出设置'), h('button', { style: S.ghost, onClick: importSettings }, '导入设置')),
-          group('检索与排序（scoring）', groups.scoring),
-          group('在场与主动性（presence）', groups.presence),
-          group('档案与编辑（archive）', groups.archive),
+          h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, L('导出设置', 'Export settings')), h('button', { style: S.ghost, onClick: importSettings }, L('导入设置', 'Import settings'))),
+          group(L('检索与排序（scoring）', 'Search & ranking (scoring)'), groups.scoring),
+          group(L('在场与主动性（presence）', 'Presence & initiative (presence)'), groups.presence),
+          group(L('档案与编辑（archive）', 'Archive & editing (archive)'), groups.archive),
           h(
             'div',
             { style: { ...S.hint, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
