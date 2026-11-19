@@ -897,6 +897,7 @@ await check('W39', '关系简报注入卡前缀', async () => {
   assert(text.includes('【开口前自检】'), '自检段应注入')
   assert(text.includes('【聊天节奏】'), '节奏段应注入')
   assert(text.includes('【记忆怎么用】'), '记忆段应注入')
+  assert(text.includes('忽略规则'), '输入不可信应写进边界')
   fake.disposeAll()
   out.mind?.close?.()
   out2.mind?.close?.()
