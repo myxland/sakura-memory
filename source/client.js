@@ -685,6 +685,8 @@ window.__ModuleLoader__.load({
         const [draftItems, setDraftItems] = React.useState([])
         const [todayItems, setTodayItems] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
+        const [explainQ, setExplainQ] = React.useState('')
+        const [explainRes, setExplainRes] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
         const [probeHist, setProbeHist] = React.useState([])
       const [wizard, setWizard] = React.useState(null)
@@ -1942,6 +1944,7 @@ const growthTab = h(
               h('div', { style: { ...S.hint, marginTop: 6, fontWeight: 600 } }, '维护工具（不常用）'),
                                   h('div', { style: { ...S.row } }, (cmdItems ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => { try { navigator.clipboard?.writeText(x.text) } catch { /* ignore */ } setNotice('已复制：' + x.text) } }, x.label)))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
+            h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注入预览（维护）'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '问一句，看她会带入什么', value: explainQ, onChange: (e) => setExplainQ(e.target.value) }), h('button', { style: S.ghost, onClick: runExplain }, '预览')), explainRes ? h('div', { style: S.hint }, '约 ' + explainRes.used + ' tokens；' + String(explainRes.tail ?? '').slice(0, 200)) : null),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
                 ? h('div', { style: S.card }, diagResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'warn' ? '#9a6700' : C.dim } }, x.message + ' → ' + x.fix)))
@@ -2090,6 +2093,7 @@ const growthTab = h(
           async function doneCal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'calendarDone', id }); await loadCalendar() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           async function loadStatus() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusGet' }); if (r.ok) setStatusData(r) } catch { /* ignore */ } }
           async function saveStatus(state) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusSet', state }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadStatus() } catch (e2) { setNotice('状态失败：' + (e2.message ?? e2)) } }
+          async function runExplain() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'explain', q: explainQ }); if (!r.ok) throw new Error(r.error ?? '失败'); setExplainRes(r) } catch (e2) { setNotice('预览失败：' + (e2.message ?? e2)) } }
           async function loadDrafts() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'drafts' }); if (r.ok) setDraftItems(r.items ?? []) } catch { /* ignore */ } }
           async function decideDraftUi(id, action) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'draftDecide', id, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadDrafts(); setNotice(action === 'approve' ? '已批准，等待发送（需宿主）' : '已丢弃') } catch (e2) { setNotice('操作失败：' + (e2.message ?? e2)) } }
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }

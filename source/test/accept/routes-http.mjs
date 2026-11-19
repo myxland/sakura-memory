@@ -1249,6 +1249,12 @@ await check('RH-75', '设置导出/导入', async () => {
   return '设置导入导出'
 })
 
+await check('RH-76', '注入预览返回 used', async () => {
+  const r = await post('/api/dsh-mind/diagnostics', { op: 'explain', q: '今天怎么样' })
+  assert(r.json.ok && typeof r.json.used === 'number' && typeof r.json.tail === 'string', '预览：' + JSON.stringify(r.json).slice(0, 200))
+  return '注入预览'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

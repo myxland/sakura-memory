@@ -2541,3 +2541,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=drafts/draftAdd/draftDecide；成长页「主动消息草稿」，可发送（批准）/丢弃。
 - 验收 DRAFT-1、CD-118；全量 729 pass / 0 fail / 2 skip。
 - 限制：批准只代表可发，**插件不真正发送**；发送需宿主/适配层。
+
+## D-288 · v25 D1a：注入预览（2026-11-19）
+
+- diagnostics op=explain：给一个问题，返回 buildInjection 的 used（tokens）与 tail 预览。
+- 成长维护区「注入预览（维护）」：输入问题 → 看会带入什么。
+- 验收 RH-76、CD-119；全量 731 pass / 0 fail / 2 skip。
+- 这不是完整 D1：没有回复级 trace、没有记忆 id 列表；D1b 需宿主回合钩子。
