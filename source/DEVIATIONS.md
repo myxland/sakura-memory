@@ -1536,3 +1536,13 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics：experienceList/Add/Delete、dispositionAdd、introspectRun/Get；输入时自动尝试夜间自省。
 - 验收：EXP-1~4、RH-56、RH-57；全量 460 pass / 0 fail / 2 skip。
 - Phase3 完整版（状态/作息/看法/用户模型复用决定/自省/L3-L4/观测）至此齐。
+
+
+## D-134 · Phase4-1：714 适配器跑通（2026-11-19）
+
+- 新增 scripts/eval-714.mjs：--download/--verify/--export/--answers/--report；按 manifest SHA256 校验，
+  镜像 read_exam.py 的输入边界（字段白名单、人物路径、历史哈希、轮次/时间顺序、cutoff）。
+- 真实数据已下载并校验：instances=714、personas=6、全部哈希通过（缓存 `.cache/714`，已 gitignore）。
+- 导出 prompt 走 cutoff 前历史；判分读 {id,answer} JSONL，出分人物/总成绩/未作答数。
+- 验收：EV714-1~3；全量 467 pass / 0 fail / 2 skip。
+- 注意：判分需要外部模型对导出的 714 条 prompt 作答；本仓库不内置模型调用，也不分发答案键。
