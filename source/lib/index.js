@@ -65,6 +65,7 @@ import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { runProbes } from './self/probe.js'
 import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
+import { timeSense } from './self/timesense.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -191,7 +192,10 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const promiseText = promiseLine(mind.db, { nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
+    const sense = timeSense(mind.db, { nowMs: Date.now() })
+      if (sense.gapMs !== null && sense.gapMs > 3600 * 1000) bits.push('【时间感】上次说话是' + sense.phrase)
+      if (query && String(query).trim().length > 0 && String(query).trim().length <= 6) bits.push('【这轮】对方只说了一点点，简短接住，别展开。')
+      const promiseText = promiseLine(mind.db, { nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
       if (promiseText) bits.push('【答应过】' + String(promiseText).slice(0, 160))
       const procText = procedureBrief(mind.db, { query })
       if (procText) bits.push(procText)
@@ -1242,11 +1246,44 @@ if (op === 'lint') {
                   return json({ ok: false, error: error.message })
                 }
               }
+                if (op === 'rulesHistory') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  let hist = []
+                  try { hist = JSON.parse(getMeta(mind.db, 'rules.history.' + card.id, '[]') ?? '[]') } catch { hist = [] }
+                  return json({ ok: true, history: hist })
+                }
+                if (op === 'rulesRollback') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  let hist = []
+                  try { hist = JSON.parse(getMeta(mind.db, 'rules.history.' + card.id, '[]') ?? '[]') } catch { hist = [] }
+                  const item = hist[Number(body?.index ?? 0)]
+                  if (!item) return json({ ok: false, error: 'no_history' })
+                  try {
+                    const raw = lib.read(card.id)
+                    const markdown = patchCardMarkdown(raw, { rules: item.rules ?? [] })
+                    const res = lib.update(card.id, markdown)
+                    if (!res.ok) return json({ ok: false, error: res.reason })
+                    return json({ ok: true, id: res.id, rules: item.rules ?? [] })
+                  } catch (error) {
+                    return json({ ok: false, error: error.message })
+                  }
+                }
               if (op === 'update') {
+                  const spec = body?.spec ?? {}
                 try {
                   // 定向补丁：只改 spec 里给出的项，其它行逐字保留。
                   // （旧实现用 buildCardMarkdown 整体重建，会把表单表达不了的内容全冲掉）
-                  const spec = body?.spec ?? {}
+                    try {
+                      const cur = parseCard(lib.read(String(body?.id ?? '')) ?? '')
+                      if (cur && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules ?? cur.rules ?? [])) {
+                        const key = 'rules.history.' + cur.id
+                        const hist = JSON.parse(getMeta(mind.db, key, '[]') ?? '[]')
+                        hist.unshift({ at: new Date().toISOString(), rules: cur.rules ?? [] })
+                        setMeta(mind.db, key, JSON.stringify(hist.slice(0, 10)))
+                      }
+                    } catch { /* 快照失败不挡保存 */ }
                   const patch = {
                     name: spec.name,
                     form: spec.form ?? spec.voice?.address,

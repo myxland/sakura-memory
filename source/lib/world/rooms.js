@@ -319,6 +319,22 @@ export function takePending(dataDir, roomId, cardId) {
  * 防死循环：轮次上限（房间 cap）+ 停止词（房间 stop_words 或本次传入）。
  * @returns {{ok:boolean, delivered?:string[], queued?:string[], reason?:string}}
  */
+/**
+ * 发言时机：她什么时候不该接。
+ * @returns {{ok:boolean, reason?:string}}
+ */
+export function shouldSpeak(room = {}, message = {}) {
+  const text = String(message.text ?? '').trim()
+  if (!text) return { ok: false, reason: 'empty' }
+  const sender = message.sender ?? {}
+  const last = (room.messages ?? [])[(room.messages ?? []).length - 1]
+  if (last && message.reason === 'proactive' && last.sender?.kind === 'card' && last.sender?.id === sender.id) return { ok: false, reason: 'self_repeat' }
+  if (text.length <= 2 && !/[?？]/.test(text)) return { ok: false, reason: 'too_short' }
+  const to = Array.isArray(message.to) ? message.to : []
+  if (to.length && !to.includes(sender.id)) return { ok: false, reason: 'addressed_elsewhere' }
+  return { ok: true }
+}
+
 export function autoRelay(dataDir, roomId, reply, { agents = null, stopWords = null, nowMs } = {}) {
   const doc = load(dataDir)
   const room = doc.rooms[String(roomId)]
@@ -328,6 +344,8 @@ export function autoRelay(dataDir, roomId, reply, { agents = null, stopWords = n
   const words = (Array.isArray(stopWords) ? stopWords : room.stop_words ?? []).map((w) => String(w)).filter(Boolean)
   const text = String(reply?.text ?? '')
   if (words.some((w) => text.includes(w))) return { ok: false, reason: 'stop_word' }
+  const turn = shouldSpeak(room, reply)
+  if (!turn.ok) return { ok: false, reason: turn.reason }
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const cooldown = Math.max(0, Number(room.cooldown_ms) || 0)
   if (cooldown > 0 && room.last_auto_relay_at) {

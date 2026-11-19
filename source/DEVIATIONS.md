@@ -1875,3 +1875,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 修复 buildInjection 引用未定义 config 的问题（promise tz）。
 - diagnostics：procedureRecord/procedures。
 - 验收 HOR-1~3；全量 554 pass / 0 fail / 2 skip。
+
+## D-181 · 时间感、短句节奏与房间发言时机（2026-11-19）
+
+- lib/self/timesense：上次互动间隔与短语；超过 1 小时注入【时间感】。
+- 对方输入 ≤6 字时注入【这轮】提示简短接住。
+- rooms.shouldSpeak：空/太短/点别人/主动连发不接；autoRelay 接入（self_repeat 仅主动）。
+- 验收 PACE-1~3；全量 557 pass / 0 fail / 2 skip。
+- 规则历史/回滚路由已加但未验收通过（body.spec.rules 未落盘），RH-69 暂移除，待修。
