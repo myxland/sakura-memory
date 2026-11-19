@@ -1827,3 +1827,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 小樱（木之本樱）、知世（大道寺知世）补原作事实：封印之杖/库洛牌、可鲁贝洛斯、知世服装摄影、桃矢/藤隆/抚子、财团/园美、喜好与性格。
 - 验收 W48；全量 533 pass / 0 fail / 2 skip。
 - 全量计划见 PLAN-像人与记忆-v11.md（A–J 批）。
+
+## D-174 · 记忆晚间/每周巩固（2026-11-19）
+
+- lib/self/consolidate.js：晚间把同主题 3–5 条情景合成一条语义（原条 dormant）；每周写一条「这周」章节。
+- 幂等（同一天/同一周只跑一次）；无素材不硬写。
+- 输入时自动触发；diagnostics 加 consolidateNightly/Weekly。
+- 验收 CON-1~4；全量 534 pass / 0 fail / 2 skip。
+- 备注：记忆编码显著性门（<0.45 进 quarantine）在 sem/store 已有，属已完成项。

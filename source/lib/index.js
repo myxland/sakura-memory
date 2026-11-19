@@ -61,6 +61,7 @@ import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers 
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
 import { listExperiences, listDispositions, addExperience, addDisposition, updateExperience, updateDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
 import { introspectAt, introspectBrief } from './persona/introspect.js'
+import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -1626,7 +1627,9 @@ if (op === 'lint') {
                   saveEmotion(mind.db, r.state)
                   return json({ ok: true, aftershock: r.aftershock, text: describeLayers(r.state) })
                 }
-                if (op === 'introspectRun') {
+                if (op === 'consolidateNightly') return json(consolidateNightly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
+if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
+if (op === 'introspectRun') {
                   const r = introspectAt(mind.db, { nowMs: body?.nowMs ?? Date.now() })
                   return json(r)
                 }
@@ -2544,6 +2547,7 @@ if (op === 'experienceDelete') {
                 if (t) lastUserText = t
     if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
                 if (t) noteHabits(cardMind.db, t, Date.now())
+    try { consolidateNightly(cardMind.db, { nowMs: Date.now() }); consolidateWeekly(cardMind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
               } catch {
                 /* ignore */
               }
@@ -2814,6 +2818,7 @@ if (op === 'experienceDelete') {
         if (text2) mind.observeUserQuery(text2)
         if (text2) noteHabits(mind.db, text2, Date.now())
         try { introspectAt(mind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
+                try { consolidateNightly(mind.db, { nowMs: Date.now() }); consolidateWeekly(mind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
         if (text2) {
           try {
             const cur = advance(loadEmotion(mind.db), Date.now())
