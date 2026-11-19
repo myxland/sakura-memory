@@ -2485,3 +2485,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - memView（全部/温度/隔离）按卡写 localStorage；重开记忆页恢复上次视图。
 - 验收 CD-113（含测试用 localStorage mock）；全量 717 pass / 0 fail / 2 skip。
+
+## D-280 · v25 B5：清理旧页签（2026-11-19）
+
+- 删除「人格/成长状态/学习/外出」隐藏别名，改为「更多」下的子导航（不在更多时 display:none）。
+- 「详情」保留一个隐藏别名指向概览（测试/旧键盘路径），后续可删。
+- 验收 client 109 项；全量 717 pass / 0 fail / 2 skip。
