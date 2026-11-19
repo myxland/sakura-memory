@@ -1855,3 +1855,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/self/probe.js：从人物事实/经历/记忆/课程自动生成 ≤10 题；跑库检查命中/缺失/分数。
 - cards op=probe；成长页「记忆探针」显示命中/总数。
 - 验收 PROBE-1~3、CD-65；全量 544 pass / 0 fail / 2 skip。
+
+## D-178 · 线索召回：人物/地点/情绪/联想（2026-11-19）
+
+- lib/sem/cues.js：二元组相关 + 人物/地点加成 + 情绪一致；无命中直接空。
+- buildInjection 在记忆包后追加【线索】（最多 2 条），人物名从 query 提取，低落时偏负面记忆。
+- 验收 CUE-1~4；全量 548 pass / 0 fail / 2 skip。
