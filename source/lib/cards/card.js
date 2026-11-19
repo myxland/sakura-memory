@@ -136,6 +136,11 @@ export function parseCard(markdown) {
     if (m) routine.push({ from: m[1], to: m[2], doing: plain(m[3]) })
   }
 
+  // 判断框架 / 矛盾点
+  const judgment = plain(pick('判断框架').join('\n').replace(/^\s*[-*]\s*/gm, '')).trim().slice(0, 500)
+  const contradictions = []
+  for (const line of pick('矛盾点')) { const m = /^\s*[-*]?\s*(.+)$/.exec(line); if (m && m[1].trim()) contradictions.push(plain(m[1])) }
+
   // 反应表：`- 场景：反应` 或 `场景：反应`
   const reactions = []
   for (const line of pick('反应表')) {
@@ -171,6 +176,8 @@ export function parseCard(markdown) {
     voice,
     banned,
     routine,
+    judgment,
+    contradictions,
     reactions,
     dialogues,
     world,

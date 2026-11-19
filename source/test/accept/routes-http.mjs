@@ -1062,6 +1062,14 @@ await check('RH-62', '真实 HTTP：建卡模板/行为轴/场景反推', async 
   return '模板/轴/反推'
 })
 
+await check('RH-64', '真实 HTTP：判断框架/矛盾点读写', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '框架卡', one_line: 'x', judgment: '先看人', contradictions: ['嘴硬心软'] } })
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id: made.json.id })
+  eq(got.json.card.judgment, '先看人', '判断框架')
+  eq(got.json.card.contradictions[0], '嘴硬心软', '矛盾点')
+  return '读写'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

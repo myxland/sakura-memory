@@ -957,6 +957,25 @@ await check('W45', '三段注入受 sectionBudget 限制', async () => {
   return '预算生效'
 })
 
+await check('W46', '判断框架/矛盾点进前缀', async () => {
+  const root = path.join(env.root, 'd46')
+  const fake = makeCtx()
+  const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { root, profilePatch: path.join(env.root, 'patch-46.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '框架卡', oneLine: '先看人', judgment: '先看人，再看事', contradictions: ['嘴硬但心软'] }) })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { root, profilePatch: path.join(env.root, 'patch-46.yml'), cardId: made.id } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-46', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【她怎么看事】'), '应注入判断框架')
+  assert(text.includes('【她的矛盾】'), '应注入矛盾点')
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '框架/矛盾'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

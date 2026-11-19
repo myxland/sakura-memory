@@ -1659,3 +1659,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards ops：trial / diagnose；编辑卡「试聊」按钮显示三场景预览。
 - 验收 TR-1~4、CD-53；全量 494 pass / 0 fail / 2 skip。
 - 待办：诊断接真实对话样本 + 报告入口；判断框架/矛盾点等。
+
+## D-151 · 真实样本诊断 + 判断框架/矛盾点（2026-11-19）
+
+- 卡库 reply_samples：只存 user/assistant 摘录（上限 200），assistant/message 时记录；diagnose 无显式样本时读卡库。
+- 卡新增【判断框架】【矛盾点】：解析/生成/补丁/表单/注入（【她怎么看事】【她的矛盾】）。
+- 验收 TR-5、W46、RH-64；全量 497 pass / 0 fail / 2 skip。
+- 待办：诊断报告 UI、核心/边缘、记忆显著性等。

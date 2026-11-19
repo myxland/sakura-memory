@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 /** 试聊与诊断（TR）验收。 */
 import { trialChat, diagnose } from '../../lib/cards/trial.js'
+import { recordSample, listSamples } from '../../lib/cards/samples.js'
+import { createMind } from '../../lib/api.js'
+import fs2 from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 const rows = []
 async function check(id, name, fn) {
@@ -56,6 +61,20 @@ await check('TR-4', '空样本：给提示不报错', async () => {
   const d = diagnose({ samples: [], card })
   eq(d.issues[0].id, 'samples.empty', '空样本')
   return '空态'
+})
+
+await check('TR-5', '真实样本：记录、读取、诊断', async () => {
+  const root = fs2.mkdtempSync(path.join(os.tmpdir(), 'tr5-'))
+  const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  recordSample(mind.db, { userText: '你好', assistantText: '嗯。', nowMs: Date.now() })
+  recordSample(mind.db, { userText: '在吗', assistantText: '在。', nowMs: Date.now() })
+  const samples = listSamples(mind.db)
+  eq(samples.length, 2, '两条样本')
+  const d = diagnose({ samples, card })
+  assert(d.stats.replies === 2, '诊断读到样本')
+  mind.close?.()
+  fs2.rmSync(root, { recursive: true, force: true })
+  return '样本闭环'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

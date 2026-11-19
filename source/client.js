@@ -949,6 +949,8 @@ window.__ModuleLoader__.load({
             dialogues: (d.dialogues ?? []).filter((x) => x.user && x.reply),
             world: String(d.world ?? ''),
             routine: String(d.routine ?? '').split('\n').map((s) => { const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(s.trim()); return m ? { from: m[1], to: m[2], doing: m[3] } : null }).filter(Boolean),
+            judgment: String(form.judgment ?? ''),
+            contradictions: String(form.contradictions ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
           }
           const r = await call('api/dsh-mind/cards', { op: d.id ? 'update' : 'create', id: d.id ?? undefined, spec })
           if (!r.ok) throw new Error(r.error ?? '创建失败')
@@ -989,7 +991,7 @@ window.__ModuleLoader__.load({
             reactions: c.reactions ?? [],
             dialogues: c.dialogues ?? [],
             world: c.world ?? '',
-            routine: (c.routine ?? []).map((r) => `${r.from}-${r.to} ${r.doing}`).join('\n'),
+            routine: (c.routine ?? []).map((r) => `${r.from}-${r.to} ${r.doing}`).join('\n'), judgment: c.judgment ?? '', contradictions: (c.contradictions ?? []).join('\n'),
             relations: [],
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
@@ -1412,11 +1414,17 @@ window.__ModuleLoader__.load({
             ),
               h('div', { style: S.field },
                 h('span', { style: S.label }, '作息（一行一条：07:00-09:00 起床看手机）', h(Info, { text: '这个点她在做什么。留空就不注入。' })),
-                h('textarea', { style: { ...S.input, minHeight: 54 }, value: form.routine ?? '', onChange: (e) => setForm((f) => ({ ...f, routine: e.target.value })) }),
+                h('textarea', { style: { ...S.input, minHeight: 54 }, value: form.routine ?? '', onChange: (e2) => setForm((f) => ({ ...f, routine: e2.target.value })) }),
               ),
-          h(
-            'div',
-            { style: S.field },
+              h('div', { style: S.field },
+                h('span', { style: S.label }, '判断框架（遇到分歧先看什么）', h(Info, { text: '人/事/规则/关系，写一句就够。' })),
+                h('textarea', { style: { ...S.input, minHeight: 48 }, value: form.judgment ?? '', onChange: (e2) => setForm((f) => ({ ...f, judgment: e2.target.value })) }),
+              ),
+              h('div', { style: S.field },
+                h('span', { style: S.label }, '矛盾点（一行一条）', h(Info, { text: '嘴硬心软、懒但认真——写她的张力。' })),
+                h('textarea', { style: { ...S.input, minHeight: 48 }, value: form.contradictions ?? '', onChange: (e2) => setForm((f) => ({ ...f, contradictions: e2.target.value })) }),
+              ),
+            h(
             h('span', { style: S.label }, '不主动提 / 不把话题拉回（空格或逗号分隔）', h(Info, { text: '写行为方向，不写禁词清单：例如「不把话题拉回吃饭」「不主动提成绩」。' })),
             h('input', { style: S.input, value: form.banned, onChange: set('banned'), placeholder: '嘛 啦 呀' }),
           ),

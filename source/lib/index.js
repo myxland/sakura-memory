@@ -38,6 +38,7 @@ import { composeCardPrefix, parseCard } from './cards/card.js'
 import { lintCard } from './cards/lint.js'
 import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
 import { trialChat, diagnose } from './cards/trial.js'
+import { recordSample, listSamples } from './cards/samples.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1047,7 +1048,8 @@ if (op === 'trial') {
 }
 if (op === 'diagnose') {
   const spec = body?.spec ?? (body?.id ? parseCard(lib.read(String(body.id)) ?? '') : {})
-  return json({ ok: true, ...diagnose({ samples: body?.samples ?? [], card: spec ?? {} }) })
+  const samples = Array.isArray(body?.samples) && body.samples.length ? body.samples : (body?.id ? withCardDbReadOnly(lib.dataDirOf(String(body.id)), (db) => listSamples(db, { limit: body?.limit ?? 50 })) : [])
+  return json({ ok: true, ...diagnose({ samples, card: spec ?? {} }) })
 }
 if (op === 'lint') {
                 try {
@@ -1083,6 +1085,8 @@ if (op === 'lint') {
                       dialogues: card.dialogues ?? [],
                       world: card.world ?? '',
                       routine: card.routine ?? [],
+                      judgment: card.judgment ?? '',
+                      contradictions: card.contradictions ?? [],
                     },
                   })
                 } catch (error) {
@@ -1106,6 +1110,8 @@ if (op === 'lint') {
                     dialogues: spec.dialogues,
                     world: spec.world,
                     routine: spec.routine,
+                    judgment: spec.judgment,
+                    contradictions: spec.contradictions,
                     banned: spec.voice?.banned ?? spec.banned,
                   }
                   for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]
@@ -2378,12 +2384,17 @@ if (op === 'experienceDelete') {
             ensureTokenTable(cardMind.db)
             const tokTz = config.tz ?? 'Asia/Hong_Kong'
             let cardModel = null
-            const recUsage = agentCtx.on('session/event', (session, event) => {
+            let lastUserText = ''
+              const recUsage = agentCtx.on('session/event', (session, event) => {
               if (event?.type === 'request/header') {
                 const m = event.data?.header?.config?.model
                 if (typeof m === 'string' && m) cardModel = m
               }
-              if (event?.type === 'assistant/message' && event.data?.usage) {
+              if (event?.type === 'assistant/message') {
+                  const text = (event.data?.message?.content ?? []).filter((x) => x?.type === 'text').map((x) => x.text).join('').trim()
+                  if (text) recordSample(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() })
+                }
+                if (event?.type === 'assistant/message' && event.data?.usage) {
                 recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz, model: cardModel })
               }
             })
@@ -2391,7 +2402,8 @@ if (op === 'experienceDelete') {
             const autoDrift = agentCtx.on('agent/inbox/claimed', (payload) => {
               try {
                 const t = textOfUserMessage(payload?.message)
-                if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+                if (t) lastUserText = t
+    if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
                 if (t) noteHabits(cardMind.db, t, Date.now())
               } catch {
                 /* ignore */
@@ -2442,6 +2454,8 @@ if (op === 'experienceDelete') {
             if (parsedCard.world) extraParts.push('【世界与场景】' + String(parsedCard.world).slice(0, 300))
             const routineText = routineNow(parsedCard.routine, Date.now())
             if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
+            if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
+            if ((parsedCard.contradictions ?? []).length) extraParts.push('【她的矛盾】' + parsedCard.contradictions.slice(0, 4).join('；'))
             const extraText = extraParts.join('\n\n')
             const extraBudget = Number(config.cards?.sectionBudget ?? 900) || 900
             const cappedExtra = extraText.length > extraBudget ? extraText.slice(0, extraBudget) : extraText
