@@ -1516,6 +1516,19 @@ await check('CD-69', '成长页有目标区', async () => {
   return '目标区'
 })
 
+await check('CD-70', '详情页有记忆健康入口', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('记忆健康') && text.includes('查看健康'), '应有健康入口：' + text.slice(0, 220))
+  return '健康入口'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

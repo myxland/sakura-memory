@@ -450,6 +450,7 @@ window.__ModuleLoader__.load({
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
         const [memView, setMemView] = React.useState('all')
+        const [healthData, setHealthData] = React.useState(null)
         const [memTemp, setMemTemp] = React.useState(null)
         const [memQuar, setMemQuar] = React.useState([])
         const [memPage, setMemPage] = React.useState(1)
@@ -1663,6 +1664,7 @@ window.__ModuleLoader__.load({
             'div',
             null,
             h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康')),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间锚点'), h('div', { style: { fontSize: 12 } }, Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}：${v}`).join('；') || '—')),
             (c.rules ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '行为规则'), (c.rules ?? []).map((r, i) => h('div', { key: i, style: { fontSize: 12, lineHeight: 1.7 } }, `${i + 1}. ${r}`))) : null,
             (d.relations ?? []).length
@@ -1845,6 +1847,7 @@ const growthTab = h(
           const loadGoals = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }, [])
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
+          const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
           const memoryTab = h(
             'div',
             null,
