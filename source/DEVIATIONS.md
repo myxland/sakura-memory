@@ -2389,3 +2389,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - A2：scripts/check-test-inventory.mjs 清点文件/用例数，低于阈值失败。
 - A3：常见错误码映射人话（card_not_found/no_cookie/review_on 等）；HTTP/网络错误也走 humanError。
 - 全量 698 pass / 0 fail / 2 skip。
+
+## D-265 · v25 A6/A7：无障碍基础与性能基线（2026-11-19）
+
+- A6：focus-visible 样式；确认弹窗 role=dialog/aria-modal；Esc 关闭。
+- A7：PERF-2 在 300 条记忆下测 buildInjection 与记忆渲染（23ms）。
+- 验收 CD-99、PERF-2；全量 699 pass / 0 fail / 2 skip。

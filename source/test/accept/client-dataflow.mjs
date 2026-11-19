@@ -2004,6 +2004,23 @@ await check('CD-98', '详情反复打开/切记忆不崩溃', async () => {
   return '反复打开'
 })
 
+await check('CD-99', '确认弹窗有 dialog/aria-modal', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const dels = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '删除' && !el.props?.disabled) dels.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(dels.length, '应有可删的卡')
+  dels[0].props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  tree = renderer.renderAndFlush(page.component, {})
+  const dialog = findElement(tree, (el) => el.props && el.props.role === 'dialog')
+  assert(dialog && dialog.props['aria-modal'] === 'true', '应有 dialog：' + textOf(tree).join(' ').slice(0, 120))
+  return '无障碍弹窗'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

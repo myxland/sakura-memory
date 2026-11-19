@@ -425,7 +425,7 @@ window.__ModuleLoader__.load({
       if (document.getElementById('dsh-mind-responsive')) return undefined
       const el = document.createElement('style')
       el.id = 'dsh-mind-responsive'
-      el.textContent = '@media (max-width: 720px){.dsh-mind-page{padding:8px!important;font-size:13px}.dsh-mind-page button{min-height:34px}}'
+      el.textContent = '@media (max-width: 720px){.dsh-mind-page{padding:8px!important;font-size:13px}.dsh-mind-page button{min-height:34px}}.dsh-mind-page button:focus-visible,.dsh-mind-page input:focus-visible,.dsh-mind-page select:focus-visible,.dsh-mind-page textarea:focus-visible{outline:2px solid var(--dsw-alias-accent,#2f6feb);outline-offset:2px}'
       document.head.appendChild(el)
       return undefined
     }, [])
@@ -3381,7 +3381,7 @@ const growthTab = h(
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
             toast ? h('div', { style: { position: 'absolute', left: 12, right: 12, bottom: 12, padding: '8px 10px', borderRadius: 8, background: C.bg, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,.12)', fontSize: 12, zIndex: 40 } }, toast.msg) : null,
-            confirmBox ? h('div', { style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
+            confirmBox ? h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': confirmBox.title, style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
               h('div', { style: { background: C.bg, borderRadius: 12, padding: 16, width: 300, border: `1px solid ${C.border}`, boxShadow: '0 12px 40px rgba(0,0,0,.2)' } },
                 h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 6 } }, confirmBox.title),
                 h('div', { style: { fontSize: 12, color: C.dim, marginBottom: 12, lineHeight: 1.6 } }, confirmBox.message),
