@@ -2664,3 +2664,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=deliver/wake。
 - 验收 HOST-2；CI 84 文件通过。
 - 外部依赖：真实发送/调度仍需宿主；插件侧代码已就位。
+
+## D-308 · v25 Q7：导出/备份限流（2026-11-19）
+
+- exportBundle 30 次/小时；backup 20 次/小时；超限 rate_limited。
+- 与恢复 5 次/小时一起，覆盖最容易误刷的本地操作。
+- CI 84 文件通过。

@@ -2082,7 +2082,7 @@ if (op === 'boundaryRemove') return json(removeBoundary(mind.db, { id: body?.id 
 if (op === 'bonds') return json({ ok: true, bonds: listBonds(mind.db) })
 if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kind: body?.kind, strength: body?.strength, nowMs: Date.now() }))
 if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bundle }))
-if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
+if (op === 'exportBundle') { const g = take('export', { limit: 30, windowMs: 3600000 }); if (!g.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: g.retryAfterMs }); return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) }) }
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
 if (op === 'dailyQuestion') return json(dailyQuestion({ nowMs: Date.now() }))
@@ -2192,7 +2192,9 @@ if (op === 'experienceDelete') {
                   return json({ ok: true, items: listBackups(layout(mind.dataDir).backups) })
                 }
                 if (op === 'backup') {
-                  const r = createBackup({ dataDir: mind.dataDir, freshnessTier: 'L0', nowMs: Date.now() })
+                  const g = take('backup', { limit: 20, windowMs: 3600000 })
+                    if (!g.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: g.retryAfterMs })
+                    const r = createBackup({ dataDir: mind.dataDir, freshnessTier: 'L0', nowMs: Date.now() })
                   return json({ ok: r.ok, dir: r.dir ?? null, warnings: r.warnings ?? [], counts: r.manifest?.counts ?? null, error: r.error ?? null })
                 }
                 if (op === 'handover') {
