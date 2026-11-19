@@ -1185,7 +1185,7 @@ if (op === 'lint') {
                     lastAt = db.prepare('SELECT MAX(created_at) AS at FROM memories').get()?.at ?? null
                     recent = db.prepare("SELECT id, gist, title, origin, created_at FROM memories WHERE lifecycle != 'deleted' ORDER BY created_at DESC LIMIT 10").all()
                   } catch { /* 空库 */ }
-                  try { traits = db.prepare('SELECT dim, value FROM traits ORDER BY dim').all() } catch { /* ignore */ }
+                  try { traits = db.prepare('SELECT dim, value, core FROM traits ORDER BY dim').all() } catch { /* ignore */ }
                   let habits = []
                   try { history = db.prepare('SELECT dim, from_value, to_value, at FROM trait_history ORDER BY at DESC LIMIT 10').all() } catch { /* ignore */ }
                   try { habits = db.prepare('SELECT kind, key, count FROM habits ORDER BY count DESC LIMIT 10').all() } catch { /* ignore */ }

@@ -540,6 +540,7 @@ window.__ModuleLoader__.load({
       const [lintResult, setLintResult] = React.useState(null)
       const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [trialResult, setTrialResult] = React.useState(null)
+      const [diagResult, setDiagResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
         const [wizardTemplates, setWizardTemplates] = React.useState([])
@@ -1602,11 +1603,24 @@ window.__ModuleLoader__.load({
           ),
           )
 
+          const runDiagnose = React.useCallback(async (id) => {
+            try {
+              const r = await call('api/dsh-mind/cards', { op: 'diagnose', id, limit: 50 })
+              if (!r.ok) throw new Error(r.error ?? '诊断失败')
+              setDiagResult({ score: r.score, issues: r.issues ?? [], stats: r.stats ?? {} })
+            } catch (e) { setRelNotice('诊断失败：' + (e.message ?? e)) }
+          }, [])
           const growthTab = h(
             'div',
             null,
+              h('div', { style: { ...S.row, marginBottom: 6 } },
+                h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
+                diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
+              diagResult && diagResult.issues.length
+                ? h('div', { style: S.card }, diagResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'warn' ? '#9a6700' : C.dim } }, x.message + ' → ' + x.fix)))
+                : null,
             (d.db.traits ?? []).length
-              ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)))))
+                ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)), h('label', { style: { fontSize: 11, marginLeft: 6 } }, h('input', { type: 'checkbox', checked: Boolean(t.core), onChange: async () => { try { const r = await call('api/dsh-mind/growth', { op: 'coreSet', dim: t.dim, core: !t.core }); if (!r.ok) throw new Error(r.error); await loadCardDetail(d.card.id) } catch (e) { setRelNotice('失败：' + (e.message ?? e)) } } }), '核心'))))
               : h('div', { style: S.card }, h('div', { style: S.hint }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。')),
             (d.db.history ?? []).length
               ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))

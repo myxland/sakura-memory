@@ -1674,3 +1674,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - applyDrift 把 evidence 写入历史；traitHistory 返回 evidence。
 - growth op=coreSet；验收 CORE-1~3、RH-65；全量 501 pass / 0 fail / 2 skip。
 - 待办：成长页核心开关与证据展示、记忆显著性等。
+
+## D-153 · 成长页：核心开关、漂移证据、诊断报告（2026-11-19）
+
+- 卡详情 traits 查询带 core；成长页每维加「核心」勾选，切换走 growth coreSet。
+- 漂移历史显示 evidence（触发文本）。
+- 成长页「诊断最近回复」：读卡库样本 → 分数/问题/建议。
+- 验收 CD-54；全量 503 pass / 0 fail / 2 skip。
+- 待办：记忆显著性/来源、后果账本、教学开关、示例反例。
