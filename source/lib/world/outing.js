@@ -48,10 +48,11 @@ export function readOutingSettings(db) {
       posting: raw.posting === true,
       review: raw.review !== false, // 默认审核开
       forum: String(raw.forum ?? '大肥鱼吧').slice(0, 40),
+      forums: Array.isArray(raw.forums) ? raw.forums.map((x) => String(x).slice(0, 40)).filter(Boolean).slice(0, 10) : [],
       cookie: typeof raw.cookie === 'string' ? raw.cookie : '',
     }
   } catch {
-    return { enabled: false, posting: false, review: true, forum: '大肥鱼吧', cookie: '' }
+    return { enabled: false, posting: false, review: true, forum: '大肥鱼吧', forums: [], cookie: '' }
   }
 }
 
@@ -62,6 +63,7 @@ export function writeOutingSettings(db, patch = {}) {
     posting: patch.posting === undefined ? cur.posting : patch.posting === true,
     review: patch.review === undefined ? cur.review : patch.review !== false,
     forum: patch.forum === undefined ? cur.forum : String(patch.forum).slice(0, 40),
+    forums: patch.forums === undefined ? cur.forums : (Array.isArray(patch.forums) ? patch.forums : String(patch.forums).split(/[,，;；]/)).map((x) => String(x).trim().slice(0, 40)).filter(Boolean).slice(0, 10),
     cookie: patch.cookie === undefined ? cur.cookie : String(patch.cookie).slice(0, 4000),
   }
   try {
@@ -129,4 +131,16 @@ export function decideDraft(db, { id, status = 'approved', note = '' } = {}) {
   } catch (error) {
     return { ok: false, reason: error.message }
   }
+}
+
+/** 多吧轮换：取下一个；没有列表就用主吧名。 */
+export function nextForum(db, settings = {}) {
+  const list = (settings.forums ?? []).filter(Boolean)
+  if (!list.length) return settings.forum || '大肥鱼吧'
+  const key = 'outing.forum.rotate'
+  let i = 0
+  try { i = Number(getMeta(db, key, '0')) || 0 } catch { i = 0 }
+  const idx = Math.abs(i) % list.length
+  try { setMeta(db, key, String(idx + 1)) } catch { /* ignore */ }
+  return list[idx]
 }

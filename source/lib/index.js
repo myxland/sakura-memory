@@ -40,7 +40,8 @@ import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
 import { trialChat, diagnose } from './cards/trial.js'
 import { recordSample, listSamples } from './cards/samples.js'
 import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief } from './cards/teaching.js'
-import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from './world/outing.js'
+import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft, nextForum } from './world/outing.js'
+import { canPost, notePost } from './world/throttle.js'
 import { fetchForum, fetchThread, parseForum, fetchThreadReplies } from './world/tieba.js'
 import { openLogin, fetchHtml as fetchBrowserHtml, browserStatus, closeBrowser, edgeProfileDir } from './world/browser.js'
 import { fetchLoginStatus, fetchMyThreads, postReply } from './world/tieba-auth.js'
@@ -1176,9 +1177,12 @@ if (op === 'outingPost') {
   if (settings.review !== false) return json({ ok: false, error: 'review_on' })
   const cookie = outingCookies.get(card.id) ?? settings.cookie
   if (!cookie) return json({ ok: false, error: 'no_cookie' })
+  const throttle = canPost(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => canPost(db, { nowMs: Date.now() })) ?? { ok: true })
+  if (!throttle.ok) return json({ ok: false, error: throttle.reason, waitMs: throttle.waitMs })
   const login = await fetchLoginStatus({ cookie })
   if (!login.ok || !login.loggedIn) return json({ ok: false, error: login.reason || 'not_logged_in' })
   const r = await postReply({ forum: body?.forum ?? settings.forum, tid: body?.tid, content: body?.content, cookie, tbs: login.tbs })
+  try { withCardDb(lib.dataDirOf(card.id), (db) => notePost(db, { ok: Boolean(r.ok), nowMs: Date.now() })) } catch { /* ignore */ }
   return json(r)
 }
 if (op === 'outingLogin') {
@@ -1212,7 +1216,8 @@ if (op === 'outingRefresh') {
   const dataDir = lib.dataDirOf(card.id)
   const settings = withCardDbReadOnly(dataDir, (db) => readOutingSettings(db))
   if (!settings.enabled) return json({ ok: false, error: 'outing_disabled' })
-  const forum = String(body?.forum ?? settings.forum ?? '').trim()
+  let forum = String(body?.forum ?? settings.forum ?? '').trim()
+  if (!body?.forum && (settings.forums ?? []).length) forum = withCardDb(lib.dataDirOf(card.id), (db) => nextForum(db, settings)) ?? forum
   if (!forum) return json({ ok: false, error: 'forum_required' })
   let r = await fetchForum(forum, { page: body?.page ?? 1, cookie: settings.cookie })
   let usedBrowser = false

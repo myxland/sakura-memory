@@ -2110,3 +2110,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 外出页加「检测登录 / 我的帖子」；审核关+发言开时显示「发新帖」。
 - 验收 TIE-LOGIN-1、TIE-MSG-1、TIE-POST-1、CD-80；全量 624 pass / 0 fail / 2 skip。
 - 外部依赖：真实发帖需登录过验证，代码不绕验证码。
+
+## D-218 · v16 阶段 1.4–1.5：发帖节流与多吧（2026-11-19）
+
+- throttle：两次≥60s、一天≤5 次；失败 5/10/20… 分钟退避，成功清零。
+- 发帖路由接入节流，返回 waitMs/reason。
+- 设置支持 forums 列表；刷帖按列表轮换；UI 吧名支持逗号分隔。
+- 验收 THROTTLE-1/2、FORUMS-1；全量 628 pass / 0 fail / 2 skip。
