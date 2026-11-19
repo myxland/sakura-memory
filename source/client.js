@@ -624,6 +624,7 @@ window.__ModuleLoader__.load({
         const [statusData, setStatusData] = React.useState(null)
         const [calendarItems, setCalendarItems] = React.useState([])
         const [capsText, setCapsText] = React.useState('')
+        const [cmdItems, setCmdItems] = React.useState([])
         const [capsItems, setCapsItems] = React.useState([])
         const [calTitle, setCalTitle] = React.useState('')
         const [reminderItems, setReminderItems] = React.useState([])
@@ -1687,7 +1688,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1743,7 +1744,7 @@ window.__ModuleLoader__.load({
             'div',
             null,
             h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
-            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计')),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间锚点'), h('div', { style: { fontSize: 12 } }, Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}：${v}`).join('；') || '—')),
             (c.rules ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '行为规则'), (c.rules ?? []).map((r, i) => h('div', { key: i, style: { fontSize: 12, lineHeight: 1.7 } }, `${i + 1}. ${r}`))) : null,
             (d.relations ?? []).length
@@ -1861,6 +1862,9 @@ const growthTab = h(
                                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间胶囊'),
                                 capsItems.length ? capsItems.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, (x.opened ? '已打开：' : '未到时间：') + String(x.text).slice(0, 40))) : h('div', { style: S.hint }, '还没有胶囊。'),
                                 h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '写给明天的话', value: capsText, onChange: (e) => setCapsText(e.target.value) }), h('button', { style: S.ghost, onClick: addCapsuleUi }, '封存'))),
+                                h('div', { style: { ...S.card, marginTop: 6 } },
+                                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '快捷指令'),
+                                  h('div', { style: { ...S.row } }, (cmdItems ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => { try { navigator.clipboard?.writeText(x.text) } catch { /* ignore */ } setNotice('已复制：' + x.text) } }, x.label)))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1984,6 +1988,8 @@ const growthTab = h(
           const loadGoals = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }, [])
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
+          async function openMemoryBook(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryBook', id }); if (!r.ok) throw new Error(r.error ?? '失败'); const w = window.open('', '_blank'); if (w) { w.document.write(r.html); w.document.close() } else setRelNotice('弹窗被拦截，记忆书未打开') } catch (e2) { setRelNotice('记忆书失败：' + (e2.message ?? e2)) } }
+          async function showPrivacy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacyReport' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('记忆 ' + r.memories + ' 条，敏感 ' + r.sensitive + ' 条，人物 ' + r.persons) } catch (e2) { setRelNotice('隐私报告失败：' + (e2.message ?? e2)) } }
           async function runAudit() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'encryptionAudit' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('敏感明文 ' + (r.issues ?? []).length + ' 条') } catch (e2) { setRelNotice('审计失败：' + (e2.message ?? e2)) } }
           const loadMedia = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaList' }); if (r.ok) setMediaItems(r.items ?? []) } catch { /* ignore */ } }, [])
           const attachMediaUi = async (memoryId) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaAttach', memoryId, kind: 'image', ref: mediaRef, desc: mediaDesc }); if (!r.ok) throw new Error(r.error ?? '失败'); setMediaRef(''); setMediaDesc(''); await loadMedia(); setRelNotice('已挂到最近一条记忆') } catch (e2) { setRelNotice('挂图失败：' + (e2.message ?? e2)) } }
@@ -1992,6 +1998,7 @@ const growthTab = h(
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
           async function loadFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedList', id }); if (r.ok) setFeedItems(r.items ?? []) } catch { /* ignore */ } }
           async function writeFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadFeed(id) } catch (e2) { setNotice('写动态失败：' + (e2.message ?? e2)) } }
+          async function loadCommands() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'commands' }); if (r.ok) setCmdItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadCapsules() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'capsules' }); if (r.ok) setCapsItems(r.items ?? []) } catch { /* ignore */ } }
           async function addCapsuleUi() { try { const openAt = new Date(Date.now() + 86400000).toISOString(); const r = await call('api/dsh-mind/diagnostics', { op: 'capsuleAdd', text: capsText, openAt }); if (!r.ok) throw new Error(r.error ?? '失败'); setCapsText(''); await loadCapsules(); setNotice('胶囊写好了（明天可打开）') } catch (e2) { setNotice('写胶囊失败：' + (e2.message ?? e2)) } }
           async function loadCalendar() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'calendarList' }); if (r.ok) setCalendarItems(r.items ?? []) } catch { /* ignore */ } }

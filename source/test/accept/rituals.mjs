@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { addRitual, listRituals, ritualBrief } from '../../lib/self/rituals.js'
 import { addSecret, listSecrets, secretBrief } from '../../lib/self/secrets.js'
 import { addCapsule, openCapsule, dueCapsules } from '../../lib/self/capsule.js'
+import { listCommands, matchCommand } from '../../lib/self/commands.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -65,6 +66,14 @@ await check('CAPSULE-1', '时间胶囊：未到时间打不开', async () => {
   assert(ok.ok && ok.text === '明年再读', '到时可读')
   e.cleanup()
   return '胶囊'
+})
+
+await check('CMD-1', '快捷指令：抱抱/晚安/在吗', async () => {
+  const list = listCommands()
+  assert(list.length >= 3 && list.some((x) => x.label === '抱抱'), '列表')
+  eq(matchCommand('晚安')?.id, 'night', '匹配')
+  eq(matchCommand('不存在的'), null, '不匹配')
+  return '指令'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

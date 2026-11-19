@@ -2338,3 +2338,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - privacy：记忆/敏感/人物/事实/经历/课程汇总；diagnostics privacyReport。
 - book：记忆书 HTML（记忆 + 人物，可打印成 PDF）；cards op=memoryBook。
 - 验收 CAPSULE-1、PRIVACY-1、BOOK-1、CD-94；全量 691 pass / 0 fail / 2 skip。
+
+## D-258 · v19 Sprint 2：快捷指令、记忆书与隐私入口（2026-11-19）
+
+- commands：抱抱/晚安/在吗/夸夸我/讲个冷笑话；成长页「快捷指令」。
+- 详情页「记忆书」（HTML，可打印成 PDF）与「隐私报告」（敏感计数）。
+- 验收 CMD-1、CD-95、CD-96；全量 694 pass / 0 fail / 2 skip。
+- Sprint 1+2 代码层收口；系统通知推送仍需宿主权限。

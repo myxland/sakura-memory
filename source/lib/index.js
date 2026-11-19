@@ -91,6 +91,7 @@ import { listReminders, dueReminders } from './self/reminders.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
+import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
@@ -1941,6 +1942,8 @@ if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, {
 if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
 if (op === 'statusGet') return json({ ok: true, ...getStatus(mind.db), canInterrupt: canBeInterrupted(mind.db, { nowMs: Date.now() }) })
 if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, note: body?.note, until: body?.until, nowMs: Date.now() }))
+if (op === 'commands') return json({ ok: true, items: listCommands() })
+if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
 if (op === 'capsules') return json({ ok: true, items: listCapsules(mind.db), due: dueCapsules(mind.db, { nowMs: Date.now() }) })
 if (op === 'capsuleAdd') return json(addCapsule(mind.db, { text: body?.text, openAt: body?.openAt, nowMs: Date.now() }))
