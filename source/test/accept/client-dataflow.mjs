@@ -2202,6 +2202,24 @@ await check('CD-111', '编辑表单有简单/完整模式', async () => {
   return '简单/完整'
 })
 
+await check('CD-112', '更多里有版本历史', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const btns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '更多') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  btns[btns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 120))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('版本历史') && text.includes('加载版本'), '版本：' + text.slice(0, 200))
+  return '版本历史'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

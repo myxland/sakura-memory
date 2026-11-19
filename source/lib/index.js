@@ -1531,8 +1531,7 @@ if (op === 'rulesHistory') {
                   // （旧实现用 buildCardMarkdown 整体重建，会把表单表达不了的内容全冲掉）
                     try {
                       const cur = parseCard(lib.read(String(body?.id ?? '')) ?? '')
-                      console.log('DBG cond', Boolean(cur), Array.isArray(spec.rules), JSON.stringify(spec.rules))
-                        if (cur && Array.isArray(spec.rules) && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules)) {
+                                          if (cur && Array.isArray(spec.rules) && JSON.stringify(cur.rules ?? []) !== JSON.stringify(spec.rules)) {
                         const key = 'rules.history.' + String(body?.id ?? cur.id ?? '')
                         const hist = JSON.parse(getMeta(mind.db, key, '[]') ?? '[]')
                         hist.unshift({ at: new Date().toISOString(), rules: cur.rules ?? [] })
@@ -1612,6 +1611,8 @@ if (op === 'rulesHistory') {
                 if (!out) return json({ ok: true, total: 0, page, size, items: [] })
                 return json({ ok: true, ...out })
               }
+              if (op === 'versions') { const card = lib.list().find((c) => c.id === String(body?.id ?? '')); if (!card) return json({ ok: false, error: 'card_not_found' }); return json({ ok: true, items: lib.listVersions(card.id) }) }
+              if (op === 'rollback') { const card = lib.list().find((c) => c.id === String(body?.id ?? '')); if (!card) return json({ ok: false, error: 'card_not_found' }); const r = lib.rollbackVersion(card.id, body?.file); return json(r) }
               if (op === 'detail') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })

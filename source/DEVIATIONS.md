@@ -2472,3 +2472,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 表单顶部加模式切换；简单模式默认折叠「② 说话/场景」进阶区。
 - 六维仍在简单模式可见（未拆字段）；提示文案如实说明"进阶折叠在②"。
 - 验收 CD-111；全量 714 pass / 0 fail / 2 skip。
+
+## D-278 · v25 P3：卡版本历史与回滚（2026-11-19）
+
+- 每次 update 前把旧 markdown 存到 card-versions/<id>/<ts>.md，最多留 20 份。
+- 库方法 listVersions/rollbackVersion；cards op=versions/rollback。
+- 更多页「版本历史」：加载版本、按时间回滚；回滚前也会快照当前。
+- 顺手移除 update 路由里的 DBG console.log。
+- 验收 VERSION-1、CD-112；全量 716 pass / 0 fail / 2 skip。

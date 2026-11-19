@@ -80,6 +80,8 @@ export function createCardLibrary(args) {
     writeAtomic(registryPath, JSON.stringify(reg, null, 2) + '\n')
   }
 
+  const versionsRoot = path.join(root, 'card-versions')
+
   /** 卡文件路径 */
   function fileOf(cardId) {
     return path.join(cardsDir, `${cardId}.md`)
@@ -271,6 +273,35 @@ export function createCardLibrary(args) {
    * @param {string} markdown
    * @returns {{ok:boolean, id?:string, name?:string, reason?:string}}
    */
+  function snapshotVersion(cardId, markdown) {
+    try {
+      const dir = path.join(versionsRoot, cardId)
+      fs.mkdirSync(dir, { recursive: true })
+      const at = Date.now()
+      fs.writeFileSync(path.join(dir, at + '.md'), String(markdown))
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort().reverse()
+      for (const f of files.slice(20)) { try { fs.unlinkSync(path.join(dir, f)) } catch { /* ignore */ } }
+      return true
+    } catch { return false }
+  }
+
+  function listVersions(cardId) {
+    try {
+      const dir = path.join(versionsRoot, cardId)
+      return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort().reverse().slice(0, 20)
+        .map((f) => ({ file: f, at: new Date(Number(f.replace('.md', '')) || 0).toISOString(), chars: fs.readFileSync(path.join(dir, f), 'utf8').length }))
+    } catch { return [] }
+  }
+
+  function rollbackVersion(cardId, file) {
+    const name = path.basename(String(file ?? ''))
+    if (!/^\d+\.md$/.test(name)) return { ok: false, reason: 'bad_version' }
+    const full = path.join(versionsRoot, cardId, name)
+    if (!fs.existsSync(full)) return { ok: false, reason: 'not_found' }
+    const text = fs.readFileSync(full, 'utf8')
+    return update(cardId, text)
+  }
+
   function update(cardId, markdown) {
     const reg = readRegistry()
     const card = reg.cards.find((c) => c.id === cardId)
@@ -280,6 +311,7 @@ export function createCardLibrary(args) {
     const parsed = parseCard(text)
     const name = String(parsed.name ?? '').trim()
     if (!name) return { ok: false, reason: 'missing_name' }
+    try { if (fs.existsSync(fileOf(cardId))) snapshotVersion(cardId, readSource(cardId)) } catch { /* ignore */ }
     writeAtomic(fileOf(cardId), text)
     card.name = name
     card.updatedAt = new Date().toISOString()
@@ -503,6 +535,8 @@ export function createCardLibrary(args) {
     create,
     seedFrom,
     dataDirOf,
+    listVersions,
+    rollbackVersion,
     readSource,
     parse,
     brief,

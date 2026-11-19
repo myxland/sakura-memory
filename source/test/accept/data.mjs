@@ -14,6 +14,8 @@ import { buildMemoryBook } from '../../lib/self/book.js'
 import { buildDiagnosticsPack, dataCheck } from '../../lib/port/diag-pack.js'
 import { searchAll } from '../../lib/search.js'
 import { findConflicts } from '../../lib/sem/conflicts.js'
+import { createCardLibrary } from '../../lib/cards/library.js'
+import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -204,6 +206,19 @@ await check('CONFLICT-1', '同一 fact_key 不同值算冲突', async () => {
   assert(list.length === 1 && list[0].values.length === 2, '冲突：' + JSON.stringify(list))
   e.cleanup()
   return '冲突'
+})
+
+await check('VERSION-1', '保存旧版本，可回滚', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ver-'))
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '旧名', one_line: 'x' }) })
+  lib.update(made.id, buildCardMarkdown({ name: '新名', one_line: 'x' }))
+  const versions = lib.listVersions(made.id)
+  assert(versions.length >= 1, '应有旧版本')
+  const r = lib.rollbackVersion(made.id, versions[0].file)
+  assert(r.ok && lib.parse(made.id).name === '旧名', '回滚：' + JSON.stringify(r))
+  fs.rmSync(root, { recursive: true, force: true })
+  return '版本回滚'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

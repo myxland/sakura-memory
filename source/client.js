@@ -515,6 +515,7 @@ window.__ModuleLoader__.load({
         const [outingReading, setOutingReading] = React.useState(null)
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
+        const [versions, setVersions] = React.useState([])
         const [memData, setMemData] = React.useState(null)
         const [conflicts, setConflicts] = React.useState([])
         const [recentSearches, setRecentSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
@@ -2049,6 +2050,8 @@ const growthTab = h(
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
           const decideQuarBatch = async (action) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineBatch', id: cardDetailData.card.id, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(cardDetailData.card.id) } catch (e2) { setRelNotice('批量审核失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
+          async function loadVersions(id) { try { const r = await call('api/dsh-mind/cards', { op: 'versions', id }); if (r.ok) setVersions(r.items ?? []) } catch { /* ignore */ } }
+          async function rollbackVersionUi(id, file) { try { const r = await call('api/dsh-mind/cards', { op: 'rollback', id, file }); if (!r.ok) throw new Error(r.error ?? '失败'); const d2 = await call('api/dsh-mind/cards', { op: 'detail', id }); if (d2.ok) setCardDetailData(d2); await loadVersions(id); setRelNotice('已回滚') } catch (e2) { setRelNotice('回滚失败：' + (e2.message ?? e2)) } }
           async function loadRules(id) { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }
           const rollbackRule = async (id, index) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesRollback', id, index }); if (!r.ok) throw new Error(r.error ?? '回滚失败'); setForm((f) => ({ ...f, rules: (r.rules ?? []).join('\n') })); setRuleHist((h) => h.slice(1)) } catch (e2) { setNotice('回滚失败：' + (e2.message ?? e2)) } }
           async function loadGoals() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }
@@ -2145,7 +2148,8 @@ const growthTab = h(
             cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'more' ? h('div', null,
               h('div', { style: { ...S.tabs, marginBottom: 8 } },
                 ['persona', 'growth', 'learn', 'outing'].map((k) => h('button', { key: k, style: S.tab(moreTab === k), onClick: () => openMoreTab(k) }, k === 'persona' ? '设定' : k === 'growth' ? '成长' : k === 'learn' ? '学习' : '外出'))),
-              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel
+              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel,
+              h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, '回滚'))) : h('div', { style: S.hint }, '还没有保存过旧版本。'))
             ) : h('div', null, infoTab, tokenTab, presencePanel),
           )
         }
