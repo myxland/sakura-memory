@@ -72,6 +72,8 @@ import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
+import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
+import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
@@ -206,6 +208,10 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (rhythmText) add('rhythm', rhythmText, 35)
       const repText = repairBrief(mind.db)
       if (repText) add('repair', repText, 87)
+      const bdText = boundaryBrief(mind.db)
+      if (bdText) add('boundary', bdText, 92)
+      const actText = activityBrief(mind.db)
+      if (actText) add('activity', actText, 58)
       const loopText = openLoopBrief(mind.db, { nowMs: Date.now() })
       if (loopText) add('loop', loopText, 84)
       const goalText = goalBrief(mind.db, { nowMs: Date.now() })
@@ -1717,6 +1723,12 @@ if (op === 'repairAdvance') return json(advanceRepair(mind.db, { stage: body?.st
 if (op === 'openLoops') return json({ ok: true, loops: listOpenLoops(mind.db) })
 if (op === 'openLoopAdd') return json(addOpenLoop(mind.db, { topic: body?.topic, trigger: body?.trigger, nowMs: Date.now() }))
 if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, nowMs: Date.now() }))
+if (op === 'activities') return json({ ok: true, activities: listActivities(mind.db) })
+if (op === 'activityAdd') return json(addActivity(mind.db, { title: body?.title, kind: body?.kind, note: body?.note, nowMs: Date.now() }))
+if (op === 'activityUpdate') return json(updateActivity(mind.db, { id: body?.id, status: body?.status, progress: body?.progress, note: body?.note, nowMs: Date.now() }))
+if (op === 'boundaries') return json({ ok: true, boundaries: listBoundaries(mind.db) })
+if (op === 'boundaryAdd') return json(addBoundary(mind.db, { text: body?.text, kind: body?.kind, nowMs: Date.now() }))
+if (op === 'boundaryRemove') return json(removeBoundary(mind.db, { id: body?.id }))
 if (op === 'bonds') return json({ ok: true, bonds: listBonds(mind.db) })
 if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kind: body?.kind, strength: body?.strength, nowMs: Date.now() }))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })

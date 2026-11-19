@@ -1985,3 +1985,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/self/rhythm：短输入短回、深夜别长篇、低落慢/短；planReply 分条与延迟（深夜更慢）。
 - 注入【节奏】优先级 35；diagnostics rhythmPlan。
 - 验收 VOICE-1~3；全量 593 pass / 0 fail / 2 skip。
+
+## D-198 · 共同活动与边界（2026-11-19）
+
+- lib/self/activities：一起看/听/读，状态与进度，注入【一起在做】。
+- lib/self/boundaries：话题/称呼/行为边界，可撤销；注入【边界】优先级 92。
+- diagnostics：activities/activityAdd/activityUpdate/boundaries/boundaryAdd/boundaryRemove。
+- 验收 ACT-1、BOUND-1~2；全量 596 pass / 0 fail / 2 skip。
