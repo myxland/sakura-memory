@@ -2586,3 +2586,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - test/accept/migration-drill：v17 库 + 缺 v18 迁移条目 → 事务回滚、user_version 仍 17、备份可只读打开；随后真实迁移到 18。
 - 验收 MIGRATE-DRILL-1；CI 83 文件通过。
+
+## D-295 · v25 Q5：长历史注入（2026-11-19）
+
+- PERF-3：3000 条记忆下 buildInjection < 10s；实测 3ms。
+- 说明：只测注入路径，不测模型生成；3ms 因为记忆召回门槛/查询快，不代表端到端。
+- 全量 737 pass / 0 fail / 2 skip。

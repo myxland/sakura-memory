@@ -39,6 +39,22 @@ await check('PERF-2', '300 条记忆：注入与渲染 < 3s', async () => {
   return `${t2 - t1}ms`
 })
 
+await check('PERF-3', '3000 条记忆：注入 < 10s', async () => {
+  const e = env()
+  const db = e.mind.db
+  const stmt = db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+  db.exec('BEGIN')
+  for (let i = 0; i < 3000; i += 1) stmt.run('q' + i, 'owner', 'user', 'episodic', '长历史 ' + i + ' 关于' + (i % 10), 'heard', 'observed', 'active', 'none', new Date(T0 - i * 60000).toISOString())
+  db.exec('COMMIT')
+  const t1 = Date.now()
+  const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '长历史' })
+  const ms = Date.now() - t1
+  assert(ms < 10000, '注入太慢：' + ms + 'ms')
+  assert(typeof inj.tail === 'string', 'tail')
+  e.cleanup()
+  return ms + 'ms'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 性能（PERF）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
