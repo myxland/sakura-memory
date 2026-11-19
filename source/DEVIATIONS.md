@@ -2651,3 +2651,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - quiz：从 person_facts 当前事实出题（人物 + 字段 + 答案）。
 - cards op=quiz；成长页「考考她」，可看答案/藏答案。
 - 验收 QUIZ-1、CD-127；CI 84 文件通过。
+
+## D-306 · v25 D8：状态历史（2026-11-19）
+
+- presence-status：每次 setStatus 追加历史（最多 50 条）；statusHistory。
+- diagnostics op=statusHistory；成长页状态卡「最近状态」。
+- 验收 STATUS-HIST-1、CD-128；CI 84 文件通过。

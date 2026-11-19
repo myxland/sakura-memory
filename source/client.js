@@ -687,6 +687,7 @@ window.__ModuleLoader__.load({
         const [feedItems, setFeedItems] = React.useState([])
         const [dailyQ, setDailyQ] = React.useState('')
         const [statusData, setStatusData] = React.useState(null)
+        const [statusHist, setStatusHist] = React.useState([])
         const [calendarItems, setCalendarItems] = React.useState([])
         const [capsText, setCapsText] = React.useState('')
         const [cmdItems, setCmdItems] = React.useState([])
@@ -1943,6 +1944,7 @@ const growthTab = h(
                               h('button', { style: S.ghost, onClick: () => saveStatus('busy') }, '在忙'),
                               h('button', { style: S.ghost, onClick: () => saveStatus('sleep') }, '困了'),
                               h('button', { style: S.ghost, onClick: () => saveStatus('away') }, '在外面'))),
+                h('div', { style: { fontSize: 12, fontWeight: 600, margin: '6px 0 4px' } }, '最近状态'), statusHist.length ? statusHist.slice(0, 4).map((x, i) => h('div', { key: i, style: S.hint }, String(x.at).slice(11, 16) + ' · ' + x.state + (x.note ? ' · ' + x.note : ''))) : h('div', { style: S.hint }, '还没有记录。'),
                           h('div', { style: { ...S.card, marginTop: 6 } },
                             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '提醒'),
                             reminderItems.length ? reminderItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.due ? '⏰ ' : '') + x.text)) : h('div', { style: S.hint }, '没有提醒。'),
@@ -2116,7 +2118,7 @@ const growthTab = h(
           async function loadCalendar() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'calendarList' }); if (r.ok) setCalendarItems(r.items ?? []) } catch { /* ignore */ } }
           async function addCalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'calendarAdd', title: calTitle, date: new Date().toISOString().slice(0, 10) }); if (!r.ok) throw new Error(r.error ?? '失败'); setCalTitle(''); await loadCalendar() } catch (e2) { setNotice('加日历失败：' + (e2.message ?? e2)) } }
           async function doneCal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'calendarDone', id }); await loadCalendar() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
-          async function loadStatus() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusGet' }); if (r.ok) setStatusData(r) } catch { /* ignore */ } }
+          async function loadStatus() { try { const [r, h] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'statusGet' }), call('api/dsh-mind/diagnostics', { op: 'statusHistory', limit: 5 })]); if (r.ok) setStatusData(r); if (h.ok) setStatusHist(h.items ?? []) } catch { /* ignore */ } }
           async function saveStatus(state) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'statusSet', state }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadStatus() } catch (e2) { setNotice('状态失败：' + (e2.message ?? e2)) } }
           async function runExplain() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'explain', q: explainQ }); if (!r.ok) throw new Error(r.error ?? '失败'); setExplainRes(r) } catch (e2) { setNotice('预览失败：' + (e2.message ?? e2)) } }
           async function loadOutbox() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'outbox' }); if (r.ok) setOutboxItems(r.items ?? []) } catch { /* ignore */ } }

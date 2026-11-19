@@ -92,7 +92,7 @@ import { repairTips } from './self/relation-repair.js'
 import { relationHealth } from './self/relation-health.js'
 import { listFeed, generateFeed } from './self/feed.js'
 import { dailyQuestion, questionBrief } from './self/question.js'
-import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
+import { getStatus, setStatus, canBeInterrupted, statusBrief, statusHistory } from './self/presence-status.js'
 import { listReminders, dueReminders } from './self/reminders.js'
 import { listNotices } from './self/notices.js'
 import { readMap, markRead, unreadByRoom } from './world/room-read.js'
@@ -2019,6 +2019,7 @@ if (op === 'quarantineDecide') {
 }
 if (op === 'deliveryPlan') return json({ ok: true, ...deliveryPlan(body?.text, { mood: body?.mood, nowMs: Date.now() }) })
 if (op === 'proactiveCheck') return json(proactiveDecision(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
+if (op === 'statusHistory') return json({ ok: true, items: statusHistory(mind.db, { limit: body?.limit }) })
 if (op === 'statusGet') return json({ ok: true, ...getStatus(mind.db), canInterrupt: canBeInterrupted(mind.db, { nowMs: Date.now() }) })
 if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, note: body?.note, until: body?.until, nowMs: Date.now() }))
 if (op === 'commands') return json({ ok: true, items: listCommands() })

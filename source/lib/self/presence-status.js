@@ -5,7 +5,12 @@
 import { getMeta, setMeta } from '../db/db.js'
 
 const KEY = 'status.v1'
+const HISTORY_KEY = 'status.history.v1'
 const STATES = ['free', 'busy', 'sleep', 'away']
+
+export function statusHistory(db, { limit = 20 } = {}) {
+  try { const v = JSON.parse(getMeta(db, HISTORY_KEY, '[]') ?? '[]'); return Array.isArray(v) ? v.slice(0, Math.max(1, Math.min(50, Number(limit) || 20))) : [] } catch { return [] }
+}
 
 export function getStatus(db) {
   try {
@@ -20,7 +25,14 @@ export function getStatus(db) {
 export function setStatus(db, { state = 'free', note = '', until = 0, nowMs } = {}) {
   if (!STATES.includes(state)) return { ok: false, reason: 'bad_state' }
   const value = { state, note: String(note).slice(0, 60), until: Number(until) || 0, at: Number.isFinite(nowMs) ? nowMs : Date.now() }
-  try { setMeta(db, KEY, JSON.stringify(value)); return { ok: true, ...value } } catch (error) { return { ok: false, reason: error.message } }
+  try {
+    setMeta(db, KEY, JSON.stringify(value))
+    let hist = []
+    try { hist = JSON.parse(getMeta(db, HISTORY_KEY, '[]') ?? '[]') } catch { hist = [] }
+    hist.unshift({ state, note: value.note, at: value.at, until: value.until })
+    setMeta(db, HISTORY_KEY, JSON.stringify(hist.slice(0, 50)))
+    return { ok: true, ...value }
+  } catch (error) { return { ok: false, reason: error.message } }
 }
 
 /** 现在能不能被打扰：忙碌/睡觉/直到某时刻都算不行；深夜也算困。 */

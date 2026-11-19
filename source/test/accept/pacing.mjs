@@ -8,7 +8,7 @@ import { gapPhrase, timeSense } from '../../lib/self/timesense.js'
 import { shouldSpeak, pickSpeakers, interjectAllowed } from '../../lib/world/rooms.js'
 import { deliveryPlan } from '../../lib/self/delivery.js'
 import { proactiveDecision } from '../../lib/self/proactive.js'
-import { getStatus, setStatus, canBeInterrupted } from '../../lib/self/presence-status.js'
+import { getStatus, setStatus, canBeInterrupted, statusHistory } from '../../lib/self/presence-status.js'
 import { addOutbox, listOutbox, setOutboxStatus } from '../../lib/self/outbox.js'
 import { recordSample } from '../../lib/cards/samples.js'
 import { buildInjection } from '../../lib/index.js'
@@ -102,6 +102,16 @@ await check('OUTBOX-1', '投递队列：待发/已发', async () => {
   eq(listOutbox(e.db)[0].status, 'sent', '状态')
   e.cleanup()
   return '投递队列'
+})
+
+await check('STATUS-HIST-1', '状态历史保留最近变更', async () => {
+  const e = env()
+  setStatus(e.db, { state: 'free', nowMs: T0 })
+  setStatus(e.db, { state: 'busy', note: '赶稿', nowMs: T0 + 1000 })
+  const h = statusHistory(e.db)
+  assert(h.length === 2 && h[0].state === 'busy' && h[0].note === '赶稿', '历史：' + JSON.stringify(h))
+  e.cleanup()
+  return '状态历史'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
