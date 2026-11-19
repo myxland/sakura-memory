@@ -2368,3 +2368,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 验收 CD-65（改为维护区）、CD-97、client 93 项；全量 695 pass / 0 fail / 2 skip。
 
 > 修正：D-261 首次提交误删了 client-dataflow 的 CD-83~CD-96 测试，已从 cd2fab1 恢复并重新加入 CD-97。
+
+## D-262 · v25 A4/A5：诊断包与数据自检（2026-11-19）
+
+- diag-pack：版本/运行时/卡列表/最近失败；明确不含正文、Cookie、KEK。
+- dataCheck：宿主库版本（PRAGMA user_version）与缺失卡库检查。
+- diagnostics op=diagPack/dataCheck。
+- 验收 DIAG-1、DATA-CHECK-1；全量 697 pass / 0 fail / 2 skip。
+- 注意：首次实现误覆盖 port/diagnostics.js（原 diagnose/formatHuman），已从 git 恢复，新模块改名 diag-pack.js。

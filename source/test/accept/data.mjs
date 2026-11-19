@@ -11,6 +11,7 @@ import { attachMedia, mediaFor } from '../../lib/sem/media.js'
 import { backupCard, listCardBackups, cardBackupRoot } from '../../lib/port/card-backup.js'
 import { privacyReport } from '../../lib/self/privacy.js'
 import { buildMemoryBook } from '../../lib/self/book.js'
+import { buildDiagnosticsPack, dataCheck } from '../../lib/port/diag-pack.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -160,6 +161,25 @@ await check('BOOK-1', '记忆书 HTML：含记忆与人物', async () => {
   assert(r.ok && r.html.includes('小樱的记忆书') && r.html.includes('一起去书店'), '记忆书：' + r.html.slice(0, 120))
   e.cleanup()
   return '记忆书'
+})
+
+await check('DIAG-1', '诊断包不含正文/凭据', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('dg1', 'owner', 'user', 'episodic', '不该出现在诊断包里的正文', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const pack = buildDiagnosticsPack({ dataDir: e.mind.dataDir, cards: [{ id: 'c1', name: '小樱', dataDir: e.mind.dataDir }], nowMs: T0 })
+  assert(pack.ok && pack.app && pack.cards.length === 1, '结构：' + JSON.stringify(pack).slice(0, 160))
+  assert(!JSON.stringify(pack).includes('不该出现'), '不得含正文')
+  e.cleanup()
+  return '诊断包'
+})
+
+await check('DATA-CHECK-1', '数据自检：库版本与缺失卡库', async () => {
+  const e = env()
+  const r = dataCheck({ dataDir: e.mind.dataDir, cards: [{ id: 'c1', dataDir: path.join(e.mind.dataDir, 'no-such') }], expectedVersion: 18 })
+  assert(r.actual >= 18, '版本：' + JSON.stringify(r))
+  assert(r.issues.some((x) => x.code === 'card_db_missing'), '缺失卡库')
+  e.cleanup()
+  return '自检'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
