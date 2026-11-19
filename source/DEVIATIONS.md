@@ -1921,3 +1921,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 新增 memory_links（schema 17 / migration 17）：语义记忆记录原条证据。
 - consolidate 合并时写链接；新增 consolidationRefs / undoConsolidation（原条复活、语义删除）。
 - 验收 CON-5/6；全量 567 pass / 0 fail / 2 skip。
+
+## D-188 · 注入预算与优先级（2026-11-19）
+
+- lib/prompt/budget.js：块级优先级打包，超预算丢低优先级并报告 dropped。
+- buildInjection 改为块（状态/承诺/目标/阶段/信念/经验/做法/章节/心情/时间/短句），返回 stateDropped。
+- 优先级：承诺 95 > 状态 88 > 目标 86 > 阶段 80 > 信念 70 > 经验 65 > 做法 60 > 章节 55 > 心情 50 > 时间 40 > 短句 30。
+- 验收 BUDGET-1/2；全量 569 pass / 0 fail / 2 skip。

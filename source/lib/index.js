@@ -58,6 +58,7 @@ import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftO
 import { setCore } from './persona/traits.js'
 import { basePersonaText } from './persona/base-prompt.js'
 import { factLine } from './self/source.js'
+import { packBlocks } from './prompt/budget.js'
 import { loadEmotion, saveEmotion, advance, applyEvent, addScar, describeLayers } from './persona/state.js'
 import { listBeliefs, addBelief, updateBelief, deleteBelief, beliefsBrief } from './persona/beliefs.js'
 import { listExperiences, listDispositions, addExperience, addDisposition, updateExperience, updateDisposition, deleteExperience, experienceBrief } from './persona/experience.js'
@@ -180,33 +181,34 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     const stage = st.data?.stage?.current ?? null
     const band = st.data?.mood?.expression?.band ?? null
     const bits = []
+    const add = (id, text, priority) => { if (text) bits.push({ id, text: String(text), priority }) }
     try {
       const emo = describeLayers(advance(loadEmotion(mind.db), Date.now()))
-      if (emo) bits.push(`【状态】${emo}`)
+      if (emo) add('emotion', `【状态】${emo}`, 88)
     } catch {
       /* ignore */
     }
     const beliefText = beliefsBrief(mind.db)
-    if (beliefText) bits.push(beliefText)
+    if (beliefText) add('belief', beliefText, 70)
     try {
       const expText = experienceBrief(mind.db, { text: String(query ?? '') })
-      if (expText) bits.push(expText)
+      if (expText) add('experience', expText, 65)
     } catch {
       /* ignore */
     }
     const goalText = goalBrief(mind.db, { nowMs: Date.now() })
-      if (goalText) bits.push(goalText)
+      if (goalText) add('goal', goalText, 86)
       const sense = timeSense(mind.db, { nowMs: Date.now() })
-      if (sense.gapMs !== null && sense.gapMs > 3600 * 1000) bits.push('【时间感】上次说话是' + sense.phrase)
-      if (query && String(query).trim().length > 0 && String(query).trim().length <= 6) bits.push('【这轮】对方只说了一点点，简短接住，别展开。')
+      if (sense.gapMs !== null && sense.gapMs > 3600 * 1000) add('time', '【时间感】上次说话是' + sense.phrase, 40)
+      if (query && String(query).trim().length > 0 && String(query).trim().length <= 6) add('short', '【这轮】对方只说了一点点，简短接住，别展开。', 30)
       const promiseText = promiseLine(mind.db, { nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
-      if (promiseText) bits.push('【答应过】' + String(promiseText).slice(0, 160))
+      if (promiseText) add('promise', '【答应过】' + String(promiseText).slice(0, 160), 95)
       const procText = procedureBrief(mind.db, { query })
-      if (procText) bits.push(procText)
+      if (procText) add('procedure', procText, 60)
       const chapterText = chapterBrief(mind.db)
-    if (chapterText) bits.push(chapterText)
-    if (stage) bits.push(`【阶段】${stage}`)
-    if (band) bits.push(`【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`)
+    if (chapterText) add('chapter', chapterText, 55)
+    if (stage) add('stage', `【阶段】${stage}`, 80)
+    if (band) add('mood', `【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`, 50)
     let injected = ''
     if (query) {
       try {
@@ -243,14 +245,15 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
   if (personText) injected = [injected, personText].filter(Boolean).join('\n')
   const habitText = habitBrief(mind.db)
   if (habitText) injected = [injected, habitText].filter(Boolean).join('\n')
+    const packed = packBlocks(bits, { maxChars: 600 })
     const asm = assemble({
       constitution: undefined,
       identity,
-      state: bits.join('；'),
+      state: packed.text,
       memory: { text: injected },
       persist: false,
     })
-    return { prefix: asm.prefix, tail: asm.tail, used: asm.used, budget: asm.budget, hashes: asm.hashes, dropped: asm.dropped }
+    return { prefix: asm.prefix, tail: asm.tail, used: asm.used, budget: asm.budget, hashes: asm.hashes, dropped: asm.dropped, stateDropped: packed.dropped }
   } catch (error) {
     return { prefix: '', tail: '', error: String(error.message ?? error) }
   }
