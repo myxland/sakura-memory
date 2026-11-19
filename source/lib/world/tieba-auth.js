@@ -70,14 +70,26 @@ export async function fetchMyThreads({ cookie = '', fetchImpl, timeoutMs } = {})
 }
 
 /** 发帖（回复）。只负责提交，不判断业务开关；调用方必须已检查。 */
-export async function postReply({ forum, tid, content, cookie, tbs, fetchImpl, timeoutMs } = {}) {
+/** 发帖前检查：太长/挑衅/链接/隐私，只给提醒，不替代审核。 */
+export function checkPostTone(text) {
+  const s = String(text ?? '').trim()
+  const issues = []
+  if (!s) issues.push('empty')
+  if (s.length > 500) issues.push('too_long')
+  if (/傻|滚|喷|垃圾|有病|闭嘴/.test(s)) issues.push('aggressive')
+  if (/https?:\/\//.test(s)) issues.push('link')
+  if (/\b1[3-9]\d{9}\b|@[\w.-]+\.[a-z]{2,}/i.test(s)) issues.push('personal_info')
+  return { ok: issues.length === 0, issues }
+}
+
+export async function postReply({ forum, tid, content, cookie, tbs, replyTo, fetchImpl, timeoutMs } = {}) {
   const kw = String(forum ?? '').trim()
   const text = String(content ?? '').trim()
   if (!kw || !text) return { ok: false, reason: 'missing_forum_or_content' }
   if (!cookie) return { ok: false, reason: 'no_cookie' }
   if (!tbs) return { ok: false, reason: 'no_tbs' }
   const f = fetchImpl ?? fetch
-  const body = new URLSearchParams({ ie: 'utf-8', kw, content: text.slice(0, 2000), tbs: String(tbs), ...(tid ? { tid: String(tid) } : {}) })
+  const body = new URLSearchParams({ ie: 'utf-8', kw, content: text.slice(0, 2000), tbs: String(tbs), ...(tid ? { tid: String(tid) } : {}), ...(replyTo ? { quote_id: String(replyTo) } : {}) })
   try {
     const res = await f(BASE + '/f/commit/post/add', {
       method: 'POST',

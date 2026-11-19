@@ -44,7 +44,7 @@ import { readOutingSettings, writeOutingSettings, recordItem, listItems, createD
 import { canPost, notePost } from './world/throttle.js'
 import { fetchForum, fetchThread, parseForum, fetchThreadReplies } from './world/tieba.js'
 import { openLogin, fetchHtml as fetchBrowserHtml, browserStatus, closeBrowser, edgeProfileDir } from './world/browser.js'
-import { fetchLoginStatus, fetchMyThreads, postReply } from './world/tieba-auth.js'
+import { fetchLoginStatus, fetchMyThreads, postReply, checkPostTone } from './world/tieba-auth.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1177,11 +1177,13 @@ if (op === 'outingPost') {
   if (settings.review !== false) return json({ ok: false, error: 'review_on' })
   const cookie = outingCookies.get(card.id) ?? settings.cookie
   if (!cookie) return json({ ok: false, error: 'no_cookie' })
+  const tone = checkPostTone(body?.content)
+  if (tone.issues.includes('personal_info') || tone.issues.includes('link')) return json({ ok: false, error: 'tone_check', issues: tone.issues })
   const throttle = canPost(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => canPost(db, { nowMs: Date.now() })) ?? { ok: true })
   if (!throttle.ok) return json({ ok: false, error: throttle.reason, waitMs: throttle.waitMs })
   const login = await fetchLoginStatus({ cookie })
   if (!login.ok || !login.loggedIn) return json({ ok: false, error: login.reason || 'not_logged_in' })
-  const r = await postReply({ forum: body?.forum ?? settings.forum, tid: body?.tid, content: body?.content, cookie, tbs: login.tbs })
+  const r = await postReply({ forum: body?.forum ?? settings.forum, tid: body?.tid, content: body?.content, cookie, tbs: login.tbs, replyTo: body?.replyTo })
   try { withCardDb(lib.dataDirOf(card.id), (db) => notePost(db, { ok: Boolean(r.ok), nowMs: Date.now() })) } catch { /* ignore */ }
   return json(r)
 }

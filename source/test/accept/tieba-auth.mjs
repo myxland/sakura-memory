@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fetchLoginStatus, parseMyThreads, fetchMyThreads, postReply } from '../../lib/world/tieba-auth.js'
+import { fetchLoginStatus, parseMyThreads, fetchMyThreads, postReply, checkPostTone } from '../../lib/world/tieba-auth.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -51,6 +51,23 @@ await check('TIE-POST-1', '发帖：缺 Cookie/tbs 拒绝；提交带 kw/content
   const reject = async () => ({ ok: true, text: async () => JSON.stringify({ no: 4, error: '验证码' }) })
   eq((await postReply({ forum: '大肥鱼', content: 'hi', cookie: 'c', tbs: 't', fetchImpl: reject })).reason, 'server_reject', '服务端拒绝')
   return '发帖协议'
+})
+
+await check('TIE-TPL-1', '发帖前检查：太长/挑衅/链接/隐私', async () => {
+  assert(checkPostTone('').issues.includes('empty'), '空')
+  assert(checkPostTone('垃圾').issues.includes('aggressive'), '挑衅')
+  assert(checkPostTone('看这个 https://x.com').issues.includes('link'), '链接')
+  assert(checkPostTone('我电话 13800138000').issues.includes('personal_info'), '隐私')
+  assert(checkPostTone('今天天气不错，出去走了走').ok, '正常')
+  return '检查'
+})
+
+await check('TIE-REPLY-1', '回复某层带 quote_id', async () => {
+  let body = ''
+  const fake = async (url, opts) => { body = String(opts.body); return { ok: true, text: async () => JSON.stringify({ no: 0 }) } }
+  const r = await postReply({ forum: '大肥鱼', tid: '9', content: '回你', cookie: 'c', tbs: 't', replyTo: '77', fetchImpl: fake })
+  assert(r.ok && body.includes('quote_id=77'), 'quote_id：' + body)
+  return '楼中楼'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

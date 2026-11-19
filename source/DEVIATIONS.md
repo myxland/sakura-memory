@@ -2117,3 +2117,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 发帖路由接入节流，返回 waitMs/reason。
 - 设置支持 forums 列表；刷帖按列表轮换；UI 吧名支持逗号分隔。
 - 验收 THROTTLE-1/2、FORUMS-1；全量 628 pass / 0 fail / 2 skip。
+
+## D-219 · v16 阶段 1.6–1.7：楼中楼与发帖检查（2026-11-19）
+
+- postReply 支持 replyTo（quote_id）；发帖前检查：空/太长/挑衅/链接/隐私。
+- 路由拒绝链接与个人信息的帖子（tone_check），挑衅/过长只提示不硬拦。
+- 验收 TIE-TPL-1、TIE-REPLY-1；全量 630 pass / 0 fail / 2 skip。
+- 阶段 1 完成（真实发帖仍需用户登录/过验证）。
