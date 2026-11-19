@@ -2318,3 +2318,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - question：每日一问按日期稳定，一天只注入一次；dailyQuestion 接口。
 - 成长页「她的动态」「每日一问」。
 - 验收 FEED-1、QUESTION-1、CD-91；全量 682 pass / 0 fail / 2 skip。
+
+## D-254 · v19 Sprint 2：状态/打扰规则与提醒（2026-11-19）
+
+- presence-status：free/busy/sleep/away；canBeInterrupted（忙碌/睡觉/23–7 点不接）；注入【她的状态】。
+- reminders：到点承诺 + 到点目标，due 排前；diagnostics statusGet/Set/reminders。
+- 成长页「她的状态」「提醒」。
+- 验收 STATUS-1、REMIND-1、CD-92；全量 685 pass / 0 fail / 2 skip。

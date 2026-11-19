@@ -8,6 +8,7 @@ import { gapPhrase, timeSense } from '../../lib/self/timesense.js'
 import { shouldSpeak, pickSpeakers, interjectAllowed } from '../../lib/world/rooms.js'
 import { deliveryPlan } from '../../lib/self/delivery.js'
 import { proactiveDecision } from '../../lib/self/proactive.js'
+import { getStatus, setStatus, canBeInterrupted } from '../../lib/self/presence-status.js'
 import { recordSample } from '../../lib/cards/samples.js'
 import { buildInjection } from '../../lib/index.js'
 
@@ -77,6 +78,19 @@ await check('PROACT-1', '主动决定：预算/到点/闭环/承诺', async () =
   eq(r.reason, 'nothing', '没理由')
   e.cleanup()
   return '决定'
+})
+
+await check('STATUS-1', '状态与打扰规则：忙/困/深夜不接', async () => {
+  const e = env()
+  setStatus(e.db, { state: 'busy', note: '在赶稿', nowMs: T0 })
+  eq(getStatus(e.db).state, 'busy', '状态')
+  eq(canBeInterrupted(e.db, { nowMs: T0 }).ok, false, '忙时不接')
+  setStatus(e.db, { state: 'free', nowMs: T0 })
+  eq(canBeInterrupted(e.db, { nowMs: T0 }).ok, true, '有空可接')
+  const night = new Date('2026-11-19T01:00:00+08:00').getTime()
+  eq(canBeInterrupted(e.db, { nowMs: night }).reason, 'night', '深夜不接')
+  e.cleanup()
+  return '状态/打扰'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

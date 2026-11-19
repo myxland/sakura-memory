@@ -6,6 +6,8 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { temperatureOf, temperatureReport, archiveCold, warmMemory } from '../../lib/sem/temperature.js'
 import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal, dueGoals } from '../../lib/self/goals.js'
+import { listReminders, dueReminders } from '../../lib/self/reminders.js'
+import { makePromise } from '../../lib/self/promises.js'
 import { buildInjection } from '../../lib/index.js'
 import { renderMemorySection } from '../../lib/sem/recall.js'
 
@@ -97,6 +99,17 @@ await check('GOAL-DUE-1', '到点未完成的目标可列出', async () => {
   assert(due[0].text.includes('带书'), '内容')
   e.cleanup()
   return '到点'
+})
+
+await check('REMIND-1', '提醒清单：到点承诺/目标排前面', async () => {
+  const e = env()
+  makePromise({ db: e.db, text: '提醒他吃药', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  addGoal(e.db, { text: '交周报', dueAt: new Date(T0 - 2000).toISOString(), nowMs: T0 })
+  const all = listReminders(e.db, { nowMs: T0 })
+  assert(all.length >= 2 && all[0].due, '清单：' + JSON.stringify(all))
+  assert(dueReminders(e.db, { nowMs: T0 }).length >= 2, '到点')
+  e.cleanup()
+  return '提醒'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
