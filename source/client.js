@@ -1689,7 +1689,7 @@ window.__ModuleLoader__.load({
             })
             .join(' ')
           const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
-          const loadOuting = React.useCallback(async (id) => {
+          async function loadOuting(id) {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
               const it = await call('api/dsh-mind/cards', { op: 'outingItems', id })
@@ -1698,7 +1698,7 @@ window.__ModuleLoader__.load({
               if (s.ok && s.forum) setOutingForum(s.forum)
     if (s.ok && s.cookie) setOutingCookie(s.cookie)
             } catch (e2) { setRelNotice('外出加载失败：' + (e2.message ?? e2)) }
-          }, [])
+          }
           const saveOuting = async (patch) => { if (!cardDetailData) return; try { const cur = outingData?.settings ?? {}; const r = await call('api/dsh-mind/cards', { op: 'setOutingSettings', id: cardDetailData.card.id, enabled: patch.enabled ?? cur.enabled, posting: patch.posting ?? cur.posting, review: patch.review ?? cur.review, forum: patch.forum ?? outingForum, forums: String(patch.forum ?? outingForum).split(/[,，;；]/).map((x) => x.trim()).filter(Boolean), cookie: patch.cookie ?? outingCookie }); if (!r.ok) throw new Error(r.error ?? '保存失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('外出保存失败：' + (e2.message ?? e2)) } }
           const refreshOuting = async () => { if (!cardDetailData) return; setOutingBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'outingRefresh', id: cardDetailData.card.id, forum: outingForum }); if (!r.ok) throw new Error(r.error ?? '刷帖失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('刷帖失败：' + (e2.message ?? e2)) } finally { setOutingBusy(false) } }
           const draftOuting = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDraft', id: cardDetailData.card.id, itemId: item.id, forum: item.forum, title: item.title, url: item.url, excerpt: item.excerpt }); if (!r.ok) throw new Error(r.error ?? '生成失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('生成失败：' + (e2.message ?? e2)) } }
@@ -1793,15 +1793,15 @@ window.__ModuleLoader__.load({
           ),
           )
 
-          const runDiagnose = React.useCallback(async (id) => {
+          async function runDiagnose(id) {
             try {
               const r = await call('api/dsh-mind/cards', { op: 'diagnose', id, limit: 50 })
               if (!r.ok) throw new Error(r.error ?? '诊断失败')
               setDiagResult({ score: r.score, issues: r.issues ?? [], stats: r.stats ?? {} })
             } catch (e) { setRelNotice('诊断失败：' + (e.message ?? e)) }
-          }, [])
+          }
                       const loadProbeHist = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'probeHistory', id }); if (r.ok) setProbeHist(r.history ?? []) } catch { /* ignore */ } }
-          const runProbe = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'probe', id }); if (!r.ok) throw new Error(r.error ?? '探针失败'); setProbeResult(r) } catch (e2) { setRelNotice('探针失败：' + (e2.message ?? e2)) } }, [])
+          async function runProbe(id) { try { const r = await call('api/dsh-mind/cards', { op: 'probe', id }); if (!r.ok) throw new Error(r.error ?? '探针失败'); setProbeResult(r) } catch (e2) { setRelNotice('探针失败：' + (e2.message ?? e2)) } }
 const growthTab = h(
             'div',
             null,
@@ -1977,15 +1977,15 @@ const growthTab = h(
                   kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
               : h('div', { style: S.hint }, '载入中…'),
           )
-          const loadMemTemp = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }, [])
-          const loadMemQuar = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }, [])
+          async function loadMemTemp(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }
+          async function loadMemQuar(id) { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }
           const forgetMem = async (id, memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
           const decideQuarBatch = async (action) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineBatch', id: cardDetailData.card.id, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(cardDetailData.card.id) } catch (e2) { setRelNotice('批量审核失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
-          const loadRules = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }, [])
+          async function loadRules(id) { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }
           const rollbackRule = async (id, index) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesRollback', id, index }); if (!r.ok) throw new Error(r.error ?? '回滚失败'); setForm((f) => ({ ...f, rules: (r.rules ?? []).join('\n') })); setRuleHist((h) => h.slice(1)) } catch (e2) { setNotice('回滚失败：' + (e2.message ?? e2)) } }
-          const loadGoals = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }, [])
+          async function loadGoals() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           async function openMemoryBook(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryBook', id }); if (!r.ok) throw new Error(r.error ?? '失败'); const w = window.open('', '_blank'); if (w) { w.document.write(r.html); w.document.close() } else setRelNotice('弹窗被拦截，记忆书未打开') } catch (e2) { setRelNotice('记忆书失败：' + (e2.message ?? e2)) } }
@@ -1993,7 +1993,7 @@ const growthTab = h(
           async function runAudit() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'encryptionAudit' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('敏感明文 ' + (r.issues ?? []).length + ' 条') } catch (e2) { setRelNotice('审计失败：' + (e2.message ?? e2)) } }
           async function loadMedia() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaList' }); if (r.ok) setMediaItems(r.items ?? []) } catch { /* ignore */ } }
           const attachMediaUi = async (memoryId) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaAttach', memoryId, kind: 'image', ref: mediaRef, desc: mediaDesc }); if (!r.ok) throw new Error(r.error ?? '失败'); setMediaRef(''); setMediaDesc(''); await loadMedia(); setRelNotice('已挂到最近一条记忆') } catch (e2) { setRelNotice('挂图失败：' + (e2.message ?? e2)) } }
-          const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
+          async function loadHealth(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }
           async function loadLife() { try { const [a, bd, ch] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' }), call('api/dsh-mind/diagnostics', { op: 'selfChapters' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []); if (ch.ok) setChapters(ch.chapters ?? []) } catch { /* ignore */ } }
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
           async function loadFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedList', id }); if (r.ok) setFeedItems(r.items ?? []) } catch { /* ignore */ } }

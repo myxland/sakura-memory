@@ -2352,3 +2352,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 修复：loadMedia 改为函数声明（提升），详情页不再在构造阶段取未初始化变量。
 - 另：detail 路由加 try/catch，异常返回 detail_failed 具体消息，便于定位。
 - 验收 RH-74、client-dataflow 93 项；全量 695 pass / 0 fail / 2 skip。
+
+## D-260 · 修复 React #310（详情页条件 Hook）（2026-11-19）
+
+- 根因：详情页渲染块里包含多个 React.useCallback（loadOuting/runDiagnose/runProbe/loadMemTemp/loadMemQuar/loadRules/loadGoals/loadHealth）；打开详情时 Hook 数量变化 → Invalid hook call #310。
+- 修复：这些回调改为普通 async 函数，不再在条件块里调用 Hook。
+- 验收 client-dataflow 93 项；全量 695 pass / 0 fail / 2 skip。
