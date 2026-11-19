@@ -2460,6 +2460,24 @@ await check('CD-126', '成长页有共同回忆', async () => {
   return '共同回忆'
 })
 
+await check('CD-127', '成长页有记得自测', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('考考她') && text.includes('出题'), '自测：' + text.slice(0, 260))
+  return '记得自测'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

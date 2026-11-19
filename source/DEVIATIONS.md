@@ -2645,3 +2645,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 房间列表显示「N 未读」。
 - 验收 ROOM-READ-1；CI 84 文件通过。
 - 未做：进入房间自动 markRead（先留接口）。
+
+## D-305 · v25 D10：记得/不记得自测（2026-11-19）
+
+- quiz：从 person_facts 当前事实出题（人物 + 字段 + 答案）。
+- cards op=quiz；成长页「考考她」，可看答案/藏答案。
+- 验收 QUIZ-1、CD-127；CI 84 文件通过。

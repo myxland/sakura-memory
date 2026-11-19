@@ -681,6 +681,8 @@ window.__ModuleLoader__.load({
         const [journals, setJournals] = React.useState([])
         const [digestData, setDigestData] = React.useState(null)
         const [collectionsData, setCollectionsData] = React.useState([])
+        const [quizItems, setQuizItems] = React.useState([])
+        const [quizShow, setQuizShow] = React.useState({})
         const [timelineItems, setTimelineItems] = React.useState([])
         const [feedItems, setFeedItems] = React.useState([])
         const [dailyQ, setDailyQ] = React.useState('')
@@ -1916,6 +1918,7 @@ const growthTab = h(
                       h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
                 h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共同回忆'), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
+                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '考考她'), quizItems.length ? quizItems.slice(0, 4).map((q, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, q.question + (quizShow[i] ? ' → ' + q.answer : ''), h('button', { style: S.ghost, onClick: () => setQuizShow((x) => ({ ...x, [i]: !x[i] })) }, quizShow[i] ? '藏答案' : '看答案'))) : h('div', { style: S.hint }, '还没有可出的题。'), h('button', { style: S.ghost, onClick: () => loadQuiz(d.card.id) }, '出题')),
                       h('div', { style: { ...S.card, marginTop: 6 } },
                         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
                         timelineItems.length ? timelineItems.slice(0, 6).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, String(x.at).slice(0, 10)), ' ', String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '还没有事件。'),
@@ -2124,6 +2127,7 @@ const growthTab = h(
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
+          async function loadQuiz(id) { try { const r = await call('api/dsh-mind/cards', { op: 'quiz', id }); if (r.ok) setQuizItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadCollections(id) { try { const r = await call('api/dsh-mind/cards', { op: 'collections', id }); if (r.ok) setCollectionsData(r.items ?? []) } catch { /* ignore */ } }
           async function loadDigest(id) { try { const r = await call('api/dsh-mind/cards', { op: 'digest', id }); if (r.ok) setDigestData(r) } catch { /* ignore */ } }
           async function loadJournals(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journals', id }); if (r.ok) setJournals(r.items ?? []) } catch { /* ignore */ } }

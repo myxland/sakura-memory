@@ -85,6 +85,7 @@ import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
 import { weeklyDigest } from './self/digest.js'
 import { memoryCollections } from './self/collections.js'
+import { quizQuestions } from './self/quiz.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
 import { relationGraph } from './self/relation-graph.js'
 import { repairTips } from './self/relation-repair.js'
@@ -1214,6 +1215,11 @@ if (op === 'memoryMute') {
   if (!mid) return json({ ok: false, error: 'missing_memory' })
   const r = withCardDb(lib.dataDirOf(card.id), (db) => body?.muted === false ? unmuteMemory(db, mid) : muteMemory(db, mid))
   return json(r ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'quiz') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => quizQuestions(db, { limit: body?.limit })) ?? [] })
 }
 if (op === 'collections') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

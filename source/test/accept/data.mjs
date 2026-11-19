@@ -22,6 +22,8 @@ import { relationHealth } from '../../lib/self/relation-health.js'
 import { weeklyDigest } from '../../lib/self/digest.js'
 import { unreadByRoom } from '../../lib/world/room-read.js'
 import { memoryCollections } from '../../lib/self/collections.js'
+import { quizQuestions } from '../../lib/self/quiz.js'
+
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
@@ -344,6 +346,16 @@ await check('ROOM-READ-1', '房间未读按最后已读计算', async () => {
   eq(unreadByRoom(rooms, { r1: '2026-11-19T11:00:00Z' })[0].unread, 1, '一条未读')
   eq(unreadByRoom(rooms, { r1: '2026-11-19T13:00:00Z' })[0].unread, 0, '全读')
   return '未读'
+})
+
+await check('QUIZ-1', '自测题来自当前事实', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  addFact(e.db, { personId: p.id, factKey: '生日', value: '三月', nowMs: T0 })
+  const q = quizQuestions(e.db)
+  assert(q.length === 1 && q[0].question.includes('阿蓝') && q[0].answer === '三月', '题目：' + JSON.stringify(q))
+  e.cleanup()
+  return '自测'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
