@@ -2695,3 +2695,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 待删/用向导编辑/取消删除/确认删除/绑定说明/解绑说明/重新领回/绑定规则 接入 L()。
 - 覆盖审计：947 中文字面量，36 已包，约 4%；T5 仍未完成。
 - CI 84 文件通过。
+
+## D-313 · v25 Q6：外部内容安全测试（2026-11-19）
+
+- security.mjs INJECT-1：贴吧 HTML 的 script/img 标签不得进入正文或列表标题。
+- 发现并修复：parseForum 的 data-field 标题未走 stripTags；现在剥离。
+- CI 85 文件通过；仍是静态解析测试，不代替提示词注入红队。

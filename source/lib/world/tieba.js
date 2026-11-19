@@ -50,7 +50,7 @@ export function parseForum(html) {
       const key = String(tid)
       if (seen.has(key)) continue
       seen.add(key)
-      items.push({ tid: key, title: String(obj.title ?? '').trim() || '(无标题)', url: threadUrl(key), author: String(obj.author_name ?? obj.author ?? ''), replyCount: Number(obj.reply_num ?? 0) || 0, excerpt: '' })
+      items.push({ tid: key, title: stripTags(String(obj.title ?? '')).trim() || '(无标题)', url: threadUrl(key), author: String(obj.author_name ?? obj.author ?? ''), replyCount: Number(obj.reply_num ?? 0) || 0, excerpt: '' })
     } catch {
       /* 忽略坏 JSON */
     }
