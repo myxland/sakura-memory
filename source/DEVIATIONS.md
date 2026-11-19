@@ -2198,3 +2198,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - scope：hostRead/teach 默认开，shareToOuting 默认关；显式允许才共享到外出。
 - cards op=scopeGet/scopeSet。
 - 验收 SCOPE-1；全量 652 pass / 0 fail / 2 skip。
+
+## D-232 · v16 阶段 6.2：加密审计入口（2026-11-19）
+
+- 卡详情「加密审计」：调 encryptionAudit，toast 显示敏感明文条数。
+- 验收 CD-83；全量 653 pass / 0 fail / 2 skip。
+- 6.3 备份/恢复 UI 既有（数据页 backup/backups）。
