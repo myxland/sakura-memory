@@ -2162,3 +2162,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - rituals：纪念日当天才提、内部梗平时可用；注入【今天】/【你们之间的说法】。
 - 每周巩固同时写 self_chapters（不再只写 memories）。
 - 验收 RITUAL-1/2、SELF-WEEK-1；全量 644 pass / 0 fail / 2 skip。
+
+## D-226 · v16 阶段 5.2/5.5：目标到点与笔记入记忆（2026-11-19）
+
+- dueGoals + diagnostics goalsDue：列出到点未完成的目标；注入仍用 goalBrief 提示承认。
+- 学习笔记写入时同步进长期记忆（origin=inferred，置信 0.5）。
+- 验收 GOAL-DUE-1、STUDY-MEM-1；全量 645 pass / 0 fail / 2 skip。

@@ -69,7 +69,7 @@ import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { runProbes } from './self/probe.js'
 import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
-import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
+import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief, dueGoals } from './self/goals.js'
 import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
@@ -1879,6 +1879,7 @@ if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.p
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId }))
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
+if (op === 'goalsDue') return json({ ok: true, goals: dueGoals(mind.db, { nowMs: Date.now() }) })
 if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
 if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))
 if (op === 'temperature') return json({ ok: true, ...temperatureReport(mind.db, { nowMs: Date.now() }) })

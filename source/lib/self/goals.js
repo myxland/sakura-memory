@@ -84,3 +84,9 @@ export function goalBrief(db, { nowMs } = {}) {
   const top = open[0]
   return top ? '【她想做的】' + String(top.text).slice(0, 80) : ''
 }
+
+/** 到点未完成的目标。 */
+export function dueGoals(db, { nowMs } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  return listGoals(db).filter((g) => !g.done && g.dueAt && Date.parse(g.dueAt) <= now)
+}

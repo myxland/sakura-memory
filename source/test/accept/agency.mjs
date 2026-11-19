@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { temperatureOf, temperatureReport, archiveCold, warmMemory } from '../../lib/sem/temperature.js'
-import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal } from '../../lib/self/goals.js'
+import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal, dueGoals } from '../../lib/self/goals.js'
 import { buildInjection } from '../../lib/index.js'
 import { renderMemorySection } from '../../lib/sem/recall.js'
 
@@ -86,6 +86,17 @@ await check('TEMP-3', '冷记忆默认不进注入；被线索点到可捞回', 
   const cue = renderMemorySection([{ gist: '很久以前的小事', created_at: old, cue: true }], { nowMs: T0 })
   assert(cue.includes('很久以前'), '线索可捞：' + cue)
   return '冷过滤'
+})
+
+await check('GOAL-DUE-1', '到点未完成的目标可列出', async () => {
+  const e = env()
+  addGoal(e.db, { text: '周一给他带书', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  addGoal(e.db, { text: '以后再说', dueAt: new Date(T0 + 86400000).toISOString(), nowMs: T0 })
+  const due = dueGoals(e.db, { nowMs: T0 })
+  eq(due.length, 1, '一条到点')
+  assert(due[0].text.includes('带书'), '内容')
+  e.cleanup()
+  return '到点'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

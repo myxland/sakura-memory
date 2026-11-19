@@ -23,6 +23,11 @@ export function addStudyNote(db, { topic, note, source = '', trust = 'unknown', 
   if (!TRUST.includes(trust)) return { ok: false, reason: 'bad_trust' }
   const at = Number.isFinite(nowMs) ? nowMs : Date.now()
   const item = { id: 'st_' + at.toString(36), topic: t.slice(0, 40), note: n.slice(0, 300), source: String(source).slice(0, 120), trust, at }
+  try {
+    db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, confidence, importance, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(
+      'sm_' + at.toString(36), 'owner', 'user', 'semantic', (t + '：' + n).slice(0, 200), 'inferred', 'inferred', 0.5, 0.4, 'active', 'none', new Date(at).toISOString(),
+    )
+  } catch { /* 记忆写失败不挡笔记 */ }
   const all = listStudy(db)
   all.unshift(item)
   try {

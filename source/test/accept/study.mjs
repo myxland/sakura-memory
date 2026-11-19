@@ -51,6 +51,15 @@ await check('STUDY-3', '主题来自兴趣；计划是建议不是自动出门',
   return '计划'
 })
 
+await check('STUDY-MEM-1', '学习笔记同时进长期记忆', async () => {
+  const e = env()
+  addStudyNote(e.db, { topic: '植物', note: '绿萝耐阴', trust: 'unknown', nowMs: T0 })
+  const row = e.db.prepare("SELECT gist FROM memories WHERE gist LIKE '%绿萝%'").get()
+  assert(row, '应写入记忆')
+  e.cleanup()
+  return '笔记入记忆'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 兴趣自学（STUDY）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
