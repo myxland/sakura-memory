@@ -1185,7 +1185,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: S.field },
-            h('span', { style: S.label }, '禁用词（空格或逗号分隔）', h(Info, { text: '她绝不会说出口的词。会进提示词的【不说】段。' })),
+            h('span', { style: S.label }, '不主动提 / 不把话题拉回（空格或逗号分隔）', h(Info, { text: '写行为方向，不写禁词清单：例如「不把话题拉回吃饭」「不主动提成绩」。' })),
             h('input', { style: S.input, value: form.banned, onChange: set('banned'), placeholder: '嘛 啦 呀' }),
           ),
           h(

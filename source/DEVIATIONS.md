@@ -1483,3 +1483,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 编辑卡表单加：反应表（场景/反应，可增删）、示例对话（用户/她，可增删）、世界与场景 textarea。
 - 验收 CD-42、RH-50；全量 441 pass / 0 fail / 2 skip。
 - 待办：旧卡迁移与「不说」行为方向改写（下一步）。
+
+
+## D-128 · Phase1 完整收口：迁移 + 行为方向（2026-11-19）
+
+- `migrateCardSections`：给旧卡补三段脚手架，幂等、不产生假反应；CLI `scripts/migrate-card-sections.mjs`（默认 dry-run，--apply 写入）。
+- 「不说」改成行为方向：brief 注入【不主动提 / 不把话题拉回】；面板标签与提示同步改。
+- 验收 CARDS-R2；全量 443 pass / 0 fail / 2 skip。
+- Phase1 完整版（解析/生成/补丁/面板/注入/预算/迁移/验收 + 行为方向）到此闭环。

@@ -14,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCardLibrary } from '../../lib/cards/library.js'
 import { parseCard, renderCardBrief } from '../../lib/cards/card.js'
+import { migrateCardSections } from '../../lib/cards/markdown.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
@@ -322,6 +323,21 @@ await check('C16', '取消待删标记', async () => {
   return '挂账 → 取消'
 })
 
+await check('CARDS-R2', '旧卡迁移三段：幂等、不动原有字段', async () => {
+  const old = '# 旧卡 · 人物卡\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 旧卡 |\n\n## 3. 性格\n\n**一句话**：安静\n'
+  const r1 = migrateCardSections(old)
+  assert(r1.changed, '应补三段')
+  assert(r1.added.join(',') === '反应表,示例对话,世界与场景', '补哪三段')
+  const r2 = migrateCardSections(r1.markdown)
+  assert(!r2.changed, '再跑应幂等')
+  const before = parseCard(old)
+  const after = parseCard(r1.markdown)
+  eq(after.name, before.name, '名字不变')
+  eq(after.oneLine, before.oneLine, '一句话不变')
+  eq((after.reactions ?? []).length, 0, '脚手架不产生假反应')
+  return '迁移幂等'
+})
+
 const summary = { total: rows.length, pass: rows.filter((r) => r.status === 'pass').length, fail: rows.filter((r) => r.status === 'fail').length }
 console.log('# 人物卡库验收')
 console.log('')
@@ -340,3 +356,5 @@ try {
   /* ignore */
 }
 process.exit(summary.fail > 0 ? 1 : 0)
+
+

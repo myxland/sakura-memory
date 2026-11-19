@@ -243,3 +243,18 @@ export function buildCardMarkdown(spec) {
     return crlf ? out.replace(/\n/g, '\r\n') : out
   }
 
+
+/** 给旧卡补三段脚手架（幂等；只补缺失的段，已有内容不动） */
+export function migrateCardSections(markdown) {
+  const text = String(markdown ?? '')
+  const need = []
+  if (!/^##\s.*反应表/m.test(text)) need.push('反应表')
+  if (!/^##\s.*示例对话/m.test(text)) need.push('示例对话')
+  if (!/^##\s.*世界与场景/m.test(text)) need.push('世界与场景')
+  if (!need.length) return { changed: false, markdown: text, added: [] }
+  const out = [text.trimEnd(), '']
+  if (need.includes('反应表')) out.push('## 反应表', '', '在面板里按 场景 / 反应 两列填，可留空', '')
+  if (need.includes('示例对话')) out.push('## 示例对话', '', '在面板里按 用户说 / 她回 填 2-3 组，可留空', '')
+  if (need.includes('世界与场景')) out.push('## 世界与场景', '', '地点、日常、规则、禁忌，可留空', '')
+  return { changed: true, markdown: out.join('\n'), added: need }
+}

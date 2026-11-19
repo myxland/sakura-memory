@@ -256,7 +256,7 @@ export function renderCardBrief(card, opts = {}) {
   if (v['感叹号']) voiceBits.push(`感叹号：${v['感叹号']}`)
   if (v['emoji']) voiceBits.push(`emoji：${v['emoji']}`)
   if (voiceBits.length) parts.push('【我怎么说话】' + voiceBits.join('；'))
-  if (card.banned?.length) parts.push('【不说】' + card.banned.join('、'))
+  if (card.banned?.length) parts.push('【不主动提 / 不把话题拉回】' + card.banned.join('；'))
   if (v['例句']) parts.push('【例句】' + plain(v['例句']))
 
   if (card.likes?.length) parts.push('【喜欢】' + card.likes.join('、'))
