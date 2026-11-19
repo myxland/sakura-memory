@@ -15,7 +15,8 @@
   ],
   "license": "MIT",
   "optionalDependencies": {
-    "playwright-core": "^1.65.1"
+    "playwright-core": "^1.65.1",
+    "onnxruntime-node": "^1.30.0"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"
@@ -68,9 +69,6 @@
     }
   },
   "dependencies": {},
-  "optionalDependencies": {
-    "onnxruntime-node": "^1.30.0"
-  },
   "exports": {
     ".": "./lib/index.js",
     "./client": "./client.js",

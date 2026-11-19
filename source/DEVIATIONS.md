@@ -1835,3 +1835,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 输入时自动触发；diagnostics 加 consolidateNightly/Weekly。
 - 验收 CON-1~4；全量 534 pass / 0 fail / 2 skip。
 - 备注：记忆编码显著性门（<0.45 进 quarantine）在 sem/store 已有，属已完成项。
+
+## D-175 · 巩固收尾与依赖修复（2026-11-19）
+
+- 修复 package.json 重复 optionalDependencies（playwright-core + onnxruntime-node 合并）。
+- 恢复 onnxruntime 未安装环境，E1 仍能验证「缺运行时如实降级」。
+- 卡 markdown 统一 LF，CP-3/5 逐字节通过。
+- 全量 537 pass / 0 fail / 2 skip。
