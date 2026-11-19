@@ -58,3 +58,37 @@ export function forgetMemory(db, { id } = {}) {
     return { ok: false, reason: error.message }
   }
 }
+
+/** 导入导出包：只恢复摘要与关系；不覆盖已有 id。 */
+export function importBundle(db, { bundle } = {}) {
+  if (!bundle || Number(bundle.version) !== 1) return { ok: false, reason: 'bad_bundle' }
+  const at = new Date().toISOString()
+  const counts = { memories: 0, persons: 0, facts: 0, lessons: 0 }
+  try {
+    for (const p of bundle.persons ?? []) {
+      const r = db.prepare('INSERT OR IGNORE INTO persons(id, name, role, created_at) VALUES(?,?,?,?)').run(String(p.id), String(p.name ?? ''), String(p.role ?? 'other'), p.created_at ?? at)
+      if (Number(r.changes ?? 0)) counts.persons += 1
+    }
+    for (const f of bundle.facts ?? []) {
+      const r = db.prepare("INSERT OR IGNORE INTO person_facts(id, person_id, fact_key, value, confidence, status, first_seen, last_seen) VALUES(?,?,?,?,?,?,?,?)").run(
+        'im_' + Math.random().toString(36).slice(2), String(f.person_id), String(f.fact_key), String(f.value ?? ''), Number(f.confidence ?? 0.5), 'current', at, at,
+      )
+      if (Number(r.changes ?? 0)) counts.facts += 1
+    }
+    for (const l of bundle.lessons ?? []) {
+      const r = db.prepare("INSERT OR IGNORE INTO person_lessons(id, person_id, text, status, source, created_at, updated_at) VALUES(?,?,?,?,?,?,?)").run(
+        'il_' + Math.random().toString(36).slice(2), String(l.person_id), String(l.text ?? ''), 'active', 'imported', at, at,
+      )
+      if (Number(r.changes ?? 0)) counts.lessons += 1
+    }
+    for (const m of bundle.memories ?? []) {
+      const r = db.prepare("INSERT OR IGNORE INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, confidence, importance, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(
+        String(m.id), 'owner', 'user', String(m.memory_type ?? 'semantic'), String(m.gist ?? ''), String(m.origin ?? 'imported'), 'inferred', Number(m.confidence ?? 0.5), Number(m.importance ?? 0.5), 'active', 'none', m.created_at ?? at,
+      )
+      if (Number(r.changes ?? 0)) counts.memories += 1
+    }
+    return { ok: true, counts }
+  } catch (error) {
+    return { ok: false, reason: error.message, counts }
+  }
+}

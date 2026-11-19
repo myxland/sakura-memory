@@ -2137,3 +2137,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 每次 probe 记历史（分数/命中/来源混淆）；cards op=probeHistory；成长页「趋势」显示最近 3 次。
 - lib/sem/audit：敏感记忆正文/原话留明文、value 含敏感信息 → 列出；diagnostics encryptionAudit。
 - 验收 RH-73、SEC-ENC-1、CD-82；全量 637 pass / 0 fail / 2 skip。
+
+## D-222 · v16 阶段 2.3：导出→导入恢复（2026-11-19）
+
+- importBundle：人物/事实/课程/记忆；只恢复摘要与关系，不覆盖已有 id。
+- diagnostics importBundle。
+- 验收 DATA-IMP-1；全量 638 pass / 0 fail / 2 skip。
+- 阶段 2 剩余：2.2 模型巩固、2.7 多模态。

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { resolvePerson, addFact, linkMemory } from '../../lib/self/persons.js'
-import { exportBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
+import { exportBundle, importBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -68,6 +68,21 @@ await check('DATA-4', '导出会脱敏手机号/邮箱', async () => {
   assert(!JSON.stringify(b).includes('13800138000'), '不泄露号码')
   e.cleanup()
   return '脱敏'
+})
+
+await check('DATA-IMP-1', '导出后能导入另一个库', async () => {
+  const a = env()
+  const p1 = resolvePerson(a.db, '阿蓝', { create: true, nowMs: T0 })
+  addFact(a.db, { personId: p1.id, factKey: '城市', value: '杭州', nowMs: T0 })
+  a.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('im1', 'owner', 'user', 'episodic', '一起看樱花', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const bundle = exportBundle(a.db)
+  const b = env()
+  const r = importBundle(b.db, { bundle })
+  assert(r.ok, '导入：' + JSON.stringify(r))
+  eq(Number(b.db.prepare('SELECT COUNT(*) AS c FROM memories').get().c), 1, '记忆')
+  eq(Number(b.db.prepare("SELECT COUNT(*) AS c FROM person_facts WHERE status = 'current'").get().c), 1, '事实')
+  a.cleanup(); b.cleanup()
+  return '导入'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

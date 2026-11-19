@@ -77,7 +77,7 @@ import { rhythmBrief, planReply } from './self/rhythm.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan } from './self/study.js'
 import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
-import { exportBundle, forgetPerson, forgetMemory } from './port/export.js'
+import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/export.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
@@ -1865,6 +1865,7 @@ if (op === 'boundaryAdd') return json(addBoundary(mind.db, { text: body?.text, k
 if (op === 'boundaryRemove') return json(removeBoundary(mind.db, { id: body?.id }))
 if (op === 'bonds') return json({ ok: true, bonds: listBonds(mind.db) })
 if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kind: body?.kind, strength: body?.strength, nowMs: Date.now() }))
+if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bundle }))
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId }))
