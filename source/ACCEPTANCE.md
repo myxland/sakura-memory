@@ -1117,3 +1117,12 @@ syntax-check: 155 个文件，失败 0 个
 4. 记录：是否投递、消息形状、是否重复、失败原因。
 
 2026-11-19 检查：本机 cards.json 所有卡 sessionId=null，无活体会话，本轮无法完成真实验证。
+
+### P5-6 活体投递验证结果（2026-11-19，已完成）
+
+- 绑定：澪 → session-7c8adff6-365f-4ff6-9565-4838b19e6f60（用户重新绑定）
+- 自检：`{"hasController":true,"liveAgent":true,"ready":true}`
+- 队列：注入 1 条 `（唤醒验证2）…`，pending=1
+- 唤醒结果：`{"ok":true,"delivered":1,"pending":0}`
+- 会话文件：`session.v4.jsonl.zstd` 在唤醒后 2 秒更新（10:53:53 → 10:53:55）
+- 结论：resolveAgent + followup 真实路径打通，pending 清零，投递成功。

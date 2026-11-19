@@ -1580,3 +1580,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 根因：healStaleBindings 把 persistence.stat 查不到当成"聊天已删"并释放；关闭/未恢复的会话也会查不到。
 - 修复：查不到只记 stale，不自动 release；绑定保留到用户显式解绑。W24 预期同步改为"只标记"。
 - 影响：重启后绑定不会消失；已释放的卡需要重新绑一次。
+
+## D-140 · P5-6 真实投递验证成功（2026-11-19）
+
+- 修复唤醒取 sessionId、绑定自愈误释放后，用户在 GUI 完成绑定 + 自检 + 唤醒。
+- wake-probe：delivered=1、pending=0；澪的会话文件随即更新；队列清零。
+- P5-6 闭环；Phase1-4 全部完成。
