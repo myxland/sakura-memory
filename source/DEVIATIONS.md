@@ -1623,3 +1623,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 加载时并行拉 beliefsList / experienceList；操作后刷新。
 - 验收 CD-49；全量 480 pass / 0 fail / 2 skip。
 - 经验/路子的「新增」仍需多字段表单（下轮）。
+
+## D-146 · 建卡闭环收口：7 步向导 + 经验/路子新增 + 草稿清理（2026-11-19）
+
+- 向导拆成 7 步：身份/一句话/规则/反应表/示例对话/世界/作息；取消时清 localStorage 草稿。
+- 宿主档案「加经验」「加路子」表单，前端拆证据行，服务端门槛（2+1 / 3+because+limit）照旧。
+- 验收 CD-50、CD-46（7 步）；全量 481 pass / 0 fail / 2 skip。
+- v7 目标：向导、规则校对、AI diff、面板编辑、注入预算全部落地。

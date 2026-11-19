@@ -1115,7 +1115,7 @@ await check('CD-45', '编辑卡有「校对」入口', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 100))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('第 1/5 步'), '应显示步骤：' + text.slice(0, 160))
+  assert(text.includes('第 1/7 步'), '应显示步骤：' + text.slice(0, 160))
   assert(text.includes('名字'), '应有名字输入')
   return '向导第一步'
 })
@@ -1157,6 +1157,18 @@ await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
   for (const label of ['她的看法', '加看法', '经验（L3）', '看事的路子（L4）']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 220)}`)
   return '三块可见'
+})
+
+await check('CD-50', '宿主档案可加经验/路子', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('加经验'), '应有加经验：' + text.slice(0, 200))
+  assert(text.includes('加路子'), '应有加路子')
+  return '新增入口可见'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

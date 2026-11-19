@@ -413,6 +413,8 @@ window.__ModuleLoader__.load({
         const [hostBeliefs, setHostBeliefs] = React.useState([])
         const [hostExperience, setHostExperience] = React.useState({ experiences: [], dispositions: [] })
         const [newBelief, setNewBelief] = React.useState('')
+        const [expDraft, setExpDraft] = React.useState({ trigger: '', action: '', outcome: '', evidence: '', counter: '' })
+        const [dispDraft, setDispDraft] = React.useState({ text: '', because: '', limit: '', evidence: '' })
         const [archKey, setArchKey] = React.useState('')
         const [archValue, setArchValue] = React.useState('')
         const [archDim, setArchDim] = React.useState('trust')
@@ -1231,42 +1233,36 @@ window.__ModuleLoader__.load({
         const go = (n) => setWizard((w) => { const next = { ...w, step: n }; try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ } return next })
         return h('div', null,
           h('div', { style: { ...S.row, marginBottom: 10 } },
-            h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/5 步`),
+            h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/7 步`),
             h('div', { style: { flex: 1 } }),
-            h('button', { style: S.ghost, onClick: () => setWizard(null) }, '取消')),
-          step === 1 ? h('div', null, h('div', { style: S.grid2 },
+            h('button', { style: S.ghost, onClick: () => { try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ } setWizard(null) } }, '取消')),
+          step === 1 ? h('div', { style: S.grid2 },
             h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: d.name, onChange: wizardSet('name') })),
             h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: d.address, onChange: wizardSet('address') })),
             h('div', { style: S.field }, h('span', { style: S.label }, '年龄'), h('input', { style: S.input, value: d.age, onChange: wizardSet('age') })),
-            h('div', { style: S.field }, h('span', { style: S.label }, '学校 / 身份'), h('input', { style: S.input, value: d.school, onChange: wizardSet('school') }))))
+            h('div', { style: S.field }, h('span', { style: S.label }, '学校 / 身份'), h('input', { style: S.input, value: d.school, onChange: wizardSet('school') })))
             : null,
-          step === 2 ? h('div', null,
-            h('div', { style: S.field }, h('span', { style: S.label }, '一句话性格（写行为，不写形容词）'), h('input', { style: S.input, value: d.oneLine, onChange: wizardSet('oneLine') })),
-            h('div', { style: S.field }, h('span', { style: S.label }, '行为规则（一行一条）'), h('textarea', { style: { ...S.input, minHeight: 90 }, value: d.rules, onChange: wizardSet('rules') })))
-            : null,
-          step === 3 ? h('div', null,
+          step === 2 ? h('div', { style: S.field }, h('span', { style: S.label }, '一句话性格（写行为，不写形容词）'), h('input', { style: S.input, value: d.oneLine, onChange: wizardSet('oneLine') })) : null,
+          step === 3 ? h('div', { style: S.field }, h('span', { style: S.label }, '行为规则（一行一条）'), h('textarea', { style: { ...S.input, minHeight: 100 }, value: d.rules, onChange: wizardSet('rules') })) : null,
+          step === 4 ? h('div', null,
             h('div', { style: S.hint }, '至少 3 条：被夸、被冷落、被误解……写动作或台词。'),
             (d.reactions ?? []).map((r, idx) => h('div', { key: idx, style: S.row },
               h('input', { style: { ...S.input, width: 130 }, placeholder: '场景', value: r.scene, onChange: (e) => setArr('reactions', idx, 'scene', e.target.value) }),
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '反应', value: r.reaction, onChange: (e) => setArr('reactions', idx, 'reaction', e.target.value) }))),
-            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, reactions: [...(w.data.reactions ?? []), { scene: '', reaction: '' }] } })) }, '加一条'))
-            : null,
-          step === 4 ? h('div', null,
+            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, reactions: [...(w.data.reactions ?? []), { scene: '', reaction: '' }] } })) }, '加一条')) : null,
+          step === 5 ? h('div', null,
             h('div', { style: S.hint }, '2–3 组就好；只示范语气，不固定台词。'),
             (d.dialogues ?? []).map((x, idx) => h('div', { key: idx, style: { marginBottom: 4 } },
               h('input', { style: { ...S.input, marginBottom: 2 }, placeholder: '用户说', value: x.user, onChange: (e) => setArr('dialogues', idx, 'user', e.target.value) }),
               h('input', { style: S.input, placeholder: '她回', value: x.reply, onChange: (e) => setArr('dialogues', idx, 'reply', e.target.value) }))),
-            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, dialogues: [...(w.data.dialogues ?? []), { user: '', reply: '' }] } })) }, '加一组'))
-            : null,
-          step === 5 ? h('div', null,
-            h('div', { style: S.field }, h('span', { style: S.label }, '世界与场景（可空）'), h('textarea', { style: { ...S.input, minHeight: 60 }, value: d.world, onChange: wizardSet('world') })),
-            h('div', { style: S.field }, h('span', { style: S.label }, '作息（一行一条：07:00-09:00 起床看手机，可空）'), h('textarea', { style: { ...S.input, minHeight: 54 }, value: d.routine, onChange: wizardSet('routine') })))
-            : null,
+            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, dialogues: [...(w.data.dialogues ?? []), { user: '', reply: '' }] } })) }, '加一组')) : null,
+          step === 6 ? h('div', { style: S.field }, h('span', { style: S.label }, '世界与场景（可空）'), h('textarea', { style: { ...S.input, minHeight: 80 }, value: d.world, onChange: wizardSet('world') })) : null,
+          step === 7 ? h('div', { style: S.field }, h('span', { style: S.label }, '作息（07:00-09:00 起床看手机，可空）'), h('textarea', { style: { ...S.input, minHeight: 54 }, value: d.routine, onChange: wizardSet('routine') })) : null,
           wizardLint ? h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontWeight: 600, fontSize: 12 } }, `校对：${wizardLint.score} 分`),
             wizardLint.issues.length ? wizardLint.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, color: x.level === 'error' ? C.danger : x.level === 'warn' ? '#9a6700' : C.dim } }, `${x.message} → ${x.fix}`)) : h('div', { style: S.hint }, '没发现问题。')) : null,
           h('div', { style: { ...S.row, marginTop: 12 } },
             h('button', { style: S.ghost, disabled: step <= 1, onClick: () => go(step - 1) }, '上一步'),
-            h('button', { style: S.ghost, disabled: step >= 5, onClick: () => go(step + 1) }, '下一步'),
+            h('button', { style: S.ghost, disabled: step >= 7, onClick: () => go(step + 1) }, '下一步'),
             h('button', { style: S.primary, disabled: busy || !String(d.name ?? '').trim(), onClick: submitWizard }, busy ? '创建中…' : '创建并校对')),
         )
       }
@@ -2656,7 +2652,19 @@ window.__ModuleLoader__.load({
               (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.trigger} → ${x.action} → ${x.outcome}`)) : h('div', { style: S.hint }, '还没有经验。'),
             ),
             h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加经验（L3，门槛：2 证据 + 1 反证）'),
+              ['trigger', 'action', 'outcome', 'evidence', 'counter'].map((k) => h('input', { key: k, style: { ...S.input, marginBottom: 3 }, placeholder: ({ trigger: '触发场景', action: '我做了什么', outcome: '结果', evidence: '证据（一行一条，至少 2）', counter: '反证（至少 1）' })[k], value: expDraft[k], onChange: (e) => setExpDraft((d) => ({ ...d, [k]: e.target.value })) })),
+              h('button', { style: S.ghost, disabled: !expDraft.trigger.trim() || !expDraft.action.trim() || !expDraft.outcome.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', { op: 'experienceAdd', trigger: expDraft.trigger.trim(), action: expDraft.action.trim(), outcome: expDraft.outcome.trim(), evidence: split(expDraft.evidence), counter: split(expDraft.counter) }); if (!r.ok) throw new Error(r.error); setExpDraft({ trigger: '', action: '', outcome: '', evidence: '', counter: '' }); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加经验'),
+            ),
+
+            h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '看事的路子（L4）'),
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加路子（L4，门槛：3 证据 + because + limit）'),
+              ['text', 'because', 'limit', 'evidence'].map((k) => h('input', { key: k, style: { ...S.input, marginBottom: 3 }, placeholder: ({ text: '她看事的路子', because: '为什么（经历）', limit: '什么时候不适用', evidence: '证据（一行一条，至少 3）' })[k], value: dispDraft[k], onChange: (e) => setDispDraft((d) => ({ ...d, [k]: e.target.value })) })),
+              h('button', { style: S.ghost, disabled: !dispDraft.text.trim() || !dispDraft.because.trim() || !dispDraft.limit.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', { op: 'dispositionAdd', text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) }); if (!r.ok) throw new Error(r.error); setDispDraft({ text: '', because: '', limit: '', evidence: '' }); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加路子'),
+            ),
+
               (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.text}（不适用：${x.limit}）`)) : h('div', { style: S.hint }, '还没有路子。'),
             ),
           ) : h('div', { style: S.hint }, '载入中…'),
