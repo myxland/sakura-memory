@@ -2174,3 +2174,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - reviseProcedure 改步骤；失败多于成功时给「换个做法」提示；diagnostics procedureRevise/procedureFix。
 - studyFlow：主题+步骤+最近笔记+readyToTalk；diagnostics studyFlow。
 - 验收 PROC-2、STUDY-FLOW-1；全量 647 pass / 0 fail / 2 skip。
+
+## D-228 · v16 阶段 4.1：卡-卡记忆（2026-11-19）
+
+- card-memory：房间里一张卡发言，其他参与卡记「X说：…」（origin heard，置信 0.6）。
+- 卡前缀注入【她听到】；房间 post 后自动写入。
+- 验收 CARDMEM-1；全量 648 pass / 0 fail / 2 skip。

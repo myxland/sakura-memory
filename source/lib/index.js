@@ -72,6 +72,7 @@ import { timeSense } from './self/timesense.js'
 import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief, dueGoals } from './self/goals.js'
 import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
+import { recordCardSaid, cardSaidBrief } from './world/card-memory.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
@@ -2086,6 +2087,17 @@ if (op === 'experienceDelete') {
                     visibility: body?.visibility,
                     to: body?.to ?? [],
                   })
+                  if (r.ok && body?.senderKind === 'card') {
+                    try {
+                      const room = getRoom(dir, String(body?.id ?? ''))
+                      const fromCard = lib.list().find((c) => c.id === String(body?.senderId ?? ''))
+                      for (const pid of room?.participants ?? []) {
+                        if (String(pid) === String(body?.senderId ?? '')) continue
+                        const c = lib.list().find((x) => x.id === String(pid))
+                        if (c) recordCardSaid(mindFor(c).db, { from: fromCard?.name ?? '另一张卡', text: body?.text, room: room.id, nowMs: Date.now() })
+                      }
+                    } catch { /* ignore */ }
+                  }
                   return json(r.ok ? { ok: true, message: r.message } : { ok: false, error: r.reason })
                 }
                 if (op === 'relay') {
@@ -2870,6 +2882,8 @@ if (op === 'experienceDelete') {
             if (recentReplies.length) extraParts.push('【避免重复】最近用过的开头：' + recentReplies.join('、') + '；不要再用同样的开头。')
             const bondText = bondBrief(mind.db, parsedCard.name ?? card.name ?? '')
             if (bondText) extraParts.push(bondText)
+            const cardSaid = cardSaidBrief(mindFor(card).db)
+            if (cardSaid) extraParts.push(cardSaid)
             if (parsedCard.canon) extraParts.push('【原作锚点】' + String(parsedCard.canon).slice(0, 400))
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
             if (parsedCard.relationClose) extraParts.push('【对熟人】' + String(parsedCard.relationClose).slice(0, 200))

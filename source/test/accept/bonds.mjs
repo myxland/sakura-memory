@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { listBonds, setBond, ensureCanonBonds, bondsForCard, bondBrief } from '../../lib/cards/bonds.js'
+import { recordCardSaid, cardSaidBrief } from '../../lib/world/card-memory.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -48,6 +49,16 @@ await check('BOND-3', '非法关系被拒绝', async () => {
   eq(setBond(e.db, { a: '小樱', b: '知世', kind: 'enemy' }).ok, false, '非法类型')
   e.cleanup()
   return '校验'
+})
+
+await check('CARDMEM-1', '卡记得另一张卡说过的话', async () => {
+  const e = env()
+  const r = recordCardSaid(e.db, { from: '知世', text: '樱酱今天有点累', nowMs: T0 })
+  assert(r.ok, '记录')
+  const brief = cardSaidBrief(e.db)
+  assert(brief.includes('知世') && brief.includes('有点累'), '注入：' + brief)
+  e.cleanup()
+  return '卡间记忆'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
