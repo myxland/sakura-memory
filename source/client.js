@@ -1452,7 +1452,7 @@ window.__ModuleLoader__.load({
       const formView = () =>
         h(
           'div',
-          null,
+            { onKeyDown: (ev) => { if (ev.key === 'Enter' && ev.target && ev.target.tagName === 'INPUT') { ev.preventDefault?.(); submit() } } },
           h(
             'div',
             { style: { ...S.row, marginBottom: 12 } },
@@ -1769,6 +1769,9 @@ window.__ModuleLoader__.load({
             null,
             h('div', { style: S.card }, kv('绑定状态', c.bound ? '已绑定会话' : '未绑定'), kv('简介字数', String(c.chars)), kv('记忆条数', String(d.db.memories))),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆健康'), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? '刷新' : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
+            h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近'),
+              (d.db.recent ?? []).length ? (d.db.recent ?? []).slice(0, 3).map((m, i) => h('div', { key: m.id ?? i, style: { fontSize: 12, marginBottom: 3 } }, '· ' + String(m.gist ?? m.title ?? '(无摘要)').slice(0, 60))) : h('div', { style: S.hint }, '还没有记忆。聊几句就有了。'),
+              h('div', { style: S.hint }, '最后活动：' + (d.db.lastAt ? String(d.db.lastAt).slice(0, 16).replace('T', ' ') : '—'))),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间锚点'), h('div', { style: { fontSize: 12 } }, Object.entries(c.timeAnchor ?? {}).map(([k, v]) => `${k}：${v}`).join('；') || '—')),
             (c.rules ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '行为规则'), (c.rules ?? []).map((r, i) => h('div', { key: i, style: { fontSize: 12, lineHeight: 1.7 } }, `${i + 1}. ${r}`))) : null,
             (d.relations ?? []).length

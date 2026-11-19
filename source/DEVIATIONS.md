@@ -2402,3 +2402,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 删除卡确认文案带「她记得的 N 条记忆」；没有计数时回落到「聊天与记忆」。
 - 验收 CD-100；全量 701 pass / 0 fail / 2 skip。
 - U1 组件原语仍未做，留待下一步。
+
+## D-267 · v25 B6/U3：概览最近记忆与 Enter 提交（2026-11-19）
+
+- 概览新增「最近」：最近 3 条记忆 + 最后活动时间。
+- 编辑表单：INPUT 上按 Enter 触发保存（TEXTAREA 不触发，避免换行误保存）。
+- 验收 CD-101；全量 702 pass / 0 fail / 2 skip。
+- Enter 保存没有独立用例（假 React 事件不完整），真机走查时确认。

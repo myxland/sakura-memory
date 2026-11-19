@@ -2037,6 +2037,19 @@ await check('CD-100', '删除确认写清会丢什么', async () => {
   return '删除说明'
 })
 
+await check('CD-101', '概览有最近记忆与最后活动', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('最近') && text.includes('最后活动'), '应有最近：' + text.slice(0, 240))
+  return '最近'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
