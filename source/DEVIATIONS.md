@@ -2613,3 +2613,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=features/featureSet；客户端通知按钮受 notices 开关控制。
 - 验收 FLAG-1；CI 84 文件通过。
 - 其余开关尚未接入 UI，仅后端可用。
+
+## D-299 · v25 D3：别再提（2026-11-19）
+
+- sem/mute：内存 id 静音列表（不删）；召回 SQL 排除 muted。
+- cards op=memoryMute；记忆条目「别再提」按钮。
+- 验收 MUTE-1（remember → recall → mute → 不再召回 → 取消）；CI 84 文件通过。

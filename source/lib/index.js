@@ -96,6 +96,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
+import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
@@ -1181,6 +1182,14 @@ if (op === 'relationGraph') {
     const persons = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => db.prepare('SELECT id, name FROM persons').all()) ?? []
     return json({ ok: true, ...relationGraph({ relations: rels, persons }) })
   } catch (error) { return json({ ok: false, error: error.message }) }
+}
+if (op === 'memoryMute') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const mid = String(body?.memoryId ?? '')
+  if (!mid) return json({ ok: false, error: 'missing_memory' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => body?.muted === false ? unmuteMemory(db, mid) : muteMemory(db, mid))
+  return json(r ?? { ok: false, error: 'card_db_missing' })
 }
 if (op === 'conflicts') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

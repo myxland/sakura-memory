@@ -23,6 +23,7 @@ import { localDate, tzOffsetText, nowMs } from '../util/time.js'
 import { halfLifeOf } from './half-life.js'
 import { buildNormalizer, freshness, importance, rank, relevance, clamp01 } from './scoring.js'
 import { buildTrace, planRecall, selectHits, renderMemorySection, isChitchat } from './recall.js'
+import { listMuted } from './mute.js'
 import { getParams } from '../params.js'
 import { withTx, getMeta, setMeta, health as dbHealth, nextSemCommitSeq } from '../db/db.js'
 import { appendLedgerEntry, readLedger, reduceLedger, isUsageRevoked, verifyLedger } from '../self/ledger.js'
@@ -370,8 +371,12 @@ export function createSemanticStore(args) {
     }
     sql += ' ORDER BY f.raw ASC LIMIT ?'
     if (personFilter) params.push(personFilter)
+    const mutedIds = listMuted(db)
+    if (mutedIds.length) {
+      sql = sql.replace(' ORDER BY f.raw ASC', ' AND m.id NOT IN (' + mutedIds.map(() => '?').join(',') + ') ORDER BY f.raw ASC')
+      for (const id of mutedIds) params.push(id)
+    }
     params.push(plan.poolSize)
-
     let pool
     try {
       pool = db.prepare(sql).all(...params)

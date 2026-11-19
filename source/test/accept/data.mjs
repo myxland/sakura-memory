@@ -19,6 +19,7 @@ import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
+import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
 import { getFeatures, setFeature } from '../../lib/sys/features.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
@@ -274,6 +275,21 @@ await check('FLAG-1', '功能开关可关可回滚', async () => {
   assert(setFeature(e.db, { key: 'nope', enabled: true }).ok === false, '未知开关')
   e.cleanup()
   return '开关'
+})
+
+await check('MUTE-1', '别再提：静音后召回排除', async () => {
+  const e = env()
+  const made = e.mind.memory.remember({ text: '一起去书店', gist: '一起去书店', title: '书店', salience: 0.9, sensitivity: 'normal' })
+  const mid = made?.data?.id ?? made?.id ?? 'mu1'
+  try { e.db.exec("INSERT INTO memory_fts(memory_fts) VALUES('rebuild')") } catch { /* ignore */ }
+  const before = e.mind.memory.recall({ query: '一起去书店', k: 5 })
+  assert(before.ok && before.data.hits.some((h) => h.id === mid), '召回：' + JSON.stringify(before).slice(0, 160))
+  assert(muteMemory(e.db, mid).ok, '静音')
+  const after = e.mind.memory.recall({ query: '书店', k: 5 })
+  assert(!after.data.hits.some((h) => h.id === mid), '静音后不召回')
+  assert(unmuteMemory(e.db, mid).ok && listMuted(e.db).length === 0, '取消')
+  e.cleanup()
+  return '静音'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
