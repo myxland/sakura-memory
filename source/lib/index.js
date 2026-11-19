@@ -85,6 +85,7 @@ import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
 import { relationGraph } from './self/relation-graph.js'
+import { repairTips } from './self/relation-repair.js'
 import { listFeed, generateFeed } from './self/feed.js'
 import { dailyQuestion, questionBrief } from './self/question.js'
 import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/presence-status.js'
@@ -1173,6 +1174,11 @@ if (op === 'memoryBook') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => buildMemoryBook(db, { name: card.name, title: body?.title, limit: body?.limit, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'repairTips') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  try { const rels = readRelations(lib.cardsDir, card.id).relations ?? []; return json({ ok: true, items: repairTips(rels) }) } catch (error) { return json({ ok: false, error: error.message }) }
 }
 if (op === 'relationGraph') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

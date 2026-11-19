@@ -2619,3 +2619,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - sem/mute：内存 id 静音列表（不删）；召回 SQL 排除 muted。
 - cards op=memoryMute；记忆条目「别再提」按钮。
 - 验收 MUTE-1（remember → recall → mute → 不再召回 → 取消）；CI 84 文件通过。
+
+## D-300 · v25 D7：关系修复建议（2026-11-19）
+
+- relation-repair：按 kind/strength 给出下一步（低强度先问、紧关系做小事、对抗划边界、稳关系直说）。
+- cards op=repairTips；关系页「修复建议」。
+- 验收 REPAIR-1、CD-123；CI 84 文件通过。
+- 注意：首次实现误覆盖 self/repair.js（原 repairBrief/advanceRepair），已从 git 恢复，新模块改名 relation-repair.js。

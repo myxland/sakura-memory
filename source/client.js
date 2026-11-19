@@ -564,6 +564,7 @@ window.__ModuleLoader__.load({
         const [cardPresence, setCardPresence] = React.useState(null)
         const [relList, setRelList] = React.useState([])
         const [relGraph, setRelGraph] = React.useState(null)
+        const [repairItems, setRepairItems] = React.useState([])
         const [personsList, setPersonsList] = React.useState(null)
         const [relPick, setRelPick] = React.useState('')
         const [relKind, setRelKind] = React.useState('friend')
@@ -1975,6 +1976,7 @@ const growthTab = h(
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
               timelineItems.length ? timelineItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.at).slice(0, 10) + ' ' + String(x.text).slice(0, 50))) : h('div', { style: S.hint }, '还没加载。'),
               h('button', { style: S.ghost, onClick: () => loadTimeline(c.id) }, '看时间轴')),
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '修复建议'), repairItems.length ? repairItems.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.subject ? x.subject + '：' : '') + x.text)) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRepair(c.id) }, '看建议')),
             h('div', { style: { ...S.hint, marginBottom: 6 } }, '关系边：她和某个人/某张卡的关系类型与强度。事实、印象、共同经历、相关记忆属于左侧【人物】档案，不在这里编辑。'),
             relNotice ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 6 } }, relNotice) : null,
             relList.length
@@ -2069,6 +2071,7 @@ const growthTab = h(
                   kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
               : h('div', { style: S.hint }, '载入中…'),
           )
+          async function loadRepair(id) { try { const r = await call('api/dsh-mind/cards', { op: 'repairTips', id }); if (r.ok) setRepairItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadRelationGraph(id) { try { const r = await call('api/dsh-mind/cards', { op: 'relationGraph', id }); if (r.ok) setRelGraph(r) } catch { /* ignore */ } }
           async function loadConflicts(id) { try { const r = await call('api/dsh-mind/cards', { op: 'conflicts', id }); if (r.ok) setConflicts(r.items ?? []) } catch { /* ignore */ } }
           async function muteMemUi(id, memoryId) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryMute', id, memoryId }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memData?.page ?? 1, memQuery); setNotice('已静音，不再主动提') } catch (e2) { setNotice('静音失败：' + (e2.message ?? e2)) } }

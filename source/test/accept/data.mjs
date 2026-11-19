@@ -17,6 +17,7 @@ import { findConflicts } from '../../lib/sem/conflicts.js'
 import { createCardLibrary } from '../../lib/cards/library.js'
 import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
+import { repairTips } from '../../lib/self/relation-repair.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
 import { muteMemory, unmuteMemory, listMuted } from '../../lib/sem/mute.js'
@@ -290,6 +291,17 @@ await check('MUTE-1', '别再提：静音后召回排除', async () => {
   assert(unmuteMemory(e.db, mid).ok && listMuted(e.db).length === 0, '取消')
   e.cleanup()
   return '静音'
+})
+
+await check('REPAIR-1', '关系修复建议按强度/类型给下一步', async () => {
+  const low = repairTips([{ subject_ref: '阿蓝', kind: 'friend', strength: 0.2 }])
+  assert(low[0].text.includes('问一句'), '低强度：' + JSON.stringify(low))
+  const good = repairTips([{ subject_ref: '小樱', kind: 'partner', strength: 0.8 }])
+  assert(good[0].text.includes('关系稳'), '高强度')
+  const rival = repairTips([{ subject_ref: 'X', kind: 'rival', strength: 0.5 }])
+  assert(rival[0].text.includes('边界'), '对抗')
+  assert(repairTips([])[0].level === 'none', '空')
+  return '修复建议'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
