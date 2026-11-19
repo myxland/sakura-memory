@@ -2220,6 +2220,46 @@ await check('CD-112', '更多里有版本历史', async () => {
   return '版本历史'
 })
 
+await check('CD-113', '记忆筛选切换后重开仍保留', async () => {
+  const store = new Map()
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const memBtns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') memBtns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  memBtns[memBtns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  tree = renderer.renderAndFlush(page.component, {})
+  const temp = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '温度')
+  temp.props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('热 ') && text.includes('冷'), '温度视图：' + text.slice(0, 200))
+  const back = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').includes('返回'))
+  back.props.onClick()
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
+  const d2 = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  d2.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const mem2 = []
+  const walk2 = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk2(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') mem2.push(el); for (const c of el.children ?? []) walk2(c) }
+  walk2(tree)
+  mem2[mem2.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text2 = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text2.includes('热 ') && text2.includes('冷'), '应保留温度视图：' + text2.slice(0, 200))
+  try { delete globalThis.localStorage } catch { /* ignore */ }
+  return '筛选保留'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

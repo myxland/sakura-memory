@@ -2480,3 +2480,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 更多页「版本历史」：加载版本、按时间回滚；回滚前也会快照当前。
 - 顺手移除 update 路由里的 DBG console.log。
 - 验收 VERSION-1、CD-112；全量 716 pass / 0 fail / 2 skip。
+
+## D-279 · v25 C7：记忆筛选按卡记住（2026-11-19）
+
+- memView（全部/温度/隔离）按卡写 localStorage；重开记忆页恢复上次视图。
+- 验收 CD-113（含测试用 localStorage mock）；全量 717 pass / 0 fail / 2 skip。

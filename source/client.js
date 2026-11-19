@@ -643,6 +643,7 @@ window.__ModuleLoader__.load({
         const [confirmBox, setConfirmBox] = React.useState(null)
         const askConfirm = (title, message, onOk) => setConfirmBox({ title, message, onOk })
         const setNotice = (msg) => { const m = msg ? humanError(msg) : msg; setNoticeState(m); if (m) setToast({ msg: String(m), at: Date.now() }) }
+        React.useEffect(() => { const id = cardDetailData?.card?.id; if (!id) return undefined; try { localStorage.setItem('dsh-mind.memView.' + id, memView) } catch { /* ignore */ } }, [memView, cardDetailData])
         React.useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4000); return () => clearTimeout(id) }, [toast])
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
@@ -1736,7 +1737,8 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const openMemoryTab = (id) => { let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const openMoreTab = (key) => {
             setMoreTab(key)
             setCardTab('more')
