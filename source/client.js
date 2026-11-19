@@ -516,6 +516,7 @@ window.__ModuleLoader__.load({
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
+        const [conflicts, setConflicts] = React.useState([])
         const [recentSearches, setRecentSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
         const [favSearches, setFavSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.favSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
         const rememberSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const next = [s, ...recentSearches.filter((x) => x !== s)].slice(0, 5); setRecentSearches(next); try { localStorage.setItem('dsh-mind.recentSearches', JSON.stringify(next)) } catch { /* ignore */ } }
@@ -2038,6 +2039,7 @@ const growthTab = h(
                   kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
               : h('div', { style: S.hint }, '载入中…'),
           )
+          async function loadConflicts(id) { try { const r = await call('api/dsh-mind/cards', { op: 'conflicts', id }); if (r.ok) setConflicts(r.items ?? []) } catch { /* ignore */ } }
           async function loadMemTemp(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }
           async function loadMemQuar(id) { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }
           const forgetMem = async (id, memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
@@ -2081,6 +2083,8 @@ const growthTab = h(
             'div',
             null,
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书')),
+            h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => loadConflicts(c.id) }, '查冲突'), conflicts.length ? h('span', { style: S.hint }, '发现 ' + conflicts.length + ' 组矛盾') : null),
+            conflicts.length ? h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆冲突'), conflicts.map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.factKey) + '：' + (x.values ?? []).join(' / ')))) : null,
             h(
               'div',
               { style: { ...S.row, marginBottom: 8 } },

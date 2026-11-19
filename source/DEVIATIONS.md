@@ -2460,3 +2460,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - Enter 记住最近 5 条搜索；localStorage 持久化（不上传）。
 - 收藏当前搜索 / 取消收藏；空查询面板展示最近与收藏。
 - 验收 CD-109；全量 711 pass / 0 fail / 2 skip。
+
+## D-276 · v25 D6：记忆冲突检测（2026-11-19）
+
+- sem/conflicts：同一 fact_key 出现不同 value 视为冲突。
+- cards op=conflicts；记忆页「查冲突」+ 冲突列表（factKey：值/值）。
+- 验收 CONFLICT-1、CD-110；全量 712 pass / 0 fail / 2 skip。

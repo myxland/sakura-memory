@@ -13,6 +13,7 @@ import { privacyReport } from '../../lib/self/privacy.js'
 import { buildMemoryBook } from '../../lib/self/book.js'
 import { buildDiagnosticsPack, dataCheck } from '../../lib/port/diag-pack.js'
 import { searchAll } from '../../lib/search.js'
+import { findConflicts } from '../../lib/sem/conflicts.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -192,6 +193,17 @@ await check('SEARCH-1', '全局搜索：卡/记忆/人物分组', async () => {
   assert(searchAll({ db: e.db, cards: [], q: '' }).cards.length === 0, '空查询')
   e.cleanup()
   return '搜索'
+})
+
+await check('CONFLICT-1', '同一 fact_key 不同值算冲突', async () => {
+  const e = env()
+  const ins = e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, fact_key, value, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+  ins.run('cf1', 'owner', 'user', 'semantic', '她说生日在三月', 'heard', 'observed', 'active', 'none', 'person.birthday', '三月', new Date(T0).toISOString())
+  ins.run('cf2', 'owner', 'user', 'semantic', '她又说生日在四月', 'heard', 'observed', 'active', 'none', 'person.birthday', '四月', new Date(T0 + 1000).toISOString())
+  const list = findConflicts(e.db)
+  assert(list.length === 1 && list[0].values.length === 2, '冲突：' + JSON.stringify(list))
+  e.cleanup()
+  return '冲突'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -91,6 +91,7 @@ import { listReminders, dueReminders } from './self/reminders.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
+import { findConflicts } from './sem/conflicts.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
@@ -1163,6 +1164,11 @@ if (op === 'memoryBook') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => buildMemoryBook(db, { name: card.name, title: body?.title, limit: body?.limit, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'conflicts') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => findConflicts(db)) ?? [] })
 }
 if (op === 'journals') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
