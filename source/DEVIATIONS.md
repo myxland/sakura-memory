@@ -2005,3 +2005,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - tieba.parseThreadReplies：作者/正文/楼层/语气（friendly/aggressive/neutral）；fetchThreadReplies 带 Cookie。
 - cards op=outingReplies（需外出开启）；只读，不自动回复。
 - 验收 REPLY-1~2；全量 601 pass / 0 fail / 2 skip。
+
+## D-201 · 安全与依赖识别（2026-11-19）
+
+- lib/self/safety：危机/依赖表达识别；危机提示不假装真人、建议现实帮助；依赖提示不强化独占。
+- observeUserQuery 自动记录；注入【安全】优先级 100（最高）。
+- diagnostics：safetyCheck/safetyNote。
+- 验收 SAFE-1~3；全量 604 pass / 0 fail / 2 skip。

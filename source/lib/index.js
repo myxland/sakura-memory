@@ -74,6 +74,7 @@ import { repairBrief, startConflict, advanceRepair, repairState } from './self/r
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan } from './self/study.js'
+import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
@@ -211,6 +212,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (repText) add('repair', repText, 87)
       const studyText = studyBrief(mind.db, { nowMs: Date.now() })
       if (studyText) add('study', studyText, 57)
+      const safeText = safetyBrief(mind.db, { nowMs: Date.now() })
+      if (safeText) add('safety', safeText, 100)
       const bdText = boundaryBrief(mind.db)
       if (bdText) add('boundary', bdText, 92)
       const actText = activityBrief(mind.db)
@@ -1738,6 +1741,8 @@ if (op === 'studyNotes') return json({ ok: true, notes: listStudy(mind.db) })
 if (op === 'studyAdd') return json(addStudyNote(mind.db, { topic: body?.topic, note: body?.note, source: body?.source, trust: body?.trust, nowMs: Date.now() }))
 if (op === 'studyPlan') return json(studyPlan(mind.db, { nowMs: Date.now() }))
 if (op === 'studyTopic') return json({ ok: true, topic: pickTopic(mind.db) })
+if (op === 'safetyCheck') return json({ ok: true, ...assessSafety(body?.text ?? '') })
+if (op === 'safetyNote') return json(noteSafety(mind.db, body?.text ?? '', { nowMs: Date.now() }))
 if (op === 'activities') return json({ ok: true, activities: listActivities(mind.db) })
 if (op === 'activityAdd') return json(addActivity(mind.db, { title: body?.title, kind: body?.kind, note: body?.note, nowMs: Date.now() }))
 if (op === 'activityUpdate') return json(updateActivity(mind.db, { id: body?.id, status: body?.status, progress: body?.progress, note: body?.note, nowMs: Date.now() }))

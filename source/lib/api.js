@@ -56,6 +56,7 @@ import { MindError, ok, fail } from './errors.js'
 import { INTERFACE_VERSION, BUDGET, VERSIONS } from './constants.js'
 import { ulid } from './util/ids.js'
 import { noteOpenLoop } from './self/openloops.js'
+import { noteSafety } from './self/safety.js'
 import { nowMs as clock, localDate } from './util/time.js'
 import { readJsonLines } from './util/atomic.js'
 
@@ -1170,6 +1171,7 @@ export function createMind(opts = {}) {
     observeUserQuery: (text) => {
       lastUserQuery = String(text ?? '').slice(0, 4000)
       try { noteOpenLoop(db, lastUserQuery, { nowMs: clock() }) } catch { /* ignore */ }
+      try { noteSafety(db, lastUserQuery, { nowMs: clock() }) } catch { /* ignore */ }
       return lastUserQuery
     },
     get lastUserQuery() {
