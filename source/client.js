@@ -708,6 +708,14 @@ window.__ModuleLoader__.load({
             setRoomError(String(e.message ?? e))
           }
         }, [roomId, roomAuto, roomCap, roomCooldown, loadRooms])
+        const wakeRoomCard = React.useCallback(async (cardId) => {
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'wake', id: roomId, cardId })
+            if (!r.ok) throw new Error(r.error ?? '唤醒失败')
+            setRoomNotice(`唤醒：投递 ${r.delivered ?? 0} 条，剩余 ${r.pending ?? 0} 条`)
+            await loadRooms()
+          } catch (e) { setRoomError(String(e.message ?? e)) }
+        }, [roomId, loadRooms])
         const wakeSelfTest = React.useCallback(async (id) => {
           try {
             const r = await call('api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: id })
@@ -838,6 +846,7 @@ window.__ModuleLoader__.load({
                         h('span', { style: { fontSize: 12 } }, `${cardName(id)}${bound(id) ? '' : '（未绑定，只会排队）'}`),
                         h('button', { style: S.linkBtn, onClick: () => saveRoomAliases(id) }, '存别名'),
                         h('button', { style: S.linkBtn, onClick: () => wakeSelfTest(id) }, '唤醒自检'),
+                        h('button', { style: S.linkBtn, onClick: () => wakeRoomCard(id) }, '唤醒'),
                         h('button', { style: S.linkBtn, onClick: () => removeParticipant(id) }, '移除'),
                       ),
                     ),
