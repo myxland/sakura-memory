@@ -2186,3 +2186,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - bumpBond：互动改变关系强度（0–1，三位小数）。
 - secrets：共同秘密只对指定的人提，对别人不注入；diagnostics secrets/secretAdd。
 - 验收 BOND-EVO-1、SECRET-1；全量 650 pass / 0 fail / 2 skip。
+
+## D-230 · v16 阶段 4.2/4.5：房间发言顺序与插话（2026-11-19）
+
+- pickSpeakers：被点名优先、刚说过排后；interjectAllowed：没点名不许插。
+- 验收 ROOM-TURN-2；全量 651 pass / 0 fail / 2 skip。
+- 阶段 4 收口（4.2/4.5 以纯函数 + 测试先落地；投递接线在阶段 3）。

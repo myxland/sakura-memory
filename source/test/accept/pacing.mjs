@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { gapPhrase, timeSense } from '../../lib/self/timesense.js'
-import { shouldSpeak } from '../../lib/world/rooms.js'
+import { shouldSpeak, pickSpeakers, interjectAllowed } from '../../lib/world/rooms.js'
 import { recordSample } from '../../lib/cards/samples.js'
 import { buildInjection } from '../../lib/index.js'
 
@@ -51,6 +51,15 @@ await check('PACE-3', '房间发言时机：太短/点别人/主动重复', asyn
   const rep = shouldSpeak(room, { text: '在吗？', sender: { kind: 'card', id: 'a' }, reason: 'proactive' })
   eq(rep.ok, false, '主动连发')
   return '时机'
+})
+
+await check('ROOM-TURN-2', '房间发言顺序：被点名优先、刚说过排后', async () => {
+  const room = { participants: ['a', 'b', 'c'], messages: [{ sender: { kind: 'card', id: 'a' }, text: '在', to: ['b'] }] }
+  eq(pickSpeakers(room, { max: 2 })[0], 'b', '点名的先')
+  eq(pickSpeakers(room, { max: 2 }).includes('a'), false, '刚说过排后')
+  eq(interjectAllowed(room, { cardId: 'c', message: room.messages[0] }), false, '没点名不许插')
+  eq(interjectAllowed(room, { cardId: 'b', message: room.messages[0] }), true, '被点名可接')
+  return '顺序/插话'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

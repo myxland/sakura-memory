@@ -323,6 +323,24 @@ export function takePending(dataDir, roomId, cardId) {
  * 发言时机：她什么时候不该接。
  * @returns {{ok:boolean, reason?:string}}
  */
+/** 多人房间：下一轮该谁接；被点名的优先，刚说过的排后。 */
+export function pickSpeakers(room = {}, { max = 2 } = {}) {
+  const parts = (room.participants ?? []).map(String)
+  const last = (room.messages ?? [])[(room.messages ?? []).length - 1]
+  const lastSender = last?.sender?.kind === 'card' ? String(last.sender.id) : ''
+  const to = Array.isArray(last?.to) ? last.to.map(String) : []
+  const addressed = to.filter((id) => parts.includes(id) && id !== lastSender)
+  const rest = parts.filter((id) => id !== lastSender && !addressed.includes(id))
+  return [...addressed, ...rest].slice(0, Math.max(1, Number(max) || 2))
+}
+
+/** 只让被点名的人接；没点名就按顺序。 */
+export function interjectAllowed(room = {}, { cardId, message } = {}) {
+  const to = Array.isArray(message?.to) ? message.to.map(String) : []
+  if (!to.length) return true
+  return to.includes(String(cardId))
+}
+
 export function shouldSpeak(room = {}, message = {}) {
   const text = String(message.text ?? '').trim()
   if (!text) return { ok: false, reason: 'empty' }
