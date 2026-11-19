@@ -2289,6 +2289,20 @@ await check('CD-115', '数据页备份可验证/恢复', async () => {
   return '备份验证恢复'
 })
 
+await check('CD-116', '头部通知中心可打开', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const bell = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim().startsWith('通知'))
+  assert(bell, '应有通知按钮')
+  bell.props.onClick()
+  await new Promise((r) => setTimeout(r, 120))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('没有新通知') || text.includes('提醒'), '通知面板：' + text.slice(0, 200))
+  return '通知中心'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

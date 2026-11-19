@@ -8,6 +8,8 @@ import { temperatureOf, temperatureReport, archiveCold, warmMemory } from '../..
 import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal, dueGoals } from '../../lib/self/goals.js'
 import { listReminders, dueReminders } from '../../lib/self/reminders.js'
 import { makePromise } from '../../lib/self/promises.js'
+import { listNotices } from '../../lib/self/notices.js'
+import { addCapsule } from '../../lib/self/capsule.js'
 import { buildInjection } from '../../lib/index.js'
 import { renderMemorySection } from '../../lib/sem/recall.js'
 
@@ -110,6 +112,17 @@ await check('REMIND-1', '提醒清单：到点承诺/目标排前面', async () 
   assert(dueReminders(e.db, { nowMs: T0 }).length >= 2, '到点')
   e.cleanup()
   return '提醒'
+})
+
+await check('NOTICE-1', '通知中心聚合提醒与胶囊', async () => {
+  const e = env()
+  makePromise({ db: e.db, text: '提醒他吃药', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  addCapsule(e.db, { text: '到时间了', openAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  const r = listNotices(e.db, { nowMs: T0 })
+  assert(r.items.some((x) => x.kind === '提醒') && r.items.some((x) => x.kind === '胶囊'), '聚合：' + JSON.stringify(r))
+  assert(r.due >= 2, '到期计数')
+  e.cleanup()
+  return '通知'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -2505,3 +2505,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 数据页每个备份有「验证」「恢复」（恢复用 prompt 填目标目录）。
 - 验收 RESTORE-1、CD-115；全量 720 pass / 0 fail / 2 skip。
 - 限制：不是原地恢复；完整账本并集恢复仍走 lib/port/restore.js，尚未接 UI。
+
+## D-283 · v25 E1：站内通知中心（2026-11-19）
+
+- notices：聚合到期提醒/目标、未到期提醒、到期胶囊。
+- diagnostics op=notices；头部「通知 (N)」+ 面板。
+- 只站内；系统通知仍需宿主/浏览器权限。
+- 验收 NOTICE-1、CD-116；全量 723 pass / 0 fail / 2 skip。
