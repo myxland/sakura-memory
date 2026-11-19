@@ -2095,3 +2095,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 首次打开人物卡页显示三步引导：建卡 → 会话里选她 → 隔天回来看记忆/成长。
 - 「用向导开始」直达向导；「知道了」写入 localStorage，不再显示。
 - 验收 CD-79；全量 620 pass / 0 fail / 2 skip。
+
+## D-216 · v16 阶段 0.4：路由契约检查（2026-11-19）
+
+- 新增 route-contract：静态比对 client.js 的 op 与 Host 处理，缺一个就失败。
+- 本次抓出 `set`（params 用 String(body.op) 比较），已纳入扫描。
+- 验收 route-contract；全量 621 pass / 0 fail / 2 skip。
+- 阶段 0 完成（错误面板沿用既有「最近失败」）。
