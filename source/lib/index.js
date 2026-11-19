@@ -48,7 +48,7 @@ import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSu
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
 import { getParams, describeParams, resetParams } from './params.js'
-import { promiseSummary } from './self/promises.js'
+import { promiseSummary, promiseLine } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport, exportIdentity, handoverPage } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
@@ -65,6 +65,7 @@ import { introspectAt, introspectBrief } from './persona/introspect.js'
 import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { runProbes } from './self/probe.js'
 import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
+import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -190,7 +191,11 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const chapterText = chapterBrief(mind.db)
+    const promiseText = promiseLine(mind.db, { nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
+      if (promiseText) bits.push('【答应过】' + String(promiseText).slice(0, 160))
+      const procText = procedureBrief(mind.db, { query })
+      if (procText) bits.push(procText)
+      const chapterText = chapterBrief(mind.db)
     if (chapterText) bits.push(chapterText)
     if (stage) bits.push(`【阶段】${stage}`)
     if (band) bits.push(`【心情】${band === 'low' ? '低落' : band === 'high' ? '不错' : '平静'}`)
@@ -1640,6 +1645,8 @@ if (op === 'lint') {
                 }
                 if (op === 'consolidateNightly') return json(consolidateNightly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
 if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
+if (op === 'procedureRecord') return json(recordProcedure(mind.db, { name: body?.name, steps: body?.steps, success: body?.success, nowMs: Date.now() }))
+if (op === 'procedures') return json({ ok: true, procedures: listProcedures(mind.db) })
 if (op === 'selfChapterAdd') return json(addChapter(mind.db, { title: body?.title, summary: body?.summary, periodStart: body?.periodStart, periodEnd: body?.periodEnd, nowMs: Date.now() }))
 if (op === 'selfChapters') return json({ ok: true, chapters: listChapters(mind.db, { limit: body?.limit ?? 10 }) })
 if (op === 'introspectRun') {

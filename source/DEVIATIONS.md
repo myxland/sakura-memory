@@ -1868,3 +1868,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - self_chapters 表与 lib/self/selfstory：加章节/列章节/注入「她自己的近况」。
 - 修复 buildInjection 中 beliefs/experience 被误放进 catch 的结构问题；章节现在稳定注入。
 - 验收 STORY-1~3；全量 551 pass / 0 fail / 2 skip。
+
+## D-180 · 前瞻记忆与程序记忆（2026-11-19）
+
+- 承诺（promises）进注入【答应过】；程序记忆 lib/self/procedures：同名合并、成功/失败计数，任务类 query 才注入【做法】。
+- 修复 buildInjection 引用未定义 config 的问题（promise tz）。
+- diagnostics：procedureRecord/procedures。
+- 验收 HOR-1~3；全量 554 pass / 0 fail / 2 skip。
