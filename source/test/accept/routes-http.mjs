@@ -1203,6 +1203,18 @@ await check('RH-72', '登录 Cookie 只存内存，不落盘', async () => {
   return '内存态'
 })
 
+await check('RH-73', '探针历史与加密审计', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '趋势卡', one_line: 'x' } })
+  const id = made.json.id
+  await post('/api/dsh-mind/cards', { op: 'probe', id })
+  await post('/api/dsh-mind/cards', { op: 'probe', id })
+  const h = await post('/api/dsh-mind/cards', { op: 'probeHistory', id })
+  assert(h.json.ok && h.json.history.length === 2, '两次历史：' + JSON.stringify(h.json))
+  const audit = await post('/api/dsh-mind/diagnostics', { op: 'encryptionAudit' })
+  assert(audit.json.ok && Array.isArray(audit.json.issues), '审计：' + JSON.stringify(audit.json))
+  return '趋势/审计'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

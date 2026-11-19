@@ -2131,3 +2131,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 隔离区批量放行/忽略；记忆页加「全部放行/全部忽略」。
 - 验收 MEM-EDIT-1/2、QUAR-5、CD-81；全量 634 pass / 0 fail / 2 skip。
 - 待办：记忆列表行的「编辑/合并」UI（后端已就绪）。
+
+## D-221 · v16 阶段 2.5/2.6：探针趋势与加密审计（2026-11-19）
+
+- 每次 probe 记历史（分数/命中/来源混淆）；cards op=probeHistory；成长页「趋势」显示最近 3 次。
+- lib/sem/audit：敏感记忆正文/原话留明文、value 含敏感信息 → 列出；diagnostics encryptionAudit。
+- 验收 RH-73、SEC-ENC-1、CD-82；全量 637 pass / 0 fail / 2 skip。

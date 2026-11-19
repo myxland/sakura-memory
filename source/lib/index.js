@@ -83,6 +83,7 @@ import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { listQuarantine, approveQuarantine, rejectQuarantine, decideAllQuarantine } from './sem/quarantine.js'
 import { editMemory, mergeMemories } from './sem/edit.js'
+import { auditEncryption } from './sem/audit.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1152,11 +1153,24 @@ if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: bo
                   const act = String(body?.action ?? 'approve')
                   return json(withCardDb(lib.dataDirOf(card.id), (db) => (act === 'reject' ? rejectQuarantine(db, body?.qid) : approveQuarantine(db, body?.qid, { nowMs: Date.now() }))) ?? { ok: false, error: 'card_db_missing' })
                 }
+if (op === 'probeHistory') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  let hist = []
+  try { hist = JSON.parse(getMeta(mind.db, 'probe.history.' + card.id, '[]') ?? '[]') } catch { hist = [] }
+  return json({ ok: true, history: hist })
+}
 if (op === 'probe') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const cm = mindFor(card)
   const r = runProbes(cm.db, { recall: (q) => cm.memory.recall({ query: q, k: 5, recordAccess: false }) })
+  try {
+    const key = 'probe.history.' + card.id
+    const hist = JSON.parse(getMeta(mind.db, key, '[]') ?? '[]')
+    hist.unshift({ at: new Date().toISOString(), score: r?.score ?? 0, hit: r?.hit ?? 0, total: r?.total ?? 0, confused: r?.sourceConfusion ?? 0 })
+    setMeta(mind.db, key, JSON.stringify(hist.slice(0, 20)))
+  } catch { /* ignore */ }
   return json({ ok: true, ...(r ?? { total: 0, hit: 0, score: 0, results: [] }) })
 }
 if (op === 'outingSettings') {
@@ -1854,6 +1868,7 @@ if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kin
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId }))
+if (op === 'encryptionAudit') return json(auditEncryption(mind.db))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
 if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))

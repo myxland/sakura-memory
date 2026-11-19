@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { editMemory, mergeMemories } from '../../lib/sem/edit.js'
 import { decideAllQuarantine, listQuarantine } from '../../lib/sem/quarantine.js'
+import { auditEncryption } from '../../lib/sem/audit.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -60,6 +61,15 @@ await check('QUAR-5', '隔离批量放行', async () => {
   eq(Number(e.db.prepare('SELECT COUNT(*) AS c FROM memories').get().c), 2, '两条入库')
   e.cleanup()
   return '批量'
+})
+
+await check('SEC-ENC-1', '敏感记忆带明文会被审计标出', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, detail, origin, epistemic_status, sensitivity, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run('s1', 'owner', 'user', 'semantic', '敏感事', '明文正文', 'heard', 'observed', 'sensitive', 'active', 'none', new Date(T0).toISOString())
+  const r = auditEncryption(e.db)
+  assert(r.ok && r.issues.some((x) => x.id === 's1'), '应标出：' + JSON.stringify(r))
+  e.cleanup()
+  return '审计'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
