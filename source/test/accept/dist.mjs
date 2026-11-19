@@ -23,6 +23,21 @@ await check('DIST-1', '独立壳存在且默认安全配置', async () => {
   return '安全壳'
 })
 
+await check('DIST-2', '安装器配置存在（electron-builder）', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'desktop/package.json'), 'utf8'))
+  assert(pkg.build && pkg.build.appId, 'build.appId')
+  assert(pkg.build.win && Array.isArray(pkg.build.win.target) && pkg.build.win.target.includes('nsis'), 'nsis')
+  assert(String(pkg.scripts.dist || '').includes('electron-builder'), 'dist 脚本')
+  return '安装器配置'
+})
+
+await check('DIST-3', '角色 IP 声明存在', async () => {
+  const notice = fs.readFileSync(path.join(root, 'desktop/IP-NOTICE.md'), 'utf8')
+  assert(notice.includes('非官方') && notice.includes('CLAMP'), '声明')
+  assert(notice.includes('不销售'), '边界')
+  return 'IP 声明'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 独立壳（DIST）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

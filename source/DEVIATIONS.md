@@ -2221,3 +2221,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - desktop/：Electron 壳加载本机 DSH Web GUI；nodeIntegration=false、contextIsolation=true、sandbox=true；外链系统浏览器；DSH_WEB_URL 可覆盖。
 - 不是完整发行版：DSH 仍需运行；无安装器/自动更新（9.2 待做）。
 - 验收 DIST-1；全量 657 pass / 0 fail / 2 skip。
+
+## D-236 · v16 阶段 9.2/9.3：安装器配置与 IP 声明（2026-11-19）
+
+- desktop/package.json：electron-builder NSIS 配置与 dist 脚本；未实际打包（需环境）。
+- desktop/IP-NOTICE.md：非官方同人 AU、角色版权归 CLAMP、不销售、权利方异议即停。
+- 验收 DIST-2/3；全量 659 pass / 0 fail / 2 skip。

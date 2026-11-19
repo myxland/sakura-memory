@@ -5,9 +5,30 @@
   "description": "dsh-mind 独立壳（A+B 第一步）：加载本机 DSH Web GUI",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "^31.0.0"
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.dshmind.desktop",
+    "productName": "dsh-mind",
+    "files": [
+      "main.js",
+      "preload.js",
+      "README.md",
+      "IP-NOTICE.md"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
