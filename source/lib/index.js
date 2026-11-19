@@ -1660,9 +1660,9 @@ export async function apply(ctx, config = {}) {
                   const boundCard = lib.list().find((c) => c.id === targetCardId)
                   const targetSessionId = body?.sessionId ?? boundCard?.sessionId ?? null
                   if (!targetSessionId) return json({ ok: false, reason: 'card_not_bound' })
+                  const r = await wakeCard(dir, String(body?.id ?? ''), {
                     cardId: targetCardId,
                     sessionId: targetSessionId,
-                    sessionId: body?.sessionId ?? resolveAgentTarget(String(body?.cardId ?? ''), { cards: lib.list(), agents: ctx.get('agents') ?? null }).sessionId,
                     resolveAgent,
                     followup,
                   })
