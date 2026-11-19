@@ -1575,6 +1575,36 @@ await check('CD-72', '切换卡后不残留上一张的健康数据', async () =
   return '状态隔离'
 })
 
+await check('CD-73', '记忆温度/隔离按钮真的能取数', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  const temp = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '温度')
+  assert(temp, '应有温度按钮')
+  temp.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  let text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('热 ') && text.includes('冷 '), '应显示温度计数：' + text.slice(0, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  const quar = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '隔离区')
+  quar.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('隔离区是空的') || text.includes('放行'), '应显示隔离区内容：' + text.slice(0, 200))
+  return '取数正常'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

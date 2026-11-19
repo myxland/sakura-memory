@@ -2043,3 +2043,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 发现 memoryTemperature/memoryHealth/memoryArchive/memoryWarm/cardQuarantineList/Decide 路由未真正注册（UI 测试只查文字）。
 - 补齐路由，并加 RH-70/71：遗忘单条、温度/健康/隔离接口。
 - 验收 RH-70/71；全量 613 pass / 0 fail / 2 skip。
+
+## D-207 · 迭代 4：记忆页按钮取数验收（2026-11-19）
+
+- CD-73 真点「温度/隔离区」，验证能取数、不是只有文字。
+- 全量 615 pass / 0 fail / 2 skip。
