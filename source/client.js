@@ -619,6 +619,8 @@ window.__ModuleLoader__.load({
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
         const [timelineItems, setTimelineItems] = React.useState([])
+        const [feedItems, setFeedItems] = React.useState([])
+        const [dailyQ, setDailyQ] = React.useState('')
         const [todayItems, setTodayItems] = React.useState([])
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
@@ -1679,7 +1681,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id) } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1825,6 +1827,14 @@ const growthTab = h(
                       h('div', { style: { ...S.card, marginTop: 6 } },
                         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '去年今天'),
                         todayItems.length ? todayItems.map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 100))) : h('div', { style: S.hint }, '去年今天没有记录。')),
+                        h('div', { style: { ...S.card, marginTop: 6 } },
+                          h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的动态（只给你看）'),
+                          feedItems.length ? feedItems.slice(0, 4).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有动态。'),
+                          h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeFeed(d.card.id) }, '写一条'), h('button', { style: S.ghost, onClick: () => loadFeed(d.card.id) }, '刷新'))),
+                        h('div', { style: { ...S.card, marginTop: 6 } },
+                          h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '每日一问'),
+                          dailyQ ? h('div', { style: { fontSize: 12 } }, dailyQ) : h('div', { style: S.hint }, '今天的问题还没取。'),
+                          h('button', { style: S.ghost, onClick: loadQuestion }, '看今天的问题')),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1954,6 +1964,9 @@ const growthTab = h(
           const loadHealth = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }, [])
           async function loadLife() { try { const [a, bd, ch] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'activities' }), call('api/dsh-mind/diagnostics', { op: 'boundaries' }), call('api/dsh-mind/diagnostics', { op: 'selfChapters' })]); if (a.ok) setActs(a.activities ?? []); if (bd.ok) setBds(bd.boundaries ?? []); if (ch.ok) setChapters(ch.chapters ?? []) } catch { /* ignore */ } }
           async function addActUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'activityAdd', title: actText }); if (!r.ok) throw new Error(r.error ?? '失败'); setActText(''); await loadLife() } catch (e2) { setNotice('加活动失败：' + (e2.message ?? e2)) } }
+          async function loadFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedList', id }); if (r.ok) setFeedItems(r.items ?? []) } catch { /* ignore */ } }
+          async function writeFeed(id) { try { const r = await call('api/dsh-mind/cards', { op: 'feedGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadFeed(id) } catch (e2) { setNotice('写动态失败：' + (e2.message ?? e2)) } }
+          async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
           async function loadJournals(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journals', id }); if (r.ok) setJournals(r.items ?? []) } catch { /* ignore */ } }
           async function writeJournal(id) { try { const r = await call('api/dsh-mind/cards', { op: 'journalGen', id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadJournals(id); setNotice('日记写好了') } catch (e2) { setNotice('写日记失败：' + (e2.message ?? e2)) } }

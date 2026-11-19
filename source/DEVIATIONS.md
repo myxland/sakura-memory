@@ -2311,3 +2311,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - timeline：事件 + 记忆按时间倒序；onThisDay：同月同日、非今年。
 - 成长页「关系时间轴」「去年今天」。
 - 验收 TIMELINE-1、ONTHISDAY-1、CD-90；全量 679 pass / 0 fail / 2 skip。
+
+## D-253 · v19 Sprint 1：私人动态与每日一问（2026-11-19）
+
+- feed：私人动态（private=true），来自今日生活 + 最近主题；feedGen/feedList。
+- question：每日一问按日期稳定，一天只注入一次；dailyQuestion 接口。
+- 成长页「她的动态」「每日一问」。
+- 验收 FEED-1、QUESTION-1、CD-91；全量 682 pass / 0 fail / 2 skip。

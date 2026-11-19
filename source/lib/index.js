@@ -84,6 +84,8 @@ import { evaluateReplies } from './self/eval.js'
 import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listJournals, generateJournal } from './self/journal.js'
 import { timelineFor, onThisDay } from './self/timeline.js'
+import { listFeed, generateFeed } from './self/feed.js'
+import { dailyQuestion, questionBrief } from './self/question.js'
 import { listSecrets, addSecret, secretBrief } from './self/secrets.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan, studyFlow } from './self/study.js'
@@ -226,6 +228,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     }
     const secretText = secretBrief(mind.db, {})
       if (secretText) add('secret', secretText, 90)
+      const qText = questionBrief(mind.db, { nowMs: Date.now(), tz: mind.tz ?? 'Asia/Hong_Kong' })
+      if (qText) add('question', qText, 45)
       const ritualText = ritualBrief(mind.db, { nowMs: Date.now(), tz: mind.tz ?? 'Asia/Hong_Kong' })
       if (ritualText) add('ritual', ritualText, 52)
       const exprText = expressionBrief({ query, mood: band, nowMs: Date.now() })
@@ -1115,7 +1119,17 @@ if (op === 'template') {
 }
 if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
 if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
-                if (op === 'timelineFor') {
+                if (op === 'feedGen') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => generateFeed(db, { nowMs: Date.now(), name: card.name })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'feedList') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => listFeed(db)) ?? [] })
+}
+if (op === 'timelineFor') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => timelineFor(db, { limit: body?.limit })) ?? [] })
@@ -1943,6 +1957,7 @@ if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bun
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
 if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
+if (op === 'dailyQuestion') return json(dailyQuestion({ nowMs: Date.now() }))
 if (op === 'evaluate') return json(evaluateReplies(body?.samples ?? []))
 if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))

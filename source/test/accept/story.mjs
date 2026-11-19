@@ -8,6 +8,8 @@ import { resolvePerson, addEpisode, episodesFor } from '../../lib/self/persons.j
 import { addChapter, listChapters, chapterBrief } from '../../lib/self/selfstory.js'
 import { generateJournal, listJournals } from '../../lib/self/journal.js'
 import { timelineFor, onThisDay } from '../../lib/self/timeline.js'
+import { generateFeed, listFeed } from '../../lib/self/feed.js'
+import { dailyQuestion, questionBrief } from '../../lib/self/question.js'
 import { buildInjection } from '../../lib/index.js'
 
 const rows = []
@@ -86,6 +88,30 @@ await check('ONTHISDAY-1', '去年今天：同月同日、非今年', async () =
   assert(!list.some((x) => x.text.includes('今年今天')), '不包含今年')
   e.cleanup()
   return '去年今天'
+})
+
+await check('FEED-1', '私人动态：只给你看，标 private', async () => {
+  const e = env()
+  const r = generateFeed(e.db, { nowMs: T0, name: '小樱' })
+  assert(r.ok && r.item.private === true, '动态：' + JSON.stringify(r))
+  assert(r.item.text.length > 0, '有内容')
+  eq(listFeed(e.db).length, 1, '列表')
+  e.cleanup()
+  return '动态'
+})
+
+await check('QUESTION-1', '每日一问：同天同题，隔天换', async () => {
+  const e = env()
+  const a = dailyQuestion({ nowMs: T0, tz: 'Asia/Hong_Kong' })
+  const b = dailyQuestion({ nowMs: T0 + 1000, tz: 'Asia/Hong_Kong' })
+  eq(a.question, b.question, '同一天')
+  const c = dailyQuestion({ nowMs: T0 + 86400000, tz: 'Asia/Hong_Kong' })
+  assert(c.question !== a.question, '隔天换题')
+  const first = questionBrief(e.db, { nowMs: T0, tz: 'Asia/Hong_Kong' })
+  const second = questionBrief(e.db, { nowMs: T0 + 1000, tz: 'Asia/Hong_Kong' })
+  assert(first.includes('今天可以问') && second === '', '一天只提一次')
+  e.cleanup()
+  return '每日一问'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
