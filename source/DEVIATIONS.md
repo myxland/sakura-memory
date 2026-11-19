@@ -2376,3 +2376,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=diagPack/dataCheck。
 - 验收 DIAG-1、DATA-CHECK-1；全量 697 pass / 0 fail / 2 skip。
 - 注意：首次实现误覆盖 port/diagnostics.js（原 diagnose/formatHuman），已从 git 恢复，新模块改名 diag-pack.js。
+
+## D-263 · 修复时间相关测试（2026-11-19）
+
+- EXP-SILENT-1 依赖当前小时；23 点后长句也返回短提示，测试偶发失败。
+- 测试显式传 hour:15，行为不变。
+- 全量 697 pass / 0 fail / 2 skip。
