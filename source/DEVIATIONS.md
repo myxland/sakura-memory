@@ -1973,3 +1973,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 注入【还在别扭/缓和/修复】优先级 87；关系事件 kind=conflict 自动进入冷战。
 - diagnostics：repairState/conflictStart/repairAdvance。
 - 验收 REPAIR-1~3；全量 587 pass / 0 fail / 2 skip。
+
+## D-196 · 卡间关系（2026-11-19）
+
+- lib/cards/bonds：同盟/竞争/在意/普通；按卡查；强度；原作默认小樱-知世同盟。
+- 卡前缀注入【和她人的关系】；diagnostics bonds/bondSet。
+- 验收 BOND-1~3；全量 590 pass / 0 fail / 2 skip。

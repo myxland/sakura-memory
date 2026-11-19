@@ -69,6 +69,7 @@ import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
 import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
 import { lifeSentence } from './self/life.js'
+import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
@@ -1712,6 +1713,8 @@ if (op === 'repairAdvance') return json(advanceRepair(mind.db, { stage: body?.st
 if (op === 'openLoops') return json({ ok: true, loops: listOpenLoops(mind.db) })
 if (op === 'openLoopAdd') return json(addOpenLoop(mind.db, { topic: body?.topic, trigger: body?.trigger, nowMs: Date.now() }))
 if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, nowMs: Date.now() }))
+if (op === 'bonds') return json({ ok: true, bonds: listBonds(mind.db) })
+if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kind: body?.kind, strength: body?.strength, nowMs: Date.now() }))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
 if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))
@@ -2698,6 +2701,8 @@ if (op === 'experienceDelete') {
               if (lifeText) extraParts.push('【今天】' + lifeText + '。')
             } catch { /* 生活注入失败不挡前缀 */ }
             if (recentReplies.length) extraParts.push('【避免重复】最近用过的开头：' + recentReplies.join('、') + '；不要再用同样的开头。')
+            const bondText = bondBrief(mind.db, parsedCard.name ?? card.name ?? '')
+            if (bondText) extraParts.push(bondText)
             if (parsedCard.canon) extraParts.push('【原作锚点】' + String(parsedCard.canon).slice(0, 400))
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))
             if (parsedCard.relationClose) extraParts.push('【对熟人】' + String(parsedCard.relationClose).slice(0, 200))
