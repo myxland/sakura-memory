@@ -895,6 +895,8 @@ await check('W39', '关系简报注入卡前缀', async () => {
   assert(text.includes('阿蓝'), '关系对象应出现')
   assert(text.includes('【存在方式】'), '基础人格应注入')
   assert(text.includes('【开口前自检】'), '自检段应注入')
+  assert(text.includes('【聊天节奏】'), '节奏段应注入')
+  assert(text.includes('【记忆怎么用】'), '记忆段应注入')
   fake.disposeAll()
   out.mind?.close?.()
   out2.mind?.close?.()
