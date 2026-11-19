@@ -107,6 +107,11 @@ export function consolidateWeekly(db, { nowMs } = {}) {
   } catch {
     return { ok: false, created: 0, reason: 'insert_failed' }
   }
+  try {
+    db.prepare('INSERT INTO self_chapters(id, title, summary, period_start, period_end, created_at) VALUES(?,?,?,?,?,?)').run(
+      id + '_c', '这周', bits.join('；').slice(0, 300), new Date(now - 7 * 24 * 3600 * 1000).toISOString(), new Date(now).toISOString(), nowIso(now),
+    )
+  } catch { /* 章节可选 */ }
   setMeta(db, WEEK_KEY, JSON.stringify({ week, at: now, created: 1 }))
   return { ok: true, created: 1 }
 }

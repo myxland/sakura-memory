@@ -2156,3 +2156,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - expressionChoice：短句/低落/深夜 → short；注入【表达】允许一句、一个嗯或一个表情。
 - 验收 EXP-SILENT-1；全量 640 pass / 0 fail / 2 skip。
 - 阶段 3 剩余：3.1 节奏接投递、3.2 主动唤醒、3.3 打字/分段、3.5 仪式、3.6 TTS。
+
+## D-225 · v16 阶段 3.5 / 5.1：仪式与周章节自动（2026-11-19）
+
+- rituals：纪念日当天才提、内部梗平时可用；注入【今天】/【你们之间的说法】。
+- 每周巩固同时写 self_chapters（不再只写 memories）。
+- 验收 RITUAL-1/2、SELF-WEEK-1；全量 644 pass / 0 fail / 2 skip。

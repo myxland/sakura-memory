@@ -75,6 +75,7 @@ import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.j
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
+import { listRituals, addRitual, ritualBrief } from './self/rituals.js'
 import { listActivities, addActivity, updateActivity, activityBrief } from './self/activities.js'
 import { listStudy, addStudyNote, pickTopic, studyBrief, studyPlan } from './self/study.js'
 import { assessSafety, noteSafety, safetyBrief } from './self/safety.js'
@@ -212,7 +213,9 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const exprText = expressionBrief({ query, mood: band, nowMs: Date.now() })
+    const ritualText = ritualBrief(mind.db, { nowMs: Date.now(), tz: mind.tz ?? 'Asia/Hong_Kong' })
+      if (ritualText) add('ritual', ritualText, 52)
+      const exprText = expressionBrief({ query, mood: band, nowMs: Date.now() })
       if (exprText) add('expression', exprText, 33)
       const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
       if (rhythmText) add('rhythm', rhythmText, 35)
@@ -1854,6 +1857,8 @@ if (op === 'repairAdvance') return json(advanceRepair(mind.db, { stage: body?.st
 if (op === 'openLoops') return json({ ok: true, loops: listOpenLoops(mind.db) })
 if (op === 'openLoopAdd') return json(addOpenLoop(mind.db, { topic: body?.topic, trigger: body?.trigger, nowMs: Date.now() }))
 if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, nowMs: Date.now() }))
+if (op === 'rituals') return json({ ok: true, rituals: listRituals(mind.db) })
+if (op === 'ritualAdd') return json(addRitual(mind.db, { text: body?.text, kind: body?.kind, date: body?.date, nowMs: Date.now() }))
 if (op === 'studyNotes') return json({ ok: true, notes: listStudy(mind.db) })
 if (op === 'studyAdd') return json(addStudyNote(mind.db, { topic: body?.topic, note: body?.note, source: body?.source, trust: body?.trust, nowMs: Date.now() }))
 if (op === 'studyPlan') return json(studyPlan(mind.db, { nowMs: Date.now() }))

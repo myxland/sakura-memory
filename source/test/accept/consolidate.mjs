@@ -112,6 +112,16 @@ await check('MEM-MERGE-1', '模型判断：可拒绝合并；失败回落规则'
   return '模型/回落'
 })
 
+await check('SELF-WEEK-1', '每周巩固同时写自我章节', async () => {
+  const e = env()
+  seed(e.db, ['周一加班', '周三看电影'], new Date(T0).toISOString())
+  const r = consolidateWeekly(e.db, { nowMs: T0 })
+  eq(r.created, 1, '周记')
+  eq(Number(e.db.prepare('SELECT COUNT(*) AS c FROM self_chapters').get().c), 1, '章节')
+  e.cleanup()
+  return '章节自动'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 记忆巩固（CON）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

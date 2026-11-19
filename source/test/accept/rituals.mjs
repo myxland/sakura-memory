@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+/** 仪式与内部梗（RITUAL）验收。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { addRitual, listRituals, ritualBrief } from '../../lib/self/rituals.js'
+import { buildInjection } from '../../lib/index.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try { rows.push({ id, name, status: 'pass', detail: String((await fn()) ?? 'ok') }) } catch (e) { rows.push({ id, name, status: 'fail', detail: e.message }) }
+}
+const assert = (c, m) => { if (!c) throw new Error(m) }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)} 实际 ${JSON.stringify(a)}`) }
+const T0 = Date.parse('2026-11-19T12:00:00+08:00')
+function env() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rit-'))
+  const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  return { mind, db: mind.db, cleanup() { try { mind.close?.() } catch {} ; try { fs.rmSync(root, { recursive: true, force: true }) } catch {} } }
+}
+
+await check('RITUAL-1', '纪念日当天才提；内部梗平时可用', async () => {
+  const e = env()
+  addRitual(e.db, { text: '第一次见面', kind: 'anniversary', date: '2026-11-19', nowMs: T0 })
+  const brief = ritualBrief(e.db, { nowMs: T0 })
+  assert(brief.includes('第一次见面'), '纪念日：' + brief)
+  assert(!ritualBrief(e.db, { nowMs: T0 + 86400_000 }).includes('第一次见面'), '隔天不提')
+  addRitual(e.db, { text: '「石头坐垫」是你们的梗', kind: 'inside', nowMs: T0 })
+  assert(ritualBrief(e.db, { nowMs: T0 + 86400_000 }).includes('石头坐垫'), '内部梗')
+  eq(listRituals(e.db).length, 2, '列表')
+  e.cleanup()
+  return '纪念日/梗'
+})
+
+await check('RITUAL-2', '仪式进注入', async () => {
+  const e = env()
+  addRitual(e.db, { text: '第一次见面', kind: 'anniversary', date: '2026-11-19', nowMs: T0 })
+  const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '今天怎么样' })
+  const blob = String(inj.tail) + String(inj.state)
+  assert(blob.includes('第一次见面'), '注入：' + blob.slice(0, 200))
+  e.cleanup()
+  return '注入'
+})
+
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 仪式（RITUAL）')
+for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
+console.log(`\n合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length ? 1 : 0)
