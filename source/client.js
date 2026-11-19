@@ -494,6 +494,8 @@ window.__ModuleLoader__.load({
       const [roomCap, setRoomCap] = React.useState('0')
       const [roomAlias, setRoomAlias] = React.useState({})
       const [roomCooldown, setRoomCooldown] = React.useState('0')
+      const [roomMsgLimit, setRoomMsgLimit] = React.useState(50)
+      const [roomClearStep, setRoomClearStep] = React.useState(false)
       // 导入页状态
       const [impMode, setImpMode] = React.useState('A')
       const [impText, setImpText] = React.useState('')
@@ -567,9 +569,9 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (tab === 'params' && params === null) loadParams()
       }, [tab, params, loadParams])
-        const saveParam = async (d) => {
+        const saveParam = async (d, override) => {
           try {
-            const raw = paramEdit[d.key] ?? String(d.value)
+            const raw = override ?? paramEdit[d.key] ?? String(d.value)
             const r = await call('api/dsh-mind/params', { op: 'set', key: d.key, value: Number(raw) })
             if (!r.ok) throw new Error(r.error === 'out_of_range' ? `范围 ${d.min} – ${d.max}` : (r.error ?? '失败'))
             setParamNotice(`已保存：${d.label} = ${r.value}${r.envLocked ? '（但被环境变量覆盖）' : ''}`)
@@ -603,6 +605,8 @@ window.__ModuleLoader__.load({
             setRoomCap(String(r.room.cap ?? 0))
             setRoomAlias(r.room.aliases ?? {})
             setRoomCooldown(String(Math.round((r.room.cooldownMs ?? 0) / 1000)))
+            setRoomMsgLimit(50)
+            setRoomClearStep(false)
             setRoomError(null)
           } catch (e) {
             setRoomError(String(e.message ?? e))
@@ -713,6 +717,35 @@ window.__ModuleLoader__.load({
             setRoomNotice('别名已保存')
           } catch (e) { setRoomError(String(e.message ?? e)) }
         }, [roomId, roomAlias, roomData, loadRooms])
+        const clearRoomMessages = React.useCallback(async () => {
+          if (!roomId) return
+          try {
+            const r = await call('api/dsh-mind/rooms', { op: 'clearMessages', id: roomId })
+            if (!r.ok) throw new Error(r.error ?? '清空失败')
+            setRoomClearStep(false)
+            setRoomNotice(`已清空 ${r.removed} 条消息`)
+            await loadRooms()
+            const g = await call('api/dsh-mind/rooms', { op: 'get', id: roomId })
+            if (g.ok) setRoomData(g.room)
+          } catch (e) { setRoomError(String(e.message ?? e)) }
+        }, [roomId, loadRooms])
+        const exportRoom = React.useCallback(() => {
+          try {
+            const msgs = roomData?.messages ?? []
+            const lines2 = [`# ${roomData?.name ?? '房间'}`]
+            for (const m of msgs) lines2.push(`- ${String(m.at ?? '').slice(0, 16).replace('T', ' ')} ${cardName(m.sender?.kind === 'user' ? '' : m.sender?.id)}：${m.masked ? '***' : m.text}`)
+            const text = lines2.join('\n')
+            if (typeof document === 'undefined' || typeof Blob === 'undefined') { setRoomNotice(text.slice(0, 200)); return }
+            const blob = new Blob([text], { type: 'text/markdown' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `${roomData?.name ?? 'room'}.md`
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 1000)
+            setRoomNotice('已导出')
+          } catch (e) { setRoomError(String(e.message ?? e)) }
+        }, [roomData])
 
         const roomsView = () => {
           if (!rooms) return h('div', { style: S.hint }, '载入中…')
@@ -782,6 +815,9 @@ window.__ModuleLoader__.load({
                       h('span', { style: { fontSize: 11, color: C.dim } }, '冷却秒'),
                       h('input', { style: { ...S.input, width: 56 }, type: 'number', min: 0, value: roomCooldown, onChange: (ev) => setRoomCooldown(ev.target.value) }),
                       h('button', { style: S.ghost, onClick: saveRoomOptions }, '保存选项'),
+                      h('button', { style: S.ghost, onClick: exportRoom }, '导出'),
+                      h('button', { style: S.ghost, onClick: () => setRoomMsgLimit((n) => n + 50) }, '更早'),
+                      h('button', { style: S.dangerBtn, onClick: () => { if (roomClearStep) clearRoomMessages(); else { setRoomClearStep(true); setRoomNotice('再点一次清空消息') } } }, roomClearStep ? '确认清空' : '清空消息'),
                     ),
                     h('div', { style: { ...S.hint, marginBottom: 2 } }, '参与者（只有绑定了会话的卡能真的回话）：'),
                     (roomData.participants ?? []).map((id) =>
@@ -812,7 +848,7 @@ window.__ModuleLoader__.load({
                   ),
                   (roomData.messages ?? []).length === 0
                     ? h('div', { style: S.hint }, '还没有消息。')
-                    : (roomData.messages ?? []).map((m) =>
+                    : (roomData.messages ?? []).slice(-roomMsgLimit).map((m) =>
                         h(
                           'div',
                           { key: m.id, style: { padding: '3px 0', fontSize: 12, lineHeight: 1.6, color: m.masked ? C.faint : C.text } },
@@ -874,7 +910,7 @@ window.__ModuleLoader__.load({
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
           const tk = await call('api/dsh-mind/cards', { op: 'tokenStats', id: c.id, days: 14 })
-          if (tk.ok) setTokenEdit({ stats: tk.stats, budget: tk.budget, muted: tk.muted, budgetInput: String(tk.budget ?? 0) })
+          if (tk.ok) setTokenEdit({ stats: tk.stats, budget: tk.budget, muted: tk.muted, warn: tk.warn === true, budgetInput: String(tk.budget ?? 0) })
           if (rr.ok) setForm((f) => ({ ...f, relations: rr.relations ?? [] }))
         } catch (e) {
           setError(String(e.message ?? e))
@@ -1143,6 +1179,7 @@ window.__ModuleLoader__.load({
                       kv('今日', `${tokenEdit.stats?.today?.total ?? 0} tokens`),
                       kv('累计', `${tokenEdit.stats?.total?.total ?? 0} tokens`),
                       kv('预算', tokenEdit.budget > 0 ? `${tokenEdit.budget} tokens/天` : '不限'),
+            tokenEdit.warn && !tokenEdit.muted ? h('div', { style: { ...S.hint, color: '#9a6700' } }, '已用掉预算的 80%。') : null,
                       tokenEdit.muted ? h('div', { style: { ...S.hint, color: C.danger } }, '今日额度已用完：她会被禁言，直到明天。') : null,
                       h(
                         'div',
@@ -1244,6 +1281,7 @@ window.__ModuleLoader__.load({
             'div',
             null,
             h('div', { style: S.card }, kv('今日', `${stats.today.total} tokens`), kv('累计', `${stats.total.total} tokens`), kv('预算', d.token.budget > 0 ? `${d.token.budget} tokens/天` : '不限'), d.token.muted ? h('div', { style: { ...S.hint, color: C.danger } }, '今日额度已用完：她会被禁言，直到明天。') : null),
+            d.token.warn && !d.token.muted ? h('div', { style: { ...S.hint, color: '#9a6700' } }, '今日用量已到预算的 80%。') : null,
             h(
               'div',
               { style: S.card },
@@ -1325,10 +1363,12 @@ window.__ModuleLoader__.load({
           const learnPanel = h(
             'div',
             null,
-            h('div', { style: { ...S.hint, marginBottom: 4 } }, '学习数据是全局的（她学到的兴趣/候选），不属于某一张卡。'),
+            h('div', { style: { ...S.hint, marginBottom: 4 } }, '学习数据按卡读取；在场仍是全局状态。'),
             cardLearn
               ? h('div', null,
                   h('div', { style: S.card },
+                    h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '来源'),
+                      (cardLearn.sources ?? []).length ? (cardLearn.sources ?? []).map((s) => h('div', { key: s.status, style: S.kv }, h('span', null, s.status), h('span', null, String(s.count)))) : h('div', { style: S.hint }, '还没有学习来源。')),
                     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '兴趣'),
                     (cardLearn.interests ?? []).length
                       ? (cardLearn.interests ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.topic), h('span', null, x.status)))
@@ -2514,7 +2554,9 @@ window.__ModuleLoader__.load({
               h('div', { style: { flex: 1, minWidth: 0 } },
                 h('div', { style: { fontSize: 12 } }, d.label, ' ', h(Info, { text: d.desc + '\n可填范围：' + d.min + ' – ' + d.max })),
                 h('div', { style: S.hint }, `当前 ${fmt(d)}；范围 ${d.min} – ${d.max}`)),
-              h('input', { style: { ...S.input, width: 84 }, type: 'number', value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
+              (d.min === 0 && d.max === 1)
+                ? h('input', { type: 'checkbox', checked: Number(paramEdit[d.key] ?? d.value) === 1, onChange: (ev) => saveParam(d, ev.target.checked ? '1' : '0') })
+                : h('input', { style: { ...S.input, width: 84 }, type: 'number', value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
               h('button', { style: S.ghost, onClick: () => saveParam(d) }, '保存'),
             )),
           )

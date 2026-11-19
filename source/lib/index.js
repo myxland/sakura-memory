@@ -47,7 +47,7 @@ import { ingest as ingestLearning, listInterests, listCandidates, confirmInteres
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
-import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
+import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
 import { humanizeReason } from './sem/recall.js'
 import { queueCounts } from './sem/queue.js'
@@ -90,6 +90,18 @@ export function textOfUserMessage(msg) {
   } catch {
     return ''
   }
+}
+
+/** 学习来源与候选状态统计（页面展示用） */
+function learningStats(db) {
+  const out = { sources: [], candidateStats: [] }
+  try {
+    out.sources = db.prepare('SELECT status, COUNT(*) AS c FROM learning_sources GROUP BY status').all().map((r) => ({ status: r.status, count: Number(r.c) }))
+  } catch { out.sources = [] }
+  try {
+    out.candidateStats = db.prepare('SELECT status, COUNT(*) AS c FROM learning_candidates GROUP BY status').all().map((r) => ({ status: r.status, count: Number(r.c) }))
+  } catch { out.candidateStats = [] }
+  return out
 }
 
 /**
@@ -986,7 +998,7 @@ export async function apply(ctx, config = {}) {
                 if (!card) return json({ ok: false, error: 'card_not_found' })
                 const stats = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => tokenStats(db, { days: body?.days ?? 30, tz: config.tz })) ?? tokenStats(null, {})
                 const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
-                return json({ ok: true, stats, budget, muted: budget > 0 && stats.today.total >= budget })
+                return json({ ok: true, stats, budget, muted: budget > 0 && stats.today.total >= budget, warn: budget > 0 && stats.today.total >= budget * 0.8 })
               }
               if (op === 'setTokenBudget') {
                 const r = lib.setBudget(String(body?.id ?? ''), body?.budget ?? 0)
@@ -995,8 +1007,8 @@ export async function apply(ctx, config = {}) {
               if (op === 'learn') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })
-                const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db) }))
-                return json({ ok: true, ...(data ?? { interests: [], candidates: [] }) })
+                const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db), sources: learningStats(db).sources, candidateStats: learningStats(db).candidateStats }))
+                return json({ ok: true, ...(data ?? { interests: [], candidates: [], sources: [], candidateStats: [] }) })
               }
               if (op === 'memories') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -1292,7 +1304,7 @@ export async function apply(ctx, config = {}) {
               const body = await req.json().catch(() => ({}))
               try {
                 const op = String(body?.op ?? 'list')
-                if (op === 'list') return json({ ok: true, interests: listInterests(mind.db), candidates: listCandidates(mind.db) })
+                if (op === 'list') return json({ ok: true, interests: listInterests(mind.db), candidates: listCandidates(mind.db), sources: learningStats(mind.db).sources, candidateStats: learningStats(mind.db).candidateStats })
                 if (op === 'ingest') {
                   const r = ingestLearning(mind.db, {
                     text: body?.text,
@@ -1433,6 +1445,10 @@ export async function apply(ctx, config = {}) {
                     cooldownMs: body?.cooldownMs,
                   })
                   return json(r.ok ? { ok: true, room: r.room } : { ok: false, error: r.reason })
+                }
+                if (op === 'clearMessages') {
+                  const r = clearMessages(dir, String(body?.id ?? ''))
+                  return json(r.ok ? { ok: true, removed: r.removed } : { ok: false, error: r.reason })
                 }
                 if (op === 'delete') {
                   const r = deleteRoom(dir, String(body?.id ?? ''))

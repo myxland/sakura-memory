@@ -981,6 +981,37 @@ await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async
   return '管理入口齐全'
 })
 
+﻿await check('CD-37', '房间页：更早/导出/清空按钮可见', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间模式')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const row = findElement(tree, (el) => typeof el.props?.onClick === 'function' && /人 · \d+ 条/.test(textOf(el).join(' ')))
+  assert(row, '应有房间可打开')
+  row.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  for (const label of ['更早', '导出', '清空消息']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
+  return '房间操作入口齐全'
+})
+
+await check('CD-38', '参数 0/1 项显示为开关', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const boxes = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'input' && el.props?.type === 'checkbox') boxes.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(boxes.length >= 1, '参数页应有 checkbox 开关')
+  return `${boxes.length} 个开关`
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

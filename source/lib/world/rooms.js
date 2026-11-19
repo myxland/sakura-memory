@@ -25,7 +25,13 @@ function load(dataDir) {
   if (!statSafe(f)) return { version: 1, rooms: {} }
   try {
     const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
-    return { version: 1, rooms: raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {} }
+    const rooms = raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {}
+    for (const room of Object.values(rooms)) {
+      if (room && typeof room.name === 'string' && /^房间\s+\d{1,2}:\d{2}$/.test(room.name)) room.name = '聊天广场'
+      if (room && room.aliases === undefined) room.aliases = {}
+      if (room && room.cooldown_ms === undefined) room.cooldown_ms = 0
+    }
+    return { version: 1, rooms }
   } catch {
     return { version: 1, rooms: {} }
   }
@@ -168,6 +174,17 @@ export function setRoomOptions(dataDir, roomId, { auto, cap, stopWords, aliases,
   }
   save(dataDir, doc)
   return { ok: true, room }
+}
+
+/** 清空房间消息（房间保留；返回删掉的条数） */
+export function clearMessages(dataDir, roomId) {
+  const doc = load(dataDir)
+  const room = doc.rooms[String(roomId)]
+  if (!room) return { ok: false, reason: 'room_not_found' }
+  const removed = room.messages.length
+  room.messages = []
+  save(dataDir, doc)
+  return { ok: true, removed }
 }
 
 /** 按会话找房间（人物卡聊天被"拉人"后，房间会挂在这个会话上） */

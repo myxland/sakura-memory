@@ -411,6 +411,15 @@ await check('RO-17', '参与者：去重、可增可减', async () => {
   return '冷却生效'
 })
 
+﻿await check('RO-24', '旧「房间 HH:mm」名字读出来自动归一为聊天广场', async () => {
+  const e = env()
+  const { room } = createRoom(e.dir, { name: '房间 21:49', participants: [] })
+  eq(listRooms(e.dir)[0].name, '聊天广场', '列表应为聊天广场')
+  eq(getRoom(e.dir, room.id).name, '聊天广场', '详情应为聊天广场')
+  e.cleanup()
+  return '旧名归一'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 房间中继验收（P5 最小闭环）')
 console.log('')

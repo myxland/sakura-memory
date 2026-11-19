@@ -88,3 +88,12 @@
 - **关系简报**：卡前缀在人物简报后追加 `【关系】你们之间：…（类型，强度）…`，≤200 字。
 - **自动漂移**：`autoDriftOnInput` 按关键词给 warmth/curiosity/patience/humor/initiative 小步长 +0.02；
   10 分钟冷却、每次最多 2 维；走 applyDrift（单次上限/30 天预算/留痕不变）。
+
+
+## 10 · 小项（2026-11-19）
+
+- 房间消息：面板只渲染最近 50 条（「更早」每次 +50）；「清空消息」两步确认；「导出」生成 Markdown 下载。
+- 旧数据：读取 rooms.json 时把「房间 HH:mm」自动归一为「聊天广场」；会话标题旧值不追改（宿主持久化）。
+- token：用量 ≥80% 预算时 tokenStats 返回 warn，卡详情/编辑卡提示；按模型拆分未做（表无 model 列）。
+- 参数：min=0/max=1 的参数显示为开关，勾选即保存。
+- 学习：learn 接口返回 sources / candidateStats（按 status 计数），卡详情学习页展示来源统计。

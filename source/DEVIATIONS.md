@@ -1414,3 +1414,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - **自动漂移**：`autoDriftOnInput` 关键词→±0.02（warmth/curiosity/patience/humor/initiative），10 分钟冷却、每次≤2 维；
   Host inbox 与卡 inbox 都接；走 applyDrift，单次上限/30 天预算/留痕不变。
 - 验收：PS-7、W39、DR-7；全量 428 pass / 0 fail / 2 skip。
+
+
+## D-120 · 小项一批：房间分页/清空/导出、token 警告、参数开关、旧名迁移、学习来源（2026-11-19）
+
+- 房间：最近 50 条 + 更早；清空消息（clearMessages）；导出 Markdown；旧「房间 HH:mm」读取归一。
+- token：≥80% 预算返回 warn，面板提示；按模型拆分未做（token_usage 无 model 列）。
+- 参数：0/1 渲染为开关。
+- 学习：sources / candidateStats 统计并展示。
+- 验收：RO-24、RH-46、CD-37/38；全量 432 pass / 0 fail / 2 skip。

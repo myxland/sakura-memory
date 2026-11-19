@@ -835,6 +835,39 @@ await check('RH-45', '真实 HTTP：自动接力冷却写读', async () => {
   return '冷却写读'
 })
 
+await check('RH-46', '真实 HTTP：清空房间消息 / token 80% 警告 / 学习来源统计', async () => {
+  const card = await boundOne()
+  const made = await post('/api/dsh-mind/rooms', { op: 'create', name: '清空房', participants: [card] })
+  const id = made.json.room.id
+  await post('/api/dsh-mind/rooms', { op: 'post', id, senderKind: 'user', senderId: 'user', text: '你好' })
+  const before = await post('/api/dsh-mind/rooms', { op: 'get', id })
+  assert((before.json.room.messages ?? []).length >= 1, '应先有消息')
+  const clr = await post('/api/dsh-mind/rooms', { op: 'clearMessages', id })
+  assert(clr.json.ok, '清空应成功')
+  assert(clr.json.removed >= 1, '应报告删除条数')
+  const after = await post('/api/dsh-mind/rooms', { op: 'get', id })
+  eq((after.json.room.messages ?? []).length, 0, '清空后为 0')
+  // token 80% 警告
+  const made2 = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '警告卡', one_line: 'x' } })
+  const cid = made2.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const cardData = path.join(root, 'd', 'cards', cid, 'data')
+  fs.mkdirSync(cardData, { recursive: true })
+  const cm = createMind({ dataDir: cardData, keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  const { ensureTokenTable } = await import('../../lib/cards/tokens.js')
+  ensureTokenTable(cm.db)
+  cm.db.exec("INSERT INTO token_usage(day, input_tokens, output_tokens, total_tokens, updated_at) VALUES('2026-11-19', 90, 0, 90, '2026-11-19T00:00:00Z')")
+  cm.close?.()
+  await post('/api/dsh-mind/cards', { op: 'setTokenBudget', id: cid, budget: 100 })
+  const st = await post('/api/dsh-mind/cards', { op: 'tokenStats', id: cid })
+  assert(st.json.ok, 'tokenStats 应成功')
+  eq(st.json.warn, true, '90/100 应触发 80% 警告')
+  // 学习来源统计（卡详情学习接口）
+  const learn = await post('/api/dsh-mind/cards', { op: 'learn', id: card })
+  assert(Array.isArray(learn.json.sources), '应有 sources 统计')
+  return '清空/token 警告/学习统计'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
