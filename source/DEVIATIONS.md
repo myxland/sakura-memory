@@ -1475,3 +1475,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 卡前缀注入【反应参考】【对话参考（只示范语气）】【世界与场景】。
 - 验收 W41；cards/card-patch 相关套件通过。
 - 待办：面板三段编辑器、旧卡迁移、不说改写（批次 B）。
+
+
+## D-127 · 批次 B：面板三段编辑器 + 路由读写（2026-11-19）
+
+- cards get 返回 reactions/dialogues/world；update 支持只改这三段（定向补丁）。
+- 编辑卡表单加：反应表（场景/反应，可增删）、示例对话（用户/她，可增删）、世界与场景 textarea。
+- 验收 CD-42、RH-50；全量 441 pass / 0 fail / 2 skip。
+- 待办：旧卡迁移与「不说」行为方向改写（下一步）。

@@ -1063,6 +1063,21 @@ await check('CD-40', '宿主档案可导出', async () => {
   return '习惯区可见'
 })
 
+﻿await check('CD-42', '编辑卡：反应表/示例对话/世界三段可编辑', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  assert(edit, '应有编辑按钮')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 350))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['反应表', '示例对话', '世界与场景', '加一条', '加一组']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 220)}`)
+  return '三段编辑器可见'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

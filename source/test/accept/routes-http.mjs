@@ -897,6 +897,20 @@ await check('RH-48', '真实 HTTP：唤醒自检在前端环境给出就绪状�
   return '自检可用'
 })
 
+await check('RH-50', '真实 HTTP：卡的三段读写', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '三段卡', one_line: 'x', reactions: [{ scene: '被夸', reaction: '愣一下' }], dialogues: [{ user: '你是谁', reply: '我' }], world: '旧书店' } })
+  const id = made.json.id
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id })
+  eq(got.json.card.reactions[0].scene, '被夸', '反应表读回')
+  eq(got.json.card.dialogues[0].reply, '我', '对话读回')
+  eq(got.json.card.world, '旧书店', '世界读回')
+  const up = await post('/api/dsh-mind/cards', { op: 'update', id, spec: { world: '海边' } })
+  assert(up.json.ok, '更新应成功')
+  const got2 = await post('/api/dsh-mind/cards', { op: 'get', id })
+  eq(got2.json.card.world, '海边', '世界更新')
+  return '三段读写'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

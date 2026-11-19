@@ -984,6 +984,9 @@ export async function apply(ctx, config = {}) {
                       },
                       likes: card.likes ?? [],
                       dislikes: card.dislikes ?? [],
+                      reactions: card.reactions ?? [],
+                      dialogues: card.dialogues ?? [],
+                      world: card.world ?? '',
                     },
                   })
                 } catch (error) {
@@ -1003,6 +1006,9 @@ export async function apply(ctx, config = {}) {
                     school: spec.school,
                     traits: spec.traits,
                     rules: spec.rules,
+                    reactions: spec.reactions,
+                    dialogues: spec.dialogues,
+                    world: spec.world,
                     banned: spec.voice?.banned ?? spec.banned,
                   }
                   for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]

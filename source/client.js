@@ -915,6 +915,9 @@ window.__ModuleLoader__.load({
             rules: (c.rules ?? []).join('\n'),
 
             banned: (c.voice?.banned ?? []).join(' '),
+            reactions: c.reactions ?? [],
+            dialogues: c.dialogues ?? [],
+            world: c.world ?? '',
             relations: [],
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
@@ -1025,6 +1028,9 @@ window.__ModuleLoader__.load({
             traits: Object.fromEntries(TRAITS.map((k) => [k, Number(form[k])])),
             rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
             voice: { banned: String(form.banned ?? '').split(/[\s,，、]+/).filter(Boolean) },
+            reactions: form.reactions ?? [],
+            dialogues: form.dialogues ?? [],
+            world: String(form.world ?? ''),
           }
           if (!spec.name) throw new Error('名字不能为空')
           spec.relations = (form.relations ?? []).filter((r) => r && String(r.subject_ref ?? '').trim()).map((r) => ({ subject_kind: r.subject_kind, subject_ref: String(r.subject_ref).trim(), kind: r.kind, strength: Number(r.strength ?? 0.5) }))
@@ -1155,6 +1161,27 @@ window.__ModuleLoader__.load({
             h('span', { style: S.label }, '行为规则（一行一条）', h(Info, { text: '她"怎么做"的具体规矩。写"想要什么/不要什么"，比堆一串禁令更像活人。' })),
             h('textarea', { style: { ...S.input, minHeight: 72, resize: 'vertical' }, value: form.rules, onChange: set('rules') }),
           ),
+            h('div', { style: S.field },
+              h('span', { style: S.label }, '反应表（场景 → 反应）', h(Info, { text: '具体到行为：被夸、被冷落、被误解、饿了……比形容词更能让人物稳住。' })),
+              (form.reactions ?? []).map((r, idx) => h('div', { key: idx, style: S.row },
+                h('input', { style: { ...S.input, width: 130 }, placeholder: '场景', value: r.scene, onChange: (ev) => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).map((x, j) => (j === idx ? { ...x, scene: ev.target.value } : x)) })) }),
+                h('input', { style: { ...S.input, flex: 1 }, placeholder: '反应', value: r.reaction, onChange: (ev) => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).map((x, j) => (j === idx ? { ...x, reaction: ev.target.value } : x)) })) }),
+                h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).filter((_, j) => j !== idx) })) }, '删'))),
+              h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, reactions: [...(f.reactions ?? []), { scene: '', reaction: '' }] })) }, '加一条'),
+            ),
+            h('div', { style: S.field },
+              h('span', { style: S.label }, '示例对话（只示范语气，不照抄）', h(Info, { text: '给 2–3 组“用户说→她回”，让模型学到接话节奏；不要写成固定台词。' })),
+              (form.dialogues ?? []).map((d, idx) => h('div', { key: idx, style: { marginBottom: 4 } },
+                h('input', { style: { ...S.input, marginBottom: 2 }, placeholder: '用户说', value: d.user, onChange: (ev) => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).map((x, j) => (j === idx ? { ...x, user: ev.target.value } : x)) })) }),
+                h('div', { style: S.row },
+                  h('input', { style: { ...S.input, flex: 1 }, placeholder: '她回', value: d.reply, onChange: (ev) => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).map((x, j) => (j === idx ? { ...x, reply: ev.target.value } : x)) })) }),
+                  h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).filter((_, j) => j !== idx) })) }, '删')))),
+              h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, dialogues: [...(f.dialogues ?? []), { user: '', reply: '' }] })) }, '加一组'),
+            ),
+            h('div', { style: S.field },
+              h('span', { style: S.label }, '世界与场景', h(Info, { text: '地点、日常、社会规则、禁忌；可空。空着就不注入。' })),
+              h('textarea', { style: { ...S.input, minHeight: 60, resize: 'vertical' }, value: form.world ?? '', onChange: (e) => setForm((f) => ({ ...f, world: e.target.value })) }),
+            ),
           h(
             'div',
             { style: S.field },
