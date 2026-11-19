@@ -1593,3 +1593,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=lint（当前表单 spec 或卡 id）；编辑卡表单「校对」按钮逐条显示建议。
 - 验收 LINT-1~4、RH-59、CD-45；全量 474 pass / 0 fail / 2 skip。
 - 建卡分步向导 + AI 建议 diff 方案见 PLAN-建卡向导与未完成清单-v7.md。
+
+## D-142 · 建卡向导（第一步）与校对入口（2026-11-19）
+
+- 新建向导：5 步（身份 → 性格/规则 → 反应表 → 示例对话 → 世界/作息），localStorage 草稿、上一步/下一步、创建并自动 lint。
+- 编辑卡表单「校对」按钮：显示分数与逐条建议。
+- 验收 CD-45、CD-46、RH-59、LINT-1~4；全量 476 pass / 0 fail / 2 skip。
+- 待办：向导草稿清理/编辑态复用、AI 建议 diff。

@@ -530,6 +530,8 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
       const [lintResult, setLintResult] = React.useState(null)
+      const [wizard, setWizard] = React.useState(null)
+      const [wizardLint, setWizardLint] = React.useState(null)
       const [confirmId, setConfirmId] = React.useState(null)
 
       const loadCards = React.useCallback(async () => {
@@ -901,6 +903,42 @@ window.__ModuleLoader__.load({
 
       const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
 
+      const openWizard = () => {
+        let draft = null
+        try { draft = JSON.parse(localStorage.getItem('dsh-mind.wizard') ?? 'null') } catch { draft = null }
+        setWizard(draft && draft.step ? draft : { step: 1, data: { name: '', age: '', school: '', address: '你', oneLine: '', rules: '', reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '' } })
+        setWizardLint(null)
+      }
+      const wizardSet = (k) => (ev) => setWizard((w) => {
+        const next = { ...w, data: { ...w.data, [k]: ev.target.value } }
+        try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ }
+        return next
+      })
+      const submitWizard = async () => {
+        setBusy(true)
+        try {
+          const d = wizard.data
+          if (!String(d.name ?? '').trim()) throw new Error('名字不能为空')
+          const spec = {
+            name: String(d.name).trim(), age: d.age, school: d.school,
+            one_line: String(d.oneLine ?? '').trim(), form: d.address,
+            rules: String(d.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean),
+            voice: { address: d.address },
+            reactions: (d.reactions ?? []).filter((r) => r.scene && r.reaction),
+            dialogues: (d.dialogues ?? []).filter((x) => x.user && x.reply),
+            world: String(d.world ?? ''),
+            routine: String(d.routine ?? '').split('\n').map((s) => { const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(s.trim()); return m ? { from: m[1], to: m[2], doing: m[3] } : null }).filter(Boolean),
+          }
+          const r = await call('api/dsh-mind/cards', { op: 'create', spec })
+          if (!r.ok) throw new Error(r.error ?? '创建失败')
+          const lr = await call('api/dsh-mind/cards', { op: 'lint', id: r.id })
+          setWizardLint(lr.ok ? { score: lr.score, issues: lr.issues ?? [] } : null)
+          try { localStorage.removeItem('dsh-mind.wizard') } catch { /* ignore */ }
+          await loadCards()
+          setNotice(`已创建「${spec.name}」`)
+        } catch (e) { setNotice('创建失败：' + (e.message ?? e)) }
+        finally { setBusy(false) }
+      }
       const openCreate = () => {
         setNotice(null)
         setForm({ ...EMPTY_FORM })
@@ -1143,6 +1181,58 @@ window.__ModuleLoader__.load({
           setLintResult({ score: r.score, issues: r.issues ?? [] })
         } catch (e) { setNotice('校对失败：' + (e.message ?? e)) }
       }, [form])
+      const wizardView = () => {
+        const d = wizard.data
+        const step = wizard.step
+        const setArr = (key, idx, field, value) => setWizard((w) => {
+          const arr = [...(w.data[key] ?? [])]
+          arr[idx] = { ...arr[idx], [field]: value }
+          const next = { ...w, data: { ...w.data, [key]: arr } }
+          try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ }
+          return next
+        })
+        const go = (n) => setWizard((w) => { const next = { ...w, step: n }; try { localStorage.setItem('dsh-mind.wizard', JSON.stringify(next)) } catch { /* ignore */ } return next })
+        return h('div', null,
+          h('div', { style: { ...S.row, marginBottom: 10 } },
+            h('div', { style: { ...S.title, fontSize: 13 } }, `新建向导 · 第 ${step}/5 步`),
+            h('div', { style: { flex: 1 } }),
+            h('button', { style: S.ghost, onClick: () => setWizard(null) }, '取消')),
+          step === 1 ? h('div', null, h('div', { style: S.grid2 },
+            h('div', { style: S.field }, h('span', { style: S.label }, '名字'), h('input', { style: S.input, value: d.name, onChange: wizardSet('name') })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '她怎么称呼你'), h('input', { style: S.input, value: d.address, onChange: wizardSet('address') })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '年龄'), h('input', { style: S.input, value: d.age, onChange: wizardSet('age') })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '学校 / 身份'), h('input', { style: S.input, value: d.school, onChange: wizardSet('school') }))))
+            : null,
+          step === 2 ? h('div', null,
+            h('div', { style: S.field }, h('span', { style: S.label }, '一句话性格（写行为，不写形容词）'), h('input', { style: S.input, value: d.oneLine, onChange: wizardSet('oneLine') })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '行为规则（一行一条）'), h('textarea', { style: { ...S.input, minHeight: 90 }, value: d.rules, onChange: wizardSet('rules') })))
+            : null,
+          step === 3 ? h('div', null,
+            h('div', { style: S.hint }, '至少 3 条：被夸、被冷落、被误解……写动作或台词。'),
+            (d.reactions ?? []).map((r, idx) => h('div', { key: idx, style: S.row },
+              h('input', { style: { ...S.input, width: 130 }, placeholder: '场景', value: r.scene, onChange: (e) => setArr('reactions', idx, 'scene', e.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '反应', value: r.reaction, onChange: (e) => setArr('reactions', idx, 'reaction', e.target.value) }))),
+            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, reactions: [...(w.data.reactions ?? []), { scene: '', reaction: '' }] } })) }, '加一条'))
+            : null,
+          step === 4 ? h('div', null,
+            h('div', { style: S.hint }, '2–3 组就好；只示范语气，不固定台词。'),
+            (d.dialogues ?? []).map((x, idx) => h('div', { key: idx, style: { marginBottom: 4 } },
+              h('input', { style: { ...S.input, marginBottom: 2 }, placeholder: '用户说', value: x.user, onChange: (e) => setArr('dialogues', idx, 'user', e.target.value) }),
+              h('input', { style: S.input, placeholder: '她回', value: x.reply, onChange: (e) => setArr('dialogues', idx, 'reply', e.target.value) }))),
+            h('button', { style: S.ghost, onClick: () => setWizard((w) => ({ ...w, data: { ...w.data, dialogues: [...(w.data.dialogues ?? []), { user: '', reply: '' }] } })) }, '加一组'))
+            : null,
+          step === 5 ? h('div', null,
+            h('div', { style: S.field }, h('span', { style: S.label }, '世界与场景（可空）'), h('textarea', { style: { ...S.input, minHeight: 60 }, value: d.world, onChange: wizardSet('world') })),
+            h('div', { style: S.field }, h('span', { style: S.label }, '作息（一行一条：07:00-09:00 起床看手机，可空）'), h('textarea', { style: { ...S.input, minHeight: 54 }, value: d.routine, onChange: wizardSet('routine') })))
+            : null,
+          wizardLint ? h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontWeight: 600, fontSize: 12 } }, `校对：${wizardLint.score} 分`),
+            wizardLint.issues.length ? wizardLint.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, color: x.level === 'error' ? C.danger : x.level === 'warn' ? '#9a6700' : C.dim } }, `${x.message} → ${x.fix}`)) : h('div', { style: S.hint }, '没发现问题。')) : null,
+          h('div', { style: { ...S.row, marginTop: 12 } },
+            h('button', { style: S.ghost, disabled: step <= 1, onClick: () => go(step - 1) }, '上一步'),
+            h('button', { style: S.ghost, disabled: step >= 5, onClick: () => go(step + 1) }, '下一步'),
+            h('button', { style: S.primary, disabled: busy || !String(d.name ?? '').trim(), onClick: submitWizard }, busy ? '创建中…' : '创建并校对')),
+        )
+      }
       const formView = () =>
         h(
           'div',
@@ -1555,6 +1645,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 12, color: C.dim } }, stats ? `共 ${stats.total} 张 · 可用 ${stats.free} · 已绑定 ${stats.bound}` : '载入中…'),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.primary, onClick: openCreate, disabled: busy }, '新建'),
+            h('button', { style: S.ghost, onClick: openWizard, disabled: busy }, '向导'),
           ),
           Object.keys(pending).length > 0
             ? h(
@@ -2761,7 +2852,7 @@ window.__ModuleLoader__.load({
           'div',
           { style: S.body },
           error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-          tab === 'cards' ? (form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

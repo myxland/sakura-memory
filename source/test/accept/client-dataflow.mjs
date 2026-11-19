@@ -1104,6 +1104,22 @@ await check('CD-45', '编辑卡有「校对」入口', async () => {
   return '校对入口可见'
 })
 
+﻿await check('CD-46', '新建向导入口与第一步', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '向导')
+  assert(btn, '应有向导入口')
+  btn.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 100))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('第 1/5 步'), '应显示步骤：' + text.slice(0, 160))
+  assert(text.includes('名字'), '应有名字输入')
+  return '向导第一步'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
