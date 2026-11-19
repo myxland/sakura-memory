@@ -410,6 +410,8 @@ window.__ModuleLoader__.load({
     }, [])
 
       const [tab, setTab] = React.useState('cards')
+        const [lang, setLang] = React.useState(() => { try { return localStorage.getItem('dsh-mind.lang') === 'en' ? 'en' : 'zh' } catch { return 'zh' } })
+        const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])
       const [stats, setStats] = React.useState(null)
@@ -3149,7 +3151,7 @@ const growthTab = h(
           h(
             'div',
             { style: S.card },
-            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '人物卡'),
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, L('人物卡', 'Cards')),
             kv('总 / 可用 / 已绑定', `${cards.total ?? 0} / ${cards.free ?? 0} / ${cards.bound ?? 0}`),
             kv(
               '待删除',
@@ -3244,22 +3246,23 @@ const growthTab = h(
         h(
           'div',
           { style: S.header },
-          h('div', { style: S.title }, '人物卡管理'),
+          h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
+          h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
           h(
             'div',
             { style: S.tabs },
               h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
-              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
+              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, L('房间模式', 'Rooms')),
               h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-              h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
-              h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, '高级'),
+              h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, L('参数', 'Settings')),
+              h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, L('高级', 'Advanced')),
               h('span', { style: { display: advanced ? 'contents' : 'none' } },
-              h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
-              h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
-              h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
-              h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
-              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
-              h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
+              h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, L('运行状态', 'Status')),
+              h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, L('体检', 'Checkup')),
+              h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, L('数据', 'Data')),
+              h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, L('插件', 'Plugin')),
+              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, L('导入', 'Import')),
+              h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, L('首启', 'Onboard')),
               ),
             ),
           h('div', { style: { flex: 1 } }),

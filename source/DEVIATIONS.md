@@ -2267,3 +2267,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - evaluateReplies：平均长度、重复开头率、追问率、分数；diagnostics evaluate。
 - 验收 EVAL-1；全量 669 pass / 0 fail / 2 skip。
+
+## D-245 · v16 阶段 7.6：顶部中英切换（2026-11-19）
+
+- 顶部加 EN/中文切换；标题与主导航（人物卡/房间/参数/高级/状态/数据等）中英切换。
+- 验收 CD-86；全量 670 pass / 0 fail / 2 skip。
+- 只覆盖主框架；面板内文案与后端提示暂不翻译。

@@ -1797,6 +1797,20 @@ await check('CD-85', '页面根有响应式 class', async () => {
   return '响应式根'
 })
 
+await check('CD-86', '顶部语言切换：中文/EN', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const en = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'EN')
+  assert(en, '应有 EN')
+  en.props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('Persona Cards'), '应切到英文：' + text.slice(0, 160))
+  return '语言切换'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
