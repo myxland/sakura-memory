@@ -19,6 +19,7 @@ import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
 import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { take, resetRateLimits } from '../../lib/sys/rate-limit.js'
+import { getFeatures, setFeature } from '../../lib/sys/features.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
@@ -261,6 +262,18 @@ await check('RATE-1', '限流窗口：超限拒绝、过期恢复', async () => 
   assert(take('x', { limit: 2, windowMs: 1000, nowMs: 1001 }).ok, '过期恢复')
   resetRateLimits()
   return '限流'
+})
+
+await check('FLAG-1', '功能开关可关可回滚', async () => {
+  const e = env()
+  assert(getFeatures(e.db).notices === true, '默认开')
+  assert(setFeature(e.db, { key: 'notices', enabled: false }).ok, '关闭')
+  eq(getFeatures(e.db).notices, false, '已关')
+  assert(setFeature(e.db, { key: 'notices', enabled: true }).ok, '恢复')
+  eq(getFeatures(e.db).notices, true, '已开')
+  assert(setFeature(e.db, { key: 'nope', enabled: true }).ok === false, '未知开关')
+  e.cleanup()
+  return '开关'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

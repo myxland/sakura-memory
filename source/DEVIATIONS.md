@@ -2606,3 +2606,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 恢复接口限 5 次/小时，超限返回 rate_limited + retryAfterMs。
 - 验收 RATE-1；CI 84 文件通过。
 - 未接：导出/备份/LLM 调用；发帖已有独立 throttle。
+
+## D-298 · v25 Q10：功能开关（2026-11-19）
+
+- sys/features：notices/drafts/outbox/relationGraph/conflicts，默认全开，可关可恢复。
+- diagnostics op=features/featureSet；客户端通知按钮受 notices 开关控制。
+- 验收 FLAG-1；CI 84 文件通过。
+- 其余开关尚未接入 UI，仅后端可用。

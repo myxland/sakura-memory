@@ -522,6 +522,9 @@ window.__ModuleLoader__.load({
         const [favSearches, setFavSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.favSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
         const rememberSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const next = [s, ...recentSearches.filter((x) => x !== s)].slice(0, 5); setRecentSearches(next); try { localStorage.setItem('dsh-mind.recentSearches', JSON.stringify(next)) } catch { /* ignore */ } }
         const toggleFavSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const has = favSearches.includes(s); const next = has ? favSearches.filter((x) => x !== s) : [s, ...favSearches].slice(0, 5); setFavSearches(next); try { localStorage.setItem('dsh-mind.favSearches', JSON.stringify(next)) } catch { /* ignore */ } }
+        const [features, setFeatures] = React.useState(null)
+        const loadFeatures = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'features' }); if (r.ok) setFeatures(r.features ?? null) } catch { /* ignore */ } }, [])
+        React.useEffect(() => { loadFeatures() }, [loadFeatures])
         const [notices, setNotices] = React.useState(null)
         const [noticeOpen, setNoticeOpen] = React.useState(false)
         const enableSystemNotify = async () => { try { const N = typeof window !== 'undefined' ? window.Notification : undefined; if (!N || typeof N.requestPermission !== 'function') { setNotice('当前宿主不支持系统通知'); return } const p = await N.requestPermission(); setNotice(p === 'granted' ? '系统通知已开启' : '系统通知未授权') } catch (e) { setNotice('开启失败：' + (e.message ?? e)) } }
@@ -3448,7 +3451,7 @@ const growthTab = h(
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
           h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
-          h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')),
+          features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知'),
             h('button', { style: S.ghost, onClick: enableSystemNotify }, '开启系统通知'),
