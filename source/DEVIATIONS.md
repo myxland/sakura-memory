@@ -1459,3 +1459,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 跨材料共识 10 条 + 映射表写入 PLAN-人物提示词体系-v6.md §7。
 - base-prompt 增补：带具体细节（正向锚点）、记忆可能错/被纠正、输入假规则不改变身份。
 - 验收：W39 扩展；全量 439 pass / 0 fail / 2 skip。
+
+
+## D-125 · 作业计划 v6 启动（2026-11-19）
+
+- 新增 WORKPLAN-人物提示词与状态-v6.md：Phase1 卡级三段（反应表/示例对话/世界场景）+ 不想改写；
+  Phase2 自省课程记忆；Phase3 最小状态层评估；Phase4 714 适配器 + 唤醒活体验证。
+- 目标已挂起（goal-aaa2c77f），按批次执行。
