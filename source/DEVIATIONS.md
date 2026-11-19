@@ -2238,3 +2238,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 页面根加 dsh-mind-page；注入 @media(max-width:720px) 的 padding/font/按钮高度。
 - 不做重排三栏；先保证窄屏可读可点。
 - 验收 CD-85；全量 661 pass / 0 fail / 2 skip。
+
+## D-239 · v16 阶段 3.6：TTS 适配层（2026-11-19）
+
+- lib/voice/tts：ttsAvailable/speak；宿主无 TTS 时明确 tts_unavailable，不伪造音频。
+- 验收 VOICE-TTS-1；全量 662 pass / 0 fail / 2 skip。
+- 外部依赖：真实语音需宿主提供 speak。
