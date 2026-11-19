@@ -1559,3 +1559,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 尝试从外部 POST /api/dsh-mind/diagnostics 调用 wakeSelfTest，返回 401（DSH Web API 需鉴权），
   不在插件外部伪造鉴权。
 - 结论：真实投递验证仍须在 GUI 房间面板点「唤醒自检」/「唤醒」，或用户明确授权我读取本机 API 凭据后由脚本调用。
+
+## D-137 · 唤醒自检落盘（wake-probe.jsonl）（2026-11-19）
+
+- diagnostics op=wakeSelfTest 现在把 {at,cardId,sessionId,hasController,liveAgent,ready} 追加到
+  <mind.dataDir>/wake-probe.jsonl；失败不影响返回。
+- 用途：即使我这边拿不到 GUI 鉴权，用户点一次「唤醒自检」后也能从磁盘读到真实结果。
+- 验收 RH-58；全量 468 pass / 0 fail / 2 skip。

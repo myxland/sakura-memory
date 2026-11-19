@@ -1467,6 +1467,8 @@ export async function apply(ctx, config = {}) {
                   const controller = ctx.get('sessionController')
                   const agents = ctx.get('agents')
                   const agent = sessionId && agents && typeof agents.get === 'function' ? agents.get(sessionId) : undefined
+                  const probe = { at: new Date().toISOString(), cardId, sessionId, hasController: Boolean(controller && typeof controller.resolveAgent === 'function'), liveAgent: Boolean(agent), ready: Boolean(controller && typeof controller.resolveAgent === 'function' && sessionId && agent) }
+                  try { fs.appendFileSync(path.join(mind.dataDir, 'wake-probe.jsonl'), JSON.stringify(probe) + '\n') } catch { /* ignore */ }
                   return json({ ok: true, hasController: Boolean(controller && typeof controller.resolveAgent === 'function'), sessionId, liveAgent: Boolean(agent), ready: Boolean(controller && typeof controller.resolveAgent === 'function' && sessionId && agent) })
                 }
                 if (op === 'selfcheck') {

@@ -997,6 +997,16 @@ await check('RH-57', '真实 HTTP：夜间自省一天一次', async () => {
   return '夜间自省'
 })
 
+await check('RH-58', '唤醒自检留下探针记录', async () => {
+  const card = await boundOne()
+  await post('/api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: card })
+  const file = path.join(root, 'd', 'wake-probe.jsonl')
+  assert(fs.existsSync(file), '应写 wake-probe.jsonl')
+  const rows = fs.readFileSync(file, 'utf8').trim().split('\n').map((s) => JSON.parse(s))
+  assert(rows.length >= 1 && rows[rows.length - 1].cardId === card, '记录 cardId')
+  return '探针已记'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
