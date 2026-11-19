@@ -17,6 +17,7 @@ import { findConflicts } from '../../lib/sem/conflicts.js'
 import { createCardLibrary } from '../../lib/cards/library.js'
 import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { relationGraph } from '../../lib/self/relation-graph.js'
+import { hostCapabilities, notifyHost } from '../../lib/port/host.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
@@ -240,6 +241,14 @@ await check('GRAPH-1', '关系网 nodes/edges', async () => {
   assert(g.nodes.some((n) => n.id === 'self') && g.nodes.some((n) => n.label === '阿蓝'), '节点：' + JSON.stringify(g))
   assert(g.edges.length === 1 && g.edges[0].to === 'p1' && g.edges[0].kind === 'friend', '边')
   return '关系网'
+})
+
+await check('HOST-1', '宿主能力明确降级，不假装', async () => {
+  const c = hostCapabilities()
+  assert(c.ok && c.caps.notify === 'unsupported' && c.supported.length === 0, '能力：' + JSON.stringify(c))
+  const n = notifyHost({ title: 'x' })
+  assert(n.ok === false && n.reason === 'host_notify_unsupported', '通知降级')
+  return '宿主能力'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

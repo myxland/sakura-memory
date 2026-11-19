@@ -2548,3 +2548,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 成长维护区「注入预览（维护）」：输入问题 → 看会带入什么。
 - 验收 RH-76、CD-119；全量 731 pass / 0 fail / 2 skip。
 - 这不是完整 D1：没有回复级 trace、没有记忆 id 列表；D1b 需宿主回合钩子。
+
+## D-289 · v25 E5/E2：宿主能力适配 + 系统通知入口（2026-11-19）
+
+- host 能力适配层：notify/deliver/background/tray 默认 unsupported，明确降级。
+- diagnostics op=hostCaps；notifyHost 无宿主返回 host_notify_unsupported。
+- 通知面板「开启系统通知」：有浏览器 Notification 才请求权限，否则明说宿主不支持。
+- 验收 HOST-1、CD-120；全量 733 pass / 0 fail / 2 skip。
+- 限制：插件不主动弹系统通知；E2 的真实推送仍需宿主/浏览器环境。

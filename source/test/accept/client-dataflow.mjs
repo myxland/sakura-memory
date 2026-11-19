@@ -2357,6 +2357,19 @@ await check('CD-119', '成长维护区有注入预览', async () => {
   return '注入预览'
 })
 
+await check('CD-120', '通知面板有系统通知入口', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const bell = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim().startsWith('通知'))
+  bell.props.onClick()
+  await new Promise((r) => setTimeout(r, 120))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('开启系统通知'), '系统通知：' + text.slice(0, 200))
+  return '系统通知入口'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

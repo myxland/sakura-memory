@@ -106,6 +106,7 @@ import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/e
 import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.js'
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
 import { restoreBackup, verifyBackup } from './port/backup.js'
+import { hostCapabilities } from './port/host.js'
 import { searchAll } from './search.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
@@ -1982,6 +1983,7 @@ if (op === 'drafts') return json({ ok: true, items: listDrafts(mind.db) })
 if (op === 'draftAdd') return json(addDraft(mind.db, { text: body?.text, reason: body?.reason, nowMs: Date.now() }))
 if (op === 'draftDecide') return json(decideDraft(mind.db, { id: body?.id, action: body?.action, nowMs: Date.now() }))
 if (op === 'explain') { const q = String(body?.q ?? '').trim(); const inj = buildInjection(mind, { identity: { name: String(body?.name ?? '她') }, query: q }); return json({ ok: true, q, used: inj.used ?? [], tail: String(inj.tail ?? '').slice(0, 4000) }) }
+if (op === 'hostCaps') return json(hostCapabilities())
 if (op === 'notices') return json(listVisibleNotices(mind.db, { nowMs: Date.now() }))
 if (op === 'noticePrefs') return json({ ok: true, ...getQuietPrefs(mind.db) })
 if (op === 'noticePrefsSet') return json(setQuietPrefs(mind.db, { enabled: body?.enabled, start: body?.start, end: body?.end }))
