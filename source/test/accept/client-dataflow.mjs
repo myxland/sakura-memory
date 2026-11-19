@@ -1543,6 +1543,38 @@ await check('CD-71', '新建卡不显示规则历史', async () => {
   return '新卡无历史'
 })
 
+await check('CD-72', '切换卡后不残留上一张的健康数据', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const details = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '详情') details.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  details[0].props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const health = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '查看健康')
+  assert(health, '应有查看健康')
+  health.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const back = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('返回'))
+  assert(back, '应有返回')
+  back.props.onClick()
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
+  const details2 = []
+  const walk2 = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk2(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '详情') details2.push(el); for (const c of el.children ?? []) walk2(c) }
+  walk2(tree)
+  details2[1].props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('查看健康'), '新卡应重新开始：' + text.slice(0, 200))
+  assert(!text.includes('活跃 '), '不应残留计数：' + text.slice(0, 200))
+  return '状态隔离'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
