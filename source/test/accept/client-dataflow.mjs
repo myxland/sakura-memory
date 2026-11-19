@@ -1681,6 +1681,23 @@ await check('CD-77', '成长页有她自己的章节', async () => {
   return '章节区'
 })
 
+await check('CD-79', '首次使用有三步引导，可关闭', async () => {
+  try { localStorage.removeItem('dsh-mind.onboarded') } catch { /* ignore */ }
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('第一次用') && text.includes('三步开始'), '应有引导：' + text.slice(0, 180))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const got = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '知道了')
+  assert(got, '应有知道了')
+  got.props.onClick()
+  await new Promise((r) => setTimeout(r, 150))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(!text.includes('第一次用'), '关闭后不再显示：' + text.slice(0, 160))
+  return '引导关闭'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

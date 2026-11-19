@@ -2089,3 +2089,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 读取接口只回 hasCookie，不回 cookie；刷帖/读帖用内存值。
 - 重启后需重贴 Cookie，或用 Edge 独立 profile 保持登录。
 - 验收 RH-72；全量 619 pass / 0 fail / 2 skip。
+
+## D-215 · v16 阶段 0.2：首次使用三步引导（2026-11-19）
+
+- 首次打开人物卡页显示三步引导：建卡 → 会话里选她 → 隔天回来看记忆/成长。
+- 「用向导开始」直达向导；「知道了」写入 localStorage，不再显示。
+- 验收 CD-79；全量 620 pass / 0 fail / 2 skip。

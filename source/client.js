@@ -475,6 +475,7 @@ window.__ModuleLoader__.load({
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
+        const [onboarded, setOnboarded] = React.useState(() => { try { return localStorage.getItem('dsh-mind.onboarded') === '1' } catch { return false } })
         const [memView, setMemView] = React.useState('all')
         const [healthData, setHealthData] = React.useState(null)
         const [memTemp, setMemTemp] = React.useState(null)
@@ -1964,6 +1965,16 @@ const growthTab = h(
         h(
           'div',
           null,
+          !onboarded
+            ? h('div', { style: { ...S.card, marginBottom: 8, background: C.bg2 } },
+                h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 } }, '第一次用？三步开始'),
+                h('div', { style: S.hint }, '1. 建一张人物卡（或从模板开始）'),
+                h('div', { style: S.hint }, '2. 在会话里选中她，开始聊'),
+                h('div', { style: S.hint }, '3. 隔天回来，看她的记忆和成长'),
+                h('div', { style: { ...S.row, marginTop: 6 } },
+                  h('button', { style: S.primary, onClick: openWizard }, '用向导开始'),
+                  h('button', { style: S.ghost, onClick: () => { try { localStorage.setItem('dsh-mind.onboarded', '1') } catch { /* ignore */ } setOnboarded(true) } }, '知道了')))
+            : null,
           h(
             'div',
             { style: { ...S.row, marginBottom: 10 } },
