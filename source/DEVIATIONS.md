@@ -2454,3 +2454,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 卡搜索结果改成按钮，点击关闭面板并 openCardDetail。
 - 验收 CD-108；全量 710 pass / 0 fail / 2 skip。
+
+## D-275 · v25 C6：最近搜索与收藏（2026-11-19）
+
+- Enter 记住最近 5 条搜索；localStorage 持久化（不上传）。
+- 收藏当前搜索 / 取消收藏；空查询面板展示最近与收藏。
+- 验收 CD-109；全量 711 pass / 0 fail / 2 skip。

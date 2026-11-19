@@ -516,6 +516,10 @@ window.__ModuleLoader__.load({
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
+        const [recentSearches, setRecentSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
+        const [favSearches, setFavSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.favSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
+        const rememberSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const next = [s, ...recentSearches.filter((x) => x !== s)].slice(0, 5); setRecentSearches(next); try { localStorage.setItem('dsh-mind.recentSearches', JSON.stringify(next)) } catch { /* ignore */ } }
+        const toggleFavSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const has = favSearches.includes(s); const next = has ? favSearches.filter((x) => x !== s) : [s, ...favSearches].slice(0, 5); setFavSearches(next); try { localStorage.setItem('dsh-mind.favSearches', JSON.stringify(next)) } catch { /* ignore */ } }
         const [searchQ, setSearchQ] = React.useState('')
         const [searchRes, setSearchRes] = React.useState(null)
         const [searchOpen, setSearchOpen] = React.useState(false)
@@ -3400,10 +3404,14 @@ const growthTab = h(
           'div',
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
-          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), 'aria-label': '全局搜索' }),
+          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
           searchOpen ? h('div', { style: { position: 'fixed', top: 52, left: 20, right: 20, maxHeight: '60vh', overflow: 'auto', zIndex: 50, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
+            !searchQ.trim() && (recentSearches.length || favSearches.length) ? h('div', { style: { marginBottom: 6 } },
+              recentSearches.length ? h('div', null, h('div', { style: S.hint }, '最近搜索'), recentSearches.map((s) => h('button', { key: 'r' + s, style: S.ghost, onClick: () => { setSearchQ(s); runSearch(s) } }, s))) : null,
+              favSearches.length ? h('div', null, h('div', { style: S.hint }, '收藏'), favSearches.map((s) => h('button', { key: 'f' + s, style: S.ghost, onClick: () => { setSearchQ(s); runSearch(s) } }, s))) : null) : null,
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '命令'),
             commandList().filter((x) => !searchQ.trim() || x.label.includes(searchQ.trim())).map((x) => h('button', { key: x.label, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginBottom: 2 }, onClick: () => { setSearchOpen(false); setSearchQ(''); x.run() } }, x.label)),
+            searchQ.trim() ? h('button', { style: { ...S.ghost, marginBottom: 4 }, onClick: () => toggleFavSearch(searchQ) }, favSearches.includes(searchQ) ? '取消收藏' : '收藏当前') : null,
             searchRes ? h('div', { style: S.hint }, '卡 ' + (searchRes.cards?.length ?? 0) + ' · 记忆 ' + (searchRes.memories?.length ?? 0) + ' · 人物 ' + (searchRes.persons?.length ?? 0)) : null,
             (searchRes?.cards ?? []).map((x) => h('button', { key: 'c' + x.id, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginBottom: 2 }, onClick: () => { setSearchOpen(false); setSearchQ(''); openCardDetail(x.id) } }, '卡：' + x.name + (x.oneLine ? ' · ' + x.oneLine : ''))),
             (searchRes?.memories ?? []).map((x) => h('div', { key: 'm' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '记忆：' + String(x.gist).slice(0, 80))),

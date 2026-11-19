@@ -2148,6 +2148,24 @@ await check('CD-108', '搜索结果点卡直达详情', async () => {
   return '直达详情'
 })
 
+await check('CD-109', '搜索后记住最近搜索', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜索卡/记忆/人物'))
+  input.props.onChange({ target: { value: '小樱' } })
+  input.props.onKeyDown({ key: 'Enter', target: { value: '小樱' } })
+  await new Promise((r) => setTimeout(r, 150))
+  tree = renderer.renderAndFlush(page.component, {})
+  const input2 = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜索卡/记忆/人物'))
+  input2.props.onChange({ target: { value: '' } })
+  await new Promise((r) => setTimeout(r, 80))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('最近搜索') && text.includes('小樱'), '最近：' + text.slice(0, 240))
+  return '最近搜索'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
