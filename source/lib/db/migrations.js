@@ -334,6 +334,15 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         db.exec('CREATE INDEX IF NOT EXISTS idx_memory_links_child ON memory_links(child_id)')
       },
     },
+    {
+      version: 18,
+      name: '常用查询索引（记忆时间/来源、事实状态）',
+      up(db) {
+        db.exec('CREATE INDEX IF NOT EXISTS idx_mem_created ON memories(created_at)')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_mem_origin ON memories(origin)')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_pf_person_status ON person_facts(person_id, status)')
+      },
+    },
   ])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()

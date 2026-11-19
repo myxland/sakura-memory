@@ -2210,3 +2210,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 数据页「导出 / 导入」：导出到文本框、从文本框导入（diagnostics exportBundle/importBundle）。
 - forgetMemory 支持 hard：硬删连同 memory_links 物理移除；软删保留。
 - 验收 CD-84、DEL-2；全量 655 pass / 0 fail / 2 skip。
+
+## D-234 · v16 阶段 8.1：查询索引（2026-11-19）
+
+- schema 18 / migration 18：memories(created_at)、memories(origin)、person_facts(person_id,status)。
+- 验收 PERF-1；全量 656 pass / 0 fail / 2 skip。

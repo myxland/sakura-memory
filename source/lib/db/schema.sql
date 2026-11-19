@@ -525,3 +525,7 @@ CREATE TABLE IF NOT EXISTS memory_links (
   PRIMARY KEY (parent_id, child_id)
 );
 CREATE INDEX IF NOT EXISTS idx_memory_links_child ON memory_links(child_id);
+
+CREATE INDEX IF NOT EXISTS idx_mem_created ON memories(created_at);
+CREATE INDEX IF NOT EXISTS idx_mem_origin ON memories(origin);
+CREATE INDEX IF NOT EXISTS idx_pf_person_status ON person_facts(person_id, status);

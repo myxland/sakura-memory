@@ -109,6 +109,14 @@ await check('DEL-2', '删除分级：软删保留，硬删物理移除', async (
   return '分级'
 })
 
+await check('PERF-1', '常用查询索引存在（schema 18）', async () => {
+  const e = env()
+  const names = e.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name)
+  for (const n of ['idx_mem_created', 'idx_mem_origin', 'idx_pf_person_status']) assert(names.includes(n), '缺索引 ' + n + '：' + names.join(','))
+  e.cleanup()
+  return '索引'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 导出/遗忘（DATA）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
