@@ -442,6 +442,9 @@ window.__ModuleLoader__.load({
         const [cardDetailData, setCardDetailData] = React.useState(null)
         const [chartDays, setChartDays] = React.useState('14')
         const [cardTab, setCardTab] = React.useState('info')
+        const [outingData, setOutingData] = React.useState(null)
+        const [outingForum, setOutingForum] = React.useState('')
+        const [outingBusy, setOutingBusy] = React.useState(false)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
         const [memPage, setMemPage] = React.useState(1)
@@ -1578,7 +1581,35 @@ window.__ModuleLoader__.load({
             })
             .join(' ')
           const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const loadOuting = React.useCallback(async (id) => {
+            try {
+              const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
+              const it = await call('api/dsh-mind/cards', { op: 'outingItems', id })
+              const dr = await call('api/dsh-mind/cards', { op: 'outingDrafts', id })
+              setOutingData({ settings: s.ok ? s : null, items: it.ok ? it.items ?? [] : [], drafts: dr.ok ? dr.drafts ?? [] : [] })
+              if (s.ok && s.forum) setOutingForum(s.forum)
+            } catch (e2) { setRelNotice('外出加载失败：' + (e2.message ?? e2)) }
+          }, [])
+          const saveOuting = async (patch) => { if (!cardDetailData) return; try { const cur = outingData?.settings ?? {}; const r = await call('api/dsh-mind/cards', { op: 'setOutingSettings', id: cardDetailData.card.id, enabled: patch.enabled ?? cur.enabled, posting: patch.posting ?? cur.posting, review: patch.review ?? cur.review, forum: patch.forum ?? outingForum }); if (!r.ok) throw new Error(r.error ?? '保存失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('外出保存失败：' + (e2.message ?? e2)) } }
+          const refreshOuting = async () => { if (!cardDetailData) return; setOutingBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'outingRefresh', id: cardDetailData.card.id, forum: outingForum }); if (!r.ok) throw new Error(r.error ?? '刷帖失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('刷帖失败：' + (e2.message ?? e2)) } finally { setOutingBusy(false) } }
+          const draftOuting = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDraft', id: cardDetailData.card.id, itemId: item.id, forum: item.forum, title: item.title, url: item.url, excerpt: item.excerpt }); if (!r.ok) throw new Error(r.error ?? '生成失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('生成失败：' + (e2.message ?? e2)) } }
+          const decideOuting = async (id, status) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDecide', id: cardDetailData.card.id, draftId: id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
 
+          const outingPanel = h('div', null,
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '出门（贴吧）'),
+              h('div', { style: S.hint }, '默认只读；审核开启时回复只存本地，不发帖。'),
+              h('label', { style: { fontSize: 12, display: 'block', marginTop: 4 } }, h('input', { type: 'checkbox', checked: Boolean(outingData?.settings?.enabled), onChange: () => saveOuting({ enabled: !outingData?.settings?.enabled }) }), ' 允许出门'),
+              h('label', { style: { fontSize: 12, display: 'block' } }, h('input', { type: 'checkbox', checked: Boolean(outingData?.settings?.posting), onChange: () => saveOuting({ posting: !outingData?.settings?.posting }) }), ' 允许发言'),
+              h('label', { style: { fontSize: 12, display: 'block' } }, h('input', { type: 'checkbox', checked: outingData?.settings?.review !== false, onChange: () => saveOuting({ review: !(outingData?.settings?.review !== false) }) }), ' 审核（只存草稿）'),
+              h('div', { style: { ...S.row, marginTop: 6 } },
+                h('input', { style: { ...S.input, flex: 1 }, placeholder: '贴吧吧名（如：读书）', value: outingForum, onChange: (e2) => setOutingForum(e2.target.value) }),
+                h('button', { style: S.ghost, onClick: () => saveOuting({ forum: outingForum }) }, '存吧名'),
+                h('button', { style: S.primary, disabled: outingBusy, onClick: refreshOuting }, outingBusy ? '刷帖中…' : '刷帖')),
+            ),
+            (outingData?.items ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '看到的帖子'), (outingData.items ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.title), h('button', { style: S.ghost, onClick: () => draftOuting(x) }, '生成回复')))) : h('div', { style: S.hint }, '还没有刷到帖子。'),
+            (outingData?.drafts ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '待审回复'), (outingData.drafts ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 6 } }, h('div', { style: S.hint }, x.title), h('div', null, x.reply), h('button', { style: S.ghost, onClick: () => decideOuting(x.id, 'approved') }, '通过'), h('button', { style: S.ghost, onClick: () => decideOuting(x.id, 'rejected') }, '拒绝')))) : h('div', { style: S.hint }, '没有待审回复。'),
+          )
           const infoTab = h(
             'div',
             null,
@@ -1785,8 +1816,8 @@ window.__ModuleLoader__.load({
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场')),
-            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : infoTab,
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('token', 'Token'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('presence', '在场'), tabBtn('outing', '外出')),
+            cardTab === 'token' ? tokenTab : cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'presence' ? presencePanel : cardTab === 'outing' ? outingPanel : infoTab,
           )
         }
 
