@@ -868,6 +868,37 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   return 'developer/message 已写入'
 })
 
+await check('W39', '关系简报注入卡前缀', async () => {
+  const root = path.join(env.root, 'd39')
+  const fake = makeCtx()
+  const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k39'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-39.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { writeRelations } = await import('../../lib/cards/relations.js')
+  const lib = createCardLibrary({ root })
+  const card = lib.list()[0]
+  writeRelations(lib.cardsDir, card.id, [{ subject_kind: 'person', subject_ref: 'p_alan', label: '阿蓝', kind: 'friend', strength: 0.5, status: 'linked' }])
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k39'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-39.yml'), cardId: card.id },
+  })
+  const onCreated = fake.handlers.get('agent/created')
+  onCreated({ agent: { id: 'sess-rel-39', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【关系】'), '前缀应含【关系】：' + text.slice(0, 200))
+  assert(text.includes('阿蓝'), '关系对象应出现')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return '关系简报在卡前缀'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

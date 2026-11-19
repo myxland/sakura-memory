@@ -12,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { resolvePerson, addFact, listPersons, getPerson } from '../../lib/self/persons.js'
+import { buildInjection } from '../../lib/index.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -122,6 +123,20 @@ await check('PS-6', '列表：owner 在前，带事实计数', async () => {
   eq(Number(sakura.facts), 1, '事实计数')
   e.cleanup()
   return `${list.length} 人，owner 在前`
+})
+
+await check('PS-7', '按人注入：query 点到谁，尾部就带【关于他/她】', async () => {
+  const e = env('7')
+  const r = resolvePerson(e.db, '阿蓝', { role: 'friend', create: true, nowMs: T0 })
+  assert(r.ok, '建档应成功')
+  addFact(e.db, { personId: r.id, factKey: '喜欢的食物', value: '草莓', quote: '她说爱吃草莓', nowMs: T0 })
+  const hit = buildInjection(e.mind, { identity: { name: '她' }, query: '阿蓝最近在忙什么' })
+  assert(String(hit.tail).includes('【关于阿蓝】'), '应带关于阿蓝：' + String(hit.tail).slice(0, 200))
+  assert(String(hit.tail).includes('草莓'), '事实应出现')
+  const miss = buildInjection(e.mind, { identity: { name: '她' }, query: '今天天气怎么样' })
+  assert(!String(miss.tail).includes('【关于阿蓝】'), '没点到人就不注入')
+  e.cleanup()
+  return '按人注入 ✓'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

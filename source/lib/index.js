@@ -45,7 +45,7 @@ import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode } from './self/persons.js'
-import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
+import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -115,6 +115,29 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
         injected = ''
       }
     }
+  // 按人注入：query 里点到了谁，就补一小段【关于他/她】
+  let personText = ''
+  if (query) {
+    try {
+      const hits = listPersons(mind.db)
+        .filter((p) => p.role !== 'owner' && p.name && String(query).includes(String(p.name)))
+        .slice(0, 2)
+      const blocks = []
+      for (const p of hits) {
+        const facts = (getPerson(mind.db, p.id, { kek: mind.kek })?.facts ?? []).slice(0, 6)
+        const imp = impressionOf(mind.db, p.id)
+        const parts = []
+        if (facts.length) parts.push('事实：' + facts.map((f) => f.fact_key + '=' + String(f.value ?? '').slice(0, 40)).join('；'))
+        const impKeys = Object.keys(imp ?? {})
+        if (impKeys.length) parts.push('印象：' + impKeys.map((d) => d + ' ' + Number(imp[d]).toFixed(2)).join('、'))
+        if (parts.length) blocks.push('【关于' + p.name + '】' + parts.join('。').slice(0, 300))
+      }
+      personText = blocks.join('\n')
+    } catch {
+      personText = ''
+    }
+  }
+  if (personText) injected = [injected, personText].filter(Boolean).join('\n')
     const asm = assemble({
       constitution: undefined,
       identity,
@@ -2118,6 +2141,15 @@ export async function apply(ctx, config = {}) {
               }
             })
             if (typeof recUsage === 'function') local.push(recUsage)
+            const autoDrift = agentCtx.on('agent/inbox/claimed', (payload) => {
+              try {
+                const t = textOfUserMessage(payload?.message)
+                if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+              } catch {
+                /* ignore */
+              }
+            })
+            if (typeof autoDrift === 'function') local.push(autoDrift)
             // 只有设了每日预算的卡才拦：没设预算的会话不要往 pre-step 里注册任何东西
             const budgetNow = Number(lib.list().find((c) => c.id === card.id)?.tokenBudgetPerDay ?? 0) || 0
             if (budgetNow > 0) {
@@ -2151,13 +2183,16 @@ export async function apply(ctx, config = {}) {
               return Number.isFinite(v) ? v : fallback
             }
             const brief = lib.brief(card.id, { maxChars: config.cards?.briefMaxChars ?? 1400 })
+            let relText = ''
+            try { relText = relationBrief(readRelations(lib.cardsDir, card.id).relations) } catch { relText = '' }
+            const prefixText = [brief.text, relText ? '【关系】' + relText : ''].filter(Boolean).join('\n')
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
             const cardInj0 = buildInjection(cardMind, { identity })
             local.push(
               sSvc.section({
                 name: SECTIONS.prefix,
                 order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
-                text: composeCardPrefix(cardInj0.prefix || personaPrefix(cardMind, identity), brief.text),
+                text: composeCardPrefix(cardInj0.prefix || personaPrefix(cardMind, identity), prefixText),
               }),
             )
             // 尾部：状态 + 记忆包（函数提供者，每次装配重算）
@@ -2358,6 +2393,13 @@ export async function apply(ctx, config = {}) {
       ctx.on('agent/inbox/claimed', (payload) => {
         const text2 = textOfUserMessage(payload?.message)
         if (text2) mind.observeUserQuery(text2)
+        if (text2) {
+          try {
+            autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+          } catch {
+            /* 自动漂移失败不影响会话 */
+          }
+        }
         if (text2) {
           try {
             const sid = payload?.session?.id ?? payload?.sessionId ?? null

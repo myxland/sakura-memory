@@ -1405,3 +1405,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   面板房间参与者行可编辑别名并保存；点名支持 名字/@名字/别名 开头。
 - **冷却**：房间选项 `cooldownMs`；`autoRelay` 冷却内返回 `cooldown`；盖章前重读 doc，避免覆盖 rounds/messages。
 - 验收：RO-22/RO-23、RH-44/RH-45。
+
+
+## D-119 · 提示词层三件：按人注入 / 关系简报 / 自动漂移（2026-11-19，已实现）
+
+- **按人注入**：buildInjection 尾部按 query 点到的 person.name（≤2 人）追加【关于X】事实 + 印象（每段≤300 字）。
+- **关系简报**：卡前缀追加 relationBrief（≤200 字），放在人物简报后。
+- **自动漂移**：`autoDriftOnInput` 关键词→±0.02（warmth/curiosity/patience/humor/initiative），10 分钟冷却、每次≤2 维；
+  Host inbox 与卡 inbox 都接；走 applyDrift，单次上限/30 天预算/留痕不变。
+- 验收：PS-7、W39、DR-7；全量 428 pass / 0 fail / 2 skip。

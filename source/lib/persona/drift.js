@@ -10,6 +10,7 @@
 import { appendEvent } from '../self/eventlog.js'
 import { driftTrait } from './traits.js'
 import { ulid } from '../util/ids.js'
+import { getMeta, setMeta } from '../db/db.js'
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
 
@@ -90,6 +91,36 @@ export function revertTo(db, { at, nowMs } = {}) {
   } catch (error) {
     return { ok: false, reason: error.message }
   }
+}
+
+/**
+ * 从一条输入自动触发漂移（P4-2 触发源）。
+ * 规则：关键词 → 维度 + 小步长；每 10 分钟最多触发一次，一次最多 2 个维度。
+ * 漂移仍走 applyDrift（单次上限 + 30 天预算 + 留痕）。
+ */
+export function autoDriftOnInput(db, { text, nowMs, eventsFile, sessionId, writerEpoch, cooldownMs = 10 * 60 * 1000 } = {}) {
+  const q = String(text ?? '').trim()
+  if (!q) return { ok: false, reason: 'empty' }
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const last = Number(getMeta(db, 'drift.auto.last', 0)) || 0
+  if (last > 0 && now - last < cooldownMs) return { ok: false, reason: 'cooldown' }
+  const rules = [
+    { dim: 'warmth', delta: 0.02, why: '被夸/被谢', test: (s) => /谢谢|感谢|喜欢你|厉害|可爱|温柔|好棒/.test(s) },
+    { dim: 'curiosity', delta: 0.02, why: '被追问', test: (s) => /[?？]/.test(s) && s.length > 8 },
+    { dim: 'patience', delta: 0.02, why: '长文本', test: (s) => s.length > 120 },
+    { dim: 'patience', delta: 0.02, why: '道歉/安抚', test: (s) => /对不起|抱歉|别生气/.test(s) },
+    { dim: 'humor', delta: 0.02, why: '玩笑', test: (s) => /哈哈|笑死|逗/.test(s) },
+    { dim: 'initiative', delta: 0.02, why: '被催', test: (s) => /快点|赶紧|快来/.test(s) },
+  ]
+  const applied = []
+  for (const r of rules) {
+    if (applied.length >= 2) break
+    if (!r.test(q)) continue
+    const res = applyDrift(db, { eventsFile, dim: r.dim, delta: r.delta, evidence: '对话输入', reason: '自动漂移：' + r.why, nowMs: now, sessionId, writerEpoch })
+    if (res.ok) applied.push({ dim: r.dim, delta: r.delta })
+  }
+  if (applied.length > 0) setMeta(db, 'drift.auto.last', now)
+  return { ok: applied.length > 0, applied }
 }
 
 /** 习惯：记一次（同一 kind+key 累计） */

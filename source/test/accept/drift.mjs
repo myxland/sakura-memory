@@ -12,7 +12,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from '../../lib/persona/drift.js'
+import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from '../../lib/persona/drift.js'
+import { getTraits } from '../../lib/persona/traits.js'
 import { readEvents } from '../../lib/self/eventlog.js'
 import { layout } from '../../lib/sys/paths.js'
 
@@ -130,6 +131,21 @@ await check('DR-6', '习惯：同 kind+key 累计次数', async () => {
   eq(Number(list[0].count), 2, '次数')
   e.cleanup()
   return '樱花 ×2'
+})
+
+await check('DR-7', '自动漂移：关键词触发、小步长、10 分钟冷却', async () => {
+  const e = env('7')
+  const before = Number(getTraits(e.db).warmth?.value ?? 0)
+  const r1 = autoDriftOnInput(e.db, { text: '谢谢你，你真温柔', nowMs: T0 })
+  assert(r1.ok, '应触发自动漂移：' + JSON.stringify(r1).slice(0, 120))
+  const after1 = Number(getTraits(e.db).warmth?.value ?? 0)
+  assert(after1 > before, '温度应上升')
+  const r2 = autoDriftOnInput(e.db, { text: '谢谢你，你真温柔', nowMs: T0 + 1000 })
+  eq(r2.reason, 'cooldown', '冷却期应拒绝')
+  const r3 = autoDriftOnInput(e.db, { text: '谢谢你', nowMs: T0 + 11 * 60 * 1000 })
+  assert(r3.ok, '冷却过后应再触发')
+  e.cleanup()
+  return '自动漂移 + 冷却'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
