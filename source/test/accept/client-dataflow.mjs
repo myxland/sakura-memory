@@ -1483,6 +1483,39 @@ await check('CD-67', '记忆页有温度与隔离区入口', async () => {
   return '温度/隔离入口'
 })
 
+await check('CD-68', '规则编辑有历史入口', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('历史'), '应有历史按钮：' + text.slice(0, 200))
+  return '历史入口'
+})
+
+await check('CD-69', '成长页有目标区', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('她自己的目标') && text.includes('加目标'), '应有目标区：' + text.slice(0, 220))
+  return '目标区'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

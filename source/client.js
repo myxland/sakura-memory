@@ -559,6 +559,9 @@ window.__ModuleLoader__.load({
       const [trialResult, setTrialResult] = React.useState(null)
       const [ruleAi, setRuleAi] = React.useState([])
         const [ruleUndo, setRuleUndo] = React.useState(null)
+        const [ruleHist, setRuleHist] = React.useState([])
+        const [goals, setGoals] = React.useState([])
+        const [goalText, setGoalText] = React.useState('')
       const [diagResult, setDiagResult] = React.useState(null)
         const [probeResult, setProbeResult] = React.useState(null)
       const [wizard, setWizard] = React.useState(null)
@@ -1440,7 +1443,8 @@ window.__ModuleLoader__.load({
               h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, '删')))),
             h('div', { style: { ...S.row, marginTop: 4 } },
               ruleUndo ? h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: (ruleUndo ?? []).join('\n') })) }, '撤销到打开时') : null,h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, '加一条'),
-              h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则')),
+              h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则'), h('button', { style: S.ghost, onClick: () => loadRules(form.id) }, '历史')),
+            ruleHist.length ? h('div', { style: { marginTop: 6 } }, ruleHist.map((h, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 4 } }, h('span', { style: S.hint }, h.at ? String(h.at).slice(0, 16) : '历史'), h('button', { style: S.ghost, onClick: () => rollbackRule(form.id, i) }, '回滚')))) : null,
             ruleAi.length ? h('div', { style: { marginTop: 6 } }, ruleAi.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 4 } },
               h('div', null, x.after),
               h('div', { style: S.hint }, x.reason),
@@ -1616,7 +1620,7 @@ window.__ModuleLoader__.load({
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const loadOuting = React.useCallback(async (id) => {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -1720,6 +1724,10 @@ const growthTab = h(
             null,
               h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => runProbe(d.card.id) }, '记忆探针'), probeResult ? h('span', { style: S.hint }, '命中 ' + probeResult.hit + '/' + probeResult.total + '（' + probeResult.score + ' 分）') : null),
               h('div', { style: { ...S.row, marginBottom: 6 } },
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的目标'),
+                goals.length ? goals.slice(0, 5).map((g) => h('div', { key: g.id, style: S.kv }, h('span', null, (g.done ? '✓ ' : '') + g.text), g.done ? null : h('button', { style: S.ghost, onClick: () => doneGoal(g.id) }, '完成'))) : h('div', { style: S.hint }, '还没有目标。'),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她想做的一件小事', value: goalText, onChange: (e) => setGoalText(e.target.value) }), h('button', { style: S.ghost, onClick: addGoalUi }, '加目标'))),
                 h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
                 diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
               diagResult && diagResult.issues.length
@@ -1832,6 +1840,11 @@ const growthTab = h(
           const loadMemQuar = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }, [])
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
+          const loadRules = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }, [])
+          const rollbackRule = async (id, index) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesRollback', id, index }); if (!r.ok) throw new Error(r.error ?? '回滚失败'); setForm((f) => ({ ...f, rules: (r.rules ?? []).join('\n') })); setRuleHist((h) => h.slice(1)) } catch (e2) { setNotice('回滚失败：' + (e2.message ?? e2)) } }
+          const loadGoals = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }, [])
+          async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
+          async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
           const memoryTab = h(
             'div',
             null,

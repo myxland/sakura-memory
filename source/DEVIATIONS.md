@@ -1947,3 +1947,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards ops：memoryTemperature/memoryArchive/memoryWarm/cardQuarantineList/cardQuarantineDecide。
 - 记忆页新增「全部/温度/隔离区」：热温冷计数、冷记忆归档、隔离项放行/忽略。
 - 验收 CD-67；全量 575 pass / 0 fail / 2 skip。
+
+## D-192 · 规则历史与成长页目标 UI（2026-11-19）
+
+- 规则编辑加「历史」：列最近 10 次规则快照，可回滚，回滚后表单同步。
+- 成长页加「她自己的目标」：列表、完成、加目标（diagnostics goals/goalAdd/goalDone）。
+- 验收 CD-68/69；全量 577 pass / 0 fail / 2 skip。
