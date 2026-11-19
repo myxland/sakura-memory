@@ -16,6 +16,7 @@ import { searchAll } from '../../lib/search.js'
 import { findConflicts } from '../../lib/sem/conflicts.js'
 import { createCardLibrary } from '../../lib/cards/library.js'
 import { createBackup, restoreBackup } from '../../lib/port/backup.js'
+import { relationGraph } from '../../lib/self/relation-graph.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
@@ -232,6 +233,13 @@ await check('RESTORE-1', '备份可校验并恢复新目录', async () => {
   assert(fs.existsSync(path.join(dest, 'manifest.json')) || fs.existsSync(path.join(dest, 'mind.db')), '目标应有文件')
   e.cleanup()
   return '恢复'
+})
+
+await check('GRAPH-1', '关系网 nodes/edges', async () => {
+  const g = relationGraph({ relations: [{ subject_ref: 'p1', kind: 'friend', strength: 0.7 }], persons: [{ id: 'p1', name: '阿蓝' }] })
+  assert(g.nodes.some((n) => n.id === 'self') && g.nodes.some((n) => n.label === '阿蓝'), '节点：' + JSON.stringify(g))
+  assert(g.edges.length === 1 && g.edges[0].to === 'p1' && g.edges[0].kind === 'friend', '边')
+  return '关系网'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

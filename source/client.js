@@ -559,6 +559,7 @@ window.__ModuleLoader__.load({
         const [teachTarget, setTeachTarget] = React.useState('')
         const [cardPresence, setCardPresence] = React.useState(null)
         const [relList, setRelList] = React.useState([])
+        const [relGraph, setRelGraph] = React.useState(null)
         const [personsList, setPersonsList] = React.useState(null)
         const [relPick, setRelPick] = React.useState('')
         const [relKind, setRelKind] = React.useState('friend')
@@ -1956,6 +1957,7 @@ const growthTab = h(
           )
 
           const relPanel = h('div', null,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系网'), relGraph ? h('div', { style: S.hint }, '节点 ' + (relGraph.nodes?.length ?? 0) + ' · 关系 ' + (relGraph.edges?.length ?? 0)) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRelationGraph(c.id) }, '看关系网')),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
               timelineItems.length ? timelineItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.at).slice(0, 10) + ' ' + String(x.text).slice(0, 50))) : h('div', { style: S.hint }, '还没加载。'),
               h('button', { style: S.ghost, onClick: () => loadTimeline(c.id) }, '看时间轴')),
@@ -2053,6 +2055,7 @@ const growthTab = h(
                   kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
               : h('div', { style: S.hint }, '载入中…'),
           )
+          async function loadRelationGraph(id) { try { const r = await call('api/dsh-mind/cards', { op: 'relationGraph', id }); if (r.ok) setRelGraph(r) } catch { /* ignore */ } }
           async function loadConflicts(id) { try { const r = await call('api/dsh-mind/cards', { op: 'conflicts', id }); if (r.ok) setConflicts(r.items ?? []) } catch { /* ignore */ } }
           async function loadMemTemp(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }
           async function loadMemQuar(id) { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }

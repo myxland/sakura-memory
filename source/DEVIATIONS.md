@@ -2527,3 +2527,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=noticePrefs/noticePrefsSet。
 - 验收 QUIET-1；全量 725 pass / 0 fail / 2 skip。
 - 未做：时段设置 UI（目前只有 API）。
+
+## D-286 · v25 P11：关系网数据与入口（部分）（2026-11-19）
+
+- relation-graph：relations + persons → nodes/edges；cards op=relationGraph。
+- 关系页「关系网」：节点/关系数量 + 加载按钮。
+- 验收 GRAPH-1、CD-117；全量 727 pass / 0 fail / 2 skip。
+- 未做：图形渲染（SVG/力导向）；目前只是数据 + 计数。
