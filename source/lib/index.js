@@ -46,6 +46,7 @@ import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
 import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
+import { basePersonaText } from './persona/base-prompt.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
 import { deriveMood, expressionOf } from './self/mood.js'
@@ -110,6 +111,35 @@ function learningStats(db) {
  * 尾部 = 状态卡 + 记忆包（每轮按 query 重算，尾部预算）。
  * @returns {{prefix:string, tail:string, used?:number, budget?:number, error?:string}}
  */
+/** 习惯摘要（注入用）：常聊主题 + 常来的时段 */
+function habitBrief(db) {
+  try {
+    const rows = listHabits(db, { limit: 20 })
+    const topics = rows.filter((r) => r.kind === 'topic' && Number(r.count) >= 2).slice(0, 3).map((r) => r.key)
+    const time = rows.filter((r) => r.kind === 'time').sort((a, b2) => Number(b2.count) - Number(a.count))[0]
+    const parts = []
+    if (time) parts.push('常在' + time.key + '来')
+    if (topics.length) parts.push('常聊：' + topics.join('、'))
+    return parts.length ? '【习惯】' + parts.join('；') : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 从一条用户输入记习惯（time 时段 + topic 命中兴趣） */
+function noteHabits(db, text, nowMs) {
+  try {
+    const hour = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).getHours()
+    const bucket = hour < 6 ? '凌晨' : hour < 12 ? '早上' : hour < 18 ? '下午' : hour < 23 ? '晚上' : '深夜'
+    recordHabit(db, { kind: 'time', key: bucket, nowMs })
+    for (const it of listInterests(db, { limit: 50 })) {
+      if (it.topic && String(text).includes(it.topic)) recordHabit(db, { kind: 'topic', key: it.topic, nowMs })
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export function buildInjection(mind, { identity, query, k = 8 } = {}) {
   try {
     const st = mind.self.report({})
@@ -150,6 +180,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     }
   }
   if (personText) injected = [injected, personText].filter(Boolean).join('\n')
+  const habitText = habitBrief(mind.db)
+  if (habitText) injected = [injected, habitText].filter(Boolean).join('\n')
     const asm = assemble({
       constitution: undefined,
       identity,
@@ -1044,9 +1076,11 @@ export async function apply(ctx, config = {}) {
                     recent = db.prepare("SELECT id, gist, title, origin, created_at FROM memories WHERE lifecycle != 'deleted' ORDER BY created_at DESC LIMIT 10").all()
                   } catch { /* 空库 */ }
                   try { traits = db.prepare('SELECT dim, value FROM traits ORDER BY dim').all() } catch { /* ignore */ }
+                  let habits = []
                   try { history = db.prepare('SELECT dim, from_value, to_value, at FROM trait_history ORDER BY at DESC LIMIT 10').all() } catch { /* ignore */ }
-                  return { memories, lastAt, recent, traits, history }
-                }) ?? { memories: 0, lastAt: null, recent: [], traits: [], history: [] }
+                  try { habits = db.prepare('SELECT kind, key, count FROM habits ORDER BY count DESC LIMIT 10').all() } catch { /* ignore */ }
+                  return { memories, lastAt, recent, traits, history, habits }
+                }) ?? { memories: 0, lastAt: null, recent: [], traits: [], history: [], habits: [] }
                 const token = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { days: body?.days ?? 30, tz: config.tz })) ?? tokenStats(null, {})
                 const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
                 let relations = []
@@ -1334,6 +1368,15 @@ export async function apply(ctx, config = {}) {
               const body = await req.json().catch(() => ({}))
               try {
                 const op = String(body?.op ?? 'selfcheck')
+                if (op === 'wakeSelfTest') {
+                  const cardId = String(body?.cardId ?? '')
+                  const card = lib.list().find((c) => c.id === cardId)
+                  const sessionId = card?.sessionId ?? null
+                  const controller = ctx.get('sessionController')
+                  const agents = ctx.get('agents')
+                  const agent = sessionId && agents && typeof agents.get === 'function' ? agents.get(sessionId) : undefined
+                  return json({ ok: true, hasController: Boolean(controller && typeof controller.resolveAgent === 'function'), sessionId, liveAgent: Boolean(agent), ready: Boolean(controller && typeof controller.resolveAgent === 'function' && sessionId && agent) })
+                }
                 if (op === 'selfcheck') {
                   const r = mind.health.check({ tier: body?.tier ?? 'L1', diagnose: body?.diagnose === true })
                   return json({ ok: true, report: r.data ?? r })
@@ -2166,6 +2209,7 @@ export async function apply(ctx, config = {}) {
               try {
                 const t = textOfUserMessage(payload?.message)
                 if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+                if (t) noteHabits(cardMind.db, t, Date.now())
               } catch {
                 /* ignore */
               }
@@ -2207,13 +2251,15 @@ export async function apply(ctx, config = {}) {
             let relText = ''
             try { relText = relationBrief(readRelations(lib.cardsDir, card.id).relations) } catch { relText = '' }
             const prefixText = [brief.text, relText ? '【关系】' + relText : ''].filter(Boolean).join('\n')
+            const baseText = config.cards?.basePrompt === false ? '' : basePersonaText()
+            const fullPrefixText = [baseText, prefixText].filter(Boolean).join('\n\n')
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
             const cardInj0 = buildInjection(cardMind, { identity })
             local.push(
               sSvc.section({
                 name: SECTIONS.prefix,
                 order: orderOf('DEPLOYMENT_PERSONA_PREFIX', 0),
-                text: composeCardPrefix(cardInj0.prefix || personaPrefix(cardMind, identity), prefixText),
+                text: composeCardPrefix(cardInj0.prefix || personaPrefix(cardMind, identity), fullPrefixText),
               }),
             )
             // 尾部：状态 + 记忆包（函数提供者，每次装配重算）
@@ -2414,6 +2460,7 @@ export async function apply(ctx, config = {}) {
       ctx.on('agent/inbox/claimed', (payload) => {
         const text2 = textOfUserMessage(payload?.message)
         if (text2) mind.observeUserQuery(text2)
+        if (text2) noteHabits(mind.db, text2, Date.now())
         if (text2) {
           try {
             autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })

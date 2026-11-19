@@ -706,6 +706,13 @@ window.__ModuleLoader__.load({
             setRoomError(String(e.message ?? e))
           }
         }, [roomId, roomAuto, roomCap, roomCooldown, loadRooms])
+        const wakeSelfTest = React.useCallback(async (id) => {
+          try {
+            const r = await call('api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: id })
+            if (!r.ok) throw new Error(r.error ?? '失败')
+            setRoomNotice(`唤醒自检：${r.ready ? '就绪' : '未就绪'}（会话 ${r.sessionId ? '有' : '无'}，活体 ${r.liveAgent ? '在' : '不在'}）`)
+          } catch (e) { setRoomError(String(e.message ?? e)) }
+        }, [])
         const saveRoomAliases = React.useCallback(async (id) => {
           if (!roomId) return
           try {
@@ -828,6 +835,7 @@ window.__ModuleLoader__.load({
                         h('input', { style: { ...S.input, width: 110 }, placeholder: '别名（逗号分隔）', value: roomAlias[id] ?? '', onChange: (ev) => setRoomAlias((x) => ({ ...x, [id]: ev.target.value })) }),
                         h('span', { style: { fontSize: 12 } }, `${cardName(id)}${bound(id) ? '' : '（未绑定，只会排队）'}`),
                         h('button', { style: S.linkBtn, onClick: () => saveRoomAliases(id) }, '存别名'),
+                        h('button', { style: S.linkBtn, onClick: () => wakeSelfTest(id) }, '唤醒自检'),
                         h('button', { style: S.linkBtn, onClick: () => removeParticipant(id) }, '移除'),
                       ),
                     ),
@@ -1336,6 +1344,10 @@ window.__ModuleLoader__.load({
             (d.db.history ?? []).length
               ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))
               : null,
+          (d.db.habits ?? []).length
+            ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'),
+                (d.db.habits ?? []).map((x, i2) => h('div', { key: i2, style: S.kv }, h('span', null, (x.kind === 'time' ? '常来：' : '常聊：') + String(x.key)), h('span', null, '×' + Number(x.count)))))
+            : h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'), h('div', { style: S.hint }, '还没有习惯记录（多聊几次会出现）。')),
           )
 
           const relPanel = h('div', null,

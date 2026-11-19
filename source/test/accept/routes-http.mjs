@@ -888,6 +888,15 @@ await check('RH-47', '真实 HTTP：tokenStats 返回按模型统计', async () 
   return '按模型统计'
 })
 
+await check('RH-48', '真实 HTTP：唤醒自检在前端环境给出就绪状态', async () => {
+  const card = await boundOne()
+  const r = await post('/api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: card })
+  assert(r.json.ok, '自检应成功：' + JSON.stringify(r.json).slice(0, 160))
+  eq(r.json.hasController, false, '替身环境没有 sessionController')
+  eq(r.json.ready, false, '未就绪')
+  return '自检可用'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

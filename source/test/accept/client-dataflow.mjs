@@ -1043,6 +1043,26 @@ await check('CD-40', '宿主档案可导出', async () => {
   return '可导出'
 })
 
+﻿await check('CD-41', '成长状态页含习惯区（空态也显示）', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const btns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '成长状态') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(btns.length, '应有成长状态页签')
+  btns[btns.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 150))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('习惯'), `成长页应含习惯区：${text.slice(0, 220)}`)
+  return '习惯区可见'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

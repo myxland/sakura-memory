@@ -1432,3 +1432,13 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 档案：事实显示 quote 证据；宿主档案「导出档案」Markdown。
 - 验收：TK-6、RH-47、CD-39、CD-40；全量 436 pass / 0 fail / 2 skip；gates 12/0/7。
 - v5 审计列出的可做未完成项（6~18 与 714 调查）至此全部收口。
+
+
+## D-122 · P4-5 习惯表达层 + P5-6 唤醒自检 + 基础人格提示词（2026-11-19）
+
+- P4-5：用户输入自动记 time/topic 习惯；buildInjection 注入【习惯】；卡详情成长页展示习惯；DR-8、CD-41。
+- P5-6：diagnostics op=wakeSelfTest 报告 controller/session/活体 agent；房间参与者行「唤醒自检」；RH-48。
+  真实投递仍需一个绑定的活体会话，未在本轮验证。
+- 提示词：新增 `lib/persona/base-prompt.js`（存在方式/说话基线/表达边界/开口前自检），所有卡共享注入，
+  `cards.basePrompt:false` 可关；W39。分析见 PLAN-人物提示词体系-v6.md。
+- 全量 439 pass / 0 fail / 2 skip；gates 12/0/7。

@@ -14,6 +14,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from '../../lib/persona/drift.js'
 import { getTraits } from '../../lib/persona/traits.js'
+import { buildInjection } from '../../lib/index.js'
 import { readEvents } from '../../lib/self/eventlog.js'
 import { layout } from '../../lib/sys/paths.js'
 
@@ -146,6 +147,18 @@ await check('DR-7', '自动漂移：关键词触发、小步长、10 分钟冷�
   assert(r3.ok, '冷却过后应再触发')
   e.cleanup()
   return '自动漂移 + 冷却'
+})
+
+await check('DR-8', '习惯进入注入：常聊主题 + 常来时段', async () => {
+  const e = env('8')
+  recordHabit(e.db, { kind: 'time', key: '晚上', nowMs: T0 })
+  recordHabit(e.db, { kind: 'topic', key: '樱花', nowMs: T0 })
+  recordHabit(e.db, { kind: 'topic', key: '樱花', nowMs: T0 })
+  const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '樱花' })
+  assert(String(inj.tail).includes('【习惯】'), '尾部应带习惯：' + String(inj.tail).slice(0, 200))
+  assert(String(inj.tail).includes('樱花'), '常聊主题应出现')
+  e.cleanup()
+  return '习惯已注入'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
