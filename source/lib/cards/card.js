@@ -129,6 +129,26 @@ export function parseCard(markdown) {
   // 时间锚点（故事"现在"/出生；写进注入，避免她算错年份）
   const timeAnchor = tableRows(pick('时间锚点', '时间线'))
 
+  // 反应表：`- 场景：反应` 或 `场景：反应`
+  const reactions = []
+  for (const line of pick('反应表')) {
+    const m = /^\s*[-*]?\s*(.+?)[：:]\s*(.+)$/.exec(line)
+    if (m && m[1].trim().length <= 30) reactions.push({ scene: plain(m[1]), reaction: plain(m[2]) })
+  }
+
+  // 示例对话：用户/她 成对
+  const dialogues = []
+  let pendingUser = null
+  for (const line of pick('示例对话')) {
+    const mu = /^\s*(?:用户|你)[：:]\s*(.+)$/.exec(line)
+    if (mu) { pendingUser = plain(mu[1]); continue }
+    const mr = /^\s*(?:她|角色)[：:]\s*(.+)$/.exec(line)
+    if (mr && pendingUser) { dialogues.push({ user: pendingUser, reply: plain(mr[1]) }); pendingUser = null }
+  }
+
+  // 世界与场景：纯文本段
+  const world = plain(pick('世界与场景', '世界观', '场景').join('\n').replace(/^\s*[-*]\s*/gm, '')).trim().slice(0, 600)
+
   // 禁用词（说话方式里的一行）
   const banned = splitList(String(voice['禁用'] ?? '').replace(/\//g, '、'))
 
@@ -143,6 +163,9 @@ export function parseCard(markdown) {
     rules,
     voice,
     banned,
+    reactions,
+    dialogues,
+    world,
     likes,
     dislikes,
     relations: relTable,

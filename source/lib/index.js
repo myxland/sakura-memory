@@ -34,7 +34,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
-import { composeCardPrefix } from './cards/card.js'
+import { composeCardPrefix, parseCard } from './cards/card.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
@@ -2252,7 +2252,12 @@ export async function apply(ctx, config = {}) {
             try { relText = relationBrief(readRelations(lib.cardsDir, card.id).relations) } catch { relText = '' }
             const prefixText = [brief.text, relText ? '【关系】' + relText : ''].filter(Boolean).join('\n')
             const baseText = config.cards?.basePrompt === false ? '' : basePersonaText()
-            const fullPrefixText = [baseText, prefixText].filter(Boolean).join('\n\n')
+            const parsedCard = parseCard(lib.read(card.id) ?? '')
+            const extraParts = []
+            if ((parsedCard.reactions ?? []).length) extraParts.push('【反应参考】' + parsedCard.reactions.slice(0, 8).map((r) => r.scene + '→' + r.reaction).join('；'))
+            if ((parsedCard.dialogues ?? []).length) extraParts.push('【对话参考】（只示范语气，不照抄）\n' + parsedCard.dialogues.slice(0, 3).map((d) => '用户：' + d.user + '\n她：' + d.reply).join('\n'))
+            if (parsedCard.world) extraParts.push('【世界与场景】' + String(parsedCard.world).slice(0, 300))
+            const fullPrefixText = [baseText, prefixText, ...extraParts].filter(Boolean).join('\n\n')
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
             const cardInj0 = buildInjection(cardMind, { identity })
             local.push(

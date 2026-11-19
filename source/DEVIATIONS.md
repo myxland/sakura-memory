@@ -1466,3 +1466,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 新增 WORKPLAN-人物提示词与状态-v6.md：Phase1 卡级三段（反应表/示例对话/世界场景）+ 不想改写；
   Phase2 自省课程记忆；Phase3 最小状态层评估；Phase4 714 适配器 + 唤醒活体验证。
 - 目标已挂起（goal-aaa2c77f），按批次执行。
+
+
+## D-126 · 批次 A：卡级三段全链路后端（2026-11-19）
+
+- parseCard 新增 reactions（场景→反应）、dialogues（用户/她成对）、world（≤600 字）。
+- buildCardMarkdown 可生成三段；patchCardMarkdown 支持按小节替换/追加，不冲其它内容。
+- 卡前缀注入【反应参考】【对话参考（只示范语气）】【世界与场景】。
+- 验收 W41；cards/card-patch 相关套件通过。
+- 待办：面板三段编辑器、旧卡迁移、不说改写（批次 B）。

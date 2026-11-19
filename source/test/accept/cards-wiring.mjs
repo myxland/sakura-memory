@@ -904,6 +904,37 @@ await check('W39', '关系简报注入卡前缀', async () => {
   return '关系简报在卡前缀'
 })
 
+await check('W41', '卡级反应表/示例对话/世界注入前缀', async () => {
+  const root = path.join(env.root, 'd41')
+  const fake = makeCtx()
+  const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k41'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-41.yml') },
+  })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '样本卡', oneLine: '安静', reactions: [{ scene: '被夸', reaction: '愣一下' }], dialogues: [{ user: '你是谁', reply: '我' }], world: '老城区，旧书店' }) })
+  const out2 = await plugin.apply(fake.ctx, {
+    dataDir: root,
+    keystore: path.join(env.root, 'k41'),
+    cards: { root, profilePatch: path.join(env.root, 'patch-41.yml'), cardId: made.id },
+  })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-41', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【反应参考】'), '应注入反应参考：' + text.slice(0, 200))
+  assert(text.includes('被夸→愣一下'), '反应内容')
+  assert(text.includes('【对话参考】'), '应注入对话参考')
+  assert(text.includes('【世界与场景】'), '应注入世界场景')
+  fake.disposeAll()
+  out.mind?.close?.()
+  out2.mind?.close?.()
+  return '三段注入'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

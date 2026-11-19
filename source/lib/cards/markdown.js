@@ -116,6 +116,12 @@ export function buildCardMarkdown(spec) {
     lines.push('')
   }
 
+  // 反应表 / 示例对话 / 世界（可选）
+  const rxs = Array.isArray(spec.reactions) ? spec.reactions.filter((r) => r && r.scene && r.reaction) : []
+  const dgs = Array.isArray(spec.dialogues) ? spec.dialogues.filter((d) => d && d.user && d.reply) : []
+  if (rxs.length) { lines.push('## 反应表', ''); for (const r of rxs.slice(0, 20)) lines.push(`- ${String(r.scene).trim()}：${String(r.reaction).trim()}`); lines.push('') }
+  if (dgs.length) { lines.push('## 示例对话', ''); for (const d of dgs.slice(0, 5)) lines.push(`用户：${String(d.user).trim()}`, `她：${String(d.reply).trim()}`, '') }
+  if (spec.world && String(spec.world).trim()) lines.push('## 世界与场景', '', String(spec.world).trim(), '')
   return lines.join('\n')
 }
 /**
@@ -221,6 +227,18 @@ export function buildCardMarkdown(spec) {
       }
     }
 
+    const upsertSection = (keys, body) => {
+      if (!body) return
+      const head = lines.findIndex((l) => keys.some((k) => l.includes(k)))
+      if (head >= 0) {
+        let end = head + 1
+        while (end < lines.length && !/^##\s/.test(lines[end])) end += 1
+        lines.splice(head + 1, end - head - 1, '', ...body, '')
+      } else lines.push('', ...body, '')
+    }
+    if (Array.isArray(patch.reactions)) upsertSection(['反应表'], ['## 反应表', '', ...patch.reactions.filter((r) => r && r.scene && r.reaction).map((r) => `- ${String(r.scene).trim()}：${String(r.reaction).trim()}`)])
+    if (Array.isArray(patch.dialogues)) upsertSection(['示例对话'], ['## 示例对话', '', ...patch.dialogues.filter((d) => d && d.user && d.reply).flatMap((d) => [`用户：${String(d.user).trim()}`, `她：${String(d.reply).trim()}`, ''])])
+    if (patch.world !== undefined) upsertSection(['世界与场景', '世界观', '场景'], ['## 世界与场景', '', String(patch.world).trim()])
     const out = lines.join('\n')
     return crlf ? out.replace(/\n/g, '\r\n') : out
   }
