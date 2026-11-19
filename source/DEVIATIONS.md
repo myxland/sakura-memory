@@ -1546,3 +1546,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 导出 prompt 走 cutoff 前历史；判分读 {id,answer} JSONL，出分人物/总成绩/未作答数。
 - 验收：EV714-1~3；全量 467 pass / 0 fail / 2 skip。
 - 注意：判分需要外部模型对导出的 714 条 prompt 作答；本仓库不内置模型调用，也不分发答案键。
+
+## D-135 · P5-6 真实投递：等待活体会话（2026-11-19）
+
+- 代码侧齐：离线队列、wakeSelfTest、房间自检/唤醒按钮、RW 系列假体测试。
+- 本机检查：cards.json 所有卡 sessionId=null，无绑定活体会话，真实投递无法在无用户参与下完成。
+- ACCEPTANCE.md 已写入手动验证步骤；需用户绑定一张卡后执行一次并记录输出。
