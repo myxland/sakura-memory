@@ -2497,3 +2497,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - params op=exportSettings / importSettings；只接受已知参数且范围校验。
 - 参数页「导出设置」（下载 JSON）与「导入设置」（粘贴 JSON）。
 - 验收 RH-75、CD-114；全量 719 pass / 0 fail / 2 skip。
+
+## D-282 · v25 P12：备份校验与恢复向导（2026-11-19）
+
+- backup.restoreBackup：校验清单后恢复到**新目录**，不原地覆盖；写 restore.json。
+- diagnostics op=backupVerify/restoreBackup（只允许 backups 根下的目录）。
+- 数据页每个备份有「验证」「恢复」（恢复用 prompt 填目标目录）。
+- 验收 RESTORE-1、CD-115；全量 720 pass / 0 fail / 2 skip。
+- 限制：不是原地恢复；完整账本并集恢复仍走 lib/port/restore.js，尚未接 UI。

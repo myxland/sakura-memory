@@ -15,6 +15,7 @@ import { buildDiagnosticsPack, dataCheck } from '../../lib/port/diag-pack.js'
 import { searchAll } from '../../lib/search.js'
 import { findConflicts } from '../../lib/sem/conflicts.js'
 import { createCardLibrary } from '../../lib/cards/library.js'
+import { createBackup, restoreBackup } from '../../lib/port/backup.js'
 import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const rows = []
@@ -219,6 +220,18 @@ await check('VERSION-1', '保存旧版本，可回滚', async () => {
   assert(r.ok && lib.parse(made.id).name === '旧名', '回滚：' + JSON.stringify(r))
   fs.rmSync(root, { recursive: true, force: true })
   return '版本回滚'
+})
+
+await check('RESTORE-1', '备份可校验并恢复新目录', async () => {
+  const e = env()
+  const made = createBackup({ dataDir: e.mind.dataDir, destRoot: path.join(e.mind.dataDir, 'backups'), nowMs: T0 })
+  assert(made.ok, '备份：' + JSON.stringify(made))
+  const dest = path.join(e.mind.dataDir, 'restored')
+  const r = restoreBackup({ dir: made.dir, destDir: dest, nowMs: T0 })
+  assert(r.ok && r.restored.length > 0, '恢复：' + JSON.stringify(r))
+  assert(fs.existsSync(path.join(dest, 'manifest.json')) || fs.existsSync(path.join(dest, 'mind.db')), '目标应有文件')
+  e.cleanup()
+  return '恢复'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -2705,6 +2705,8 @@ const growthTab = h(
             setDiagError(String(e.message ?? e))
           }
         }, [])
+        const verifyBackupUi = async (name) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'backupVerify', dir: String(name) }); setDiagNote(r.ok ? '备份校验通过' : '校验失败：' + (r.errors ?? []).join('; ')) } catch (e) { setDiagNote('校验失败：' + (e.message ?? e)) } }
+        const restoreBackupUi = async (name) => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const dest = window.prompt('恢复到新目录（不会覆盖现有数据）'); if (!dest) return; const r = await call('api/dsh-mind/diagnostics', { op: 'restoreBackup', dir: String(name), dest }); if (!r.ok) throw new Error((r.errors ?? [r.error]).join('; ')); setDiagNote('已恢复到 ' + r.destDir) } catch (e) { setDiagNote('恢复失败：' + (e.message ?? e)) } }
         const makeBackup = React.useCallback(async () => {
           setDiagBusy(true)
           try {
@@ -2867,6 +2869,7 @@ const growthTab = h(
                     'div',
                     { key: b.name, style: S.kv },
                     h('span', null, String(b.name).replace('mind-backup-', '')),
+                    h('span', null, h('button', { style: S.ghost, onClick: () => verifyBackupUi(b.name) }, '验证'), h('button', { style: S.ghost, onClick: () => restoreBackupUi(b.name) }, '恢复')),
                     h('span', { style: { color: C.dim } }, b.created ? String(b.created).slice(0, 19).replace('T', ' ') : '—'),
                   ),
                 )

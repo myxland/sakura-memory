@@ -301,6 +301,29 @@ export function verifyBackup(dir) {
   return { ok: errors.length === 0, errors, manifest, present }
 }
 
+/**
+ * 恢复到一个新目录（不在原地覆盖）。
+ * @returns {{ok:boolean, errors?:string[], restored?:string[], destDir?:string}}
+ */
+export function restoreBackup({ dir, destDir, nowMs } = {}) {
+  const check = verifyBackup(String(dir ?? ''))
+  if (!check.ok) return { ok: false, errors: check.errors, manifest: check.manifest }
+  const dest = path.resolve(String(destDir ?? ''))
+  if (!dest) return { ok: false, errors: ['缺目标目录'] }
+  if (dest === path.resolve(String(dir))) return { ok: false, errors: ['目标不能是备份目录本身'] }
+  ensureDir(dest)
+  const restored = []
+  for (const f of check.manifest.files ?? []) {
+    const src = path.join(String(dir), f.path)
+    const out = path.join(dest, f.path)
+    ensureDir(path.dirname(out))
+    fs.copyFileSync(src, out)
+    restored.push(f.path)
+  }
+  writeJsonAtomic(path.join(dest, 'restore.json'), { at: new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString(), from: path.resolve(String(dir)), files: restored })
+  return { ok: true, destDir: dest, restored }
+}
+
 /** 列出可用备份（按时间倒序） */
 /**
  * 自动备份：同一父目录内，距最近一份超过 intervalMs 才再备份。
