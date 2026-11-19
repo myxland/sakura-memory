@@ -1600,3 +1600,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 编辑卡表单「校对」按钮：显示分数与逐条建议。
 - 验收 CD-45、CD-46、RH-59、LINT-1~4；全量 476 pass / 0 fail / 2 skip。
 - 待办：向导草稿清理/编辑态复用、AI 建议 diff。
+
+## D-143 · AI 校对（ctx.llm）字段级建议 diff（2026-11-19）
+
+- cards op=aiReview：取 ctx.llm，provider/model 可由 cards.reviewProvider/reviewModel 配，默认第一个；
+  严格 JSON，最多 6 条，只允许 oneLine/rules/voice.examples/world/reactions/dialogues；不改身份事实。
+- LLM 不可用/解析失败返回错误，客户端提示回落规则校对。
+- 编辑卡「AI 建议」：先 lint 再请求；建议逐条「接受/忽略」，接受才写入表单。
+- 验收 RH-60（假模型）、CD-47；全量 477 pass / 0 fail / 2 skip。

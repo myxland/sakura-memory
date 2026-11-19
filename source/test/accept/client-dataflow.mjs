@@ -1120,6 +1120,20 @@ await check('CD-45', '编辑卡有「校对」入口', async () => {
   return '向导第一步'
 })
 
+await check('CD-47', '编辑卡有「AI 建议」入口', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('AI 建议'), `应有 AI 建议按钮：${text.slice(0, 160)}`)
+  return 'AI 入口可见'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

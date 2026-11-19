@@ -992,6 +992,42 @@ export async function apply(ctx, config = {}) {
                   return json({ ok: false, error: error.message })
                 }
               }
+              if (op === 'aiReview') {
+                try {
+                  const llm = ctx.get('llm')
+                  if (!llm || typeof llm.stream !== 'function') return json({ ok: false, error: 'llm_unavailable' })
+                  const spec = body?.spec ?? null
+                  if (!spec) return json({ ok: false, error: 'spec_required' })
+                  const issues = (body?.issues ?? lintCard(spec).issues ?? []).slice(0, 12)
+                  const providers = await llm.listProviders()
+                  const provider = config.cards?.reviewProvider ?? providers[0]
+                  if (!provider) return json({ ok: false, error: 'no_provider' })
+                  const models = await llm.listModels(provider)
+                  const model = config.cards?.reviewModel ?? models[0]?.id
+                  if (!model) return json({ ok: false, error: 'no_model' })
+                  const prompt = [
+                    '你是人物卡编辑顾问。只输出 JSON，不要解释。',
+                    '任务：根据「规则问题」给「当前卡」提字段级修改建议；最多 6 条。',
+                    '硬规则：不改 name/age/school 等身份事实；不把规则改成禁词清单；不确定就返回空数组。',
+                    '输出格式：[{"field":"oneLine|rules|voice.examples|world|reactions|dialogues","before":"...","after":"...","reason":"..."}]',
+                    '当前卡：' + JSON.stringify(spec).slice(0, 4000),
+                    '规则问题：' + JSON.stringify(issues.map((x) => ({ id: x.id, message: x.message, fix: x.fix }))).slice(0, 3000),
+                  ].join('\n')
+                  let text = ''
+                  for await (const chunk of llm.stream({ provider, model, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }] })) {
+                    if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+                  }
+                  const cleaned = String(text).replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
+                  let arr = []
+                  try { arr = JSON.parse(cleaned) } catch { arr = [] }
+                  if (!Array.isArray(arr)) arr = []
+                  const allowed = new Set(['oneLine', 'rules', 'voice.examples', 'world', 'reactions', 'dialogues'])
+                  const suggestions = arr.filter((x) => x && allowed.has(String(x.field)) && typeof x.after === 'string').slice(0, 6).map((x) => ({ field: String(x.field), before: String(x.before ?? '').slice(0, 500), after: x.after.slice(0, 2000), reason: String(x.reason ?? '').slice(0, 300) }))
+                  return json({ ok: true, provider, model, suggestions })
+                } catch (error) {
+                  return json({ ok: false, error: error.message })
+                }
+              }
               if (op === 'lint') {
                 try {
                   const spec = body?.spec ?? null

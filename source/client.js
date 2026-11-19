@@ -530,6 +530,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
       const [lintResult, setLintResult] = React.useState(null)
+      const [aiSuggestions, setAiSuggestions] = React.useState([])
       const [wizard, setWizard] = React.useState(null)
       const [wizardLint, setWizardLint] = React.useState(null)
       const [confirmId, setConfirmId] = React.useState(null)
@@ -1181,6 +1182,29 @@ window.__ModuleLoader__.load({
           setLintResult({ score: r.score, issues: r.issues ?? [] })
         } catch (e) { setNotice('校对失败：' + (e.message ?? e)) }
       }, [form])
+      const runAiReview = React.useCallback(async () => {
+        try {
+          const spec = { name: String(form.name ?? '').trim(), oneLine: String(form.one_line ?? '').trim(), rules: String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean), reactions: form.reactions ?? [], dialogues: form.dialogues ?? [], world: String(form.world ?? ''), voice: { address: form.address } }
+          const lint = await call('api/dsh-mind/cards', { op: 'lint', spec })
+          const r = await call('api/dsh-mind/cards', { op: 'aiReview', spec, issues: lint.ok ? lint.issues : [] })
+          if (!r.ok) throw new Error(r.error === 'llm_unavailable' ? '宿主没有提供模型（llm 服务不可用），先用规则校对' : (r.error ?? 'AI 校对失败'))
+          setAiSuggestions(r.suggestions ?? [])
+          if (!(r.suggestions ?? []).length) setNotice('AI 没有给出修改建议')
+        } catch (e) { setNotice('AI 校对失败：' + (e.message ?? e)) }
+      }, [form])
+      const applySuggestion = (s) => {
+        setForm((f) => {
+          const next = { ...f }
+          if (s.field === 'oneLine') next.one_line = s.after
+          else if (s.field === 'rules') { try { const arr = JSON.parse(s.after); next.rules = Array.isArray(arr) ? arr.join('\n') : s.after } catch { next.rules = s.after } }
+          else if (s.field === 'voice.examples') next.examples = s.after
+          else if (s.field === 'world') next.world = s.after
+          else if (s.field === 'reactions') { try { const arr = JSON.parse(s.after); if (Array.isArray(arr)) next.reactions = arr } catch { /* ignore */ } }
+          else if (s.field === 'dialogues') { try { const arr = JSON.parse(s.after); if (Array.isArray(arr)) next.dialogues = arr } catch { /* ignore */ } }
+          return next
+        })
+        setAiSuggestions((xs) => xs.filter((x) => x !== s))
+      }
       const wizardView = () => {
         const d = wizard.data
         const step = wizard.step
@@ -1243,6 +1267,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : '新建人物卡'),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
+            h('button', { style: S.ghost, onClick: runAiReview, disabled: busy }, 'AI 建议'),
             h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, '取消'),
             h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? '保存中…' : '保存'),
           ),
@@ -1250,6 +1275,16 @@ window.__ModuleLoader__.load({
               ? h('div', { style: { ...S.card, marginBottom: 10 } },
                   h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `建卡校对：${lintResult.score} 分（${lintResult.issues.length} 条）`),
                   lintResult.issues.length === 0 ? h('div', { style: S.hint }, '没发现问题。') : lintResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'error' ? C.danger : x.level === 'warn' ? '#9a6700' : C.dim } }, `${x.level === 'error' ? '✗' : x.level === 'warn' ? '!' : '·'} ${x.message}`, h('div', { style: { ...S.hint, marginLeft: 10 } }, '建议：' + x.fix))),
+                )
+              : null,
+            aiSuggestions.length
+              ? h('div', { style: { ...S.card, marginBottom: 10 } },
+                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `AI 建议（${aiSuggestions.length} 条，逐条接受）`),
+                  aiSuggestions.map((s, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 6 } },
+                    h('div', null, `${s.field}：${s.before || '（空）'} → ${s.after}`),
+                    h('div', { style: S.hint }, s.reason),
+                    h('button', { style: S.ghost, onClick: () => applySuggestion(s) }, '接受'),
+                    h('button', { style: S.ghost, onClick: () => setAiSuggestions((xs) => xs.filter((x) => x !== s)) }, '忽略'))),
                 )
               : null,
           h(

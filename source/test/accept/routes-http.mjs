@@ -90,6 +90,16 @@ const fakeCtx = {
   set: () => {},
 }
 
+  const baseGet = fakeCtx.get
+  fakeCtx.get = (n) => n === 'llm'
+    ? {
+        listProviders: async () => ['fake-provider'],
+        listModels: async () => [{ provider: 'fake-provider', id: 'fake-model', name: 'Fake' }],
+        stream: async function* () {
+          yield { type: 'text-delta', index: 0, text: '[{"field":"oneLine","before":"温柔","after":"话少，只说自己确定的事","reason":"形容词改行为"}]' }
+        },
+      }
+    : baseGet(n)
 const applied = await plugin.apply(fakeCtx, {
   dataDir: path.join(root, 'd'),
   keystore: path.join(root, 'k'),
@@ -1016,6 +1026,15 @@ await check('RH-59', '真实 HTTP：建卡校对返回分级问题与建议', as
   const good = await post('/api/dsh-mind/cards', { op: 'lint', spec: { name: '阿澄', oneLine: '话少，只说自己确定的事', voice: { address: '你', examples: '嗯。' }, rules: ['直接说事', '不确定就说不确定', '被夸会转移话题'], reactions: [{ scene: '被夸', reaction: '愣一下' }, { scene: '被冷落', reaction: '话更短' }, { scene: '被误解', reaction: '先沉默' }], dialogues: [{ user: '累', reply: '几点到家' }, { user: '生气', reply: '没有' }] } })
   assert(good.json.score >= 80, '好卡分数高：' + good.json.score)
   return '校对接口'
+})
+
+await check('RH-60', '真实 HTTP：AI 建议只返回字段 diff（假模型）', async () => {
+  const r = await post('/api/dsh-mind/cards', { op: 'aiReview', spec: { name: '阿澄', oneLine: '温柔' } })
+  assert(r.json.ok, 'aiReview 应成功：' + JSON.stringify(r.json).slice(0, 160))
+  assert(Array.isArray(r.json.suggestions), '应有建议')
+  eq(r.json.suggestions[0].field, 'oneLine', '字段')
+  assert(r.json.suggestions[0].after.includes('话少'), '建议内容')
+  return 'AI diff'
 })
 
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
