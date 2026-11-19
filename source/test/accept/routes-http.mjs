@@ -952,6 +952,26 @@ await check('RH-53', '真实 HTTP：看法 CRUD 与注入只取有底气的', as
   return '看法 CRUD'
 })
 
+await check('RH-54', '真实 HTTP：作息段读写', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '作息卡', routine: [{ from: '07:00', to: '09:00', doing: '看手机' }] } })
+  const id = made.json.id
+  const got = await post('/api/dsh-mind/cards', { op: 'get', id })
+  eq(got.json.card.routine.length, 1, '作息读回')
+  const up = await post('/api/dsh-mind/cards', { op: 'update', id, spec: { routine: [{ from: '10:00', to: '12:00', doing: '写代码' }] } })
+  assert(up.json.ok, '更新作息')
+  const got2 = await post('/api/dsh-mind/cards', { op: 'get', id })
+  eq(got2.json.card.routine[0].doing, '写代码', '作息更新')
+  return '作息读写'
+})
+
+await check('RH-55', '真实 HTTP：观测快照（情绪/看法/习惯）', async () => {
+  const o = await post('/api/dsh-mind/diagnostics', { op: 'observation' })
+  assert(o.json.ok, '观测应成功')
+  assert(o.json.emotion && typeof o.json.emotion.text === 'string', '有情绪描述')
+  assert(Array.isArray(o.json.habits), '有习惯列表')
+  return '观测可用'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

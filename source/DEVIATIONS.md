@@ -1518,3 +1518,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics：beliefsList/beliefAdd/beliefUpdate/beliefDelete。
 - 验收：BEL-1~3、RH-53；全量 454 pass / 0 fail / 2 skip。
 - 待办：作息槽位、用户模型、夜间自省、经验 L3/L4、观测。
+
+
+## D-132 · Phase3-3：作息槽位 + 观测（2026-11-19）
+
+- 卡级【作息】段（解析/生成/补丁/表单/注入）：按当前时刻选槽，注入【作息】这个点她一般在。
+- diagnostics op=observation：情绪快照（三层+疤）、看法摘要、习惯列表，可复现。
+- 用户模型决定复用人物档案事实/印象，不另建表。
+- 验收：W41、RH-54、RH-55、CD-42；全量 458 pass / 0 fail / 2 skip。

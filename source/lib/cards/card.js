@@ -129,6 +129,13 @@ export function parseCard(markdown) {
   // 时间锚点（故事"现在"/出生；写进注入，避免她算错年份）
   const timeAnchor = tableRows(pick('时间锚点', '时间线'))
 
+  // 作息：`- 07:00-09:00 起床、看手机`
+  const routine = []
+  for (const line of pick('作息', '日常作息')) {
+    const m = /^\s*[-*]?\s*(\d{1,2}:\d{2})\s*[-–~]\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(line)
+    if (m) routine.push({ from: m[1], to: m[2], doing: plain(m[3]) })
+  }
+
   // 反应表：`- 场景：反应` 或 `场景：反应`
   const reactions = []
   for (const line of pick('反应表')) {
@@ -163,6 +170,7 @@ export function parseCard(markdown) {
     rules,
     voice,
     banned,
+    routine,
     reactions,
     dialogues,
     world,

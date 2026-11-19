@@ -920,6 +920,7 @@ window.__ModuleLoader__.load({
             reactions: c.reactions ?? [],
             dialogues: c.dialogues ?? [],
             world: c.world ?? '',
+            routine: (c.routine ?? []).map((r) => `${r.from}-${r.to} ${r.doing}`).join('\n'),
             relations: [],
           })
           const rr = await call('api/dsh-mind/cards', { op: 'relations', id: c.id })
@@ -1033,6 +1034,10 @@ window.__ModuleLoader__.load({
             reactions: form.reactions ?? [],
             dialogues: form.dialogues ?? [],
             world: String(form.world ?? ''),
+            routine: String(form.routine ?? '').split('\n').map((s) => {
+              const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(.+)$/.exec(s.trim())
+              return m ? { from: m[1], to: m[2], doing: m[3] } : null
+            }).filter(Boolean),
           }
           if (!spec.name) throw new Error('名字不能为空')
           spec.relations = (form.relations ?? []).filter((r) => r && String(r.subject_ref ?? '').trim()).map((r) => ({ subject_kind: r.subject_kind, subject_ref: String(r.subject_ref).trim(), kind: r.kind, strength: Number(r.strength ?? 0.5) }))
@@ -1184,6 +1189,10 @@ window.__ModuleLoader__.load({
               h('span', { style: S.label }, '世界与场景', h(Info, { text: '地点、日常、社会规则、禁忌；可空。空着就不注入。' })),
               h('textarea', { style: { ...S.input, minHeight: 60, resize: 'vertical' }, value: form.world ?? '', onChange: (e) => setForm((f) => ({ ...f, world: e.target.value })) }),
             ),
+              h('div', { style: S.field },
+                h('span', { style: S.label }, '作息（一行一条：07:00-09:00 起床看手机）', h(Info, { text: '这个点她在做什么。留空就不注入。' })),
+                h('textarea', { style: { ...S.input, minHeight: 54 }, value: form.routine ?? '', onChange: (e) => setForm((f) => ({ ...f, routine: e.target.value })) }),
+              ),
           h(
             'div',
             { style: S.field },

@@ -917,7 +917,7 @@ await check('W41', '卡级反应表/示例对话/世界注入前缀', async () =
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
   const lib = createCardLibrary({ root })
-  const made = lib.create({ markdown: buildCardMarkdown({ name: '样本卡', oneLine: '安静', reactions: [{ scene: '被夸', reaction: '愣一下' }], dialogues: [{ user: '你是谁', reply: '我' }], world: '老城区，旧书店' }) })
+  const made = lib.create({ markdown: buildCardMarkdown({ name: '样本卡', oneLine: '安静', reactions: [{ scene: '被夸', reaction: '愣一下' }], dialogues: [{ user: '你是谁', reply: '我' }], world: '老城区，旧书店', routine: [{ from: '00:00', to: '23:59', doing: '在旧书店' }] }) })
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k41'),
@@ -929,6 +929,7 @@ await check('W41', '卡级反应表/示例对话/世界注入前缀', async () =
   assert(text.includes('被夸→愣一下'), '反应内容')
   assert(text.includes('【对话参考】'), '应注入对话参考')
   assert(text.includes('【世界与场景】'), '应注入世界场景')
+  assert(text.includes('【作息】'), '应注入作息')
   fake.disposeAll()
   out.mind?.close?.()
   out2.mind?.close?.()

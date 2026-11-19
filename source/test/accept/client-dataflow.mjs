@@ -1074,7 +1074,7 @@ await check('CD-40', '宿主档案可导出', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 350))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  for (const label of ['反应表', '示例对话', '世界与场景', '加一条', '加一组']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 220)}`)
+  for (const label of ['反应表', '示例对话', '世界与场景', '作息', '加一条', '加一组']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 220)}`)
   return '三段编辑器可见'
 })
 

@@ -122,7 +122,8 @@ export function buildCardMarkdown(spec) {
   if (rxs.length) { lines.push('## 反应表', ''); for (const r of rxs.slice(0, 20)) lines.push(`- ${String(r.scene).trim()}：${String(r.reaction).trim()}`); lines.push('') }
   if (dgs.length) { lines.push('## 示例对话', ''); for (const d of dgs.slice(0, 5)) lines.push(`用户：${String(d.user).trim()}`, `她：${String(d.reply).trim()}`, '') }
   if (spec.world && String(spec.world).trim()) lines.push('## 世界与场景', '', String(spec.world).trim(), '')
-  return lines.join('\n')
+    if (Array.isArray(spec.routine) && spec.routine.length) { lines.push('## 作息', ''); for (const r of spec.routine.slice(0, 20)) lines.push(`- ${String(r.from ?? r.start ?? '').trim()}-${String(r.to ?? r.end ?? '').trim()} ${String(r.doing ?? '').trim()}`); lines.push('') }
+return lines.join('\n')
 }
 /**
    * 定向补丁：只改 patch 里给出的那几项，**其余行逐字保留**。
@@ -239,6 +240,7 @@ export function buildCardMarkdown(spec) {
     if (Array.isArray(patch.reactions)) upsertSection(['反应表'], ['## 反应表', '', ...patch.reactions.filter((r) => r && r.scene && r.reaction).map((r) => `- ${String(r.scene).trim()}：${String(r.reaction).trim()}`)])
     if (Array.isArray(patch.dialogues)) upsertSection(['示例对话'], ['## 示例对话', '', ...patch.dialogues.filter((d) => d && d.user && d.reply).flatMap((d) => [`用户：${String(d.user).trim()}`, `她：${String(d.reply).trim()}`, ''])])
     if (patch.world !== undefined) upsertSection(['世界与场景', '世界观', '场景'], ['## 世界与场景', '', String(patch.world).trim()])
+      if (Array.isArray(patch.routine)) upsertSection(['作息'], ['## 作息', '', ...patch.routine.filter((r) => r && r.doing).map((r) => `- ${String(r.from ?? '').trim()}-${String(r.to ?? '').trim()} ${String(r.doing).trim()}`)])
     const out = lines.join('\n')
     return crlf ? out.replace(/\n/g, '\r\n') : out
   }

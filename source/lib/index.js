@@ -114,6 +114,18 @@ function learningStats(db) {
  * @returns {{prefix:string, tail:string, used?:number, budget?:number, error?:string}}
  */
 /** 习惯摘要（注入用）：常聊主题 + 常来的时段 */
+function routineNow(routine, nowMs) {
+  if (!Array.isArray(routine) || !routine.length) return ''
+  const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now())
+  const mins = d.getHours() * 60 + d.getMinutes()
+  const toMin = (s) => { const [h, m] = String(s).split(':').map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null }
+  for (const r of routine) {
+    const a = toMin(r.from), z = toMin(r.to)
+    if (a === null || z === null) continue
+    if (a <= z ? mins >= a && mins < z : mins >= a || mins < z) return String(r.doing)
+  }
+  return ''
+}
 function habitBrief(db) {
   try {
     const rows = listHabits(db, { limit: 20 })
@@ -999,6 +1011,7 @@ export async function apply(ctx, config = {}) {
                       reactions: card.reactions ?? [],
                       dialogues: card.dialogues ?? [],
                       world: card.world ?? '',
+                      routine: card.routine ?? [],
                     },
                   })
                 } catch (error) {
@@ -1021,6 +1034,7 @@ export async function apply(ctx, config = {}) {
                     reactions: spec.reactions,
                     dialogues: spec.dialogues,
                     world: spec.world,
+                    routine: spec.routine,
                     banned: spec.voice?.banned ?? spec.banned,
                   }
                   for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]
@@ -1386,6 +1400,10 @@ export async function apply(ctx, config = {}) {
               const body = await req.json().catch(() => ({}))
               try {
                 const op = String(body?.op ?? 'selfcheck')
+                if (op === 'observation') {
+                  const st = advance(loadEmotion(mind.db), Date.now())
+                  return json({ ok: true, emotion: { text: describeLayers(st), layers: st.layers, scar: st.scar, at: st.at }, beliefs: beliefsBrief(mind.db), habits: listHabits(mind.db, { limit: 10 }) })
+                }
                 if (op === 'emotionState') {
                   const st = advance(loadEmotion(mind.db), Date.now())
                   return json({ ok: true, state: st, text: describeLayers(st) })
@@ -2318,6 +2336,8 @@ export async function apply(ctx, config = {}) {
             if ((parsedCard.reactions ?? []).length) extraParts.push('【反应参考】' + parsedCard.reactions.slice(0, 8).map((r) => r.scene + '→' + r.reaction).join('；'))
             if ((parsedCard.dialogues ?? []).length) extraParts.push('【对话参考】（只示范语气，不照抄）\n' + parsedCard.dialogues.slice(0, 3).map((d) => '用户：' + d.user + '\n她：' + d.reply).join('\n'))
             if (parsedCard.world) extraParts.push('【世界与场景】' + String(parsedCard.world).slice(0, 300))
+            const routineText = routineNow(parsedCard.routine, Date.now())
+            if (routineText) extraParts.push('【作息】这个点她一般在：' + routineText)
             const fullPrefixText = [baseText, prefixText, ...extraParts].filter(Boolean).join('\n\n')
             const identity = { name: card.name, form: config.cards?.form ?? '你' }
             const cardInj0 = buildInjection(cardMind, { identity })
