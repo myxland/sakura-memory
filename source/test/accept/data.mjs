@@ -97,6 +97,18 @@ await check('SCOPE-1', '按卡权限：默认不共享到外出', async () => {
   return '权限'
 })
 
+await check('DEL-2', '删除分级：软删保留，硬删物理移除', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('d1', 'owner', 'user', 'episodic', '软删', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('d2', 'owner', 'user', 'episodic', '硬删', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  assert(forgetMemory(e.db, { id: 'd1' }).hard === false, '软删')
+  assert(forgetMemory(e.db, { id: 'd2', hard: true }).hard === true, '硬删')
+  assert(e.db.prepare('SELECT id FROM memories WHERE id = ?').get('d1'), '软删仍在')
+  assert(!e.db.prepare('SELECT id FROM memories WHERE id = ?').get('d2'), '硬删没了')
+  e.cleanup()
+  return '分级'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 导出/遗忘（DATA）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

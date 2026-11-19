@@ -1896,7 +1896,7 @@ if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kin
 if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bundle }))
 if (op === 'exportBundle') return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) })
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
-if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId }))
+if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))
 if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
 if (op === 'goalsDue') return json({ ok: true, goals: dueGoals(mind.db, { nowMs: Date.now() }) })

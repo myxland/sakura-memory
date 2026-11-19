@@ -415,6 +415,7 @@ window.__ModuleLoader__.load({
         const [diagPresence, setDiagPresence] = React.useState(null)
         const [diagCheck, setDiagCheck] = React.useState(null)
         const [diagBackups, setDiagBackups] = React.useState(null)
+        const [bundleText, setBundleText] = React.useState('')
         const [diagHand, setDiagHand] = React.useState(null)
         const [diagExport, setDiagExport] = React.useState(null)
         const [diagBusy, setDiagBusy] = React.useState(false)
@@ -2688,6 +2689,12 @@ const growthTab = h(
                   ),
                 )
               : h('div', { style: S.hint }, '还没有本地备份。'),
+            h('div', { style: { ...S.card, marginTop: 8 } },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '导出 / 导入'),
+              h('textarea', { style: { ...S.input, minHeight: 60, width: '100%' }, placeholder: '导出包 JSON', value: bundleText, onChange: (e) => setBundleText(e.target.value) }),
+              h('div', { style: { ...S.row, marginTop: 4 } },
+                h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'exportBundle' }); if (!r.ok) throw new Error(r.error ?? '失败'); setBundleText(JSON.stringify(r.bundle)); setDiagNote('已导出到框内') } catch (e2) { setDiagNote('导出失败：' + (e2.message ?? e2)) } } }, '导出到框'),
+                h('button', { style: S.ghost, onClick: async () => { try { const b = JSON.parse(bundleText); const r = await call('api/dsh-mind/diagnostics', { op: 'importBundle', bundle: b }); if (!r.ok) throw new Error(r.error ?? '失败'); setDiagNote('已导入：' + JSON.stringify(r.counts)) } catch (e2) { setDiagNote('导入失败：' + (e2.message ?? e2)) } } }, '从框导入'))),
             h(
               'div',
               { style: { ...S.row, marginTop: 10 } },

@@ -48,12 +48,17 @@ export function forgetPerson(db, { personId } = {}) {
   }
 }
 
-export function forgetMemory(db, { id } = {}) {
+export function forgetMemory(db, { id, hard = false } = {}) {
   const mid = String(id ?? '')
   if (!mid) return { ok: false, reason: 'missing_id' }
   try {
+    if (hard) {
+      db.prepare('DELETE FROM memory_links WHERE parent_id = ? OR child_id = ?').run(mid, mid)
+      const r = db.prepare('DELETE FROM memories WHERE id = ?').run(mid)
+      return { ok: true, changed: Number(r.changes ?? 0), hard: true }
+    }
     const r = db.prepare("UPDATE memories SET lifecycle = 'deleted' WHERE id = ? AND lifecycle != 'deleted'").run(mid)
-    return { ok: true, changed: Number(r.changes ?? 0) }
+    return { ok: true, changed: Number(r.changes ?? 0), hard: false }
   } catch (error) {
     return { ok: false, reason: error.message }
   }

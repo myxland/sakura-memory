@@ -1772,6 +1772,21 @@ await check('CD-83', '详情页有加密审计入口', async () => {
   return '审计入口'
 })
 
+await check('CD-84', '数据页有导出/导入', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '数据') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[0].props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('导出到框') && text.includes('从框导入'), '应有导出导入：' + text.slice(0, 220))
+  return '导出导入'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -2204,3 +2204,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 卡详情「加密审计」：调 encryptionAudit，toast 显示敏感明文条数。
 - 验收 CD-83；全量 653 pass / 0 fail / 2 skip。
 - 6.3 备份/恢复 UI 既有（数据页 backup/backups）。
+
+## D-233 · v16 阶段 6.4/6.5：导入 UI 与删除分级（2026-11-19）
+
+- 数据页「导出 / 导入」：导出到文本框、从文本框导入（diagnostics exportBundle/importBundle）。
+- forgetMemory 支持 hard：硬删连同 memory_links 物理移除；软删保留。
+- 验收 CD-84、DEL-2；全量 655 pass / 0 fail / 2 skip。
