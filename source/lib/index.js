@@ -41,7 +41,7 @@ import { trialChat, diagnose } from './cards/trial.js'
 import { recordSample, listSamples } from './cards/samples.js'
 import { readSettings, writeSettings, listTaught, teachExperiences, taughtBrief } from './cards/teaching.js'
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from './world/outing.js'
-import { fetchForum } from './world/tieba.js'
+import { fetchForum, fetchThread } from './world/tieba.js'
 import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly, withCardDb } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
@@ -1067,6 +1067,14 @@ if (op === 'outingRefresh') {
   if (!r.ok) return json({ ok: false, error: r.reason })
   const ids = withCardDb(dataDir, (db) => r.items.map((item) => recordItem(db, { forum, item })))
   return json({ ok: true, forum, url: r.url, items: r.items, saved: ids.length })
+}
+if (op === 'outingRead') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
+  if (!settings || !settings.enabled) return json({ ok: false, error: 'outing_disabled' })
+  const r = await fetchThread(String(body?.tid ?? ''), { cookie: settings.cookie })
+  return json(r.ok ? { ok: true, ...r } : { ok: false, error: r.reason })
 }
 if (op === 'outingItems') {
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(String(body?.id ?? '')), (db) => listItems(db, { limit: body?.limit ?? 30 })) })

@@ -1748,3 +1748,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 实测未登录访问贴吧返回 HTTP 403（风控），只读也需要登录态。
 - 验收 OUT-1~5、CD-58；全量 521 pass / 0 fail / 2 skip。
 - 待办：真实发帖（未实现）、看消息/回复；登录页方案待定。
+
+## D-163 · 外出读正文与 Cookie 头（2026-11-19）
+
+- fetchThread 支持 Cookie；cards op=outingRead（需外出开启）。
+- 外出页帖子行加「读正文」，显示正文并可「就这篇生成回复」。
+- 验收 OUT-6、CD-58；全量 522 pass / 0 fail / 2 skip。
+- Phase 1 收口：开关、刷帖、读帖、生成回复、审核队列、本地存储、token 预算、面板。

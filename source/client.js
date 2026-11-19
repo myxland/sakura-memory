@@ -446,6 +446,7 @@ window.__ModuleLoader__.load({
         const [outingForum, setOutingForum] = React.useState('大肥鱼吧')
         const [outingCookie, setOutingCookie] = React.useState('')
         const [outingBusy, setOutingBusy] = React.useState(false)
+        const [outingReading, setOutingReading] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
         const [memPage, setMemPage] = React.useState(1)
@@ -1595,6 +1596,7 @@ window.__ModuleLoader__.load({
           const saveOuting = async (patch) => { if (!cardDetailData) return; try { const cur = outingData?.settings ?? {}; const r = await call('api/dsh-mind/cards', { op: 'setOutingSettings', id: cardDetailData.card.id, enabled: patch.enabled ?? cur.enabled, posting: patch.posting ?? cur.posting, review: patch.review ?? cur.review, forum: patch.forum ?? outingForum, cookie: patch.cookie ?? outingCookie }); if (!r.ok) throw new Error(r.error ?? '保存失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('外出保存失败：' + (e2.message ?? e2)) } }
           const refreshOuting = async () => { if (!cardDetailData) return; setOutingBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'outingRefresh', id: cardDetailData.card.id, forum: outingForum }); if (!r.ok) throw new Error(r.error ?? '刷帖失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('刷帖失败：' + (e2.message ?? e2)) } finally { setOutingBusy(false) } }
           const draftOuting = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDraft', id: cardDetailData.card.id, itemId: item.id, forum: item.forum, title: item.title, url: item.url, excerpt: item.excerpt }); if (!r.ok) throw new Error(r.error ?? '生成失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('生成失败：' + (e2.message ?? e2)) } }
+          const readOutingItem = async (item) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingRead', id: cardDetailData.card.id, tid: item.tid }); if (!r.ok) throw new Error(r.error ?? '读取失败'); setOutingReading({ title: r.title || item.title, body: r.body || '', url: r.url, item }) } catch (e2) { setRelNotice('读取失败：' + (e2.message ?? e2)) } }
           const decideOuting = async (id, status) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'outingDecide', id: cardDetailData.card.id, draftId: id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadOuting(cardDetailData.card.id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
 
           const outingPanel = h('div', null,
@@ -1612,6 +1614,7 @@ window.__ModuleLoader__.load({
       h('input', { style: { ...S.input, flex: 1 }, type: 'password', placeholder: '登录 Cookie（BDUSS，可选；不填只能读公开页）', value: outingCookie, onChange: (e2) => setOutingCookie(e2.target.value) }),
       h('button', { style: S.ghost, onClick: () => saveOuting({ cookie: outingCookie }) }, '存 Cookie')),
             ),
+            outingReading ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, outingReading.title), h('div', { style: { fontSize: 12, whiteSpace: 'pre-wrap', marginBottom: 6 } }, outingReading.body || '（没读到正文）'), h('button', { style: S.ghost, onClick: () => draftOuting({ ...outingReading.item, title: outingReading.title, excerpt: outingReading.body, url: outingReading.url }) }, '就这篇生成回复')) : null,
             (outingData?.items ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '看到的帖子'), (outingData.items ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.title), h('button', { style: S.ghost, onClick: () => draftOuting(x) }, '生成回复')))) : h('div', { style: S.hint }, '还没有刷到帖子。'),
             (outingData?.drafts ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '待审回复'), (outingData.drafts ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 6 } }, h('div', { style: S.hint }, x.title), h('div', null, x.reply), h('button', { style: S.ghost, onClick: () => decideOuting(x.id, 'approved') }, '通过'), h('button', { style: S.ghost, onClick: () => decideOuting(x.id, 'rejected') }, '拒绝')))) : h('div', { style: S.hint }, '没有待审回复。'),
           )

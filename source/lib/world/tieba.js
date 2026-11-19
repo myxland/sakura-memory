@@ -110,9 +110,9 @@ export async function fetchForum(kw, { page = 1, fetchImpl, timeoutMs, cookie = 
   return { ok: true, items, url, reason: items.length ? null : 'empty_or_unrecognized' }
 }
 
-export async function fetchThread(tid, { fetchImpl, timeoutMs } = {}) {
+export async function fetchThread(tid, { fetchImpl, timeoutMs, cookie = '' } = {}) {
   const url = threadUrl(tid)
-  const r = await fetchHtml(url, { fetchImpl, timeoutMs })
+  const r = await fetchHtml(url, { fetchImpl, timeoutMs, headers: cookie ? { cookie: String(cookie) } : {} })
   if (!r.ok) return { ok: false, reason: r.reason, url }
   return { ok: true, url, ...parseThread(r.html) }
 }

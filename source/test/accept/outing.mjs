@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { parseForum, parseThread, fetchForum } from '../../lib/world/tieba.js'
+import { parseForum, parseThread, fetchForum, fetchThread } from '../../lib/world/tieba.js'
 import { readOutingSettings, writeOutingSettings, recordItem, listItems, createDraft, listDrafts, decideDraft } from '../../lib/world/outing.js'
 
 const rows = []
@@ -92,6 +92,15 @@ await check('OUT-5', '空回复拒绝；重复审核拒绝', async () => {
   eq(decideDraft(e.db, { id: d.id, status: 'rejected' }).reason, 'not_found_or_decided', '已审过')
   e.cleanup()
   return '防重复'
+})
+
+await check('OUT-6', '读帖子正文（注入 fetch，带 Cookie 头）', async () => {
+  let seen = null
+  const fake = async (url, opts) => { seen = opts; return { ok: true, text: async () => THREAD_HTML } }
+  const r = await fetchThread('123456', { fetchImpl: fake, cookie: 'BDUSS=abc' })
+  assert(r.ok && r.body.includes('看书'), '正文')
+  assert(seen.headers.cookie === 'BDUSS=abc', 'Cookie 头')
+  return '正文读取'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
