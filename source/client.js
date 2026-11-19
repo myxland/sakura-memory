@@ -2755,13 +2755,13 @@ const growthTab = h(
             setDiagError(String(e.message ?? e))
           }
         }, [])
-        const verifyBackupUi = async (name) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'backupVerify', dir: String(name) }); setDiagNote(r.ok ? '备份校验通过' : '校验失败：' + (r.errors ?? []).join('; ')) } catch (e) { setDiagNote('校验失败：' + (e.message ?? e)) } }
+        const verifyBackupUi = async (name) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'backupVerify', dir: String(name) }); setDiagNote(r.ok ? L('备份校验通过', 'Backup verified') : '校验失败：' + (r.errors ?? []).join('; ')) } catch (e) { setDiagNote('校验失败：' + (e.message ?? e)) } }
         const restoreBackupUi = async (name) => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const dest = window.prompt('恢复到新目录（不会覆盖现有数据）'); if (!dest) return; const r = await call('api/dsh-mind/diagnostics', { op: 'restoreBackup', dir: String(name), dest }); if (!r.ok) throw new Error((r.errors ?? [r.error]).join('; ')); setDiagNote('已恢复到 ' + r.destDir) } catch (e) { setDiagNote('恢复失败：' + (e.message ?? e)) } }
         const makeBackup = React.useCallback(async () => {
           setDiagBusy(true)
           try {
             const r = await call('api/dsh-mind/diagnostics', { op: 'backup' })
-            if (!r.ok) throw new Error(r.error ?? '备份失败')
+            if (!r.ok) throw new Error(r.error ?? L('备份失败', 'Backup failed'))
             setDiagNote(`已备份：${String(r.dir ?? '').split(/[\\\\/]/).pop()}`)
             await loadDiag('backups')
           } catch (e) {
@@ -2910,8 +2910,8 @@ const growthTab = h(
             h(
               'div',
               { style: { ...S.row, marginTop: 8 } },
-              h('button', { style: S.primary, onClick: makeBackup, disabled: diagBusy }, '立即备份'),
-              h('button', { style: S.ghost, onClick: () => loadDiag('backups'), disabled: diagBusy }, '刷新列表'),
+              h('button', { style: S.primary, onClick: makeBackup, disabled: diagBusy }, L('立即备份', 'Back up now')),
+              h('button', { style: S.ghost, onClick: () => loadDiag('backups'), disabled: diagBusy }, L('刷新列表', 'Refresh list')),
             ),
             items.length
               ? items.map((b) =>
@@ -2919,13 +2919,13 @@ const growthTab = h(
                     'div',
                     { key: b.name, style: S.kv },
                     h('span', null, String(b.name).replace('mind-backup-', '')),
-                    h('span', null, h('button', { style: S.ghost, onClick: () => verifyBackupUi(b.name) }, '验证'), h('button', { style: S.ghost, onClick: () => restoreBackupUi(b.name) }, '恢复')),
+                    h('span', null, h('button', { style: S.ghost, onClick: () => verifyBackupUi(b.name) }, L('验证', 'Verify')), h('button', { style: S.ghost, onClick: () => restoreBackupUi(b.name) }, L('恢复', 'Restore'))),
                     h('span', { style: { color: C.dim } }, b.created ? String(b.created).slice(0, 19).replace('T', ' ') : '—'),
                   ),
                 )
-              : h('div', { style: S.hint }, '还没有本地备份。'),
+              : h('div', { style: S.hint }, L('还没有本地备份。', 'No local backups yet.')),
             h('div', { style: { ...S.card, marginTop: 8 } },
-              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '导出 / 导入'),
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('导出 / 导入', 'Export / Import')),
               h('textarea', { style: { ...S.input, minHeight: 60, width: '100%' }, placeholder: '导出包 JSON', value: bundleText, onChange: (e) => setBundleText(e.target.value) }),
               h('div', { style: { ...S.row, marginTop: 4 } },
                 h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'exportBundle' }); if (!r.ok) throw new Error(r.error ?? '失败'); setBundleText(JSON.stringify(r.bundle)); setDiagNote('已导出到框内') } catch (e2) { setDiagNote('导出失败：' + (e2.message ?? e2)) } } }, '导出到框'),
