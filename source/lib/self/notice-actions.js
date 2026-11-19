@@ -4,6 +4,7 @@
  */
 import { getMeta, setMeta } from '../db/db.js'
 import { listNotices as baseList } from './notices.js'
+import { inQuietHours } from './notice-prefs.js'
 
 const KEY = 'notice.snooze.v1'
 
@@ -17,11 +18,14 @@ export function listVisibleNotices(db, { nowMs } = {}) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const m = map(db)
   const r = baseList(db, { nowMs: now })
+  const quiet = inQuietHours(db, { nowMs: now })
   const items = (r.items ?? []).filter((x) => {
     const until = Number(m[keyOf(x)] ?? 0)
-    return !until || until <= now
+    if (until && until > now) return false
+    if (quiet && !x.urgent) return false
+    return true
   }).map((x) => ({ ...x, key: keyOf(x) }))
-  return { ...r, items, due: items.filter((x) => x.urgent).length }
+  return { ...r, items, quiet, due: items.filter((x) => x.urgent).length }
 }
 
 export function snoozeNotice(db, { key, hours = 1, nowMs } = {}) {

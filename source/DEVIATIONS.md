@@ -2519,3 +2519,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=noticeSnooze/noticeDismiss；通知行加「稍后」「忽略」。
 - 验收 NOTICE-2；全量 724 pass / 0 fail / 2 skip。
 - 未做「完成」：通知项没有稳定的目标/承诺 id，等 D1 后统一。
+
+## D-285 · v25 E6：免打扰时段（2026-11-19）
+
+- notice-prefs：默认 23–7 免打扰，可开关/改时段；跨午夜区间支持。
+- 免打扰时通知中心只保留紧急（到期）通知；面板显示「夜间静默」。
+- diagnostics op=noticePrefs/noticePrefsSet。
+- 验收 QUIET-1；全量 725 pass / 0 fail / 2 skip。
+- 未做：时段设置 UI（目前只有 API）。

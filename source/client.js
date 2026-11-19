@@ -3431,6 +3431,7 @@ const growthTab = h(
           h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')),
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知'),
+            notices?.quiet ? h('div', { style: S.hint }, '夜间静默：只显示到期通知。') : null,
             (notices?.items ?? []).length ? (notices.items ?? []).map((x, i) => h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 0', color: x.urgent ? C.text : C.dim } }, h('span', { style: { flex: 1 } }, (x.urgent ? '⏰ ' : '') + x.kind + '：' + String(x.text).slice(0, 50)), h('button', { style: S.ghost, onClick: () => snoozeNoticeUi(x.key) }, '稍后'), h('button', { style: S.ghost, onClick: () => dismissNoticeUi(x.key) }, '忽略'))) : h('div', { style: S.hint }, '没有新通知。')) : null,
           searchOpen ? h('div', { style: { position: 'fixed', top: 52, left: 20, right: 20, maxHeight: '60vh', overflow: 'auto', zIndex: 50, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             !searchQ.trim() && (recentSearches.length || favSearches.length) ? h('div', { style: { marginBottom: 6 } },

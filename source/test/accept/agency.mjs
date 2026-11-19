@@ -10,6 +10,7 @@ import { listReminders, dueReminders } from '../../lib/self/reminders.js'
 import { makePromise } from '../../lib/self/promises.js'
 import { listNotices } from '../../lib/self/notices.js'
 import { listVisibleNotices, snoozeNotice, dismissNotice } from '../../lib/self/notice-actions.js'
+import { setQuietPrefs, inQuietHours } from '../../lib/self/notice-prefs.js'
 import { addCapsule } from '../../lib/self/capsule.js'
 import { buildInjection } from '../../lib/index.js'
 import { renderMemorySection } from '../../lib/sem/recall.js'
@@ -139,6 +140,23 @@ await check('NOTICE-2', '通知可稍后/忽略', async () => {
   assert(listVisibleNotices(e.db, { nowMs: T0 }).items.length === 0, '忽略隐藏')
   e.cleanup()
   return '稍后/忽略'
+})
+
+await check('QUIET-1', '免打扰只挡非紧急通知', async () => {
+  const e = env()
+  setQuietPrefs(e.db, { enabled: true, start: 23, end: 7 })
+  const night = T0 - 11 * 3600 * 1000
+  assert(inQuietHours(e.db, { nowMs: night }), '1 点应在免打扰')
+  makePromise({ db: e.db, text: '不紧急的事', dueAt: new Date(night + 86400000).toISOString(), nowMs: night })
+  makePromise({ db: e.db, text: '到点的事', dueAt: new Date(night - 1000).toISOString(), nowMs: night })
+  const r = listVisibleNotices(e.db, { nowMs: night })
+  assert(r.quiet === true, 'quiet 标记')
+  assert(r.items.some((x) => x.text.includes('到点的事')), '紧急保留')
+  assert(!r.items.some((x) => x.text.includes('不紧急的事')), '非紧急隐藏')
+  setQuietPrefs(e.db, { enabled: false, start: 23, end: 7 })
+  assert(listVisibleNotices(e.db, { nowMs: night }).items.some((x) => x.text.includes('不紧急的事')), '关闭后恢复')
+  e.cleanup()
+  return '免打扰'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -90,6 +90,7 @@ import { getStatus, setStatus, canBeInterrupted, statusBrief } from './self/pres
 import { listReminders, dueReminders } from './self/reminders.js'
 import { listNotices } from './self/notices.js'
 import { listVisibleNotices, snoozeNotice, dismissNotice } from './self/notice-actions.js'
+import { getQuietPrefs, setQuietPrefs } from './self/notice-prefs.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
@@ -1968,6 +1969,8 @@ if (op === 'calendarList') return json({ ok: true, items: listEvents(mind.db), u
 if (op === 'calendarAdd') return json(addEvent(mind.db, { title: body?.title, date: body?.date, time: body?.time, nowMs: Date.now() }))
 if (op === 'calendarDone') return json(completeEvent(mind.db, { id: body?.id }))
 if (op === 'notices') return json(listVisibleNotices(mind.db, { nowMs: Date.now() }))
+if (op === 'noticePrefs') return json({ ok: true, ...getQuietPrefs(mind.db) })
+if (op === 'noticePrefsSet') return json(setQuietPrefs(mind.db, { enabled: body?.enabled, start: body?.start, end: body?.end }))
 if (op === 'noticeSnooze') return json(snoozeNotice(mind.db, { key: body?.key, hours: body?.hours, nowMs: Date.now() }))
 if (op === 'noticeDismiss') return json(dismissNotice(mind.db, { key: body?.key, nowMs: Date.now() }))
 if (op === 'reminders') return json({ ok: true, items: listReminders(mind.db, { nowMs: Date.now() }), due: dueReminders(mind.db, { nowMs: Date.now() }) })
