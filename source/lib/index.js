@@ -44,7 +44,7 @@ import { importIdentity, listIdentityImports, getIdentityImport, approveIdentity
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
-import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf } from './self/persons.js'
+import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits } from './persona/drift.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1567,6 +1567,34 @@ export async function apply(ctx, config = {}) {
                     evidenceRef: body?.evidenceRef ?? null,
                   })
                   return json(up.ok ? { ok: true, value: up.value, impressions: impressionOf(mind.db, r.id) } : { ok: false, error: up.reason })
+                }
+                if (op === 'factDelete') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const out = deleteFact(mind.db, { personId: r.id, factKey: body?.factKey })
+                  return json(out.ok ? { ok: true } : { ok: false, error: out.reason })
+                }
+                if (op === 'impressionSet') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const up = setImpression(mind.db, { personId: r.id, dim: String(body?.dim ?? ''), value: Number(body?.value), evidenceRef: body?.evidenceRef ?? null })
+                  return json(up.ok ? { ok: true, value: up.value, impressions: impressionOf(mind.db, r.id) } : { ok: false, error: up.reason })
+                }
+                if (op === 'episodeUpdate') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const up = updateEpisode(mind.db, { personId: r.id, id: body?.episodeId, summary: body?.summary })
+                  return json(up.ok ? { ok: true } : { ok: false, error: up.reason })
+                }
+                if (op === 'episodeDelete') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const del = deleteEpisode(mind.db, { personId: r.id, id: body?.episodeId })
+                  return json(del.ok ? { ok: true } : { ok: false, error: del.reason })
                 }
                 if (op === 'episode') {
                   if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })

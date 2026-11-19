@@ -47,7 +47,7 @@
 - 就地编辑：加事实、记印象、加共同经历。
 - **开关**：参数 `archive.allowEdit`（默认 0）。关闭时 `persons` 的 `fact/impression/episode` 写入返回
   `edit_disabled`；面板按钮禁用并提示。开启后可写。
-- 未做：删除事实/回退印象、编辑/删除共同经历。
+- 管理：删事实（软删）、印象设绝对值、共同经历改/删；全部受 `archive.allowEdit` 控制。
 
 ## 5 · Token 记账与预算
 

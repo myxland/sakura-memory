@@ -193,7 +193,7 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: { ...S.row, marginTop: 6 } },
           h('select', { style: { ...S.input, width: 96 }, value: dim, onChange: (ev) => setDim(ev.target.value) },
-            Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
+            Object.keys(IMPRESSION_LABEL).map((k) => h('option', { key: k, value: k }, IMPRESSION_LABEL[k]))),
           h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: delta, onChange: (ev) => setDelta(ev.target.value) }),
           h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitImpression }, '记印象'),
           h('div', { style: { ...S.row, marginTop: 6 } },
@@ -208,6 +208,57 @@ window.__ModuleLoader__.load({
                 onSaved?.()
               } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
             } }, '加经历'),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
+                h('option', { value: '' }, '选一条事实…'),
+                (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('事实已删除')
+                  setArchFactDel('')
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '删事实'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
+                Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
+              h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archImpVal, onChange: (ev) => setArchImpVal(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: '面板手动校正' })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg(`印象已设为 ${Number(r.value).toFixed(2)}`)
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '设为'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, flex: 1 }, value: archEpId, onChange: (ev) => { setArchEpId(ev.target.value); const ep = (p.episodes ?? []).find((x) => x.id === ev.target.value); setArchEpText(ep?.summary ?? '') } },
+                h('option', { value: '' }, '选一条共同经历…'),
+                (p.episodes ?? []).map((ep) => h('option', { key: ep.id, value: ep.id }, String(ep.summary ?? '').slice(0, 30)))),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '改后的经历', value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'episodeUpdate', person: p.id, episodeId: archEpId, summary: archEpText })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('经历已修改')
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '保存经历'),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'episodeDelete', person: p.id, episodeId: archEpId })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('经历已删除')
+                  setArchEpId('')
+                  setArchEpText('')
+                  onSaved?.()
+                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+              } }, '删经历'),
+            ),
           ),
         ),
       )
@@ -311,7 +362,8 @@ window.__ModuleLoader__.load({
 
       const TRAIT_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量' }
       const VOICE_LABEL = { address: '称呼', form: '自称', length: '句长', tone: '语气词', exclamation: '感叹号', emoji: 'emoji', examples: '例句', banned: '禁用' }
-      const ORIGIN_LABEL = { conversation: '对话', manual: '手动', import: '导入', seed: '初始', system: '系统', plugin: '插件', fact: '事实' }
+      const IMPRESSION_LABEL = { trust: '信任', closeness: '亲近', respect: '敬重', attraction: '心动', resentment: '怨气' }
+        const ORIGIN_LABEL = { conversation: '对话', manual: '手动', import: '导入', seed: '初始', system: '系统', plugin: '插件', fact: '事实' }
         const SENSITIVITY_LABEL = { normal: '普通', personal: '个人', sensitive: '敏感', restricted: '受限' }
         const DIM_LABEL = { warmth: '温度', rationality: '理性', initiative: '主动', humor: '幽默', patience: '耐心', verbosity: '话量', calmness: '冷静', curiosity: '好奇', discipline: '自律', empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: '习惯', affect_display: '情绪外显', clinginess: '依恋', expressiveness: '表达欲', orderliness: '条理', self_deprecation: '自嘲', sharpness: '锋利' }
     const EMPTY_FORM = {
@@ -360,11 +412,15 @@ window.__ModuleLoader__.load({
         const [hostPerson, setHostPerson] = React.useState(null)
         const [archKey, setArchKey] = React.useState('')
         const [archValue, setArchValue] = React.useState('')
-        const [archDim, setArchDim] = React.useState('warmth')
+        const [archDim, setArchDim] = React.useState('trust')
         const [archDelta, setArchDelta] = React.useState('0.1')
         const [archMsg, setArchMsg] = React.useState('')
         const [archiveAllow, setArchiveAllow] = React.useState(false)
         const [archSummary, setArchSummary] = React.useState('')
+        const [archFactDel, setArchFactDel] = React.useState('')
+        const [archImpVal, setArchImpVal] = React.useState('0')
+        const [archEpId, setArchEpId] = React.useState('')
+        const [archEpText, setArchEpText] = React.useState('')
         const [hostMemories, setHostMemories] = React.useState(null)
         const [relArchive, setRelArchive] = React.useState({})
         const [relArchiveMem, setRelArchiveMem] = React.useState({})
@@ -2140,7 +2196,7 @@ window.__ModuleLoader__.load({
             h('div', { style: S.row },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: archKey, onChange: (ev) => setArchKey(ev.target.value) }),
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: archValue, onChange: (ev) => setArchValue(ev.target.value) }),
-              h('button', { style: S.ghost, onClick: async () => {
+              h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
                   if (!archKey.trim()) throw new Error('先填键')
                   const r = await call('api/dsh-mind/persons', { op: 'fact', person: p.id, factKey: archKey.trim(), value: archValue, quote: '面板手动添加' })
@@ -2149,21 +2205,83 @@ window.__ModuleLoader__.load({
                   setArchKey('')
                   setArchValue('')
                   onSaved?.()
-                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
               } }, '加事实'),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
-                Object.keys(DIM_LABEL).map((k) => h('option', { key: k, value: k }, DIM_LABEL[k]))),
+                Object.keys(IMPRESSION_LABEL).map((k) => h('option', { key: k, value: k }, IMPRESSION_LABEL[k]))),
               h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archDelta, onChange: (ev) => setArchDelta(ev.target.value) }),
-              h('button', { style: S.ghost, onClick: async () => {
+              h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'impression', person: p.id, dim: archDim, delta: Number(archDelta), evidenceRef: '面板手动调整' })
                   if (!r.ok) throw new Error(r.error ?? '失败')
-                  setArchMsg(`印象已更新：${DIM_LABEL[archDim] ?? archDim} → ${Number(r.value).toFixed(2)}`)
+                  setArchMsg('印象已更新：' + (IMPRESSION_LABEL[archDim] ?? archDim) + ' → ' + Number(r.value).toFixed(2))
                   onSaved?.()
-                } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
               } }, '记印象'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '共同经历摘要', value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
+                try {
+                  if (!archSummary.trim()) throw new Error('先写摘要')
+                  const r = await call('api/dsh-mind/persons', { op: 'episode', person: p.id, summary: archSummary.trim() })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('经历已写入')
+                  setArchSummary('')
+                  onSaved?.()
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
+              } }, '加经历'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
+                h('option', { value: '' }, '选一条事实…'),
+                (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('事实已删除')
+                  setArchFactDel('')
+                  onSaved?.()
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
+              } }, '删事实'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archImpVal, onChange: (ev) => setArchImpVal(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: '面板手动校正' })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('印象已设为 ' + Number(r.value).toFixed(2))
+                  onSaved?.()
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
+              } }, '设为'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('select', { style: { ...S.input, flex: 1 }, value: archEpId, onChange: (ev) => { setArchEpId(ev.target.value); const ep = (p.episodes ?? []).find((x) => x.id === ev.target.value); setArchEpText(ep?.summary ?? '') } },
+                h('option', { value: '' }, '选一条共同经历…'),
+                (p.episodes ?? []).map((ep) => h('option', { key: ep.id, value: ep.id }, String(ep.summary ?? '').slice(0, 30)))),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '改后的经历', value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'episodeUpdate', person: p.id, episodeId: archEpId, summary: archEpText })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('经历已修改')
+                  onSaved?.()
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
+              } }, '保存经历'),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
+                try {
+                  const r = await call('api/dsh-mind/persons', { op: 'episodeDelete', person: p.id, episodeId: archEpId })
+                  if (!r.ok) throw new Error(r.error ?? '失败')
+                  setArchMsg('经历已删除')
+                  setArchEpId('')
+                  setArchEpText('')
+                  onSaved?.()
+                } catch (e) { setArchMsg('失败：' + (e.message ?? e)) }
+              } }, '删经历'),
             ),
           ),
         ]

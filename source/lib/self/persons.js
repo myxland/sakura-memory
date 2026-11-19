@@ -279,6 +279,68 @@ export function addEpisode(db, { personId, summary, at, refs = [], nowMs } = {})
   }
 }
 
+/** 删除一条"当前"事实（状态置 deleted，保留历史；需要 archive.allowEdit 放行） */
+export function deleteFact(db, { personId, factKey, nowMs } = {}) {
+  const pid = String(personId ?? '')
+  const key = String(factKey ?? '').trim()
+  if (!pid || !key) return { ok: false, reason: 'missing_person_or_key' }
+  try {
+    const r = db.prepare("UPDATE person_facts SET status='deleted', last_seen=? WHERE person_id=? AND fact_key=? AND status='current'").run(new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString(), pid, key)
+    return Number(r.changes) > 0 ? { ok: true } : { ok: false, reason: 'fact_not_found' }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+/** 把某个维度的印象设为绝对值（不是增量），并记一条日志 */
+export function setImpression(db, { personId, dim, value, evidenceRef = null, nowMs } = {}) {
+  const pid = String(personId ?? '')
+  if (!pid || !IMPRESSION_DIMS.includes(dim)) return { ok: false, reason: 'invalid_dim' }
+  const v = clamp11(Number(value ?? 0))
+  if (!Number.isFinite(v)) return { ok: false, reason: 'invalid_value' }
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  try {
+    const cur = db.prepare('SELECT value FROM person_impressions WHERE person_id=? AND dim=?').get(pid, dim)
+    const old = cur ? Number(cur.value) : 0
+    db.prepare(
+      `INSERT INTO person_impressions(person_id, dim, value, evidence_refs, updated_at)
+       VALUES(?,?,?,?,?)
+       ON CONFLICT(person_id, dim) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+    ).run(pid, dim, v, JSON.stringify([evidenceRef].filter(Boolean).slice(-20)), new Date(now).toISOString())
+    db.prepare('INSERT INTO person_impression_log(id, person_id, dim, delta, evidence_ref, at) VALUES(?,?,?,?,?,?)').run(
+      `il_${ulid(now)}`, pid, dim, v - old, evidenceRef == null ? null : String(evidenceRef).slice(0, 120), new Date(now).toISOString(),
+    )
+    return { ok: true, value: v }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+/** 改一条共同经历 */
+export function updateEpisode(db, { personId, id, summary } = {}) {
+  const pid = String(personId ?? '')
+  const text = String(summary ?? '').trim()
+  if (!pid || !id || !text) return { ok: false, reason: 'missing_fields' }
+  try {
+    const r = db.prepare('UPDATE person_episodes SET summary=? WHERE id=? AND person_id=?').run(text.slice(0, 300), String(id), pid)
+    return Number(r.changes) > 0 ? { ok: true } : { ok: false, reason: 'episode_not_found' }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+/** 删一条共同经历 */
+export function deleteEpisode(db, { personId, id } = {}) {
+  const pid = String(personId ?? '')
+  if (!pid || !id) return { ok: false, reason: 'missing_fields' }
+  try {
+    const r = db.prepare('DELETE FROM person_episodes WHERE id=? AND person_id=?').run(String(id), pid)
+    return Number(r.changes) > 0 ? { ok: true } : { ok: false, reason: 'episode_not_found' }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
 /** 某人的经历（最近 N 条） */
 export function episodesFor(db, personId, { limit = 10 } = {}) {
   try {

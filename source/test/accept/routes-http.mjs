@@ -786,6 +786,32 @@ await check('RH-42', '真实 HTTP：学习数据按卡读取（不与全局混�
   return '按卡隔离'
 })
 
+await check('RH-43', '真实 HTTP：档案删除/回退/经历编辑（受开关控制）', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
+  await post('/api/dsh-mind/persons', { op: 'fact', person: 'person_owner', factKey: '临时键', value: '临时值' })
+  const del = await post('/api/dsh-mind/persons', { op: 'factDelete', person: 'person_owner', factKey: '临时键' })
+  assert(del.json.ok, '删事实应成功：' + JSON.stringify(del.json).slice(0, 120))
+  const got = await post('/api/dsh-mind/persons', { op: 'get', id: 'person_owner' })
+  assert(!(got.json.person.facts ?? []).some((f) => f.fact_key === '临时键'), '删除后不应再出现')
+  const imp = await post('/api/dsh-mind/persons', { op: 'impressionSet', person: 'person_owner', dim: 'trust', value: 0.3 })
+  assert(imp.json.ok, '印象设为应成功')
+  eq(Number(imp.json.value), 0.3, '绝对值为 0.3')
+  const ep = await post('/api/dsh-mind/persons', { op: 'episode', person: 'person_owner', summary: '一起看雨' })
+  assert(ep.json.ok, '加经历应成功')
+  const eid = ep.json.id
+  const up = await post('/api/dsh-mind/persons', { op: 'episodeUpdate', person: 'person_owner', episodeId: eid, summary: '一起看雨，她说冷' })
+  assert(up.json.ok, '改经历应成功')
+  const after = await post('/api/dsh-mind/persons', { op: 'get', id: 'person_owner' })
+  assert((after.json.person.episodes ?? []).some((e) => e.summary.includes('她说冷')), '改后应能读到')
+  const de = await post('/api/dsh-mind/persons', { op: 'episodeDelete', person: 'person_owner', episodeId: eid })
+  assert(de.json.ok, '删经历应成功')
+  const off = await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 0 })
+  assert(off.json.ok, '关开关')
+  const blocked = await post('/api/dsh-mind/persons', { op: 'factDelete', person: 'person_owner', factKey: 'x' })
+  eq(blocked.json.error, 'edit_disabled', '关闭后应拒绝')
+  return '删/回退/改经历 + 开关'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

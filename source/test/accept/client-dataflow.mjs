@@ -969,6 +969,18 @@ await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async
   return `${pairs.length} 个中文维度`
 })
 
+﻿await check('CD-36', '档案管理：删事实/设为/经历编辑入口在开关打开后可见', async () => {
+  await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['删事实', '设为', '保存经历', '删经历']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 240)}`)
+  return '管理入口齐全'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

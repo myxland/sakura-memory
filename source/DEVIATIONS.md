@@ -1388,3 +1388,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   `ACCEPTANCE.md` §24（增量验收）、`BLOCKED.md` #5~#7。
 - 全量验收：51 个文件 pass 417 / fail 0 / skip 2；gates 12/0/7；check-docs/errors/f1f2 全过；syntax 155 文件 0 失败。
 - 修正 `client-runtime` CR-6：普通会话不渲染 dock（新规则）。
+
+
+## D-117 · 档案删除/回退与共同经历编辑（2026-11-19，已实现）
+
+- 新增 `persons` op：`factDelete`（软删 status=deleted）、`impressionSet`（绝对值 + 日志）、
+  `episodeUpdate`、`episodeDelete`；全部受 `archive.allowEdit` 控制（关闭返回 `edit_disabled`）。
+- 面板「编辑档案」补齐：加事实/记印象/加经历 + 删事实/设为/改经历/删经历。
+- 修正印象维度：印象是 trust/closeness/respect/attraction/resentment，不是 19 维人格；UI 中文映射改为信任/亲近/敬重/心动/怨气。
+- 验收：RH-43、CD-36。
