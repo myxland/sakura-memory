@@ -2512,3 +2512,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=notices；头部「通知 (N)」+ 面板。
 - 只站内；系统通知仍需宿主/浏览器权限。
 - 验收 NOTICE-1、CD-116；全量 723 pass / 0 fail / 2 skip。
+
+## D-284 · v25 E7：通知稍后/忽略（2026-11-19）
+
+- notice-actions：按 kind+text 生成 key，snooze 1h（可配）/dismiss 30 天；只影响通知中心。
+- diagnostics op=noticeSnooze/noticeDismiss；通知行加「稍后」「忽略」。
+- 验收 NOTICE-2；全量 724 pass / 0 fail / 2 skip。
+- 未做「完成」：通知项没有稳定的目标/承诺 id，等 D1 后统一。

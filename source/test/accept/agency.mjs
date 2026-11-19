@@ -9,6 +9,7 @@ import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal, dueGoal
 import { listReminders, dueReminders } from '../../lib/self/reminders.js'
 import { makePromise } from '../../lib/self/promises.js'
 import { listNotices } from '../../lib/self/notices.js'
+import { listVisibleNotices, snoozeNotice, dismissNotice } from '../../lib/self/notice-actions.js'
 import { addCapsule } from '../../lib/self/capsule.js'
 import { buildInjection } from '../../lib/index.js'
 import { renderMemorySection } from '../../lib/sem/recall.js'
@@ -123,6 +124,21 @@ await check('NOTICE-1', '通知中心聚合提醒与胶囊', async () => {
   assert(r.due >= 2, '到期计数')
   e.cleanup()
   return '通知'
+})
+
+await check('NOTICE-2', '通知可稍后/忽略', async () => {
+  const e = env()
+  makePromise({ db: e.db, text: '提醒他吃药', dueAt: new Date(T0 - 1000).toISOString(), nowMs: T0 })
+  const first = listVisibleNotices(e.db, { nowMs: T0 })
+  assert(first.items.length === 1 && first.items[0].key, '通知：' + JSON.stringify(first))
+  const key = first.items[0].key
+  assert(snoozeNotice(e.db, { key, hours: 1, nowMs: T0 }).ok, '稍后')
+  assert(listVisibleNotices(e.db, { nowMs: T0 }).items.length === 0, '稍后隐藏')
+  assert(listVisibleNotices(e.db, { nowMs: T0 + 2 * 3600 * 1000 }).items.length === 1, '到点恢复')
+  assert(dismissNotice(e.db, { key, nowMs: T0 }).ok, '忽略')
+  assert(listVisibleNotices(e.db, { nowMs: T0 }).items.length === 0, '忽略隐藏')
+  e.cleanup()
+  return '稍后/忽略'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

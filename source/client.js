@@ -524,6 +524,8 @@ window.__ModuleLoader__.load({
         const toggleFavSearch = (q) => { const s = String(q ?? '').trim(); if (!s) return; const has = favSearches.includes(s); const next = has ? favSearches.filter((x) => x !== s) : [s, ...favSearches].slice(0, 5); setFavSearches(next); try { localStorage.setItem('dsh-mind.favSearches', JSON.stringify(next)) } catch { /* ignore */ } }
         const [notices, setNotices] = React.useState(null)
         const [noticeOpen, setNoticeOpen] = React.useState(false)
+        const snoozeNoticeUi = async (key) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'noticeSnooze', key, hours: 1 }); if (r.ok) await loadNotices() } catch { /* ignore */ } }
+        const dismissNoticeUi = async (key) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'noticeDismiss', key }); if (r.ok) await loadNotices() } catch { /* ignore */ } }
         const loadNotices = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'notices' }); if (r.ok) setNotices(r) } catch { /* ignore */ } }, [])
         React.useEffect(() => { loadNotices() }, [loadNotices])
         const [searchQ, setSearchQ] = React.useState('')
@@ -3429,7 +3431,7 @@ const growthTab = h(
           h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')),
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知'),
-            (notices?.items ?? []).length ? (notices.items ?? []).map((x, i) => h('div', { key: i, style: { fontSize: 12, padding: '4px 0', color: x.urgent ? C.text : C.dim } }, (x.urgent ? '⏰ ' : '') + x.kind + '：' + String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '没有新通知。')) : null,
+            (notices?.items ?? []).length ? (notices.items ?? []).map((x, i) => h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 0', color: x.urgent ? C.text : C.dim } }, h('span', { style: { flex: 1 } }, (x.urgent ? '⏰ ' : '') + x.kind + '：' + String(x.text).slice(0, 50)), h('button', { style: S.ghost, onClick: () => snoozeNoticeUi(x.key) }, '稍后'), h('button', { style: S.ghost, onClick: () => dismissNoticeUi(x.key) }, '忽略'))) : h('div', { style: S.hint }, '没有新通知。')) : null,
           searchOpen ? h('div', { style: { position: 'fixed', top: 52, left: 20, right: 20, maxHeight: '60vh', overflow: 'auto', zIndex: 50, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             !searchQ.trim() && (recentSearches.length || favSearches.length) ? h('div', { style: { marginBottom: 6 } },
               recentSearches.length ? h('div', null, h('div', { style: S.hint }, '最近搜索'), recentSearches.map((s) => h('button', { key: 'r' + s, style: S.ghost, onClick: () => { setSearchQ(s); runSearch(s) } }, s))) : null,
