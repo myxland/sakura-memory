@@ -449,6 +449,9 @@ window.__ModuleLoader__.load({
         const [outingReading, setOutingReading] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [memData, setMemData] = React.useState(null)
+        const [memView, setMemView] = React.useState('all')
+        const [memTemp, setMemTemp] = React.useState(null)
+        const [memQuar, setMemQuar] = React.useState([])
         const [memPage, setMemPage] = React.useState(1)
         const [memQuery, setMemQuery] = React.useState('')
         const [memLoading, setMemLoading] = React.useState(false)
@@ -1825,6 +1828,10 @@ const growthTab = h(
                   kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
               : h('div', { style: S.hint }, '载入中…'),
           )
+          const loadMemTemp = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }, [])
+          const loadMemQuar = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }, [])
+          const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
+          const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
           const memoryTab = h(
             'div',
             null,
@@ -1833,6 +1840,16 @@ const growthTab = h(
               { style: { ...S.row, marginBottom: 8 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '搜记忆内容…', value: memQuery, onChange: (ev) => setMemQuery(ev.target.value), onKeyDown: (ev) => { if (ev.key === 'Enter') loadCardMemories(c.id, 1, memQuery) } }),
               h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery) }, '搜索'),
+            h('div', { style: { ...S.row, marginBottom: 6 } },
+              h('button', { style: memView === 'all' ? S.primary : S.ghost, onClick: () => setMemView('all') }, '全部'),
+              h('button', { style: memView === 'temp' ? S.primary : S.ghost, onClick: () => { setMemView('temp'); loadMemTemp(c.id) } }, '温度'),
+              h('button', { style: memView === 'quar' ? S.primary : S.ghost, onClick: () => { setMemView('quar'); loadMemQuar(c.id) } }, '隔离区')),
+            memView === 'temp' && memTemp ? h('div', { style: S.card },
+              h('div', { style: S.hint, marginBottom: 4 }, `热 ${memTemp.hot} / 温 ${memTemp.warm} / 冷 ${memTemp.cold}`),
+              (memTemp.coldest ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.gist), h('button', { style: S.ghost, onClick: () => archiveMem(c.id, x.id) }, '归档'))),
+              (memTemp.coldest ?? []).length ? null : h('div', { style: S.hint }, '没有冷记忆。')) : null,
+            memView === 'quar' ? h('div', { style: S.card },
+              (memQuar ?? []).length ? (memQuar ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 6 } }, h('div', null, x.payload?.text ?? x.payload?.title ?? x.reason), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'approve') }, '放行'), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'reject') }, '忽略'))) : h('div', { style: S.hint }, '隔离区是空的。')) : null,
             ),
             !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,
             memData && (memData.items ?? []).length

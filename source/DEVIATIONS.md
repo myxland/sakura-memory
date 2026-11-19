@@ -1941,3 +1941,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/sem/quarantine：列表、放行（写入长期）、忽略、幂等。
 - 显著性隔离 payload 带正文（敏感不存）；diagnostics 加 quarantineList/Decide。
 - 验收 QUAR-1~3；全量 574 pass / 0 fail / 2 skip。
+
+## D-191 · 记忆温度与隔离区 UI（2026-11-19）
+
+- cards ops：memoryTemperature/memoryArchive/memoryWarm/cardQuarantineList/cardQuarantineDecide。
+- 记忆页新增「全部/温度/隔离区」：热温冷计数、冷记忆归档、隔离项放行/忽略。
+- 验收 CD-67；全量 575 pass / 0 fail / 2 skip。
