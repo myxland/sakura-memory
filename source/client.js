@@ -1390,6 +1390,7 @@ window.__ModuleLoader__.load({
                   h('div', { style: S.hint }, trialResult.note ?? ''),
                 )
               : null,
+            h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '① 身份'),
           h(
             'div',
             { style: S.grid2 },
@@ -1425,6 +1426,9 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
+            h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '② 说话与行为'),
+              h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '③ 场景与反应'),
+              h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '④ 世界与关系'),
           h(
             'div',
             { style: S.field },
@@ -1828,7 +1832,7 @@ window.__ModuleLoader__.load({
             !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,
             memData && (memData.items ?? []).length
               ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`)))
-              : memData ? h('div', { style: S.hint }, '没有符合条件的记忆。') : null,
+              : memData ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '没有符合条件的记忆。'), h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, '') }, '清空搜索并重试')) : null,
             memData
               ? h(
                   'div',
@@ -1889,7 +1893,7 @@ window.__ModuleLoader__.load({
               )
             : null,
           cards.length === 0
-            ? h('div', { style: S.hint }, '还没有人物卡。点「新建」创建第一张。')
+            ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有人物卡。先建一张，再开始聊。'), h('button', { style: S.primary, onClick: openWizard, disabled: busy }, '用向导建第一张'))
             : cards.map((c) =>
                 h(
                   'div',

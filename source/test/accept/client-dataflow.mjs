@@ -1376,6 +1376,20 @@ await check('CD-61', '删除卡走确认弹窗', async () => {
   return '确认弹窗'
 })
 
+await check('CD-62', '编辑表单有分组标题', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const edit = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '编辑')
+  edit.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['① 身份', '② 说话与行为', '③ 场景与反应', '④ 世界与关系']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 200)}`)
+  return '分组标题'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
