@@ -1036,6 +1036,22 @@ await check('W49', '最近开头进前缀，避免重复', async () => {
   return '开头去重'
 })
 
+await check('W50', '卡前缀有今天的离线生活', async () => {
+  const root = path.join(env.root, 'd50')
+  const fake = makeCtx(); const sections = []
+  fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { root, profilePatch: path.join(env.root, 'patch-50.yml') } })
+  const { createCardLibrary } = await import('../../lib/cards/library.js')
+  const lib = createCardLibrary({ root })
+  const made = lib.create({ markdown: '# 生活卡 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 生活卡 |\n' })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { root, profilePatch: path.join(env.root, 'patch-50.yml'), cardId: made.id } })
+  fake.handlers.get('agent/created')({ agent: { id: 'sess-card-50', ctx: fake.ctx } })
+  const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
+  assert(text.includes('【今天】'), '应有今天：' + text.slice(0, 200))
+  fake.disposeAll(); out.mind?.close?.(); out2.mind?.close?.()
+  return '今天'
+})
+
 await check('W17', '参数描述清单：每条都有 label / desc / 范围 / 当前值', async () => {
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {

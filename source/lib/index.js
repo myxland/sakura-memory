@@ -68,6 +68,7 @@ import { runProbes } from './self/probe.js'
 import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
 import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
+import { lifeSentence } from './self/life.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
@@ -2680,6 +2681,10 @@ if (op === 'experienceDelete') {
             const taughtText = taughtBrief(mind.dataDir)
             if (taughtText) extraParts.push(taughtText)
             const recentReplies = (() => { try { return listSamples(cardMind.db, { limit: 5 }).map((x) => String(x.assistant ?? '').slice(0, 6)).filter(Boolean) } catch { return [] } })()
+            try {
+              const lifeText = lifeSentence({ name: parsedCard.name ?? '', nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
+              if (lifeText) extraParts.push('【今天】' + lifeText + '。')
+            } catch { /* 生活注入失败不挡前缀 */ }
             if (recentReplies.length) extraParts.push('【避免重复】最近用过的开头：' + recentReplies.join('、') + '；不要再用同样的开头。')
             if (parsedCard.canon) extraParts.push('【原作锚点】' + String(parsedCard.canon).slice(0, 400))
             if (parsedCard.judgment) extraParts.push('【她怎么看事】' + String(parsedCard.judgment).slice(0, 240))

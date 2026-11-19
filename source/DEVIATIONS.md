@@ -1953,3 +1953,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 规则编辑加「历史」：列最近 10 次规则快照，可回滚，回滚后表单同步。
 - 成长页加「她自己的目标」：列表、完成、加目标（diagnostics goals/goalAdd/goalDone）。
 - 验收 CD-68/69；全量 577 pass / 0 fail / 2 skip。
+
+## D-193 · 离线生活与每日一句（2026-11-19）
+
+- lib/self/life：日常池，同一天稳定、隔天换一条；lifeSentence 纯函数供卡前缀；recordLife 标 offscreen。
+- 卡前缀注入【今天】一句；生活事件不冒充用户说过的话。
+- 验收 LIFE-1~3、W50；全量 580 pass / 0 fail / 2 skip。
