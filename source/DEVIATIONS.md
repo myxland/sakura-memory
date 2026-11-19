@@ -2278,3 +2278,17 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 语言切换按钮加 aria-label=switch-language；键盘/读屏可识别。
 - 验收 CD-87；全量 671 pass / 0 fail / 2 skip。
+
+## D-247 · v16 收口与明确未完成项（2026-11-19）
+
+已交付：阶段 0–8 的代码与验收；阶段 9 壳/配置/IP；阶段 10 豆瓣只读与媒体引用 API。
+
+明确未完成/外部依赖（不冒充）：
+- 真实发帖：需用户在 Edge 登录并过验证；代码只做到三重门 + 协议。
+- 3.1/3.2 真实投递与主动唤醒：已出 deliveryPlan/proactiveDecision 计划层；宿主投递器/调度器未接。
+- 9.2 实际打包：electron-builder 配置就绪，未执行打包（需环境/依赖）。
+- 10.2 图片选择 UI：只有 media API，没有文件选择。
+- 2.7/7.2：多模态引用/深色随主题变量，属基础能力。
+- 7.6 只翻译主框架，面板内文案未翻译。
+
+全量 671 pass / 0 fail / 2 skip。
