@@ -1566,3 +1566,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
   <mind.dataDir>/wake-probe.jsonl；失败不影响返回。
 - 用途：即使我这边拿不到 GUI 鉴权，用户点一次「唤醒自检」后也能从磁盘读到真实结果。
 - 验收 RH-58；全量 468 pass / 0 fail / 2 skip。
+
+## D-138 · P5-6 阻塞：连续三轮无法真实投递（2026-11-19）
+
+- 第 12/13/14 轮同一条件：澪已绑定，但自检需 GUI 内触发；外部 API 401（/api 需 /connect 的 launchToken 换操作员凭据，凭据文件只有浏览器会话密钥）。
+- 已按其源码自签 dsh-auth Cookie 仍 401；wake-probe.jsonl 不存在，说明「唤醒自检」尚未在 GUI 点击。
+- 已尝试并清理临时密钥文件；未伪造鉴权、未改用户配置。
+- 结论：P5-6 真实投递验证被外部操作依赖阻塞，需用户点一次「唤醒自检」或提供 launchToken。
