@@ -14,6 +14,7 @@ import { clamp01, quotaFor, queryTimeCue } from './scoring.js'
 import { getParams } from '../params.js'
 import { diceSimilarity } from '../util/text.js'
 import { sourceSuffix } from '../self/source.js'
+import { temperatureOf } from './temperature.js'
 
 /** 落选主因优先级（§4.5，从左到右） */
 export const REASON_ORDER = Object.freeze([
@@ -150,7 +151,8 @@ export function selectHits(scored, plan) {
 /** 把命中渲染成注入片段（§4.6：空则不注入；格式：「- 相对时间：正文」） */
 export function renderMemorySection(hits, opts = {}) {
   if (!hits || hits.length === 0) return ''
-  const lines = hits.map((h) => {
+  const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()
+  const lines = hits.filter((h) => !(opts.filterCold !== false && temperatureOf(h, { nowMs }) === 'cold' && !h.weak && !h.cue)).map((h) => {
     const when = h.relative_time ? `${h.relative_time}：` : ''
     // §1.2「会淡」：detail 给细节 / gist 给摘要 / hazy 只给「有这么回事」
     const tier = h.fade?.tier ?? 'gist'

@@ -1901,3 +1901,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - PLAN-像人与记忆-v11 增加执行状态表；A–J 全部有代码与验收。
 - 全量验收 563 pass / 0 fail / 2 skip；push。
+
+## D-185 · 冷记忆过滤与 v11 收口（2026-11-19）
+
+- renderMemorySection 默认过滤冷记忆（>30 天未强化），cue/weak 可捞回；未知时间按温处理。
+- 主动预算与 presence canWake 同源（每日配额 + 最小间隔），reachOutCheck/Note 供主动路径。
+- 验收 TEMP-3；全量 564 pass / 0 fail / 2 skip。
+- 后端规则历史仍未验收，回滚以客户端为准。

@@ -7,7 +7,7 @@ const DAY = 86400 * 1000
 export function temperatureOf(row = {}, { nowMs } = {}) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const last = Date.parse(row.last_reinforced_at ?? row.last_recalled_at ?? row.created_at ?? '')
-  if (!Number.isFinite(last)) return 'cold'
+  if (!Number.isFinite(last)) return 'warm'
   const days = (now - last) / DAY
   if (days <= 7) return 'hot'
   if (days <= 30) return 'warm'

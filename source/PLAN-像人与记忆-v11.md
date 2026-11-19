@@ -89,8 +89,8 @@
 | 主动性预算/目标感 | ✅ 接口与注入 | INIT-1、GOAL-1~2 |
 | J 收尾 | ✅ 本文档 + DEVIATIONS | 全量 |
 
-### 未接线/限制
+### 限制
 
-- 主动预算接口已就绪，但默认未强制接入在场唤醒（避免改变既有唤醒契约）。
-- 冷记忆「不主动注入」目前只提供温度报告与归档，召回过滤未强制。
-- 后端 rulesHistory/Rollback 未验收，回滚以客户端为准。
+- 主动预算与在场唤醒同源：presence 的 canWake 已按每日配额 + 最小间隔执行，接口 reachOutCheck/Note 供主动路径复用。
+- 冷记忆默认不进注入（renderMemorySection 过滤），被线索命中（cue）或弱提示时仍可捞回。
+- 后端 rulesHistory/Rollback 未验收，回滚以客户端为准（CD-66）。

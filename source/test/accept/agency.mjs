@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { temperatureOf, temperatureReport, archiveCold, warmMemory } from '../../lib/sem/temperature.js'
 import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal } from '../../lib/self/goals.js'
 import { buildInjection } from '../../lib/index.js'
+import { renderMemorySection } from '../../lib/sem/recall.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -77,6 +78,14 @@ await check('GOAL-2', '目标进注入；过期的要承认', async () => {
   assert((String(inj.tail) + String(inj.state)).includes('没做到要承认'), '过期承认')
   e.cleanup()
   return '注入'
+})
+
+await check('TEMP-3', '冷记忆默认不进注入；被线索点到可捞回', async () => {
+  const old = new Date(T0 - 90 * 86400000).toISOString()
+  eq(renderMemorySection([{ gist: '很久以前的小事', created_at: old }], { nowMs: T0 }), '', '冷记忆不注入')
+  const cue = renderMemorySection([{ gist: '很久以前的小事', created_at: old, cue: true }], { nowMs: T0 })
+  assert(cue.includes('很久以前'), '线索可捞：' + cue)
+  return '冷过滤'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
