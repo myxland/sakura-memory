@@ -1380,3 +1380,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 若 `node:sqlite` 的 FTS5 在目标平台不可用 → 需降级为 `LIKE` 并登记。
 - 若向量检索在无 embedding 模型时不可用 → 按 §4.3 缺失分量策略（`β=0`）处理并登记。
+
+## D-116 · 2026-11-19 文档与实现对账（收口）
+
+- 产出 `AUDIT-v5-2026-11-19.md`（逐项状态 + 新增功能 N1~N12 + 差异）、
+  `PLAN-房间模式与人物档案-v5.md`（新功能设计）、更新 `TODO-ROADMAP.md`（状态 + P7）、
+  `ACCEPTANCE.md` §24（增量验收）、`BLOCKED.md` #5~#7。
+- 全量验收：51 个文件 pass 417 / fail 0 / skip 2；gates 12/0/7；check-docs/errors/f1f2 全过；syntax 155 文件 0 失败。
+- 修正 `client-runtime` CR-6：普通会话不渲染 dock（新规则）。

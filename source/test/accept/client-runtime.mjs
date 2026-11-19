@@ -162,7 +162,7 @@ await check('CR-5', '侧栏图标组件能渲染（不抛错）', async () => {
   return `label=「人物卡管理」；图标文本=${textOf(tree).join('')}`
 })
 
-await check('CR-6', '输入区面板组件能渲染（不抛错）', async () => {
+await check('CR-6', '输入区面板：普通会话不显示，且渲染不抛错', async () => {
   const dock = registrations.find((r) => r.opts.name === 'conversation.composer.dock')
   assert(dock, '缺少 composer.dock 注册')
   let tree
@@ -171,9 +171,9 @@ await check('CR-6', '输入区面板组件能渲染（不抛错）', async () =>
   } catch (error) {
     throw new Error(`dock 组件渲染抛错：${error.message}`)
   }
-  const text = textOf(tree).join(' ')
-  assert(text.includes('她'), `dock 应含「她」：${text}`)
-  return `dock 文本=${text.slice(0, 40)}`
+  // 没有 sessionId / 既不是卡模式也不是房间模式 → 不渲染
+  assert(tree === null || tree === undefined, `普通会话不应渲染 dock：${JSON.stringify(tree)?.slice(0, 80)}`)
+  return '普通会话隐藏 dock'
 })
 
 // 清理全局，避免影响同进程后续用例
