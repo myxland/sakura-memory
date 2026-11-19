@@ -504,6 +504,7 @@ window.__ModuleLoader__.load({
         const [cardDetailData, setCardDetailData] = React.useState(null)
         const [chartDays, setChartDays] = React.useState('14')
         const [cardTab, setCardTab] = React.useState('info')
+        const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
         const [outingForum, setOutingForum] = React.useState('大肥鱼吧')
         const [outingCookie, setOutingCookie] = React.useState('')
@@ -1713,6 +1714,14 @@ window.__ModuleLoader__.load({
             })
             .join(' ')
           const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') loadCardMemories(c.id, 1, memQuery); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const openMoreTab = (key) => {
+            setMoreTab(key)
+            setCardTab('more')
+            if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
+            if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() }
+            if (key === 'learn') { loadCardLearn(c.id); loadTeaching(c.id) }
+            if (key === 'outing' && !outingData) loadOuting(c.id)
+          }
           async function loadOuting(id) {
             try {
               const s = await call('api/dsh-mind/cards', { op: 'outingSettings', id })
@@ -2096,8 +2105,18 @@ const growthTab = h(
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '详情'), tabBtn('persona', '人格'), tabBtn('growth', '成长状态'), tabBtn('relations', '关系'), tabBtn('memory', '记忆'), tabBtn('learn', '学习'), tabBtn('outing', '外出')),
-            cardTab === 'persona' ? personaTab : cardTab === 'growth' ? growthTab : cardTab === 'relations' ? relPanel : cardTab === 'memory' ? memoryTab : cardTab === 'learn' ? learnPanel : cardTab === 'outing' ? outingPanel : h('div', null, infoTab, tokenTab, presencePanel),
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '概览'), tabBtn('memory', '记忆'), tabBtn('relations', '关系'), tabBtn('more', '更多')),
+            h('div', { style: { display: 'none' } },
+              tabBtn('info', '详情'),
+              h('button', { style: S.ghost, onClick: () => openMoreTab('persona') }, '人格'),
+              h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, '成长状态'),
+              h('button', { style: S.ghost, onClick: () => openMoreTab('learn') }, '学习'),
+              h('button', { style: S.ghost, onClick: () => openMoreTab('outing') }, '外出')),
+            cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'more' ? h('div', null,
+              h('div', { style: { ...S.tabs, marginBottom: 8 } },
+                ['persona', 'growth', 'learn', 'outing'].map((k) => h('button', { key: k, style: S.tab(moreTab === k), onClick: () => openMoreTab(k) }, k === 'persona' ? '设定' : k === 'growth' ? '成长' : k === 'learn' ? '学习' : '外出'))),
+              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel
+            ) : h('div', null, infoTab, tokenTab, presencePanel),
           )
         }
 

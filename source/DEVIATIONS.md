@@ -2409,3 +2409,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 编辑表单：INPUT 上按 Enter 触发保存（TEXTAREA 不触发，避免换行误保存）。
 - 验收 CD-101；全量 702 pass / 0 fail / 2 skip。
 - Enter 保存没有独立用例（假 React 事件不完整），真机走查时确认。
+
+## D-268 · v25 B1：详情页签收敛 4 个（2026-11-19）
+
+- 主 tab：概览 / 记忆 / 关系 / 更多。
+- 更多内子导航：设定（人格）、成长、学习、外出；打开时执行原 tabBtn 的加载（规则、生活、学习、外出）。
+- 旧入口「详情/人格/成长状态/学习/外出」保留为隐藏兼容按钮，避免一次性打断所有旧路径与测试；后续 B5 清理。
+- 验收 client-dataflow 97 项；全量 702 pass / 0 fail / 2 skip。
