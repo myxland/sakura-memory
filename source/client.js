@@ -1909,6 +1909,7 @@ const growthTab = h(
           const loadMemQuar = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }, [])
           const forgetMem = async (id, memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
+          const decideQuarBatch = async (action) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineBatch', id: cardDetailData.card.id, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(cardDetailData.card.id) } catch (e2) { setRelNotice('批量审核失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemQuar(id) } catch (e2) { setRelNotice('审核失败：' + (e2.message ?? e2)) } }
           const loadRules = React.useCallback(async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesHistory', id }); if (r.ok) setRuleHist(r.history ?? []) } catch { /* ignore */ } }, [])
           const rollbackRule = async (id, index) => { try { const r = await call('api/dsh-mind/cards', { op: 'rulesRollback', id, index }); if (!r.ok) throw new Error(r.error ?? '回滚失败'); setForm((f) => ({ ...f, rules: (r.rules ?? []).join('\n') })); setRuleHist((h) => h.slice(1)) } catch (e2) { setNotice('回滚失败：' + (e2.message ?? e2)) } }
@@ -1940,6 +1941,9 @@ const growthTab = h(
               (memTemp.coldest ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.gist), h('button', { style: S.ghost, onClick: () => archiveMem(c.id, x.id) }, '归档'))),
               (memTemp.coldest ?? []).length ? null : h('div', { style: S.hint }, '没有冷记忆。')) : null,
             memView === 'quar' ? h('div', { style: S.card },
+              h('div', { style: { ...S.row, marginBottom: 4 } },
+                h('button', { style: S.ghost, onClick: () => decideQuarBatch('approve') }, '全部放行'),
+                h('button', { style: S.ghost, onClick: () => decideQuarBatch('reject') }, '全部忽略')),
               (memQuar ?? []).length ? (memQuar ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 6 } }, h('div', null, x.payload?.text ?? x.payload?.title ?? x.reason), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'approve') }, '放行'), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'reject') }, '忽略'))) : h('div', { style: S.hint }, '隔离区是空的。')) : null,
             ),
             !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,

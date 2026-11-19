@@ -81,7 +81,8 @@ import { exportBundle, forgetPerson, forgetMemory } from './port/export.js'
 import { listBoundaries, addBoundary, removeBoundary, boundaryBrief } from './self/boundaries.js'
 import { openLoopBrief, listOpenLoops, addOpenLoop, closeOpenLoop } from './self/openloops.js'
 import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
-import { listQuarantine, approveQuarantine, rejectQuarantine } from './sem/quarantine.js'
+import { listQuarantine, approveQuarantine, rejectQuarantine, decideAllQuarantine } from './sem/quarantine.js'
+import { editMemory, mergeMemories } from './sem/edit.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -1117,6 +1118,16 @@ if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: bo
                   if (!card) return json({ ok: false, error: 'card_not_found' })
                   return json(withCardDb(lib.dataDirOf(card.id), (db) => (op === 'memoryArchive' ? archiveCold(db, body?.memoryId) : warmMemory(db, body?.memoryId, { nowMs: Date.now() }))) ?? { ok: false, error: 'card_db_missing' })
                 }
+                if (op === 'memoryEdit') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => editMemory(db, { id: body?.memoryId, gist: body?.gist, title: body?.title, importance: body?.importance, detail: body?.detail })) ?? { ok: false, error: 'card_db_missing' })
+                }
+                if (op === 'memoryMerge') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => mergeMemories(db, { ids: body?.memoryIds, title: body?.title, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
+                }
                 if (op === 'memoryForget') {
                   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -1129,6 +1140,11 @@ if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: bo
                   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                   if (!card) return json({ ok: false, error: 'card_not_found' })
                   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => listQuarantine(db, { status: body?.status })) ?? [] })
+                }
+                if (op === 'cardQuarantineBatch') {
+                  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+                  if (!card) return json({ ok: false, error: 'card_not_found' })
+                  return json(withCardDb(lib.dataDirOf(card.id), (db) => decideAllQuarantine(db, { action: body?.action, nowMs: Date.now() })) ?? { ok: false, error: 'card_db_missing' })
                 }
                 if (op === 'cardQuarantineDecide') {
                   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

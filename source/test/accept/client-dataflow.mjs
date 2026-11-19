@@ -1717,6 +1717,29 @@ await check('CD-80', '外出页有登录检测与我的帖子', async () => {
   return '登录/我的帖子'
 })
 
+await check('CD-81', '隔离区有批量放行/忽略', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const tabs = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  tabs[tabs.length - 1].props.onClick()
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  const quar = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '隔离区')
+  quar.props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('全部放行') && text.includes('全部忽略'), '应有批量：' + text.slice(0, 220))
+  return '批量入口'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

@@ -52,3 +52,14 @@ export function rejectQuarantine(db, id) {
   db.prepare("UPDATE quarantine SET status = 'rejected' WHERE id = ?").run(qid)
   return { ok: true }
 }
+
+/** 批量放行/忽略；返回处理数量。 */
+export function decideAllQuarantine(db, { action = 'approve', ids = null, nowMs } = {}) {
+  const rows = Array.isArray(ids) && ids.length ? ids.map(String) : listQuarantine(db, { status: 'pending', limit: 200 }).map((x) => x.id)
+  let done = 0
+  for (const id of rows) {
+    const r = action === 'reject' ? rejectQuarantine(db, id) : approveQuarantine(db, id, { nowMs })
+    if (r.ok) done += 1
+  }
+  return { ok: true, done }
+}

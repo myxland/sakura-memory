@@ -2124,3 +2124,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 路由拒绝链接与个人信息的帖子（tone_check），挑衅/过长只提示不硬拦。
 - 验收 TIE-TPL-1、TIE-REPLY-1；全量 630 pass / 0 fail / 2 skip。
 - 阶段 1 完成（真实发帖仍需用户登录/过验证）。
+
+## D-220 · v16 阶段 2.1/2.4：记忆编辑合并与隔离批量（2026-11-19）
+
+- lib/sem/edit：编辑摘要/标题/重要度/详情；合并保留第一条，其余删除并记 memory_links。
+- 隔离区批量放行/忽略；记忆页加「全部放行/全部忽略」。
+- 验收 MEM-EDIT-1/2、QUAR-5、CD-81；全量 634 pass / 0 fail / 2 skip。
+- 待办：记忆列表行的「编辑/合并」UI（后端已就绪）。
