@@ -421,6 +421,8 @@ window.__ModuleLoader__.load({
         const [archImpVal, setArchImpVal] = React.useState('0')
         const [archEpId, setArchEpId] = React.useState('')
         const [archEpText, setArchEpText] = React.useState('')
+        const [archLesson, setArchLesson] = React.useState('')
+        const [archTemplate, setArchTemplate] = React.useState('')
         const [hostMemories, setHostMemories] = React.useState(null)
         const [relArchive, setRelArchive] = React.useState({})
         const [relArchiveMem, setRelArchiveMem] = React.useState({})
@@ -2314,6 +2316,21 @@ window.__ModuleLoader__.load({
             (p.episodes ?? []).length ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (e.summary ?? e.text ?? ''))) : h('div', { style: S.hint }, '还没有经历。')),
           h('div', { key: 'mem', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `相关记忆（${(memories ?? []).length}）`),
             memories === null ? h('div', { style: S.hint }, '载入中…') : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? '(无摘要)'))) : h('div', { style: S.hint }, '还没有相关记忆。')),
+          h('div', { key: 'lessons', style: S.card },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的领悟（课程）'),
+            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
+            h('div', { style: { ...S.row, marginTop: 6 } },
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '用她的口吻写一条（2–4 句）', value: archLesson, onChange: (ev) => setArchLesson(ev.target.value) }),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archLesson.trim(), onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonAdd', person: p.id, text: archLesson.trim() }); if (!r.ok) throw new Error(r.error); setArchLesson(''); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '加课程'),
+            ),
+            h('div', { style: { ...S.row, marginTop: 4 } },
+              h('select', { style: { ...S.input, flex: 1 }, value: archTemplate, onChange: (ev) => setArchTemplate(ev.target.value) },
+                h('option', { value: '' }, '从模板选一条…'),
+                ['分寸：同一件事提醒一遍就够，说过了就翻篇', '说话自觉：开口前先过自家筛子，不是真心话就咽回去', '表情品味：一场聊天里换着花样来，不逮着一张脸猛甩', '聊天观：聊人的事，花里胡哨的怪东西不进眼', '感官：看到的图片、听到的语音都看得清听得明'].map((x, idx) => h('option', { key: idx, value: x }, x.slice(0, 24))),
+              ),
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archTemplate, onClick: async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonAdd', person: p.id, text: archTemplate, source: 'template' }); if (!r.ok) throw new Error(r.error); setArchTemplate(''); onSaved?.() } catch (e) { setArchMsg('失败：' + (e.message ?? e)) } } }, '加模板'),
+            ),
+          ),
           h('div', { key: 'editor', style: { ...S.card, background: C.bg2 } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
             archMsg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, archMsg) : null,

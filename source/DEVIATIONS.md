@@ -1491,3 +1491,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 「不说」改成行为方向：brief 注入【不主动提 / 不把话题拉回】；面板标签与提示同步改。
 - 验收 CARDS-R2；全量 443 pass / 0 fail / 2 skip。
 - Phase1 完整版（解析/生成/补丁/面板/注入/预算/迁移/验收 + 行为方向）到此闭环。
+
+
+## D-129 · Phase2：自省课程完整链路（2026-11-19）
+
+- schema 14 + schema.sql：person_lessons(id, person_id, text, source, status, created_at, updated_at) + 索引。
+- persons 函数：addLesson/listLessons/updateLesson/deleteLesson；路由 lessonAdd/lessons/lessonUpdate/lessonDelete（写操作受 archive.allowEdit）。
+- 按人注入：命中人物时带最近 2 条课程作为「她自己的话」。
+- 面板：档案「她自己的领悟（课程）」列表 + 输入加课程 + 5 条模板下拉「加模板」+ 删除。
+- 验收：RH-51、PS-10、CD-43；全量 445 pass / 0 fail / 2 skip。

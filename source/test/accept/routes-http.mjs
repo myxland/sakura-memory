@@ -911,6 +911,21 @@ await check('RH-50', '真实 HTTP：卡的三段读写', async () => {
   return '三段读写'
 })
 
+await check('RH-51', '真实 HTTP：自省课程增删查与开关', async () => {
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 1 })
+  const add = await post('/api/dsh-mind/persons', { op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' })
+  assert(add.json.ok, '加课程应成功：' + JSON.stringify(add.json).slice(0, 120))
+  const id = add.json.id
+  const list = await post('/api/dsh-mind/persons', { op: 'lessons', person: 'person_owner' })
+  assert((list.json.lessons ?? []).some((x) => x.id === id), '列表应含课程')
+  const del = await post('/api/dsh-mind/persons', { op: 'lessonDelete', person: 'person_owner', lessonId: id })
+  assert(del.json.ok, '删课程应成功')
+  await post('/api/dsh-mind/params', { op: 'set', key: 'archive.allowEdit', value: 0 })
+  const blocked = await post('/api/dsh-mind/persons', { op: 'lessonAdd', person: 'person_owner', text: 'x' })
+  eq(blocked.json.error, 'edit_disabled', '关闭后拒绝')
+  return '课程 CRUD + 开关'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')

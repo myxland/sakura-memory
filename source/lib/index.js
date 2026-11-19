@@ -44,7 +44,7 @@ import { importIdentity, listIdentityImports, getIdentityImport, approveIdentity
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
-import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode } from './self/persons.js'
+import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode, addLesson, listLessons, updateLesson, deleteLesson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
 import { basePersonaText } from './persona/base-prompt.js'
 import { getTraits } from './persona/traits.js'
@@ -172,6 +172,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
         if (facts.length) parts.push('事实：' + facts.map((f) => f.fact_key + '=' + String(f.value ?? '').slice(0, 40)).join('；'))
         const impKeys = Object.keys(imp ?? {})
         if (impKeys.length) parts.push('印象：' + impKeys.map((d) => d + ' ' + Number(imp[d]).toFixed(2)).join('、'))
+        const lessons = listLessons(mind.db, p.id, { limit: 2 })
+        if (lessons.length) parts.push('她自己的话：' + lessons.map((x) => String(x.text).slice(0, 120)).join(' / '))
         if (parts.length) blocks.push('【关于' + p.name + '】' + parts.join('。').slice(0, 300))
       }
       personText = blocks.join('\n')
@@ -1643,7 +1645,7 @@ export async function apply(ctx, config = {}) {
                   if (!person) return json({ ok: false, error: 'person_not_found' })
                   return json({
                     ok: true,
-                    person: { ...person, impressions: impressionOf(mind.db, person.id), episodes: episodesFor(mind.db, person.id) },
+                    person: { ...person, lessons: listLessons(mind.db, person.id), impressions: impressionOf(mind.db, person.id), episodes: episodesFor(mind.db, person.id) },
                   })
                 }
                 if (op === 'impression') {
@@ -1685,6 +1687,19 @@ export async function apply(ctx, config = {}) {
                   if (!r.ok) return json({ ok: false, error: r.reason })
                   const del = deleteEpisode(mind.db, { personId: r.id, id: body?.episodeId })
                   return json(del.ok ? { ok: true } : { ok: false, error: del.reason })
+                }
+                if (op === 'lessonAdd' || op === 'lessonUpdate' || op === 'lessonDelete') {
+                  if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  const fn = op === 'lessonAdd' ? addLesson : op === 'lessonUpdate' ? updateLesson : deleteLesson
+                  const out = fn(mind.db, { personId: r.id, id: body?.lessonId, text: body?.text, source: body?.source })
+                  return json(out.ok ? { ok: true, id: out.id } : { ok: false, error: out.reason })
+                }
+                if (op === 'lessons') {
+                  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? ''), { create: false })
+                  if (!r.ok) return json({ ok: false, error: r.reason })
+                  return json({ ok: true, lessons: listLessons(mind.db, r.id, { limit: body?.limit ?? 20 }) })
                 }
                 if (op === 'episode') {
                   if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })

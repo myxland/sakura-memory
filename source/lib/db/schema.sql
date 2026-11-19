@@ -494,3 +494,14 @@ CREATE TABLE IF NOT EXISTS habits (
   last_seen  TEXT NOT NULL,
   UNIQUE(kind, key)
 );
+
+CREATE TABLE IF NOT EXISTS person_lessons (
+  id         TEXT PRIMARY KEY,
+  person_id  TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  source     TEXT NOT NULL DEFAULT 'manual',
+  status     TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_person_lessons ON person_lessons(person_id, created_at);

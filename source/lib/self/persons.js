@@ -418,3 +418,46 @@ function safeParse(text, fallback) {
     return fallback
   }
 }
+
+/** 自省课程：加一条（她自己的口吻，2–4 句） */
+export function addLesson(db, { personId, text, source = 'manual', nowMs } = {}) {
+  const pid = String(personId ?? '')
+  const body = String(text ?? '').trim()
+  if (!pid || !body) return { ok: false, reason: 'missing_fields' }
+  const now = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString()
+  const id = `pl_${ulid(Number.isFinite(nowMs) ? nowMs : Date.now())}`
+  try {
+    db.prepare('INSERT INTO person_lessons(id, person_id, text, source, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?)').run(id, pid, body.slice(0, 400), String(source), 'active', now, now)
+    return { ok: true, id }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+export function listLessons(db, personId, { limit = 20 } = {}) {
+  try {
+    return db.prepare('SELECT id, text, source, status, created_at, updated_at FROM person_lessons WHERE person_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?').all(String(personId), 'active', Math.max(1, Math.min(100, Number(limit) || 20)))
+  } catch {
+    return []
+  }
+}
+
+export function updateLesson(db, { personId, id, text, nowMs } = {}) {
+  const body = String(text ?? '').trim()
+  if (!personId || !id || !body) return { ok: false, reason: 'missing_fields' }
+  try {
+    const r = db.prepare('UPDATE person_lessons SET text=?, updated_at=? WHERE id=? AND person_id=?').run(body.slice(0, 400), new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).toISOString(), String(id), String(personId))
+    return Number(r.changes) > 0 ? { ok: true } : { ok: false, reason: 'lesson_not_found' }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
+export function deleteLesson(db, { personId, id } = {}) {
+  try {
+    const r = db.prepare('DELETE FROM person_lessons WHERE id=? AND person_id=?').run(String(id), String(personId))
+    return Number(r.changes) > 0 ? { ok: true } : { ok: false, reason: 'lesson_not_found' }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}

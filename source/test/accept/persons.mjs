@@ -139,6 +139,19 @@ await check('PS-7', '按人注入：query 点到谁，尾部就带【关于他/�
   return '按人注入 ✓'
 })
 
+await check('PS-10', '课程进入按人注入', async () => {
+  const e = env('10')
+  const r = resolvePerson(e.db, '阿蓝', { role: 'friend', create: true, nowMs: T0 })
+  addFact(e.db, { personId: r.id, factKey: '颜色', value: '蓝', nowMs: T0 })
+  const { addLesson } = await import('../../lib/self/persons.js')
+  addLesson(e.db, { personId: r.id, text: '我琢磨明白，关心他提醒一遍就够。', nowMs: T0 })
+  const hit = buildInjection(e.mind, { identity: { name: '她' }, query: '阿蓝怎么样' })
+  assert(String(hit.tail).includes('她自己的话'), '应带她自己的话：' + String(hit.tail).slice(0, 200))
+  assert(String(hit.tail).includes('提醒一遍'), '课程内容应出现')
+  e.cleanup()
+  return '课程已注入'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 人物骨架验收（P0-5）')
 console.log('')

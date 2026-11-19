@@ -299,6 +299,14 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
 `)
     },
   },
+    {
+      version: 14,
+      name: '人物自省课程（person_lessons）',
+      up(db) {
+        db.exec('CREATE TABLE IF NOT EXISTS person_lessons (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL, source TEXT NOT NULL DEFAULT \'manual\', status TEXT NOT NULL DEFAULT \'active\', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_person_lessons ON person_lessons(person_id, created_at)')
+      },
+    },
 ])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()

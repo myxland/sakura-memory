@@ -1078,6 +1078,18 @@ await check('CD-40', '宿主档案可导出', async () => {
   return '三段编辑器可见'
 })
 
+﻿await check('CD-43', '档案页含自省课程与模板入口', async () => {
+  await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['她自己的领悟', '加课程', '加模板']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 240)}`)
+  return '课程入口齐全'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
