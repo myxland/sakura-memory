@@ -1616,3 +1616,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 卡前缀三段注入受 cards.sectionBudget（默认 900 字）限制，超出截断；W45。
 - 验收 CD-48、W45；全量 479 pass / 0 fail / 2 skip。
 - 剩：看法/经验面板、向导取消清草稿、真机 AI/向导走查。
+
+## D-145 · 宿主档案补齐看法/经验/路子面板（2026-11-19）
+
+- 宿主档案新增：她的看法（列表/删/加）、经验 L3（列表）、看事的路子 L4（列表）。
+- 加载时并行拉 beliefsList / experienceList；操作后刷新。
+- 验收 CD-49；全量 480 pass / 0 fail / 2 skip。
+- 经验/路子的「新增」仍需多字段表单（下轮）。

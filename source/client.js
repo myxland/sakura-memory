@@ -410,6 +410,9 @@ window.__ModuleLoader__.load({
         const [learnData, setLearnData] = React.useState(null)
         const [peopleData, setPeopleData] = React.useState(null)
         const [hostPerson, setHostPerson] = React.useState(null)
+        const [hostBeliefs, setHostBeliefs] = React.useState([])
+        const [hostExperience, setHostExperience] = React.useState({ experiences: [], dispositions: [] })
+        const [newBelief, setNewBelief] = React.useState('')
         const [archKey, setArchKey] = React.useState('')
         const [archValue, setArchValue] = React.useState('')
         const [archDim, setArchDim] = React.useState('trust')
@@ -2486,6 +2489,12 @@ window.__ModuleLoader__.load({
             if (m.ok) setHostMemories(m.memories ?? [])
             const pp = await call('api/dsh-mind/params', {})
             if (pp.ok) setArchiveAllow(Number((pp.descriptors ?? []).find((d) => d.key === 'archive.allowEdit')?.value ?? 0) >= 0.5)
+            try {
+              const bl = await call('api/dsh-mind/diagnostics', { op: 'beliefsList' })
+              if (bl.ok) setHostBeliefs(bl.beliefs ?? [])
+              const ex = await call('api/dsh-mind/diagnostics', { op: 'experienceList' })
+              if (ex.ok) setHostExperience({ experiences: ex.experiences ?? [], dispositions: ex.dispositions ?? [] })
+            } catch { /* ignore */ }
           } catch (e) { setError(String(e.message ?? e)) }
         }, [])
         const personArchiveBlocks = (p, memories, onSaved) => [
@@ -2633,7 +2642,24 @@ window.__ModuleLoader__.load({
           h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, '宿主档案（你）'),
           h('button', { style: S.ghost, onClick: () => exportPersonArchive(hostPerson, hostMemories) }, '导出档案'),
           h('div', { style: { ...S.hint, marginBottom: 6 } }, '这是你自己那条档案（role=owner）。卡的关系页里看到的是对方的档案。'),
-          hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories, loadHostArchive)) : h('div', { style: S.hint }, '载入中…'),
+          hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories, loadHostArchive),
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的看法'),
+              (hostBeliefs ?? []).length ? (hostBeliefs ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（${Number(x.confidence).toFixed(2)}）`), h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'beliefDelete', id: x.id }); if (!r.ok) throw new Error(r.error); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有看法。'),
+              h('div', { style: { ...S.row, marginTop: 6 } },
+                h('input', { style: { ...S.input, flex: 1 }, placeholder: '加一条看法（可给依据）', value: newBelief, onChange: (e) => setNewBelief(e.target.value) }),
+                h('button', { style: S.ghost, disabled: !newBelief.trim(), onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'beliefAdd', text: newBelief.trim(), confidence: 0.7 }); if (!r.ok) throw new Error(r.error); setNewBelief(''); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加看法'),
+              ),
+            ),
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '经验（L3）'),
+              (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.trigger} → ${x.action} → ${x.outcome}`)) : h('div', { style: S.hint }, '还没有经验。'),
+            ),
+            h('div', { style: S.card },
+              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '看事的路子（L4）'),
+              (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, `${x.text}（不适用：${x.limit}）`)) : h('div', { style: S.hint }, '还没有路子。'),
+            ),
+          ) : h('div', { style: S.hint }, '载入中…'),
         )
         const peopleView = () => {
           if (!peopleData) return h('div', { style: S.hint }, '载入中…')

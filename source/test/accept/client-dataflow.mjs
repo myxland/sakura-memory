@@ -1148,6 +1148,17 @@ await check('CD-48', '档案课程可改：出现「改/保存课程」', async 
   return '课程可改'
 })
 
+await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
+  const t0 = renderer.mount(page.component, {})
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  tab.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 400))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['她的看法', '加看法', '经验（L3）', '看事的路子（L4）']) assert(text.includes(label), `应有「${label}」：${text.slice(0, 220)}`)
+  return '三块可见'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
