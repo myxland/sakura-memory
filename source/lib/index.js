@@ -36,6 +36,8 @@ import { createCardLibrary } from './cards/library.js'
 import { buildCardMarkdown, patchCardMarkdown } from './cards/markdown.js'
 import { composeCardPrefix, parseCard } from './cards/card.js'
 import { lintCard } from './cards/lint.js'
+import { CARD_TEMPLATES, templateSpec } from './cards/templates.js'
+import { inferFromScenes, behaviorAxes } from './cards/scene-infer.js'
 import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSummary, withCardDbReadOnly } from './cards/tokens.js'
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion } from './db/db.js'
@@ -1028,7 +1030,14 @@ export async function apply(ctx, config = {}) {
                   return json({ ok: false, error: error.message })
                 }
               }
-              if (op === 'lint') {
+              if (op === 'templates') return json({ ok: true, templates: CARD_TEMPLATES.map((x) => ({ id: x.id, name: x.name, desc: x.desc })) })
+if (op === 'template') {
+  const spec = templateSpec(String(body?.id ?? ''))
+  return json(spec ? { ok: true, spec } : { ok: false, error: 'template_not_found' })
+}
+if (op === 'behaviorAxes') return json({ ok: true, axes: behaviorAxes() })
+if (op === 'inferScene') return json({ ok: true, ...inferFromScenes({ scenes: body?.scenes ?? {}, axes: body?.axes ?? {} }) })
+if (op === 'lint') {
                 try {
                   const spec = body?.spec ?? null
                   const card = spec ? spec : parseCard(lib.read(String(body?.id ?? '')) ?? '')

@@ -1636,3 +1636,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - experienceUpdate / dispositionUpdate（含套话闸门）；宿主档案每条经验/路子加「改」，回填草稿后保存。
 - 向导新增「存草稿」（保留 localStorage 关闭）；取消仍清草稿。
 - 验收 RH-61、CD-51；全量 483 pass / 0 fail / 2 skip。
+
+## D-148 · 建卡模板 + 行为轴 + 场景反推（后端）（2026-11-19）
+
+- lib/cards/templates.js：6 个起点（日常搭子/毒舌/照顾型/工作伙伴/校园/沉默型），模板→spec。
+- lib/cards/scene-infer.js：三场景回答 + 四轴（话量/情绪/主动/边界）→ 六维/一句话/规则/反应/示例对话；纯规则、离线可用。
+- cards ops：templates/template/behaviorAxes/inferScene。
+- 验收 SCN-1~4、RH-62；全量 486 pass / 0 fail / 2 skip。
+- 待办：向导接入模板选择/场景模式/轴点选/试聊。

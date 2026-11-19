@@ -1048,6 +1048,20 @@ await check('RH-61', '真实 HTTP：经验/路子可改', async () => {
   return '可改'
 })
 
+await check('RH-62', '真实 HTTP：建卡模板/行为轴/场景反推', async () => {
+  const tp = await post('/api/dsh-mind/cards', { op: 'templates' })
+  eq((tp.json.templates ?? []).length, 6, '6 模板')
+  const one = await post('/api/dsh-mind/cards', { op: 'template', id: 'quiet' })
+  assert(one.json.ok && one.json.spec.rules.length >= 3, '模板 spec')
+  const ax = await post('/api/dsh-mind/cards', { op: 'behaviorAxes' })
+  eq((ax.json.axes ?? []).length, 4, '四轴')
+  const inf = await post('/api/dsh-mind/cards', { op: 'inferScene', scenes: { praise: '哼，才没有很开心。', cold: '行，你忙。' }, axes: { verbosity: 'short' } })
+  assert(inf.json.ok, '反推成功')
+  assert(inf.json.traits.verbosity <= 35, '话量低')
+  assert(inf.json.reactions.length === 3, '反应表')
+  return '模板/轴/反推'
+})
+
 await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', async () => {
   const badOp = await post('/api/dsh-mind/cards', { op: 'nope' })
   assert(!badOp.json.ok, '未知 op 应 ok=false')
