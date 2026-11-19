@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+/** 记忆温度、主动性预算、短期目标（AGENCY）验收。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { temperatureOf, temperatureReport, archiveCold, warmMemory } from '../../lib/sem/temperature.js'
+import { shouldReachOut, noteReachOut, addGoal, listGoals, completeGoal } from '../../lib/self/goals.js'
+import { buildInjection } from '../../lib/index.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try { rows.push({ id, name, status: 'pass', detail: String((await fn()) ?? 'ok') }) } catch (e) { rows.push({ id, name, status: 'fail', detail: e.message }) }
+}
+const assert = (c, m) => { if (!c) throw new Error(m) }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)} 实际 ${JSON.stringify(a)}`) }
+const T0 = Date.parse('2026-11-19T12:00:00+08:00')
+function env() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agency-'))
+  const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  return { mind, db: mind.db, cleanup() { try { mind.close?.() } catch {} ; try { fs.rmSync(root, { recursive: true, force: true }) } catch {} } }
+}
+function seed(db, id, createdAt) {
+  db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(id, 'owner', 'user', 'episodic', 'g' + id, 'heard', 'observed', 'active', 'none', new Date(createdAt).toISOString())
+}
+
+await check('TEMP-1', '温度：7 天内热、30 天内温、更久冷', async () => {
+  assert(temperatureOf({ created_at: new Date(T0).toISOString() }, { nowMs: T0 }) === 'hot', '热')
+  assert(temperatureOf({ created_at: new Date(T0 - 10 * 86400000).toISOString() }, { nowMs: T0 }) === 'warm', '温')
+  assert(temperatureOf({ created_at: new Date(T0 - 90 * 86400000).toISOString() }, { nowMs: T0 }) === 'cold', '冷')
+  return '温度'
+})
+
+await check('TEMP-2', '可归档冷记忆，也可重新加热', async () => {
+  const e = env()
+  seed(e.db, 'cold1', T0 - 90 * 86400000)
+  const r = temperatureReport(e.db, { nowMs: T0 })
+  assert(r.cold >= 1 && r.coldest.length >= 1, '应有冷记忆')
+  const a = archiveCold(e.db, 'cold1')
+  eq(a.changed, 1, '归档')
+  const w = warmMemory(e.db, 'cold1', { nowMs: T0 })
+  assert(w.ok, '加热')
+  e.cleanup()
+  return '归档/加热'
+})
+
+await check('INIT-1', '主动预算：一天最多两次、间隔 4 小时', async () => {
+  const e = env()
+  eq(shouldReachOut(e.db, { nowMs: T0 }).ok, true, '第一次可以')
+  noteReachOut(e.db, { nowMs: T0 })
+  eq(shouldReachOut(e.db, { nowMs: T0 + 1000 }).reason, 'too_soon', '太快')
+  eq(shouldReachOut(e.db, { nowMs: T0 + 5 * 3600000 }).ok, true, '隔 5 小时可以')
+  noteReachOut(e.db, { nowMs: T0 + 5 * 3600000 })
+  eq(shouldReachOut(e.db, { nowMs: T0 + 10 * 3600000 }).reason, 'daily_budget_used', '一天两次用完')
+  e.cleanup()
+  return '预算'
+})
+
+await check('GOAL-1', '短期目标：加、列、完成', async () => {
+  const e = env()
+  const r = addGoal(e.db, { text: '这周学会做松饼', nowMs: T0 })
+  assert(r.ok, '加目标')
+  eq(listGoals(e.db).length, 1, '列表')
+  const d = completeGoal(e.db, { id: r.goal.id })
+  assert(d.ok && d.goal.done, '完成')
+  e.cleanup()
+  return '目标'
+})
+
+await check('GOAL-2', '目标进注入；过期的要承认', async () => {
+  const e = env()
+  addGoal(e.db, { text: '这周学会做松饼', dueAt: new Date(T0 + 86400000).toISOString(), nowMs: T0 })
+  let inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗' })
+  assert((String(inj.tail) + String(inj.state)).includes('【她想做的】'), '进行中')
+  addGoal(e.db, { text: '周一给他带书', dueAt: new Date(T0 - 86400000).toISOString(), nowMs: T0 + 1000 })
+  inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗' })
+  assert((String(inj.tail) + String(inj.state)).includes('没做到要承认'), '过期承认')
+  e.cleanup()
+  return '注入'
+})
+
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 记忆温度/主动性/目标（AGENCY）')
+for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
+console.log(`\n合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length ? 1 : 0)

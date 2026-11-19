@@ -1889,3 +1889,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 编辑卡时记住打开时的规则；「撤销到打开时」一键恢复，保存前可回退。
 - 后端 rulesHistory/Rollback 路由保留但未验收通过，不再作为交付项；回滚以客户端为准。
 - 验收 CD-66；全量 558 pass / 0 fail / 2 skip。
+
+## D-183 · 记忆温度、主动性预算与短期目标（2026-11-19）
+
+- lib/sem/temperature：热（7 天）/温（30 天）/冷；统计、归档 dormant、重新加热。
+- lib/self/goals：主动预算（一天 ≤2 次、间隔 4h）、短期目标增列完成、过期目标注入时要求承认。
+- diagnostics：temperature/memoryArchive/memoryWarm/reachOutCheck/reachOutNote/goals/goalAdd/goalDone。
+- 验收 AGENCY TEMP-1~2、INIT-1、GOAL-1~2；全量 563 pass / 0 fail / 2 skip。

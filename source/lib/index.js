@@ -66,6 +66,8 @@ import { consolidateNightly, consolidateWeekly } from './self/consolidate.js'
 import { runProbes } from './self/probe.js'
 import { addChapter, listChapters, chapterBrief } from './self/selfstory.js'
 import { timeSense } from './self/timesense.js'
+import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBrief } from './self/goals.js'
+import { temperatureReport, archiveCold, warmMemory } from './sem/temperature.js'
 import { recordProcedure, listProcedures, procedureBrief } from './self/procedures.js'
 import { getTraits } from './persona/traits.js'
 import { createRoom, listRooms, getRoom, roomOfSession, attachRoom, clearMessages, postMessage, viewForUser, relayMessage, autoRelay, takePending, appendReply, closeRoom, deleteRoom, setParticipants, setRoomOptions, wakeCard, summarizeForNewcomer, resolveAgentTarget, assistantTextOf, boundOnly, pickAddressed, MASK } from './world/rooms.js'
@@ -192,7 +194,9 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const sense = timeSense(mind.db, { nowMs: Date.now() })
+    const goalText = goalBrief(mind.db, { nowMs: Date.now() })
+      if (goalText) bits.push(goalText)
+      const sense = timeSense(mind.db, { nowMs: Date.now() })
       if (sense.gapMs !== null && sense.gapMs > 3600 * 1000) bits.push('【时间感】上次说话是' + sense.phrase)
       if (query && String(query).trim().length > 0 && String(query).trim().length <= 6) bits.push('【这轮】对方只说了一点点，简短接住，别展开。')
       const promiseText = promiseLine(mind.db, { nowMs: Date.now(), tz: mind.tz ?? process.env.DSH_MIND_TZ ?? 'Asia/Hong_Kong' })
@@ -1685,6 +1689,14 @@ if (op === 'lint') {
 if (op === 'consolidateWeekly') return json(consolidateWeekly(mind.db, { nowMs: body?.nowMs ?? Date.now() }))
 if (op === 'procedureRecord') return json(recordProcedure(mind.db, { name: body?.name, steps: body?.steps, success: body?.success, nowMs: Date.now() }))
 if (op === 'procedures') return json({ ok: true, procedures: listProcedures(mind.db) })
+if (op === 'goals') return json({ ok: true, goals: listGoals(mind.db) })
+if (op === 'goalAdd') return json(addGoal(mind.db, { text: body?.text, dueAt: body?.dueAt, nowMs: Date.now() }))
+if (op === 'goalDone') return json(completeGoal(mind.db, { id: body?.id }))
+if (op === 'temperature') return json({ ok: true, ...temperatureReport(mind.db, { nowMs: Date.now() }) })
+if (op === 'memoryArchive') return json(archiveCold(mind.db, body?.id))
+if (op === 'memoryWarm') return json(warmMemory(mind.db, body?.id, { nowMs: Date.now() }))
+if (op === 'reachOutCheck') return json(shouldReachOut(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt ?? 0 }))
+if (op === 'reachOutNote') return json(noteReachOut(mind.db, { nowMs: Date.now() }))
 if (op === 'selfChapterAdd') return json(addChapter(mind.db, { title: body?.title, summary: body?.summary, periodStart: body?.periodStart, periodEnd: body?.periodEnd, nowMs: Date.now() }))
 if (op === 'selfChapters') return json({ ok: true, chapters: listChapters(mind.db, { limit: body?.limit ?? 10 }) })
 if (op === 'introspectRun') {
