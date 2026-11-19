@@ -1811,6 +1811,16 @@ await check('CD-86', '顶部语言切换：中文/EN', async () => {
   return '语言切换'
 })
 
+await check('CD-87', '语言按钮有 aria-label', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && el.props && el.props['aria-label'] === 'switch-language')
+  assert(btn, '应有 aria-label')
+  return '可达性'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window

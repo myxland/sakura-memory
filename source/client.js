@@ -3247,7 +3247,7 @@ const growthTab = h(
           'div',
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
-          h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
+          h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
           h(
             'div',
             { style: S.tabs },

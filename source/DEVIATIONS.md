@@ -2273,3 +2273,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 顶部加 EN/中文切换；标题与主导航（人物卡/房间/参数/高级/状态/数据等）中英切换。
 - 验收 CD-86；全量 670 pass / 0 fail / 2 skip。
 - 只覆盖主框架；面板内文案与后端提示暂不翻译。
+
+## D-246 · v16 阶段 7.4：语言按钮可达性（2026-11-19）
+
+- 语言切换按钮加 aria-label=switch-language；键盘/读屏可识别。
+- 验收 CD-87；全量 671 pass / 0 fail / 2 skip。
