@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { resolvePerson, addFact, linkMemory } from '../../lib/self/persons.js'
 import { exportBundle, importBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
+import { getScope, setScope, canShareToOuting } from '../../lib/cards/scope.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -83,6 +84,17 @@ await check('DATA-IMP-1', '导出后能导入另一个库', async () => {
   eq(Number(b.db.prepare("SELECT COUNT(*) AS c FROM person_facts WHERE status = 'current'").get().c), 1, '事实')
   a.cleanup(); b.cleanup()
   return '导入'
+})
+
+await check('SCOPE-1', '按卡权限：默认不共享到外出', async () => {
+  const e = env()
+  eq(getScope(e.db).hostRead, true, '默认可读')
+  eq(canShareToOuting(e.db), false, '默认不共享')
+  const r = setScope(e.db, { shareToOuting: true, teach: false })
+  assert(r.ok && r.shareToOuting === true && r.teach === false, '设置：' + JSON.stringify(r))
+  eq(canShareToOuting(e.db), true, '显式允许')
+  e.cleanup()
+  return '权限'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

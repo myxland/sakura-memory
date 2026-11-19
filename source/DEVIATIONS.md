@@ -2192,3 +2192,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - pickSpeakers：被点名优先、刚说过排后；interjectAllowed：没点名不许插。
 - 验收 ROOM-TURN-2；全量 651 pass / 0 fail / 2 skip。
 - 阶段 4 收口（4.2/4.5 以纯函数 + 测试先落地；投递接线在阶段 3）。
+
+## D-231 · v16 阶段 6.1：按卡权限（2026-11-19）
+
+- scope：hostRead/teach 默认开，shareToOuting 默认关；显式允许才共享到外出。
+- cards op=scopeGet/scopeSet。
+- 验收 SCOPE-1；全量 652 pass / 0 fail / 2 skip。

@@ -73,6 +73,7 @@ import { shouldReachOut, noteReachOut, listGoals, addGoal, completeGoal, goalBri
 import { lifeSentence } from './self/life.js'
 import { listBonds, setBond, ensureCanonBonds, bondBrief } from './cards/bonds.js'
 import { recordCardSaid, cardSaidBrief } from './world/card-memory.js'
+import { getScope, setScope, canShareToOuting } from './cards/scope.js'
 import { repairBrief, startConflict, advanceRepair, repairState } from './self/repair.js'
 import { rhythmBrief, planReply } from './self/rhythm.js'
 import { expressionChoice, expressionBrief } from './self/expression.js'
@@ -1410,7 +1411,17 @@ if (op === 'lint') {
                   return json({ ok: false, error: error.message })
                 }
               }
-                if (op === 'rulesHistory') {
+                if (op === 'scopeGet') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, ...(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => getScope(db)) ?? { hostRead: true, teach: true, shareToOuting: false }) })
+}
+if (op === 'scopeSet') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => setScope(db, body ?? {})) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'rulesHistory') {
                   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                   if (!card) return json({ ok: false, error: 'card_not_found' })
                   let hist = []
