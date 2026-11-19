@@ -61,7 +61,7 @@ export function sourceExperiences(db) {
 export function teachExperiences({ sourceDb, toDataDir, fromName, ids = [], allow, accept } = {}) {
   if (!allow) return { ok: false, reason: 'source_not_allow' }
   if (!accept) return { ok: false, reason: 'target_not_accept' }
-  const all = sourceExperiences(sourceDb)
+  const all = sourceExperiences(sourceDb).filter((x) => x.private !== true)
   const picked = ids.length ? all.filter((x) => ids.includes(x.id)) : all.slice(0, 3)
   if (!picked.length) return { ok: false, reason: 'nothing_to_teach' }
   const cur = listTaught(toDataDir)

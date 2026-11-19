@@ -62,6 +62,15 @@ await check('TEACH-4', '空源：nothing_to_teach 不报错', async () => {
   return '空源'
 })
 
+await check('TEACH-5', '私密经验不参与转教', async () => {
+  const e = env()
+  setMeta(e.db, 'experience.v1', JSON.stringify({ experiences: [{ id: 'p1', trigger: '私事', action: '别提', outcome: '保密', private: true }] }))
+  const r = teachExperiences({ sourceDb: e.db, toDataDir: e.toDir, fromName: 'A', allow: true, accept: true })
+  eq(r.reason, 'nothing_to_teach', '私密不教')
+  e.cleanup()
+  return '私密过滤'
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 教学开关（TEACH）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

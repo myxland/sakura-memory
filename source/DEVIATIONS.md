@@ -1710,3 +1710,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 反例格式：`用户 => 别这样回`；只用于提醒，不写成台词。
 - 验收 W47、RH-67、CD-56；全量 513 pass / 0 fail / 2 skip。
 - 待办：记忆面板展示重要度/来源；教学私密保护。
+
+## D-158 · 记忆展示与教学私密保护（2026-11-19）
+
+- 记忆列表显示重要度/置信/来源（数据来自已有 memories 字段）。
+- 转教过滤 private===true 的经验（TEACH-5）。
+- 全量 513 pass / 0 fail / 2 skip。
+- v8 P0 + P1（教学）代码侧完成；剩真机走查与发行版（等通知）。

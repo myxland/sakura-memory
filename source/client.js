@@ -1760,7 +1760,7 @@ window.__ModuleLoader__.load({
             ),
             !memData ? h('div', { style: S.hint }, memLoading ? '载入中…' : '点这里搜索或翻页。') : null,
             memData && (memData.items ?? []).length
-              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`)))
+              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, m.gist ?? m.title ?? '(无摘要)'), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`)))
               : memData ? h('div', { style: S.hint }, '没有符合条件的记忆。') : null,
             memData
               ? h(

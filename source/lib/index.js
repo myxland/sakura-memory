@@ -1195,7 +1195,7 @@ if (op === 'lint') {
                   const where = "lifecycle != 'deleted'" + (like ? ' AND (gist LIKE ? OR title LIKE ? OR quote LIKE ?)' : '')
                   const args = like ? [like, like, like] : []
                   const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
-                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
+                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
                   return { total, page, size, items }
                 })
                 if (!out) return json({ ok: true, total: 0, page, size, items: [] })
