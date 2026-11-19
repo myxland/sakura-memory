@@ -385,6 +385,7 @@ window.__ModuleLoader__.load({
     /** 左侧面板：人物卡管理 + 参数 */
     function MindPanel() {
       const [tab, setTab] = React.useState('cards')
+        const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])
       const [stats, setStats] = React.useState(null)
       const [cardStats, setCardStats] = React.useState({})
@@ -3026,17 +3027,20 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: S.tabs },
-            h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
-            h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
-                        h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+              h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
+              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
+              h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
+              h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
+              h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, '高级'),
+              h('span', { style: { display: advanced ? 'contents' : 'none' } },
+              h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
               h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
               h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
-              h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
-            h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
-            h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
-          ),
+              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
+              h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
+              ),
+            ),
           h('div', { style: { flex: 1 } }),
           h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy }, '刷新'),
         ),

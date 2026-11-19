@@ -21,6 +21,13 @@ import * as plugin from '../../lib/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
+const openAdvanced = (tree0) => {
+  const b = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '高级')
+  if (b) b.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  return renderer.renderAndFlush(page.component, {})
+}
+
 const rows = []
 async function check(id, name, fn) {
   try {
@@ -311,7 +318,7 @@ await check('CD-6', '输入区「她」显示本窗口绑定的卡名', async ()
 await check('CD-7', '「运行状态」页能渲染成长/投影/账本概览', async () => {
   // CD-6 把渲染器挂到过 dock 组件；这里必须重新 mount 页面，否则会复用 dock 的 hook 槽位
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').includes('运行状态'))
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').includes('运行状态'))
   assert(tabBtn, '找不到「运行状态」页签')
   tabBtn.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -326,7 +333,7 @@ await check('CD-7', '「运行状态」页能渲染成长/投影/账本概览', 
 
 await check('CD-8', '导入页：填内容 → 提交 → 显示导入报告', async () => {
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '导入')
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '导入')
   assert(tabBtn, '找不到「导入」页签')
   tabBtn.props.onClick()
   let tree = renderer.renderAndFlush(page.component, {})
@@ -357,7 +364,7 @@ await check('CD-9', '运行状态页显示「最近失败」', async () => {
     body: JSON.stringify({ op: 'no-such-op' }),
   }).then((r) => r.text())
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '运行状态')
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '运行状态')
   assert(tabBtn, '找不到「运行状态」页签')
   tabBtn.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -371,7 +378,7 @@ await check('CD-9', '运行状态页显示「最近失败」', async () => {
 
 await check('CD-10', '首启页：填名字/称呼 → 保存 → 显示已保存', async () => {
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
   assert(tabBtn, '找不到「首启」页签')
   tabBtn.props.onClick()
   let tree = renderer.renderAndFlush(page.component, {})
@@ -435,7 +442,7 @@ await check('CD-11', '人物卡详情·记忆：可搜索、分页可见', async
 
 await check('CD-12', '首启页「对她说一句」→ 显示「我记住了」回执', async () => {
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '首启')
   assert(tabBtn, '找不到「首启」页签')
   tabBtn.props.onClick()
   let tree = renderer.renderAndFlush(page.component, {})
@@ -1281,6 +1288,22 @@ await check('CD-56', '编辑卡含关系分层与反例', async () => {
   assert(text.includes('对熟人'), '应有对熟人：' + text.slice(0, 200))
   assert(text.includes('反例对话'), '应有反例')
   return '关系分层/反例'
+})
+
+await check('CD-57', '导航减法：主入口 5 个，高级可展开', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 200))
+  let text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const label of ['人物卡', '房间模式', '宿主档案', '参数', '高级']) assert(text.includes(label), '应有 ' + label)
+  
+  const adv = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '高级')
+  adv.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 100))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('运行'), '展开后应显示运行')
+  return '导航收敛'
 })
 
 // ── 清理 ──────────────────────────────────────────────────

@@ -1717,3 +1717,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 转教过滤 private===true 的经验（TEACH-5）。
 - 全量 513 pass / 0 fail / 2 skip。
 - v8 P0 + P1（教学）代码侧完成；剩真机走查与发行版（等通知）。
+
+## D-159 · UI 第一轮：导航减法与字号（2026-11-19）
+
+- 顶部入口收敛：人物卡/房间模式/宿主档案/参数 + 高级；运行/体检/数据/插件/导入/首启收进高级（默认 display:none）。
+- 标题 14、tab/按钮 13、危险/链接 12。
+- 验收 CD-57；全量 514 pass / 0 fail / 2 skip。
+- 功能路线图见 PLAN-功能路线图-v9.md。
