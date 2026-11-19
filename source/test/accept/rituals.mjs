@@ -38,7 +38,8 @@ await check('RITUAL-1', '纪念日当天才提；内部梗平时可用', async (
 
 await check('RITUAL-2', '仪式进注入', async () => {
   const e = env()
-  addRitual(e.db, { text: '第一次见面', kind: 'anniversary', date: '2026-11-19', nowMs: T0 })
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong' }).format(new Date())
+    addRitual(e.db, { text: '第一次见面', kind: 'anniversary', date: today, nowMs: T0 })
   const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '今天怎么样' })
   const blob = String(inj.tail) + String(inj.state)
   assert(blob.includes('第一次见面'), '注入：' + blob.slice(0, 200))

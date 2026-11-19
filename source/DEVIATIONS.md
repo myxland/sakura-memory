@@ -2443,3 +2443,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 命令：新建卡、向导、参数、运行状态、数据/备份、房间。
 - 输入过滤命令；点选执行并关闭面板。
 - 验收 CD-107；全量 709 pass / 0 fail / 2 skip。
+
+## D-273 · 修复跨午夜测试（2026-11-19 → 11-20）
+
+- RITUAL-1 恢复固定日期 T0；RITUAL-2 用当天日期（注入用真实时间）。
+- RH-46 token 日期改当天，不再硬编码 2026-11-19。
+- 全量 709 pass / 0 fail / 2 skip。
