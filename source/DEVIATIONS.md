@@ -2351,4 +2351,4 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 根因：详情页会预先构造 memoryTab，其中 `onClick: loadMedia` 直接引用了后面才声明的 const，触发 TDZ（Cannot access 'loadMedia' before initialization）。
 - 修复：loadMedia 改为函数声明（提升），详情页不再在构造阶段取未初始化变量。
 - 另：detail 路由加 try/catch，异常返回 detail_failed 具体消息，便于定位。
-- 验收 RH-74、client-dataflow 93 项；全量 697 pass / 0 fail / 2 skip。
+- 验收 RH-74、client-dataflow 93 项；全量 695 pass / 0 fail / 2 skip。
