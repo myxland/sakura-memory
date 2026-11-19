@@ -2192,13 +2192,13 @@ const growthTab = h(
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, '编辑'),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', '概览'), tabBtn('memory', '记忆'), tabBtn('relations', '关系'), tabBtn('more', '更多')),
-            h('div', { style: { display: 'none' } }, tabBtn('info', '详情')),
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
+            h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
-              h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, '人格'),
-              h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, '成长状态'),
-              h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, '学习'),
-              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, '外出')),
+              h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
+              h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
+              h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
+              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing'))),
             cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'more' ? h('div', null,
               moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel,
               h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, '回滚'))) : h('div', { style: S.hint }, '还没有保存过旧版本。'))
@@ -2297,7 +2297,7 @@ const growthTab = h(
                       ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, '待删')
                       : null,
                     h('div', { style: { flex: 1 } }),
-                    h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, '详情'),
+                    h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
                     h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, '编辑'),
                     h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, '用向导编辑'),
                     c.bound

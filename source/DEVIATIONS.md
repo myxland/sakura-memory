@@ -2670,3 +2670,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - exportBundle 30 次/小时；backup 20 次/小时；超限 rate_limited。
 - 与恢复 5 次/小时一起，覆盖最容易误刷的本地操作。
 - CI 84 文件通过。
+
+## D-309 · v25 T5：英文页签（部分）（2026-11-19）
+
+- 详情主 tab/更多子导航/详情按钮接入 L()：Overview/Memory/Relations/More/Persona/Growth/Learning/Outing/Details。
+- 验收 CD-129（切 EN 后详情页签为英文）；CI 84 文件通过。
+- T5 仍是大工程：列表/表单/帮助/错误大部分仍是中文，不声称全量。

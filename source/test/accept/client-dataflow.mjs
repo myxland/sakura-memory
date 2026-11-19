@@ -2496,6 +2496,24 @@ await check('CD-128', '成长页有最近状态记录', async () => {
   return '最近状态'
 })
 
+await check('CD-129', '英文模式详情页签', async () => {
+  const t0 = renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const lang = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language')
+  lang.props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  tree = renderer.renderAndFlush(page.component, {})
+  const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'Details')
+  assert(detail, '英文详情：' + textOf(tree).join(' ').slice(0, 200))
+  detail.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('Overview') && text.includes('Memory') && text.includes('Relations') && text.includes('More'), '英文页签：' + text.slice(0, 240))
+  return '英文页签'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
