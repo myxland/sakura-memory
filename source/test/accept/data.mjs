@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+/** 导出与遗忘（DATA）验收。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { resolvePerson, addFact, linkMemory } from '../../lib/self/persons.js'
+import { exportBundle, forgetPerson, forgetMemory } from '../../lib/port/export.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try { rows.push({ id, name, status: 'pass', detail: String((await fn()) ?? 'ok') }) } catch (e) { rows.push({ id, name, status: 'fail', detail: e.message }) }
+}
+const assert = (c, m) => { if (!c) throw new Error(m) }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)} 实际 ${JSON.stringify(a)}`) }
+const T0 = Date.parse('2026-11-19T12:00:00+08:00')
+function env() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'data-'))
+  const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  return { mind, db: mind.db, cleanup() { try { mind.close?.() } catch {} ; try { fs.rmSync(root, { recursive: true, force: true }) } catch {} } }
+}
+
+await check('DATA-1', '导出只带摘要与关系，不带敏感正文', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  addFact(e.db, { personId: p.id, factKey: '城市', value: '杭州', nowMs: T0 })
+  const b = exportBundle(e.db, { cards: [{ id: 'c1', name: '小樱' }] })
+  eq(b.version, 1, '版本')
+  assert(b.counts.facts >= 1, '事实计数')
+  assert(b.cards[0].name === '小樱', '卡列表')
+  assert(!JSON.stringify(b).includes('quote'), '不带原话字段')
+  e.cleanup()
+  return '导出'
+})
+
+await check('DATA-2', '忘记某人：事实/课程/关联记忆都标记删除', async () => {
+  const e = env()
+  const p = resolvePerson(e.db, '阿蓝', { create: true, nowMs: T0 })
+  addFact(e.db, { personId: p.id, factKey: '城市', value: '杭州', nowMs: T0 })
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('m1', 'owner', 'user', 'episodic', '和阿蓝去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  linkMemory(e.db, p.id, 'm1')
+  e.db.prepare("INSERT INTO person_lessons(id, person_id, text, status, created_at, updated_at) VALUES(?,?,?,?,?,?)").run('l1', p.id, '别急着建议', 'active', new Date(T0).toISOString(), new Date(T0).toISOString())
+  const r = forgetPerson(e.db, { personId: p.id })
+  assert(r.ok && r.memories === 1, '遗忘：' + JSON.stringify(r))
+  eq(e.db.prepare("SELECT COUNT(*) AS c FROM person_facts WHERE status = 'current'").get().c, 0, '事实清空')
+  eq(e.db.prepare("SELECT lifecycle FROM memories WHERE id = 'm1'").get().lifecycle, 'deleted', '记忆删除')
+  eq(e.db.prepare("SELECT status FROM person_lessons WHERE id = 'l1'").get().status, 'retired', '课程退役')
+  e.cleanup()
+  return '遗忘某人'
+})
+
+await check('DATA-3', '单条记忆可忘记', async () => {
+  const e = env()
+  e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('m2', 'owner', 'user', 'episodic', '一件小事', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
+  const r = forgetMemory(e.db, { id: 'm2' })
+  assert(r.ok && r.changed === 1, '删除')
+  e.cleanup()
+  return '单条'
+})
+
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 导出/遗忘（DATA）')
+for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
+console.log(`\n合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length ? 1 : 0)

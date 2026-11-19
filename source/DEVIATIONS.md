@@ -2012,3 +2012,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - observeUserQuery 自动记录；注入【安全】优先级 100（最高）。
 - diagnostics：safetyCheck/safetyNote。
 - 验收 SAFE-1~3；全量 604 pass / 0 fail / 2 skip。
+
+## D-202 · 导出与遗忘（2026-11-19）
+
+- lib/port/export：导出只带摘要/关系（不含原话/敏感正文）；忘记某人（事实/课程/关联记忆）；单条忘记。
+- diagnostics：exportBundle/forgetPerson/forgetMemory。
+- 验收 DATA-1~3；全量 607 pass / 0 fail / 2 skip。
+- 阶段 7 剩余：观察面板（记忆健康/探针趋势/预算/错误）。
