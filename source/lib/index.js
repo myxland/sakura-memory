@@ -104,6 +104,7 @@ import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
+import { sourceOf, normalizeArticle } from './learn/sources.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
@@ -1255,13 +1256,13 @@ if (op === 'learnBrowse') {
     try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return json({ ok: false, error: 'fetch_failed' })
-  const title = String(body?.title ?? (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')).slice(0, 200)
-  const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: body?.source ?? 'web', url: u.toString(), title, text: html, nowMs: Date.now() }))
+  const norm = normalizeArticle({ url: u.toString(), html, source: body?.source ?? sourceOf(u.toString()), title: body?.title ?? '' })
+  const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing.ok) return json(ing)
   if (ing.duplicate) return json({ ok: true, duplicate: true, articleId: ing.id })
   let usage = null
   const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
-  const ex = await extractCandidates({ title, text: html, source: body?.source ?? 'web', complete })
+  const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
   if (!ex.ok) return json({ ok: false, error: ex.reason, articleId: ing.id })
   const stored = withCardDb(dataDir, (db) => {
     const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })

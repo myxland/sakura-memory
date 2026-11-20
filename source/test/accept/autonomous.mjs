@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
+import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
@@ -104,6 +105,19 @@ await check('SIM-12H', 'Governor 六维漂移受预算约束', async () => {
   const v = Number(db.prepare("SELECT value FROM traits WHERE dim = 'curiosity'").get()?.value ?? 0)
   assert(v >= 0 && v <= 100, '上限')
   return 'nudge ' + r.applied.filter((a) => a.ok).length
+})
+
+await check('SIM-12I', '贴吧/知乎/NGA/B站/网页来源识别', async () => {
+  eq(sourceOf('https://tieba.baidu.com/p/1'), 'tieba', '贴吧')
+  eq(sourceOf('https://www.zhihu.com/question/1'), 'zhihu', '知乎')
+  eq(sourceOf('https://bbs.nga.cn/read.php?tid=1'), 'nga', 'NGA')
+  eq(sourceOf('https://www.bilibili.com/video/BV1xx'), 'bilibili', 'B站')
+  eq(sourceOf('https://example.com/a'), 'web', '网页')
+  const n = normalizeArticle({ url: 'https://bbs.nga.cn/read.php?tid=1', html: '<html><head><title>NGA 帖子</title><meta name="author" content="某人"></head><body>正文</body></html>' })
+  eq(n.source, 'nga', '来源')
+  eq(n.title, 'NGA 帖子', '标题')
+  eq(n.author, '某人', '作者')
+  return '来源'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

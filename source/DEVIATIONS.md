@@ -2828,3 +2828,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnBrowse 升级后自动调用 Governor；learnState 返回 audit；learnRollback 按 kind/key 回滚。
 - 成长页显示 兴趣/表达/变更/候选，兴趣与表达可回滚。
 - 验收 SIM-12H；CI 通过。
+
+## D-332 · v26 Phase 2：来源识别与归一化（2026-11-20）
+
+- lib/learn/sources：贴吧/知乎/NGA/B站/通用网页 host 识别、og/title、author 提取。
+- learnBrowse 使用归一化来源/标题/作者，不再一律写 web。
+- 验收 SIM-12I；CI 通过。
+- 说明：NGA/B站/知乎目前共用浏览器正文读取，未做站点专用评论/视频接口；知乎需登录。
