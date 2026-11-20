@@ -45,6 +45,15 @@ export function ensureLearnTables(db) {
       first_seen TEXT NOT NULL,
       last_seen TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS learn_queue (
+      id TEXT PRIMARY KEY,
+      url TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL DEFAULT 'web',
+      status TEXT NOT NULL DEFAULT 'pending',
+      added_at TEXT NOT NULL,
+      last_run_at TEXT,
+      note TEXT
+    );
     CREATE TABLE IF NOT EXISTS learn_audit (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL,
@@ -218,6 +227,41 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, days }))
     return { ok: true, removed }
   } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function setLearnPaused(db, on) {
+  ensureLearnTables(db)
+  try { setMeta(db, 'learn.paused', on ? '1' : '0'); return { ok: true, paused: Boolean(on) } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function isLearnPaused(db) {
+  try { return String(getMeta(db, 'learn.paused', '0')) === '1' } catch { return false }
+}
+
+export function addQueue(db, { url, source = 'web', nowMs } = {}) {
+  ensureLearnTables(db)
+  const u = String(url ?? '').trim()
+  if (!u) return { ok: false, reason: 'missing_url' }
+  try {
+    const id = nid('lq', Date.now())
+    db.prepare('INSERT OR IGNORE INTO learn_queue(id, url, source, status, added_at) VALUES(?,?,?,?,?)').run(id, u.slice(0, 1000), String(source).slice(0, 20), 'pending', nowIso(nowMs))
+    return { ok: true, id }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function listQueue(db, { limit = 50 } = {}) {
+  ensureLearnTables(db)
+  try { return db.prepare('SELECT * FROM learn_queue ORDER BY added_at ASC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 50))) } catch { return [] }
+}
+
+export function nextQueue(db) {
+  ensureLearnTables(db)
+  try { return db.prepare("SELECT * FROM learn_queue WHERE status = 'pending' ORDER BY added_at ASC LIMIT 1").get() ?? null } catch { return null }
+}
+
+export function markQueue(db, { id, status = 'done', note = '', nowMs } = {}) {
+  ensureLearnTables(db)
+  try { db.prepare('UPDATE learn_queue SET status = ?, last_run_at = ?, note = ? WHERE id = ?').run(String(status), nowIso(nowMs), String(note).slice(0, 300), String(id)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
 export function listAudit(db, { limit = 50 } = {}) {

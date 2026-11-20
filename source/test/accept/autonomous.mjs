@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
 import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -118,6 +118,25 @@ await check('SIM-12I', '贴吧/知乎/NGA/B站/网页来源识别', async () => 
   eq(n.title, 'NGA 帖子', '标题')
   eq(n.author, '某人', '作者')
   return '来源'
+})
+
+await check('SIM-12J', '学习队列：入队/取一条/标记', async () => {
+  addQueue(db, { url: 'https://example.com/q1', nowMs: T0 })
+  addQueue(db, { url: 'https://example.com/q2', nowMs: T0 })
+  eq(listQueue(db).length, 2, '入队')
+  const q = nextQueue(db)
+  assert(q && q.url === 'https://example.com/q1', '先入先出')
+  markQueue(db, { id: q.id, status: 'done', note: 'ok', nowMs: T0 })
+  assert(nextQueue(db).url === 'https://example.com/q2', '下一条')
+  return '队列'
+})
+
+await check('SIM-12K', '自主暂停开关', async () => {
+  setLearnPaused(db, true)
+  assert(isLearnPaused(db) === true, '应暂停')
+  setLearnPaused(db, false)
+  assert(isLearnPaused(db) === false, '应恢复')
+  return '暂停'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

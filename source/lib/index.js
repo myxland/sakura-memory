@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle } from './learn/sources.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
@@ -838,6 +838,67 @@ export async function healStaleBindings({ lib, persistence = null, onChanged = n
     return { checked: lib.list().filter((c) => c.sessionId).length, stale, released: [] }
   }
 
+/** 读取一个 URL → 素材 → LLM 候选 → 升兴趣/表达；路由与调度共用。 */
+export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}) {
+  const rawUrl = String(url ?? '').trim()
+  let u
+  try { u = new URL(rawUrl) } catch { return { ok: false, error: 'bad_url' } }
+  if (!/^https?:$/.test(u.protocol)) return { ok: false, error: 'bad_url' }
+  const host = u.hostname.toLowerCase()
+  if (host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return { ok: false, error: 'bad_url' }
+  const dataDir = lib.dataDirOf(card.id)
+  if (withCardDbReadOnly(dataDir, (db) => { try { return isLearnPaused(db) } catch { return false } })) return { ok: false, error: 'learn_paused' }
+  const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
+  if (budget > 0) {
+    const stats = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' }))
+    if (stats && stats.today.total >= budget) return { ok: false, error: 'token_budget_exhausted' }
+  }
+  let html = ''
+  try {
+    const res = await fetch(u.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124', 'accept-language': 'zh-CN,zh;q=0.9' }, signal: AbortSignal.timeout(15000) })
+    if (res.ok) html = await res.text()
+  } catch { /* ignore */ }
+  if (!html || html.length < 500) {
+    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
+  }
+  if (!html) return { ok: false, error: 'fetch_failed' }
+  const norm = normalizeArticle({ url: u.toString(), html, source: source ?? sourceOf(u.toString()), title: '' })
+  const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
+  if (!ing.ok) return ing
+  if (ing.duplicate) return { ok: true, duplicate: true, articleId: ing.id }
+  let usage = null
+  const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
+  const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
+  if (!ex.ok) return { ok: false, error: ex.reason, articleId: ing.id }
+  const stored = withCardDb(dataDir, (db) => {
+    const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
+    const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
+    const promoted = topics.map((x) => promoteInterest(db, { topic: x, nowMs: Date.now() })).filter((x) => x.ok)
+    if (promoted.length) { try { nudgeTraitsForLearning(db, { nowMs: Date.now(), delta: 0.1, reason: '学习到新兴趣' }) } catch { /* ignore */ } }
+    if (usage) { try { recordTokenUsage(db, usage, { tz: config.tz ?? 'Asia/Hong_Kong' }) } catch { /* ignore */ } }
+    return { s, promoted: promoted.length }
+  })
+  return { ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [] }
+}
+
+/** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
+export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1 } = {}) {
+  let done = 0
+  const results = []
+  for (const card of lib.list()) {
+    if (done >= limit) break
+    const dataDir = lib.dataDirOf(card.id)
+    const q = withCardDb(dataDir, (db) => nextQueue(db))
+    if (!q) continue
+    let r
+    try { r = await learnUrl({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
+    withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : 'failed', note: r?.error ?? '' }))
+    results.push({ cardId: card.id, url: q.url, ...r })
+    done += 1
+  }
+  return { ok: true, done, results }
+}
+
 export async function apply(ctx, config = {}) {
   // presence 配置：模型与投递通道都由宿主注入（本插件不内置模型）
   const presenceConfig = config.presence
@@ -1232,47 +1293,28 @@ if (op === 'collections') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
 }
-if (op === 'learnBrowse') {
+if (op === 'learnQueueAdd') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const rawUrl = String(body?.url ?? '').trim()
-  let u
-  try { u = new URL(rawUrl) } catch { return json({ ok: false, error: 'bad_url' }) }
-  if (!/^https?:$/.test(u.protocol)) return json({ ok: false, error: 'bad_url' })
-  const host = u.hostname.toLowerCase()
-  if (host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return json({ ok: false, error: 'bad_url' })
-  const dataDir = lib.dataDirOf(card.id)
-  const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
-  if (budget > 0) {
-    const stats = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' }))
-    if (stats && stats.today.total >= budget) return json({ ok: false, error: 'token_budget_exhausted' })
-  }
-  let html = ''
-  try {
-    const res = await fetch(u.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124', 'accept-language': 'zh-CN,zh;q=0.9' }, signal: AbortSignal.timeout(15000) })
-    if (res.ok) html = await res.text()
-  } catch { /* ignore */ }
-  if (!html || html.length < 500) {
-    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
-  }
-  if (!html) return json({ ok: false, error: 'fetch_failed' })
-  const norm = normalizeArticle({ url: u.toString(), html, source: body?.source ?? sourceOf(u.toString()), title: body?.title ?? '' })
-  const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
-  if (!ing.ok) return json(ing)
-  if (ing.duplicate) return json({ ok: true, duplicate: true, articleId: ing.id })
-  let usage = null
-  const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
-  const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
-  if (!ex.ok) return json({ ok: false, error: ex.reason, articleId: ing.id })
-  const stored = withCardDb(dataDir, (db) => {
-    const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
-    const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
-    const promoted = topics.map((x) => promoteInterest(db, { topic: x, nowMs: Date.now() })).filter((x) => x.ok)
-    if (promoted.length) { try { nudgeTraitsForLearning(db, { nowMs: Date.now(), delta: 0.1, reason: '学习到新兴趣' }) } catch { /* ignore */ } }
-    if (usage) { try { recordTokenUsage(db, usage, { tz: config.tz ?? 'Asia/Hong_Kong' }) } catch { /* ignore */ } }
-    return { s, promoted: promoted.length }
-  })
-  return json({ ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [] })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => addQueue(db, { url: String(body?.url ?? ''), source: body?.source ?? 'web', nowMs: Date.now() }))
+  return json(r ?? { ok: false })
+}
+if (op === 'learnQueueList') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json({ ok: true, queue: withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return listQueue(db, { limit: 50 }) }) ?? [] })
+}
+if (op === 'learnQueueRun') {
+  return json(await runLearnQueueOnce({ lib, ctx, config, limit: Math.max(1, Math.min(5, Number(body?.limit) || 1)) }))
+}
+if (op === 'learnPause') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => setLearnPaused(db, body?.paused === true))
+  return json(r ?? { ok: false })
+}
+if (op === 'learnBrowse') {
+  return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source }))
 }
 if (op === 'learnRollback') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -1283,7 +1325,7 @@ if (op === 'learnRollback') {
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }) } })
+  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db) } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {

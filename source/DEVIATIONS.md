@@ -2835,3 +2835,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnBrowse 使用归一化来源/标题/作者，不再一律写 web。
 - 验收 SIM-12I；CI 通过。
 - 说明：NGA/B站/知乎目前共用浏览器正文读取，未做站点专用评论/视频接口；知乎需登录。
+
+## D-333 · v26 Phase 3：学习队列、暂停、可选定时（2026-11-20）
+
+- learn_queue：入队/先入先出/标记；重复 URL 忽略。
+- runLearnQueueOnce：每卡取一条 → learnUrl → 标记 done/failed。
+- cards op=learnQueueAdd/List/Run、learnPause；成长页可入队/跑一条/暂停/恢复。
+- 定时：config.learn.autoIntervalMs >0 时 setInterval（最小 60s，unref，dispose 清理）；默认关闭。
+- 暂停后 learnUrl 直接返回 learn_paused。
+- 验收 SIM-12J/K；CI 93 文件 pass 773。
