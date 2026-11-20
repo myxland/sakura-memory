@@ -1818,7 +1818,7 @@ window.__ModuleLoader__.load({
     h('div', { style: { ...S.row, marginTop: 4 } },
       h('button', { style: S.ghost, onClick: checkOutingLogin }, '检测登录'),
       h('button', { style: S.ghost, onClick: loadMyThreads }, '我的帖子'),
-      outingLoginState ? h('span', { style: S.hint }, outingLoginState.loggedIn ? '已登录' : (outingLoginState.reason === 'no_cookie' ? '未填 Cookie' : '未登录')) : null),
+      outingLoginState ? h('span', { style: S.hint }, outingLoginState.loggedIn ? '已登录' : (outingLoginState.reason === 'no_cookie' ? '未填 Cookie' : outingLoginState.hasCookie ? 'Cookie 未通过贴吧登录校验（可能过期/缺 STOKEN）' : '未登录')) : null),
     (outingData?.settings?.posting && outingData?.settings?.review === false) ? h('div', { style: { ...S.row, marginTop: 4 } },
       h('input', { style: { ...S.input, flex: 1 }, placeholder: '发一条新帖（真实发布）', value: outingPostText, onChange: (e2) => setOutingPostText(e2.target.value) }),
       h('button', { style: S.dangerBtn, onClick: sendOutingPost }, '发新帖')) : null,

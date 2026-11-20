@@ -2765,3 +2765,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=outingLoginCapture：读取并只存内存；无登录返回 no_login_cookie。
 - 外出页加「读取登录」按钮；登录后点它，再「检测登录」。
 - 验收 BROWSER-4；CI 85 文件通过。
+
+## D-323 · 贴吧登录排查与 Cookie 回退（2026-11-20）
+
+- 用用户提供的 BDUSS 直接请求 `/dc/common/tbs`：is_login=0（tbs 有值），说明 Cookie 未被贴吧认可；不是保存按钮的问题。
+- readCookies 增加回退：缓存上下文不可用时，用 headless 打开同一 Edge profile 读 Cookie，读完关闭。
+- outingLoginCheck 现在也读 settings.cookie（原来只看内存 Map，导致「存 Cookie」后检测仍说没登录）。
+- fetchLoginStatus 返回 isLogin/reason=not_logged_in；界面区分「未填 Cookie」与「Cookie 未通过校验」。
+- CI 85 文件通过。

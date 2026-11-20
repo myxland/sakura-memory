@@ -1333,8 +1333,10 @@ if (op === 'setOutingSettings') {
 if (op === 'outingLoginCheck') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const cookie = outingCookies.get(card.id) ?? ''
-  return json(await fetchLoginStatus({ cookie }))
+  const settings = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => readOutingSettings(db))
+  const cookie = outingCookies.get(card.id) ?? settings?.cookie ?? ''
+  const st = await fetchLoginStatus({ cookie })
+  return json({ ...st, hasCookie: Boolean(cookie), cookieLength: cookie.length })
 }
 if (op === 'outingMyThreads') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
