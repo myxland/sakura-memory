@@ -840,7 +840,7 @@ export async function healStaleBindings({ lib, persistence = null, onChanged = n
   }
 
 /** 读取一个 URL → 素材 → LLM 候选 → 升兴趣/表达；路由与调度共用。 */
-export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}) {
+export async function learnUrl({ lib, card, url, ctx, config = {}, source, browserFetch = fetchBrowserHtml } = {}) {
   const rawUrl = String(url ?? '').trim()
   let u
   try { u = new URL(rawUrl) } catch { return { ok: false, error: 'bad_url' } }
@@ -859,7 +859,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
   if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   if (/(请求存在异常|40362|安全验证|访问被拒绝|当前请求存在异常)/i.test(String(html))) return { ok: false, error: 'source_blocked' }
   if (!html || html.length < 500) {
-    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), finalUrl, { waitForSelector: 'body' }) } catch { /* ignore */ }
+    try { html = await browserFetch(edgeProfileDir(dataDir), finalUrl, { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
   if (/(请求存在异常|40362|安全验证|访问被拒绝|当前请求存在异常)/i.test(String(html))) return { ok: false, error: 'source_blocked' }

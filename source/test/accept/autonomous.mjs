@@ -332,6 +332,20 @@ await check('SIM-12X', '知乎 403 反爬明确报 source_blocked', async () => 
   return '反爬'
 })
 
+await check('SIM-12Y', '浏览器兜底拿到 403 也报 source_blocked', async () => {
+  const yroot = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-browser-'))
+  const ydir = path.join(yroot, 'd')
+  const ym = createMind({ dataDir: ydir, keystore: path.join(yroot, 'k') }); ym.close?.()
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => ydir }
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('', { status: 403 })
+  try {
+    const r = await learnUrl({ lib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://www.zhihu.com/question/2', ctx: {}, config: {}, browserFetch: async () => '{"error":{"code":40362,"message":"当前请求存在异常"}}' })
+    assert(r.ok === false && r.error === 'source_blocked', '兜底反爬：' + JSON.stringify(r))
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(yroot, { recursive: true, force: true }) }
+  return '兜底反爬'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

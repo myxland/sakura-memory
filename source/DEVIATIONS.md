@@ -2974,3 +2974,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 兜底后补 source_blocked 检查。
 - 清理本次误入库的知乎错误页。
 - CI 通过。
+
+## D-356 · v26：知乎 source_blocked 真机验收（2026-11-20）
+
+- 真机：知乎 question 返回 {"ok":false,"error":"source_blocked"}，未再入库错误页。
+- learnUrl 支持注入 browserFetch；SIM-12Y 覆盖 HTTP 403 + 浏览器兜底 40362。
+- S12 24 项；CI 94 文件 pass 787。
