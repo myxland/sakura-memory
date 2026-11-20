@@ -1325,6 +1325,15 @@ if (op === 'learnPause') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => setLearnPaused(db, body?.paused === true))
   return json(r ?? { ok: false })
 }
+if (op === 'learnModels') {
+  try {
+    let llm = null
+    try { llm = ctx?.get?.('llm') ?? null } catch { llm = null }
+    const providers = typeof llm?.listProviders === 'function' ? llm.listProviders() : []
+    const models = typeof llm?.listModels === 'function' ? llm.listModels() : []
+    return json({ ok: true, providers: providers.map((x) => x.id ?? x), models: models.slice(0, 8).map((x) => ({ provider: x.provider, id: x.id })), modelCount: models.length })
+  } catch (error) { return json({ ok: false, error: String(error?.message ?? error) }) }
+}
 if (op === 'learnBrowse') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })

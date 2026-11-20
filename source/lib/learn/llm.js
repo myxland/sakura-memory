@@ -4,6 +4,9 @@
  */
 export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsage } = {}) {
   return async ({ system = '', user = '' } = {}) => {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 90000)
+    timer.unref?.()
     let llm = null
     try { llm = typeof ctx?.get === 'function' ? ctx.get('llm') : null } catch { llm = null }
     if (!llm || typeof llm.stream !== 'function') throw new Error('no_llm')
@@ -19,17 +22,22 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsa
     } catch { /* ignore */ }
     if (!routeProvider || !routeModel) throw new Error('no_model')
     let text = ''
-    for await (const chunk of llm.stream({
-      provider: routeProvider,
-      model: routeModel,
-      system: String(system),
-      messages: [{ role: 'user', content: [{ type: 'text', text: String(user) }] }],
-      maxTokens,
-    })) {
-      if (chunk?.type === 'text-delta') text += String(chunk.text ?? '')
-      else if (chunk?.type === 'usage' && typeof onUsage === 'function') onUsage(chunk.usage)
-      else if (chunk?.type === 'finish' && chunk.reason?.kind === 'error') throw new Error(chunk.reason.failure?.message || 'model_error')
+    try {
+      for await (const chunk of llm.stream({
+        provider: routeProvider,
+        model: routeModel,
+        system: String(system),
+        messages: [{ role: 'user', content: [{ type: 'text', text: String(user) }] }],
+        maxTokens,
+        signal: ctrl.signal,
+      })) {
+        if (chunk?.type === 'text-delta') text += String(chunk.text ?? '')
+        else if (chunk?.type === 'usage' && typeof onUsage === 'function') onUsage(chunk.usage)
+        else if (chunk?.type === 'finish' && chunk.reason?.kind === 'error') throw new Error(chunk.reason.failure?.message || 'model_error')
+      }
+      return text
+    } finally {
+      clearTimeout(timer)
     }
-    return text
   }
 }

@@ -2933,3 +2933,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 重构 learnUrl 时漏了路由里的 card 查找，导致 “card is not defined” → 空 400。
 - 补回 id 查找与 card_not_found；SIM-12V 缺库测试改为长正文，避免误启 Edge。
 - CI 通过。
+
+## D-349 · v26：真实模型超时与诊断（2026-11-20）
+
+- 真机复测：路由已通，MDN 页面入库成功；第二次抽取 >10 分钟无候选，用户重启。
+- createLlmComplete 加 90s AbortController 超时与 finally 清理，避免卡死。
+- 新增 cards op=learnModels：返回 provider/前 8 个 model/总数，不触发调用。
+- CI 通过。
