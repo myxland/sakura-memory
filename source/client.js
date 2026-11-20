@@ -3620,6 +3620,7 @@ window.__ModuleLoader__.load({
                 cardName ? `本窗口：${cardName}` : mode === 'room' ? `房间：${roomName || ''}` : '本窗口还没有绑定人物卡'
               ),
               h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
+              room ? h('button', { style: { ...S.ghost, marginTop: 6, width: '100%' }, onClick: () => setSettingsOpen(true) }, '房间设置') : null,
               room && (room.participants ?? []).length > 1
                 ? h('div', { style: { marginTop: 4 } }, '同聊：' + (room.participants ?? []).map((id) => (cardsAll.find((c) => c.id === id)?.name ?? id)).join('、'))
                 : null,

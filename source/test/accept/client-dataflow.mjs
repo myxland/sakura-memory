@@ -2542,6 +2542,31 @@ await check('CD-131', '概览的审计有可见反馈', async () => {
   return '审计反馈'
 })
 
+await check('CD-133', '房间会话输入区能打开房间设置', async () => {
+  const reg = JSON.parse(fs.readFileSync(path.join(root, 'd', 'cards.json'), 'utf8'))
+  const card = reg.cards[0]
+  const mk = await fetch('api/dsh-mind/rooms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'attachRoom', sessionId: 'sess-dock-test', cardId: card.id, name: '测试房' }) })
+  const made = await mk.json()
+  assert(made.ok && made.room, '建房：' + JSON.stringify(made))
+  const dock = registrations.find((r) => r.opts.name === 'conversation.composer.dock')
+  const injected = dock.opts.inject('sess-dock-test')
+  renderer.mount(dock.component, injected)
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(dock.component, injected)
+  const chip = findElement(tree, (el) => el.props?.role === 'button' && textOf(el).join('').includes(card.name))
+  assert(chip, '应有房间入口：' + textOf(tree).join(' ').slice(0, 160))
+  chip.props.onClick()
+  await new Promise((r) => setTimeout(r, 100))
+  tree = renderer.renderAndFlush(dock.component, injected)
+  const settings = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间设置')
+  assert(settings, '应有房间设置：' + textOf(tree).join(' ').slice(0, 240))
+  settings.props.onClick()
+  await new Promise((r) => setTimeout(r, 80))
+  const text = textOf(renderer.renderAndFlush(dock.component, injected)).join(' ')
+  assert(text.includes('参与者') && text.includes('规则') && text.includes('清空消息'), '设置弹层：' + text.slice(-240))
+  return '房间设置'
+})
+
 // ── 清理 ──────────────────────────────────────────────────
 globalThis.fetch = realFetch
 delete globalThis.window
