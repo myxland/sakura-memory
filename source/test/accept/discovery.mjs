@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+/** B 自主发现：按兴趣从吧列表挑帖子入队的纯函数验收。 */
+import { tiebaForumUrl, pickDiscovered, discoverTieba } from '../../lib/learn/discovery.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try { rows.push({ id, name, status: 'pass', detail: String((await fn()) ?? 'ok') }) } catch (e) { rows.push({ id, name, status: 'fail', detail: e.message }) }
+}
+const assert = (c, m) => { if (!c) throw new Error(m) }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)} 实际 ${JSON.stringify(a)}`) }
+
+await check('B-1', '吧 URL 编码与兴趣匹配', async () => {
+  assert(tiebaForumUrl('李毅吧').includes('%E6%9D%8E%E6%AF%85%E5%90%A7'), '编码')
+  const items = [
+    { tid: '1', title: '旧书店推荐', url: 'https://tieba.baidu.com/p/1', excerpt: '周末去书店' },
+    { tid: '2', title: '游戏攻略', url: 'https://tieba.baidu.com/p/2', excerpt: '原神' },
+  ]
+  eq(pickDiscovered(items, { terms: ['书店'] }).length, 1, '匹配')
+  eq(pickDiscovered(items, { terms: ['书店'] })[0].tid, '1', '目标')
+  return '匹配'
+})
+
+await check('B-2', '去重、上限、无兴趣标签返回空', async () => {
+  const items = [
+    { tid: '1', title: '猫', url: 'u1' },
+    { tid: '1', title: '猫', url: 'u1' },
+    { tid: '2', title: '狗', url: 'u2' },
+  ]
+  eq(pickDiscovered(items, { terms: ['猫', '狗'], limit: 5 }).length, 2, '去重')
+  eq(pickDiscovered(items, { terms: ['不存在'] }).length, 0, '不匹配')
+  return '去重'
+})
+
+await check('B-3', '抓取失败明确返回', async () => {
+  const r = await discoverTieba({ forum: 'x', fetchForum: async () => ({ ok: false, reason: 'http_403' }) })
+  assert(r.ok === false && r.reason === 'http_403', '失败')
+  return '失败'
+})
+
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 自主发现（B）')
+for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
+console.log(`\n合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length ? 1 : 0)

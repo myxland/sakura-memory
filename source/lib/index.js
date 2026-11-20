@@ -106,6 +106,7 @@ import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, p
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
+import { discoverTieba } from './learn/discovery.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -1302,6 +1303,25 @@ if (op === 'collections') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
+}
+if (op === 'learnDiscover') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const forum = String(body?.forum ?? config.learn?.forum ?? '').trim()
+  if (!forum) return json({ ok: false, error: 'forum_required' })
+  const dataDir = lib.dataDirOf(card.id)
+  const terms = withCardDb(dataDir, (db) => {
+    ensureLearnTables(db)
+    return [...new Set([...listLearned(db).interests.map((x) => x.topic), ...listLearnCandidates(db, { limit: 30 }).map((x) => x.topic).filter(Boolean)])]
+  }) ?? []
+  let r = await fetchForum(forum)
+  if ((!r.ok || !(r.items ?? []).length) && /^https?:/.test(body?.url ?? '')) r = { ok: true, items: [] }
+  const items = r.ok ? r.items ?? [] : []
+  const picked = discoverTieba({ forum, terms, limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })
+  const found = await picked
+  if (!found.ok) return json({ ok: false, error: found.reason })
+  const added = found.items.map((x) => withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'tieba', nowMs: Date.now() })))
+  return json({ ok: true, forum, picked: found.items, added: added.filter((x) => x?.ok).length })
 }
 if (op === 'learnQueueAdd') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

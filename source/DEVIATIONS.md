@@ -3048,3 +3048,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - scripts/chat-eval-run.mjs：同卡同脚本，先基线后学习层，写 test-report/chat-*.json。
 - 5 轮试点，600s 超时；待重启加载 learnChatEval。
+
+## D-367 · v28-B：自主发现核心（2026-11-20）
+
+- lib/learn/discovery：贴吧 URL、兴趣匹配、去重/上限、discoverTieba。
+- cards op=learnDiscover：按已学兴趣/候选从吧列表挑帖入队；未登录可能 403。
+- 验收 B-1/2/3；CI 96 文件 pass 795。
+- A2 路由仍待重启加载。
