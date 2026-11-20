@@ -3022,3 +3022,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - maxTokens 1200→2000，缓解 model_truncated。
 - quality-score 对文档站不计 styles。
 - 验收 SIM-12AB；S12 27 项；CI 790。
+
+## D-363 · v27-A：A1 有条件通过（2026-11-20）
+
+- 20 条：文档 5/5 25、贴吧 5/5 15（低质 2）、B站 4/5 18、百科 4/5 20；合计 18/20 成功、78 候选、2 低质（2.6%）。
+- 文档/百科只学兴趣；B站标题模板过滤后低质 0；Wikipedia 超时改用百度百科。
+- A1 有条件通过；2 条失败未定位，知乎/NGA 未测。
+- CI 790。

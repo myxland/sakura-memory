@@ -9,7 +9,7 @@ export function sourceOf(url) {
   return 'web'
 }
 
-const KNOWLEDGE_HOSTS = ['developer.mozilla.org', 'wikipedia.org', 'wikiwand.com', 'docs.python.org', 'nodejs.org', 'developer.apple.com']
+const KNOWLEDGE_HOSTS = ['developer.mozilla.org', 'wikipedia.org', 'wikiwand.com', 'baike.baidu.com', 'docs.python.org', 'nodejs.org', 'developer.apple.com']
 
 export function isKnowledgeSite(url) {
   try {
