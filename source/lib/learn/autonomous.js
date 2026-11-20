@@ -157,8 +157,7 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
-export function listLearned(db) {
-  ensureLearnTables(db)
+export function readLearned(db) {
   try {
     return {
       interests: db.prepare('SELECT topic, weight, last_seen FROM learned_interests ORDER BY weight DESC LIMIT 20').all(),
@@ -167,9 +166,14 @@ export function listLearned(db) {
   } catch { return { interests: [], styles: [] } }
 }
 
+export function listLearned(db) {
+  ensureLearnTables(db)
+  return readLearned(db)
+}
+
 /** 注入用：只给已采纳的兴趣，带"最近看到"限定。 */
 export function learnBrief(db, { limit = 5 } = {}) {
-  const { interests } = listLearned(db)
+  const { interests } = readLearned(db)
   if (!interests.length) return ''
   return '【最近感兴趣】' + interests.slice(0, limit).map((x) => x.topic).join('、')
 }

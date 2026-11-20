@@ -2807,3 +2807,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 成长页「她的学习」：兴趣/候选数 + 网址输入 + 出去逛逛。
 - 验收 CD-134；CI 93 文件通过。
 - 未验证：真实模型调用（当前环境未确认 provider）；无模型时明确 no_model。
+
+## D-329 · v26 Phase 2：已学兴趣进入注入（2026-11-20）
+
+- learnBrief 改为 readLearned（注入路径不建表/不写库）。
+- buildInjection 增加【最近感兴趣】优先级 56；只读已采纳兴趣。
+- 验收 SIM-12E：升级后注入包含兴趣；CI 通过。

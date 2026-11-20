@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listLearned, learnBrief, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -272,6 +272,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (rhythmText) add('rhythm', rhythmText, 35)
       const repText = repairBrief(mind.db)
       if (repText) add('repair', repText, 87)
+      const learnText = learnBrief(mind.db, { limit: 5 })
+      if (learnText) add('learn', learnText, 56)
       const studyText = studyBrief(mind.db, { nowMs: Date.now() })
       if (studyText) add('study', studyText, 57)
       const safeText = safetyBrief(mind.db, { nowMs: Date.now() })

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
+import { buildInjection } from '../../lib/index.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
@@ -60,6 +61,13 @@ await check('SIM-12C', '跨 3 来源才升级，单来源拒绝', async () => {
   const one = promoteInterest(db, { topic: '不存在的主题', nowMs: T0 })
   assert(one.ok === false && one.reason === 'not_enough_sources', '单来源拒绝')
   return '升级'
+})
+
+await check('SIM-12E', '已学兴趣进入注入', async () => {
+  const inj = buildInjection(mind, { identity: { name: '她' }, query: '在吗' })
+  const blob = String(inj.tail ?? '') + String(inj.state ?? '')
+  assert(blob.includes('旧书店'), '注入应含兴趣：' + blob.slice(0, 300))
+  return '注入'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
