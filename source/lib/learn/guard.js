@@ -6,7 +6,7 @@ const RULES = [
   { reason: 'violence', re: /(杀(了|死)|砍死|炸死|恐怖袭击|血洗)/ },
 ]
 
-const DOC_TONE = /(导航|目录|教程|文档|参考|索引|菜单|页面结构|链接列表|定义式|章节|条目|Reference|navigation|tutorial|documentation|table of contents|bullet list|heading)/i
+const DOC_TONE = /(导航|目录|教程|文档|参考|索引|菜单|页面结构|链接列表|列表化|定义式|章节|条目|Reference|navigation|tutorial|documentation|table of contents|bullet list|heading|标题|标签|正文重复|正文仅重复|平台后缀|组合标题|标题党|悬念式|引战|讽刺|情绪化评论|模板|数字参数|英文缩写)/i
 
 export function screenText(text, { max = 20000 } = {}) {
   const s = String(text ?? '').slice(0, max)

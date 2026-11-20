@@ -9,7 +9,7 @@ import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
 import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
 import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
-import { screenText } from '../../lib/learn/guard.js'
+import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
@@ -354,6 +354,14 @@ await check('SIM-12Z', '旧的低质候选即使三来源也不能升级', async
   const r = promoteInterest(db, { topic: 'CSS 教程', nowMs: T0 })
   assert(r.ok === false && r.reason === 'not_enough_sources' && r.sources === 0, '低质应过滤：' + JSON.stringify(r))
   return '低质过滤'
+})
+
+await check('SIM-12AA', 'B站标题模板被过滤，口语化表达保留', async () => {
+  assert(screenCandidate({ kind: 'style', pattern: '标题使用【官方 MV】标签并附平台后缀', example: '【官方 MV】x' }).ok === false, '标题模板')
+  assert(screenCandidate({ kind: 'style', pattern: '【标签】+疑问句标题', example: 'x' }).ok === false, '标签模板')
+  assert(screenCandidate({ kind: 'style', pattern: '口语化吐槽与直白抱怨', example: '日子过得太难了' }).ok === true, '口语化')
+  assert(screenCandidate({ kind: 'interest', topic: 'CSS 教程', example: 'x' }).ok === false, '教程兴趣')
+  return '风格质量'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
