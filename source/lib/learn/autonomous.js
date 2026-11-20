@@ -126,9 +126,14 @@ export async function extractCandidates({ title = '', text = '', source = '', co
     // 模型常在 JSON 前后加解释；截取第一个 { 到最后一个 }。
     const a = s.indexOf('{')
     const b = s.lastIndexOf('}')
-    if (a >= 0 && b > a) s = s.slice(a, b + 1)
+    const aa = s.indexOf('[')
+    if (aa >= 0 && (a < 0 || aa < a)) {
+      const bb = s.lastIndexOf(']')
+      if (bb > aa) s = s.slice(aa, bb + 1)
+    } else if (a >= 0 && b > a) s = s.slice(a, b + 1)
     parsed = JSON.parse(s)
-  } catch { return { ok: false, reason: 'bad_json' } }
+    if (Array.isArray(parsed)) parsed = { interests: parsed }
+  } catch { return { ok: false, reason: 'bad_json', preview: String(raw ?? '').slice(0, 200) } }
   const cap = (arr, kind) => (Array.isArray(arr) ? arr : []).slice(0, 5).map((x) => ({
     kind,
     topic: kind === 'interest' ? String(x?.topic ?? '').trim().slice(0, 20) : undefined,

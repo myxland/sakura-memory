@@ -2,7 +2,7 @@
  * 把 DSH 的 ctx.llm 包成 complete({system,user})。
  * 只做一次非流式调用；usage 回调给调用方记账。
  */
-export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsage } = {}) {
+export function createLlmComplete(ctx, { provider, model, maxTokens = 1200, onUsage } = {}) {
   return async ({ system = '', user = '' } = {}) => {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 90000)
@@ -22,6 +22,7 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsa
     } catch { /* ignore */ }
     if (!routeProvider || !routeModel) throw new Error('no_model')
     let text = ''
+    let finishKind = ''
     try {
       for await (const chunk of llm.stream({
         provider: routeProvider,
@@ -33,8 +34,9 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsa
       })) {
         if (chunk?.type === 'text-delta') text += String(chunk.text ?? '')
         else if (chunk?.type === 'usage' && typeof onUsage === 'function') onUsage(chunk.usage)
-        else if (chunk?.type === 'finish' && chunk.reason?.kind === 'error') throw new Error(chunk.reason.failure?.message || 'model_error')
+        else if (chunk?.type === 'finish') { finishKind = chunk.reason?.kind ?? ''; if (finishKind === 'error') throw new Error(chunk.reason.failure?.message || 'model_error'); if (finishKind === 'max-tokens') throw new Error('model_truncated') }
       }
+      if (!text.trim()) throw new Error('empty_model')
       return text
     } finally {
       clearTimeout(timer)
