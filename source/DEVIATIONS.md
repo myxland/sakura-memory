@@ -2879,3 +2879,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - learn-stress：1000 篇跨 5 来源入库+候选，traits/memories 前后完全一致；升兴趣后来源≥3、兴趣上限生效。
 - CI 94 文件；S12 共 19 项。
+
+## D-340 · v26 Phase 3：SSRF 防护（2026-11-20）
+
+- lib/learn/safe-fetch：仅 http(s)、拒 localhost/内网/链路本地/IPv6 本地；重定向逐跳校验，最多 4 跳。
+- learnUrl 改用 fetchPublicText，浏览器兜底用最终 URL；知乎/NGA 登录墙仍先判。
+- 验收 SIM-12T；S12 共 20 项；CI 通过。

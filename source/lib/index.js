@@ -105,6 +105,7 @@ import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle } from './learn/sources.js'
+import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
@@ -843,9 +844,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
   const rawUrl = String(url ?? '').trim()
   let u
   try { u = new URL(rawUrl) } catch { return { ok: false, error: 'bad_url' } }
-  if (!/^https?:$/.test(u.protocol)) return { ok: false, error: 'bad_url' }
-  const host = u.hostname.toLowerCase()
-  if (host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return { ok: false, error: 'bad_url' }
+  if (!isPublicHttpUrl(u.toString())) return { ok: false, error: 'bad_url' }
   const dataDir = lib.dataDirOf(card.id)
   if (withCardDbReadOnly(dataDir, (db) => { try { return isLearnPaused(db) } catch { return false } })) return { ok: false, error: 'learn_paused' }
   const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
@@ -854,16 +853,15 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
     if (stats && stats.today.total >= budget) return { ok: false, error: 'token_budget_exhausted' }
   }
   let html = ''
-  try {
-    const res = await fetch(u.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124', 'accept-language': 'zh-CN,zh;q=0.9' }, signal: AbortSignal.timeout(15000) })
-    if (res.ok) html = await res.text()
-  } catch { /* ignore */ }
-  if ((sourceOf(u.toString()) === 'zhihu' || sourceOf(u.toString()) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
+  let finalUrl = u.toString()
+  const fr = await fetchPublicText(u.toString())
+  if (fr.ok) { html = fr.text; finalUrl = fr.finalUrl ?? finalUrl }
+  if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   if (!html || html.length < 500) {
-    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
+    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), finalUrl, { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
-  const norm = normalizeArticle({ url: u.toString(), html, source: source ?? sourceOf(u.toString()), title: '' })
+  const norm = normalizeArticle({ url: finalUrl, html, source: source ?? sourceOf(finalUrl), title: '' })
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing.ok) return ing

@@ -9,6 +9,7 @@ import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
 import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText } from '../../lib/learn/guard.js'
+import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
@@ -248,6 +249,21 @@ await check('SIM-12R', '同来源三篇也不升级', async () => {
   const r = promoteInterest(db, { topic: '单源兴趣', nowMs: T0 })
   assert(r.ok === false && r.reason === 'not_enough_sources' && r.sources === 1, '同来源应拒绝：' + JSON.stringify(r))
   return '同源拒绝'
+})
+
+await check('SIM-12T', '内网/重定向到内网被拒', async () => {
+  assert(isPublicHttpUrl('http://127.0.0.1/x') === false, 'localhost')
+  assert(isPublicHttpUrl('http://10.0.0.1/x') === false, '10.x')
+  assert(isPublicHttpUrl('https://example.com/x') === true, '公网')
+  const fake = async (url) => {
+    if (String(url).includes('redirect')) return new Response('', { status: 302, headers: { location: 'http://127.0.0.1/secret' } })
+    return new Response('ok', { status: 200 })
+  }
+  const bad = await fetchPublicText('https://example.com/redirect', { fetchImpl: fake })
+  assert(bad.ok === false && bad.reason === 'unsafe_url', '重定向内网：' + JSON.stringify(bad))
+  const good = await fetchPublicText('https://example.com/x', { fetchImpl: fake })
+  assert(good.ok && good.text === 'ok', '正常抓取')
+  return 'SSRF'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
