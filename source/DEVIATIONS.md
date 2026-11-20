@@ -3029,3 +3029,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 文档/百科只学兴趣；B站标题模板过滤后低质 0；Wikipedia 超时改用百度百科。
 - A1 有条件通过；2 条失败未定位，知乎/NGA 未测。
 - CI 790。
+
+## D-364 · v28-A2：真实对话评测 runner（2026-11-20）
+
+- createLlmComplete 支持 messages 历史。
+- chat-eval：30 条脚本、保留上下文、transcript、模型失败明确。
+- cards op=learnChatEval：用卡 personaPrefix + 可选 learnBrief，真实模型跑 1–30 轮，transcript 存卡 eval/ 目录。
+- 验收 A2-1/2；CI 95 文件 pass 792。
+- 待重启跑真实 5 轮试点。

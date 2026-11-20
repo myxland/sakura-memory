@@ -3,7 +3,7 @@
  * 只做一次非流式调用；usage 回调给调用方记账。
  */
 export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, onUsage } = {}) {
-  return async ({ system = '', user = '' } = {}) => {
+  return async ({ system = '', user = '', messages: inputMessages } = {}) => {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 90000)
     timer.unref?.()
@@ -24,11 +24,12 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, onUs
     let text = ''
     let finishKind = ''
     try {
+      const msgs = Array.isArray(inputMessages) && inputMessages.length ? inputMessages : [{ role: 'user', content: [{ type: 'text', text: String(user) }] }]
       for await (const chunk of llm.stream({
         provider: routeProvider,
         model: routeModel,
         system: String(system),
-        messages: [{ role: 'user', content: [{ type: 'text', text: String(user) }] }],
+        messages: msgs,
         maxTokens,
         signal: ctrl.signal,
       })) {

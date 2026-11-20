@@ -105,6 +105,7 @@ import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
+import { runChatEval } from './learn/chat-eval.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -1337,6 +1338,25 @@ if (op === 'learnModels') {
     const models = pid && typeof llm?.listModels === 'function' ? await llm.listModels(pid) : []
     return json({ ok: true, providers: providers.map((x) => x.id ?? x), provider: pid, models: models.slice(0, 8).map((x) => ({ provider: x.provider, id: x.id })), modelCount: models.length })
   } catch (error) { return json({ ok: false, error: String(error?.message ?? error) }) }
+}
+if (op === 'learnChatEval') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const cardMind = mindFor(card)
+  const identity = { name: card.name, form: config.cards?.form ?? '你' }
+  const base = personaPrefix(cardMind, identity)
+  const learned = body?.learned === true ? learnBrief(cardMind.db) : ''
+  const system = [base, learned].filter(Boolean).join('\n\n')
+  const complete = createLlmComplete(ctx, { maxTokens: 500 })
+  const r = await runChatEval({ complete, system, rounds: Math.max(1, Math.min(30, Number(body?.rounds) || 10)) })
+  if (r.ok) {
+    try {
+      const dir = path.join(lib.dataDirOf(card.id), 'eval')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'chat-' + Date.now() + '.json'), JSON.stringify({ learned: body?.learned === true, rounds: r.rounds, transcript: r.transcript }, null, 2))
+    } catch { /* ignore */ }
+  }
+  return json({ ok: r.ok, error: r.reason, rounds: r.rounds, transcript: r.transcript })
 }
 if (op === 'learnBrowse') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
