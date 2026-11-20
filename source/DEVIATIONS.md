@@ -2947,3 +2947,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - createLlmComplete：先 listProviders() 取 provider，再 await listModels(provider) 选 model；不再无参调用。
 - learnModels 诊断路由同样按 provider 查询。
 - SIM-12W 覆盖；S12 共 22 项；CI 通过。
+
+## D-351 · v26：真实模型返回夹带解释导致 bad_json（2026-11-20）
+
+- 真机：provider=deepseek-official，models=deepseek-flash/deepseek-v4-pro，learnModels 正常。
+- 抽取返回 200 但 bad_json；模型可能在 JSON 前后夹解释/代码围栏。
+- 抽取改为截取第一个 { 到最后一个 } 再解析；SIM-12B 覆盖夹带解释。
+- CI 通过。

@@ -45,6 +45,8 @@ await check('SIM-12B', '抽取：合法 JSON、非法 JSON 丢弃', async () => 
   assert(ok.ok && ok.interests[0].topic === '旧书店' && ok.styles[0].pattern === '短句', '抽取：' + JSON.stringify(ok))
   const bad = await extractCandidates({ text: '旧书店的文章内容足够长，用来测试坏 JSON 处理逻辑。', complete: async () => 'not json' })
   assert(bad.ok === false && bad.reason === 'bad_json', '坏 JSON')
+  const prose = await extractCandidates({ text: '旧书店的文章内容足够长，用来测试模型夹带解释的 JSON。', complete: async () => '好的，结果如下：\n```json\n{"interests":[{"topic":"解析测试","confidence":0.8}]}\n```\n希望有用' })
+  assert(prose.ok && prose.interests.length === 1, '夹带解释：' + JSON.stringify(prose))
   const noModel = await extractCandidates({ text: '旧书店的文章内容足够长，用来测试无模型路径。' })
   assert(noModel.ok === false && noModel.reason === 'no_model', '无模型')
   return '抽取'

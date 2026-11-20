@@ -122,7 +122,11 @@ export async function extractCandidates({ title = '', text = '', source = '', co
   try { raw = await complete({ system, user }) } catch (error) { return { ok: false, reason: 'model_failed: ' + String(error.message ?? error) } }
   let parsed
   try {
-    const s = String(raw ?? '').trim().replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '')
+    let s = String(raw ?? '').trim().replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '')
+    // 模型常在 JSON 前后加解释；截取第一个 { 到最后一个 }。
+    const a = s.indexOf('{')
+    const b = s.lastIndexOf('}')
+    if (a >= 0 && b > a) s = s.slice(a, b + 1)
     parsed = JSON.parse(s)
   } catch { return { ok: false, reason: 'bad_json' } }
   const cap = (arr, kind) => (Array.isArray(arr) ? arr : []).slice(0, 5).map((x) => ({
