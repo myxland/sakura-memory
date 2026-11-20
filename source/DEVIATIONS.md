@@ -2940,3 +2940,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - createLlmComplete 加 90s AbortController 超时与 finally 清理，避免卡死。
 - 新增 cards op=learnModels：返回 provider/前 8 个 model/总数，不触发调用。
 - CI 通过。
+
+## D-350 · v26：修复 listModels(undefined) 导致宿主崩溃（2026-11-20）
+
+- 根因：DSH llm.listModels 必须传 provider；之前无参调用触发 NO_ADAPTER，宿主 fatal。
+- createLlmComplete：先 listProviders() 取 provider，再 await listModels(provider) 选 model；不再无参调用。
+- learnModels 诊断路由同样按 provider 查询。
+- SIM-12W 覆盖；S12 共 22 项；CI 通过。

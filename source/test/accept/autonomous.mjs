@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
 import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
 import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
+import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
@@ -201,7 +202,8 @@ await check('SIM-12O', '真实路径：假 LLM 流 + 抓取 + token 预算', asy
   const odb = om.db
   ensureLearnTables(odb)
   const fakeCtx = { get: (n) => n === 'llm' ? {
-    listModels: () => [{ provider: 'fake', id: 'fake-model' }],
+    listProviders: () => [{ id: 'fake' }],
+    listModels: async (provider) => [{ provider, id: 'fake-model' }],
     stream: async function* () {
       yield { type: 'text-delta', text: JSON.stringify({ interests: [{ topic: '测试兴趣', why: 'x', confidence: 0.8 }], style: [] }) }
       yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 3 } }
@@ -298,6 +300,20 @@ await check('SIM-12V', '卡库缺失时返回 db_unavailable，不抛错', async
     assert(r.ok === false && r.error === 'db_unavailable', '缺库：' + JSON.stringify(r))
   } finally { globalThis.fetch = oldFetch; fs.rmSync(root, { recursive: true, force: true }) }
   return '缺库兜底'
+})
+
+await check('SIM-12W', 'LLM 适配：先 listProviders 再 listModels(provider)', async () => {
+  const calls = []
+  const ctx = { get: (n) => n === 'llm' ? {
+    listProviders: () => [{ id: 'p1' }],
+    listModels: async (provider) => { calls.push(provider); return [{ provider, id: 'm1' }] },
+    stream: async function* () { yield { type: 'text-delta', text: 'ok' }; yield { type: 'finish', reason: { kind: 'stop' } } },
+  } : null }
+  const complete = createLlmComplete(ctx)
+  const text = await complete({ system: 's', user: 'u' })
+  assert(text === 'ok', '文本')
+  assert(calls.length === 1 && calls[0] === 'p1', 'provider：' + calls.join(','))
+  return '适配'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

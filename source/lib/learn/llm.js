@@ -13,11 +13,11 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsa
     let routeProvider = provider
     let routeModel = model
     try {
-      const models = typeof llm.listModels === 'function' ? llm.listModels() : []
-      if (!routeProvider && models.length) routeProvider = models[0].provider
-      if (!routeModel && models.length) {
-        const found = models.find((m) => !routeProvider || m.provider === routeProvider)
-        routeModel = found?.id
+      const providers = typeof llm.listProviders === 'function' ? llm.listProviders() : []
+      if (!routeProvider && providers.length) routeProvider = providers[0]?.id
+      if (routeProvider && !routeModel && typeof llm.listModels === 'function') {
+        const models = await llm.listModels(routeProvider)
+        routeModel = models[0]?.id
       }
     } catch { /* ignore */ }
     if (!routeProvider || !routeModel) throw new Error('no_model')

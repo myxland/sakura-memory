@@ -1330,8 +1330,9 @@ if (op === 'learnModels') {
     let llm = null
     try { llm = ctx?.get?.('llm') ?? null } catch { llm = null }
     const providers = typeof llm?.listProviders === 'function' ? llm.listProviders() : []
-    const models = typeof llm?.listModels === 'function' ? llm.listModels() : []
-    return json({ ok: true, providers: providers.map((x) => x.id ?? x), models: models.slice(0, 8).map((x) => ({ provider: x.provider, id: x.id })), modelCount: models.length })
+    const pid = config.learn?.provider ?? providers[0]?.id
+    const models = pid && typeof llm?.listModels === 'function' ? await llm.listModels(pid) : []
+    return json({ ok: true, providers: providers.map((x) => x.id ?? x), provider: pid, models: models.slice(0, 8).map((x) => ({ provider: x.provider, id: x.id })), modelCount: models.length })
   } catch (error) { return json({ ok: false, error: String(error?.message ?? error) }) }
 }
 if (op === 'learnBrowse') {
