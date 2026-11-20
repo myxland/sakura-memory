@@ -1315,8 +1315,13 @@ if (op === 'learnDiscover') {
     return [...new Set([...listLearned(db).interests.map((x) => x.topic), ...listLearnCandidates(db, { limit: 30 }).map((x) => x.topic).filter(Boolean)])]
   }) ?? []
   let r = await fetchForum(forum)
-  if ((!r.ok || !(r.items ?? []).length) && /^https?:/.test(body?.url ?? '')) r = { ok: true, items: [] }
-  const items = r.ok ? r.items ?? [] : []
+  let items = r.ok ? r.items ?? [] : []
+  if (!items.length) {
+    try {
+      const html = await fetchBrowserHtml(edgeProfileDir(dataDir), 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum), { waitForSelector: 'a[href*="/p/"]' })
+      items = parseForum(html)
+    } catch { /* ignore */ }
+  }
   const picked = discoverTieba({ forum, terms, limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })
   const found = await picked
   if (!found.ok) return json({ ok: false, error: found.reason })

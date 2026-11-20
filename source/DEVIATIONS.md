@@ -3055,3 +3055,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=learnDiscover：按已学兴趣/候选从吧列表挑帖入队；未登录可能 403。
 - 验收 B-1/2/3；CI 96 文件 pass 795。
 - A2 路由仍待重启加载。
+
+## D-368 · v28-B：自主发现 UI + 浏览器兜底（2026-11-20）
+
+- 成长页加“从哪个吧找 / 自己找”，调 learnDiscover。
+- learnDiscover 无帖子时用 Edge 渲染列表兜底。
+- CD-134 覆盖；CI 795。
