@@ -121,6 +121,12 @@ await check('SIM-12I', '贴吧/知乎/NGA/B站/网页来源识别', async () => 
   eq(n.source, 'nga', '来源')
   eq(n.title, 'NGA 帖子', '标题')
   eq(n.author, '某人', '作者')
+  const nga = normalizeArticle({ url: 'https://bbs.nga.cn/read.php?tid=1', html: '<div class="postcontent">NGA 正文内容，足够长。</div>' })
+  assert(nga.text.includes('NGA 正文内容'), 'NGA 正文')
+  const zh = normalizeArticle({ url: 'https://zhuanlan.zhihu.com/p/1', html: '<div class="RichText ztext">知乎正文内容，足够长。</div>' })
+  assert(zh.text.includes('知乎正文内容'), '知乎正文')
+  const bi = normalizeArticle({ url: 'https://www.bilibili.com/video/BV1xx', html: '<script>window.__INITIAL_STATE__={"videoData":{"title":"B站标题","desc":"B站简介"}};</script>' })
+  assert(bi.text.includes('B站标题') && bi.text.includes('B站简介'), 'B站正文')
   return '来源'
 })
 

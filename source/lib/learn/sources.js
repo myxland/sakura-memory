@@ -23,6 +23,33 @@ export function extractAuthor(html) {
   return String(m?.[1] ?? '').trim().slice(0, 80)
 }
 
+function strip(html) {
+  return String(html ?? '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function siteText(html, source) {
+  const s = String(html ?? '')
+  if (source === 'nga') {
+    const posts = [...s.matchAll(/<div[^>]+class=["'][^"']*postcontent[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)].map((m) => strip(m[1])).filter(Boolean)
+    if (posts.length) return posts.join('\n')
+  }
+  if (source === 'zhihu') {
+    const rich = [...s.matchAll(/<div[^>]+class=["'][^"']*RichText[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)].map((m) => strip(m[1])).filter(Boolean)
+    if (rich.length) return rich.join('\n')
+  }
+  if (source === 'bilibili') {
+    const m = s.match(/window\.__INITIAL_STATE__\s*=\s*(\{[\s\S]*?\});/)
+    if (m) {
+      try {
+        const data = JSON.parse(m[1])
+        const v = data?.videoData ?? {}
+        return [v.title, v.desc].filter(Boolean).join('\n')
+      } catch { /* ignore */ }
+    }
+  }
+  return s
+}
+
 export function normalizeArticle({ url = '', html = '', source = '', title = '' } = {}) {
   const src = source || sourceOf(url)
   return {
@@ -30,6 +57,6 @@ export function normalizeArticle({ url = '', html = '', source = '', title = '' 
     url: String(url),
     title: extractTitle(html, title),
     author: extractAuthor(html),
-    text: String(html ?? ''),
+    text: siteText(html, src),
   }
 }

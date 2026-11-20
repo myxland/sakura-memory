@@ -2897,3 +2897,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 定时器只在非卡模式实例启动，避免每张卡各起一个扫描全卡。
 - 浏览器兜底拿到页面后再判知乎/NGA 登录墙。
 - CI 通过。
+
+## D-343 · v26：NGA/知乎/B站正文提取（2026-11-20）
+
+- sources 增加站点正文：NGA postcontent、知乎 RichText、B站 __INITIAL_STATE__ title/desc。
+- SIM-12I 扩展；仍不调用站点私有接口，只读页面。
+- CI 通过。
