@@ -70,6 +70,17 @@ await check('TIE-REPLY-1', '回复某层带 quote_id', async () => {
   return '楼中楼'
 })
 
+  await check('TIE-LOGIN-2', 'tbs 说未登录时用 my_tie 兜底', async () => {
+    const fake = async (url) => {
+      if (String(url).includes('/dc/common/tbs')) return { ok: true, text: async () => JSON.stringify({ is_login: 0, tbs: 'abc' }) }
+      return { ok: true, text: async () => '<script>var is_login = 1;</script>我的贴子' }
+    }
+    const r = await fetchLoginStatus({ cookie: 'BDUSS=x', fetchImpl: fake })
+    assert(r.ok && r.loggedIn && r.reason === 'ok_my_tie' && r.tbs === 'abc', '兜底：' + JSON.stringify(r))
+    return 'my_tie 兜底'
+  })
+
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 贴吧登录/消息/发帖（TIE-AUTH）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

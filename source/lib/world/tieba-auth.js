@@ -38,7 +38,18 @@ export async function fetchLoginStatus({ cookie = '', fetchImpl, timeoutMs } = {
   if (!r.ok) return { ok: false, loggedIn: false, reason: r.reason }
   try {
     const data = JSON.parse(r.text)
-    return { ok: true, loggedIn: Number(data.is_login) === 1, tbs: data.tbs ? String(data.tbs) : '', reason: Number(data.is_login) === 1 ? '' : 'not_logged_in' }
+    let isLogin = Number(data.is_login) === 1
+    const tbs = data.tbs ? String(data.tbs) : ''
+    let reason = isLogin ? 'ok' : 'not_logged_in'
+    // 部分网络/风控下 tbs 返回 is_login=0，但 my_tie 仍可访问。
+    if (!isLogin) {
+      const page = await getText(BASE + '/i/i/my_tie', { cookie, fetchImpl, timeoutMs })
+      if (page.ok && (/"is_login"\s*:\s*1/.test(page.text) || /is_login\s*[:=]\s*1/.test(page.text) || page.text.includes('我的贴子') || page.text.includes('我的帖子'))) {
+        isLogin = true
+        reason = 'ok_my_tie'
+      }
+    }
+    return { ok: true, loggedIn: isLogin, isLogin, tbs, reason }
   } catch {
     return { ok: false, loggedIn: false, reason: 'bad_json' }
   }

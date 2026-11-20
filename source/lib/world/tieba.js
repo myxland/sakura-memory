@@ -55,7 +55,7 @@ export function parseForum(html) {
       /* 忽略坏 JSON */
     }
   }
-  // 兜底：直接找标题链接
+  // 兜底 1：旧版标题链接
   if (items.length === 0) {
     const reLink = /href="\/p\/(\d+)"[^>]*class="[^"]*j_th_tit[^"]*"[^>]*>([\s\S]*?)<\/a>/g
     while ((m = reLink.exec(text))) {
@@ -63,6 +63,18 @@ export function parseForum(html) {
       if (seen.has(tid)) continue
       seen.add(tid)
       items.push({ tid, title: stripTags(m[2]) || '(无标题)', url: threadUrl(tid), author: '', replyCount: 0, excerpt: '' })
+    }
+  }
+  // 兜底 2：新版 Vue 列表，帖子链接是绝对地址，标题在 thread-title 内
+  if (items.length === 0) {
+    const reAbs = /<a[^>]+href="(?:https?:\/\/tieba\.baidu\.com)?\/p\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/g
+    while ((m = reAbs.exec(text))) {
+      const tid = m[1]
+      if (seen.has(tid)) continue
+      const title = stripTags(m[2]).replace(/\s+/g, ' ').trim()
+      if (!title || title.length < 2) continue
+      seen.add(tid)
+      items.push({ tid, title: title.slice(0, 120), url: threadUrl(tid), author: '', replyCount: 0, excerpt: '' })
     }
   }
   return items.slice(0, 50)

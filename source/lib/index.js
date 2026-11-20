@@ -1412,7 +1412,7 @@ if (op === 'outingRefresh') {
   let usedBrowser = false
   if (!r.ok || !r.items.length) {
     try {
-      const html = await fetchBrowserHtml(edgeProfileDir(dataDir), r.url ?? ('https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=1'))
+      const html = await fetchBrowserHtml(edgeProfileDir(dataDir), r.url ?? ('https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=1'), { waitForSelector: 'a[href*="/p/"]' })
       const items = parseForum(html)
       if (items.length) { r = { ok: true, items, url: r.url, reason: null }; usedBrowser = true }
     } catch (error) {

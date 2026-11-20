@@ -137,6 +137,14 @@ await check('PLAT-1', '豆瓣小组只读解析', async () => {
   return '豆瓣'
 })
 
+await check('OUTING-10', '新版贴吧列表：绝对 /p/ 链接可解析', async () => {
+  const html = '<a href="https://tieba.baidu.com/p/123456?fr=frs"><div class="thread-title">新版标题</div></a>'
+  const items = parseForum(html)
+  assert(items.length === 1 && items[0].tid === '123456' && items[0].title.includes('新版标题'), '解析：' + JSON.stringify(items))
+  return '新版列表'
+})
+
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 贴吧外出（OUT）')
 for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)

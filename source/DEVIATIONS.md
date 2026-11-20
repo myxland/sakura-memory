@@ -2773,3 +2773,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - outingLoginCheck 现在也读 settings.cookie（原来只看内存 Map，导致「存 Cookie」后检测仍说没登录）。
 - fetchLoginStatus 返回 isLogin/reason=not_logged_in；界面区分「未填 Cookie」与「Cookie 未通过校验」。
 - CI 85 文件通过。
+
+## D-324 · 贴吧登录与新版列表（2026-11-20）
+
+- 实测完整 Cookie：/dc/common/tbs 仍 is_login=0，但 /i/i/my_tie 可访问 → 登录成功（reason=ok_my_tie，tbs 26 字符）。
+- fetchLoginStatus 增加 my_tie 兜底；TIE-LOGIN-2 覆盖。
+- 新版吧列表是 JS 渲染且用绝对 /p/ 链接：浏览器 fallback 等待 a[href*="/p/"]，parseForum 增加绝对链接解析；实测李毅吧解析 5 条。
+- OUTING-10 覆盖新版列表；CI 85 文件通过。
