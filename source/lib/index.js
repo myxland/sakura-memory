@@ -866,6 +866,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
   const norm = normalizeArticle({ url: finalUrl, html, source: src, title: '' })
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
+  if (!ing) return { ok: false, error: 'db_unavailable' }
   if (!ing.ok) return ing
   if (ing.duplicate) return { ok: true, duplicate: true, articleId: ing.id }
   let usage = null
@@ -1325,6 +1326,8 @@ if (op === 'learnPause') {
   return json(r ?? { ok: false })
 }
 if (op === 'learnBrowse') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
   try { return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source })) } catch (error) { return json({ ok: false, error: 'learn_failed: ' + String(error?.message ?? error).slice(0, 300) }) }
 }
 if (op === 'learnDecay') {

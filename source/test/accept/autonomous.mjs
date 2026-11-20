@@ -289,6 +289,17 @@ await check('SIM-12U', '自动开关：关闭时定时跳过，开启后处理',
   return '自动开关'
 })
 
+await check('SIM-12V', '卡库缺失时返回 db_unavailable，不抛错', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nodb-'))
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('<html><body>' + '足够长的正文内容，用来测试数据库缺失时的兜底。'.repeat(200) + '</body></html>', { status: 200 })
+  try {
+    const r = await learnUrl({ lib: { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => path.join(root, 'missing') }, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://example.com/nodb', ctx: {}, config: {} })
+    assert(r.ok === false && r.error === 'db_unavailable', '缺库：' + JSON.stringify(r))
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(root, { recursive: true, force: true }) }
+  return '缺库兜底'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

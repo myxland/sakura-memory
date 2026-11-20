@@ -2927,3 +2927,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - createLlmComplete 对 ctx.get('llm') 抛错也兜底为 null，返回 no_model 而不是 500/400。
 - CI 通过；仍待重启验证实际 400 原因。
+
+## D-348 · v26：修复 learnBrowse 缺 card 变量（2026-11-20）
+
+- 重构 learnUrl 时漏了路由里的 card 查找，导致 “card is not defined” → 空 400。
+- 补回 id 查找与 card_not_found；SIM-12V 缺库测试改为长正文，避免误启 Edge。
+- CI 通过。
