@@ -2874,3 +2874,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnUrl 对知乎/NGA 登录墙提前返回 login_required（浏览器兜底前）。
 - SIM-12P：登录墙；SIM-12Q：候选上限 5、注入/非 JSON 丢弃；SIM-12R：同来源三篇不升级。
 - S12 共 18 项；CI 通过。
+
+## D-339 · v26 压力：1000 篇素材不写核心（2026-11-20）
+
+- learn-stress：1000 篇跨 5 来源入库+候选，traits/memories 前后完全一致；升兴趣后来源≥3、兴趣上限生效。
+- CI 94 文件；S12 共 19 项。
