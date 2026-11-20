@@ -6,6 +6,7 @@ import { getMeta, setMeta } from '../db/db.js'
 import { sha256Hex } from '../util/hash.js'
 import { driftTrait } from '../persona/traits.js'
 import { screenText, screenCandidate } from './guard.js'
+import { sourceOf } from './sources.js'
 
 export function ensureLearnTables(db) {
   db.exec(`
@@ -259,14 +260,15 @@ function ensureQueueAttempts(db) {
   }
 }
 
-export function addQueue(db, { url, source = 'web', nowMs } = {}) {
+export function addQueue(db, { url, source = '', nowMs } = {}) {
   ensureLearnTables(db)
   ensureQueueAttempts(db)
   const u = String(url ?? '').trim()
   if (!u) return { ok: false, reason: 'missing_url' }
   try {
     const id = nid('lq', Date.now())
-    db.prepare('INSERT OR IGNORE INTO learn_queue(id, url, source, status, added_at) VALUES(?,?,?,?,?)').run(id, u.slice(0, 1000), String(source).slice(0, 20), 'pending', nowIso(nowMs))
+    const src = source || sourceOf(u)
+    db.prepare('INSERT OR IGNORE INTO learn_queue(id, url, source, status, added_at) VALUES(?,?,?,?,?)').run(id, u.slice(0, 1000), String(src).slice(0, 20), 'pending', nowIso(nowMs))
     return { ok: true, id }
   } catch (error) { return { ok: false, reason: error.message } }
 }

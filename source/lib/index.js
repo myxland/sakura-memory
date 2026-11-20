@@ -862,7 +862,8 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
   if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
-  const norm = normalizeArticle({ url: finalUrl, html, source: source ?? sourceOf(finalUrl), title: '' })
+  const src = source && source !== 'web' ? source : sourceOf(finalUrl)
+  const norm = normalizeArticle({ url: finalUrl, html, source: src, title: '' })
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing.ok) return ing
@@ -1300,7 +1301,7 @@ if (op === 'collections') {
 if (op === 'learnQueueAdd') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const r = withCardDb(lib.dataDirOf(card.id), (db) => addQueue(db, { url: String(body?.url ?? ''), source: body?.source ?? 'web', nowMs: Date.now() }))
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => addQueue(db, { url: String(body?.url ?? ''), source: body?.source ?? sourceOf(String(body?.url ?? '')), nowMs: Date.now() }))
   return json(r ?? { ok: false })
 }
 if (op === 'learnQueueList') {

@@ -2910,3 +2910,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 定时器默认 30 分钟（config.learn.autoIntervalMs 可覆盖），只处理 auto=1 的卡；手动“跑一条”不受影响。
 - 成长页“自动学习：开/关”。
 - 验收 SIM-12U；CI 通过。
+
+## D-345 · v26：队列来源自动识别（2026-11-20）
+
+- addQueue 默认 sourceOf(url)，不再一律 web；learnUrl 传入 web 时按最终 URL 重新识别。
+- 修复知乎/NGA/B站入队后被标记 web、站点正文/登录墙判断失效的问题。
+- CI 通过。
