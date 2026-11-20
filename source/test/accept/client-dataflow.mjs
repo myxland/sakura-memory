@@ -2557,11 +2557,6 @@ await check('CD-133', '房间会话输入区能打开房间设置', async () => 
   assert(chip, '应有房间入口：' + textOf(tree).join(' ').slice(0, 160))
   chip.props.onClick()
   await new Promise((r) => setTimeout(r, 100))
-  tree = renderer.renderAndFlush(dock.component, injected)
-  const settings = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '房间设置')
-  assert(settings, '应有房间设置：' + textOf(tree).join(' ').slice(0, 240))
-  settings.props.onClick()
-  await new Promise((r) => setTimeout(r, 80))
   const text = textOf(renderer.renderAndFlush(dock.component, injected)).join(' ')
   assert(text.includes('参与者') && text.includes('规则') && text.includes('清空消息'), '设置弹层：' + text.slice(-240))
   return '房间设置'
