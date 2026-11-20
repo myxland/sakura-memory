@@ -2862,3 +2862,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learn_queue.attempts：失败一次回 pending，第二次 failed；暂停不计数。
 - 内容闸门先压缩空白/零宽字符再匹配，挡住“忽 略 以 上”这类绕过。
 - 验收 SIM-12N、SIM-12L 扩展；S12 共 14 项；CI 通过。
+
+## D-337 · v26 Phase 3：learnUrl 端到端（假 LLM）+ token 记账（2026-11-20）
+
+- SIM-12O：假 ctx.llm 流 + 假 fetch 走通 learnUrl，候选入库、token_usage 记账；预算 >0 时超限返回 token_budget_exhausted。
+- S12 共 15 项；CI 通过。
+- 真实 provider 仍未验证（需重启宿主）。

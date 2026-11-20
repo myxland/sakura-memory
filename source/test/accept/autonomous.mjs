@@ -6,8 +6,8 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
 import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
-import { runLearnQueueOnce } from '../../lib/index.js'
-import { withCardDb } from '../../lib/cards/tokens.js'
+import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
+import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText } from '../../lib/learn/guard.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
@@ -185,6 +185,36 @@ await check('SIM-12N', '队列失败重试，两次后放弃', async () => {
   assert(q.status === 'failed' && q.attempts === 2, '第二次失败应放弃：' + JSON.stringify(q))
   fs.rmSync(qroot, { recursive: true, force: true })
   return '重试'
+})
+
+await check('SIM-12O', '真实路径：假 LLM 流 + 抓取 + token 预算', async () => {
+  const oroot = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-url-'))
+  const odir = path.join(oroot, 'd')
+  const om = createMind({ dataDir: odir, keystore: path.join(oroot, 'k'), tz: 'Asia/Hong_Kong' })
+  const odb = om.db
+  ensureLearnTables(odb)
+  const fakeCtx = { get: (n) => n === 'llm' ? {
+    listModels: () => [{ provider: 'fake', id: 'fake-model' }],
+    stream: async function* () {
+      yield { type: 'text-delta', text: JSON.stringify({ interests: [{ topic: '测试兴趣', why: 'x', confidence: 0.8 }], style: [] }) }
+      yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 3 } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  } : null }
+  const oLib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => odir }
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('<html><head><title>测试页</title></head><body>' + '这是一篇足够长的外部文章内容，用来测试抓取、抽取和记账。'.repeat(20) + '</body></html>', { status: 200 })
+  try {
+    const r = await learnUrl({ lib: oLib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://example.com/live', ctx: fakeCtx, config: { tz: 'Asia/Hong_Kong' } })
+    assert(r.ok && r.stored >= 1, '抓取/抽取：' + JSON.stringify(r))
+    const used = withCardDb(odir, (db) => db.prepare('SELECT COALESCE(SUM(total_tokens),0) AS s FROM token_usage').get()?.s ?? 0)
+    assert(Number(used) > 0, '应记录 token：' + used)
+    withCardDb(odir, (db) => recordTokenUsage(db, { inputTokens: 9999, outputTokens: 1 }, { tz: 'Asia/Hong_Kong' }))
+    withCardDb(odir, (db) => db.prepare("INSERT INTO meta(key,value) VALUES('x','1') ON CONFLICT(key) DO NOTHING").run())
+    const blocked = await learnUrl({ lib: oLib, card: { id: 'c1', tokenBudgetPerDay: 1 }, url: 'https://example.com/live2', ctx: fakeCtx, config: { tz: 'Asia/Hong_Kong' } })
+    assert(blocked.ok === false && blocked.error === 'token_budget_exhausted', '预算：' + JSON.stringify(blocked))
+  } finally { globalThis.fetch = oldFetch; om.close?.(); fs.rmSync(oroot, { recursive: true, force: true }) }
+  return '真实路径'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
