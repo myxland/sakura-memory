@@ -2780,3 +2780,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - fetchLoginStatus 增加 my_tie 兜底；TIE-LOGIN-2 覆盖。
 - 新版吧列表是 JS 渲染且用绝对 /p/ 链接：浏览器 fallback 等待 a[href*="/p/"]，parseForum 增加绝对链接解析；实测李毅吧解析 5 条。
 - OUTING-10 覆盖新版列表；CI 85 文件通过。
+
+## D-325 · v26 Phase 1 核心：学习素材/候选/兴趣升级（2026-11-20）
+
+- lib/learn/autonomous：learn_articles / learn_candidates / learned_interests / learned_styles / learn_audit（按需建表，不升 schema）。
+- 素材清洗/URL 去重；抽取接受注入的 complete（测试假模型），坏 JSON/无模型明确失败；单来源不升级、跨 3 来源升兴趣；学习层不写 memories/traits。
+- 验收 SIM-12A–D；CI 通过。
+- 未做：路由/UI/上下文注入/真实 LLM 适配（后续 Phase）。

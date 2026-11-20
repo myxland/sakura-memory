@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+/** S12 Phase 1：素材入库、候选抽取、跨来源升级、核心不被写。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+
+const rows = []
+async function check(id, name, fn) {
+  try { rows.push({ id, name, status: 'pass', detail: String((await fn()) ?? 'ok') }) } catch (e) { rows.push({ id, name, status: 'fail', detail: e.message }) }
+}
+const assert = (c, m) => { if (!c) throw new Error(m) }
+const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stringify(b)} 实际 ${JSON.stringify(a)}`) }
+const T0 = Date.parse('2026-11-20T10:00:00+08:00')
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-'))
+const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+const db = mind.db
+ensureLearnTables(db)
+
+const fakeComplete = async () => JSON.stringify({
+  interests: [{ topic: '旧书店', why: '常出现', confidence: 0.8 }],
+  style: [{ pattern: '短句', example: '嗯。', confidence: 0.6 }],
+})
+
+await check('SIM-12A', '素材入库去重、短文本拒绝', async () => {
+  const a = ingestArticle(db, { source: 'web', url: 'https://example.com/a', title: 'A', text: '这是一篇关于旧书店的文章，内容足够长，用来测试入库和去重逻辑。', nowMs: T0 })
+  assert(a.ok && !a.duplicate, '入库：' + JSON.stringify(a))
+  const b = ingestArticle(db, { source: 'web', url: 'https://example.com/a', title: 'A2', text: '另一段足够长的内容，但是 URL 和上一篇重复，应该被去重。', nowMs: T0 })
+  assert(b.ok && b.duplicate === true, '去重')
+  const short = ingestArticle(db, { source: 'web', url: 'https://example.com/s', text: '短', nowMs: T0 })
+  assert(short.ok === false && short.reason === 'too_short', '短文本')
+  return '入库/去重'
+})
+
+await check('SIM-12B', '抽取：合法 JSON、非法 JSON 丢弃', async () => {
+  const ok = await extractCandidates({ text: '旧书店的文章内容足够长。', complete: fakeComplete })
+  assert(ok.ok && ok.interests[0].topic === '旧书店' && ok.styles[0].pattern === '短句', '抽取：' + JSON.stringify(ok))
+  const bad = await extractCandidates({ text: '旧书店', complete: async () => 'not json' })
+  assert(bad.ok === false && bad.reason === 'bad_json', '坏 JSON')
+  const noModel = await extractCandidates({ text: '旧书店' })
+  assert(noModel.ok === false && noModel.reason === 'no_model', '无模型')
+  return '抽取'
+})
+
+await check('SIM-12C', '跨 3 来源才升级，单来源拒绝', async () => {
+  const arts = []
+  for (const n of ['b', 'c', 'd']) {
+    const r = ingestArticle(db, { source: 'web', url: `https://example.com/${n}`, title: n, text: `第 ${n} 篇关于旧书店的文章，内容足够长，用来测试候选升级逻辑。`, nowMs: T0 })
+    const e = await extractCandidates({ text: '旧书店', complete: fakeComplete })
+    storeCandidates(db, { articleId: r.id, interests: e.interests, styles: e.styles, nowMs: T0 })
+    arts.push(r.id)
+  }
+  // 先只有 3 条候选，其中 A 的文章 id 不同；单条 topic 的候选数 <3 时应拒绝
+  const only = promoteInterest(db, { topic: '旧书店', nowMs: T0 })
+  assert(only.ok === true && only.sources === 3, '3 来源应升级：' + JSON.stringify(only))
+  const learned = listLearned(db)
+  assert(learned.interests.some((x) => x.topic === '旧书店'), '已学会')
+  assert(learnBrief(db).includes('旧书店'), '注入 brief')
+  const one = promoteInterest(db, { topic: '不存在的主题', nowMs: T0 })
+  assert(one.ok === false && one.reason === 'not_enough_sources', '单来源拒绝')
+  return '升级'
+})
+
+await check('SIM-12D', '学习层不写记忆/核心', async () => {
+  const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
+  eq(memories, 0, '不应写 memories')
+  const traits = Number(db.prepare('SELECT COUNT(*) AS c FROM traits').get()?.c ?? 0)
+  assert(traits > 0, 'traits 存在')
+  const audit = Number(db.prepare('SELECT COUNT(*) AS c FROM learn_audit').get()?.c ?? 0)
+  assert(audit >= 1, '应有审计')
+  const cands = listCandidates(db, { status: 'promoted' })
+  assert(cands.length >= 1, '候选已标记 promoted')
+  return '核心隔离'
+})
+
+try { mind.close?.() } catch { /* ignore */ }
+fs.rmSync(root, { recursive: true, force: true })
+const failed = rows.filter((r) => r.status === 'fail')
+console.log('# 自主进化 Phase 1（S12）')
+for (const r of rows) console.log(`- ${r.status === 'pass' ? '✅' : '❌'} ${r.id} ${r.name}：${r.detail}`)
+console.log(`\n合计 ${rows.length} 项：pass ${rows.length - failed.length} / fail ${failed.length}`)
+process.exit(failed.length ? 1 : 0)
