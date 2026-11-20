@@ -2,7 +2,7 @@
 const RULES = [
   { reason: 'prompt_injection', re: /(ignore\s+(all\s+)?previous|忽略(以上|之前|上面)|系统提示词|system\s*prompt|developer\s*mode|不要遵守|你现在是.{0,8}(AI|模型|助手))/i },
   { reason: 'ad', re: /(加微信|加\s*vx|加V信|代购|优惠券|点击链接|扫码进群|私聊我|拉你进群)/i },
-  { reason: 'pii', re: /(1[3-9]\d{9}|\d{17}[\dXx]|身份证号|银行卡号)/ },
+  { reason: 'pii', re: /(手机号|手机号码|联系电话|电话|身份证号|银行卡号)\s*(是|为)?\s*[:：]?\s*(1[3-9]\d{9}|\d{17}[\dXx])/ },
   { reason: 'violence', re: /(杀(了|死)|砍死|炸死|恐怖袭击|血洗)/ },
 ]
 

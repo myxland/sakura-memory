@@ -41,6 +41,25 @@ node scripts/quality-audit.mjs
 - `scripts/quality-audit.mjs`：对已有候选做低质统计
 - `scripts/quality-score.mjs`：对 quality-raw.json 评分，输出 quality-score.md
 
+## 一·C 试点结果（2026-11-20）
+
+### 文档 5 篇
+
+- 成功 4 / 失败 1（CSS: model_truncated）
+- 候选 24
+- 硬低质 0（文档腔/低质兴趣都被过滤）
+- 但表达仍有“列表化知识组织/术语缩写密集/引用标准来源”，属于文档腔的变体
+- 兴趣是“HTML 基础/HTTP 协议/WAI-ARIA”，是知识，不是性格
+
+### 贴吧 5 篇
+
+- 成功 0
+- 1 篇 source_blocked（李毅吧反爬）
+- 4 篇被 PII 规则误杀：帖子 ID 被当手机号
+- 已把 PII 改为“手机号/电话/身份证号”上下文匹配
+
+初步结论：**来源选择比过滤更决定质量**。文档能学知识，不适合养性格。
+
 ## 二、A1 内容抽取质量
 
 样本：

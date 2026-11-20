@@ -13,7 +13,8 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] : fallback
 }
-const limit = Math.max(1, Math.min(CORPUS.length, Number(arg('--limit', CORPUS.length)) || CORPUS.length))
+const offset = Math.max(0, Number(arg('--offset', 0)) || 0)
+const limit = Math.max(1, Math.min(CORPUS.length - offset, Number(arg('--limit', CORPUS.length)) || CORPUS.length))
 const cardArg = arg('--card', '')
 const out = arg('--out', path.join('test-report', 'quality-raw.json'))
 fs.mkdirSync(path.dirname(out), { recursive: true })
@@ -31,7 +32,7 @@ if (!card) throw new Error('no card')
 
 const results = []
 for (let i = 0; i < limit; i += 1) {
-  const url = CORPUS[i]
+  const url = CORPUS[offset + i]
   process.stderr.write(`[${i + 1}/${limit}] ${url}\n`)
   let value
   try {

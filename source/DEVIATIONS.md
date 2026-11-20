@@ -2998,3 +2998,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - quality-score：读取 quality-raw.json，统计成功/失败、候选、低质率、原因、重复主题，写 quality-score.md。
 - 质量闸门尚未加载，等待重启后跑 5 篇试点。
+
+## D-360 · v27-A：5 篇文档 + 5 篇贴吧试点（2026-11-20）
+
+- 文档：4/5 成功，候选 24，硬低质 0；CSS model_truncated；表达仍有列表化/术语密集等文档腔变体。
+- 贴吧：0/5；1 source_blocked，4 被 PII 误杀（帖子 ID 当手机号）。
+- PII 规则改为上下文匹配（手机号/电话/身份证号）。
+- 结论：来源选择比过滤更决定质量；文档不适合养性格。
+- CI 通过。
