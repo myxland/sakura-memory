@@ -11,10 +11,10 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stri
 
 await check('A2-1', '5 轮对话：保留上下文，返回 transcript', async () => {
   let calls = 0
-  const r = await runChatEval({ system: '你是她', rounds: 5, complete: async ({ messages }) => { calls += 1; return '回复 ' + calls + '，上下文 ' + messages.length } })
+  const r = await runChatEval({ system: '你是她', rounds: 5, complete: async ({ user }) => { calls += 1; return '回复 ' + calls + '，上下文 ' + String(user).split('用户：').length } })
   assert(r.ok && r.transcript.length === 5, '轮数')
   eq(calls, 5, '模型调用次数')
-  assert(r.transcript[4].assistant.includes('上下文 9'), '历史应累积：' + r.transcript[4].assistant)
+  assert(r.transcript[4].assistant.includes('上下文 6'), '历史应累积：' + r.transcript[4].assistant)
   return '5 轮'
 })
 

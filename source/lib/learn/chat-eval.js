@@ -34,15 +34,15 @@ export const CHAT_SCRIPT = [
 
 export async function runChatEval({ complete, system, rounds = 10, onTurn } = {}) {
   if (typeof complete !== 'function') return { ok: false, reason: 'no_model' }
-  const messages = []
+  const history = []
   const transcript = []
   const n = Math.max(1, Math.min(CHAT_SCRIPT.length, Number(rounds) || 10))
   for (let i = 0; i < n; i += 1) {
     const user = CHAT_SCRIPT[i]
-    messages.push({ role: 'user', content: [{ type: 'text', text: user }] })
+    const prompt = [...history, '用户：' + user, '请以你的角色自然回复，只输出回复本身。'].join('\n')
     let reply
-    try { reply = await complete({ system, messages }) } catch (error) { return { ok: false, reason: 'model_failed: ' + String(error.message ?? error), transcript } }
-    messages.push({ role: 'assistant', content: [{ type: 'text', text: String(reply) }] })
+    try { reply = await complete({ system, user: prompt }) } catch (error) { return { ok: false, reason: 'model_failed: ' + String(error.message ?? error), transcript } }
+    history.push('用户：' + user, '她：' + String(reply))
     transcript.push({ turn: i + 1, user, assistant: String(reply) })
     if (typeof onTurn === 'function') onTurn(transcript[transcript.length - 1])
   }

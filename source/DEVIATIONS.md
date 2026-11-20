@@ -3066,3 +3066,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - sim-dialogue 支持 --turns；2000、3000 轮均通过（写入/召回/注入）。
 - CI 795；A2 路由仍待重启。
+
+## D-370 · v28-A2：对话历史改文本，避开 assistant 消息 replayState（2026-11-20）
+
+- 真机 A2 首次：model_failed Cannot read properties of undefined (reading 'replayState')。
+- 原因：手写 assistant 消息缺少 DSH Message 的 id/source/replayState。
+- 改为把历史拼进 user prompt，不伪造 assistant 消息；A2-1/2 通过。
+- 待重启再跑 5 轮。
