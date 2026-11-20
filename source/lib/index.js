@@ -1316,10 +1316,18 @@ if (op === 'learnDiscover') {
   }) ?? []
   let r = await fetchForum(forum)
   let items = r.ok ? r.items ?? [] : []
-  if (!items.length) {
+  if (items.length < 10) {
     try {
-      const html = await fetchBrowserHtml(edgeProfileDir(dataDir), 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum), { waitForSelector: 'a[href*="/p/"]' })
-      items = parseForum(html)
+      const r2 = await fetchForum(forum, { page: 2 })
+      if (r2.ok) items = items.concat(r2.items ?? [])
+    } catch { /* ignore */ }
+  }
+  if (items.length < 10) {
+    try {
+      for (const pn of [1, 2]) {
+        const html = await fetchBrowserHtml(edgeProfileDir(dataDir), 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=' + pn, { waitForSelector: 'a[href*="/p/"]' })
+        items = items.concat(parseForum(html))
+      }
     } catch { /* ignore */ }
   }
   let found = await discoverTieba({ forum, terms, limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })

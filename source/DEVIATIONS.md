@@ -3104,3 +3104,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - B 短 24%，问句接近；文档词 0；无核心冲突；记忆未提升。
 - 结论：有稳定可解释影响，但不能证明人格变好；测试 seed 已清理。
 - 报告 docs/QUALITY-A2-REPORT.md；CI 796。
+
+## D-376 · v28-B/C：发现浏览器翻页 + 视觉基线（2026-11-20）
+
+- learnDiscover：帖子不足 10 时抓浏览器第 1/2 页并合并，避免置顶过滤后为空。
+- visual-baseline：当前页+成长页截图/manifest/--check；因动态内容哈希会变，仅作基线，不做像素阈值。
+- CI 796。
