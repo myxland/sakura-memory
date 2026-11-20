@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -68,6 +68,25 @@ await check('SIM-12E', '已学兴趣进入注入', async () => {
   const blob = String(inj.tail ?? '') + String(inj.state ?? '')
   assert(blob.includes('旧书店'), '注入应含兴趣：' + blob.slice(0, 300))
   return '注入'
+})
+
+await check('SIM-12F', '表达跨 3 来源升级；注入带表达', async () => {
+  const r = promoteStyle(db, { pattern: '短句', nowMs: T0 })
+  assert(r.ok && r.sources === 3, '表达升级：' + JSON.stringify(r))
+  assert(listLearned(db).styles.some((x) => x.pattern === '短句'), '已学表达')
+  assert(learnBrief(db).includes('短句'), '注入表达')
+  return '表达'
+})
+
+await check('SIM-12G', '30 天不用衰减，回滚生效', async () => {
+  db.prepare("UPDATE learned_interests SET last_seen = '2026-01-01T00:00:00.000Z' WHERE topic = '旧书店'").run()
+  db.prepare("UPDATE learned_styles SET last_seen = '2026-01-01T00:00:00.000Z' WHERE pattern = '短句'").run()
+  const d = decayLearned(db, { nowMs: T0 })
+  assert(d.ok && d.removed >= 2, '衰减：' + JSON.stringify(d))
+  assert(!listLearned(db).interests.some((x) => x.topic === '旧书店'), '兴趣已衰减')
+  const rb = rollbackLearned(db, { kind: 'style', key: '短句', nowMs: T0 })
+  assert(rb.ok, '回滚')
+  return '衰减/回滚'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

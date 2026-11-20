@@ -2813,3 +2813,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnBrief 改为 readLearned（注入路径不建表/不写库）。
 - buildInjection 增加【最近感兴趣】优先级 56；只读已采纳兴趣。
 - 验收 SIM-12E：升级后注入包含兴趣；CI 通过。
+
+## D-330 · v26 Phase 2：表达升级/衰减/回滚（2026-11-20）
+
+- promoteStyle：跨 3 来源才升表达；最多 5 条，按权重保留。
+- decayLearned：30 天不用的兴趣/表达删除并审计。
+- rollbackLearned：按 kind/key 删除并可审计。
+- learnBrief 注入增加【最近说话方式】。
+- 验收 SIM-12F/G；CI 通过。

@@ -166,6 +166,57 @@ export function readLearned(db) {
   } catch { return { interests: [], styles: [] } }
 }
 
+/** 升表达：同一 pattern 至少 3 篇不同文章才自动采纳。 */
+export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
+  ensureLearnTables(db)
+  const ptn = String(pattern ?? '').trim()
+  if (!ptn) return { ok: false, reason: 'missing_pattern' }
+  const rows = db.prepare("SELECT article_id FROM learn_candidates WHERE kind = 'style' AND pattern = ? AND status = 'pending'").all(ptn)
+  const sources = new Set(rows.map((r) => r.article_id))
+  if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  const at = nowIso(nowMs)
+  try {
+    db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(pattern) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
+      .run(ptn, 0.3, JSON.stringify([...sources]), at, at)
+    db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'style' AND pattern = ? AND status = 'pending'").run(at, ptn)
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_style', JSON.stringify({ pattern: ptn, sources: [...sources] }))
+    // 上限 5：保留权重最高
+    db.prepare('DELETE FROM learned_styles WHERE pattern NOT IN (SELECT pattern FROM learned_styles ORDER BY weight DESC, last_seen DESC LIMIT 5)').run()
+    return { ok: true, sources: sources.size }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+/** 30 天不用的兴趣/表达衰减；weight < 0.05 删除。 */
+export function decayLearned(db, { nowMs, days = 30 } = {}) {
+  ensureLearnTables(db)
+  const at = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const cutoff = new Date(at - Math.max(1, Number(days) || 30) * 86400000).toISOString()
+  let removed = 0
+  try {
+    removed += db.prepare("DELETE FROM learned_interests WHERE last_seen < ?").run(cutoff).changes
+    removed += db.prepare("DELETE FROM learned_styles WHERE last_seen < ?").run(cutoff).changes
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, days }))
+    return { ok: true, removed }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function listAudit(db, { limit = 50 } = {}) {
+  ensureLearnTables(db)
+  try { return db.prepare('SELECT * FROM learn_audit ORDER BY at DESC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 50))) } catch { return [] }
+}
+
+export function rollbackLearned(db, { kind, key, nowMs } = {}) {
+  ensureLearnTables(db)
+  const at = nowIso(nowMs)
+  try {
+    if (kind === 'interest') db.prepare('DELETE FROM learned_interests WHERE topic = ?').run(String(key))
+    else if (kind === 'style') db.prepare('DELETE FROM learned_styles WHERE pattern = ?').run(String(key))
+    else return { ok: false, reason: 'bad_kind' }
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'rollback', JSON.stringify({ kind, key: String(key) }))
+    return { ok: true }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function listLearned(db) {
   ensureLearnTables(db)
   return readLearned(db)
@@ -174,6 +225,9 @@ export function listLearned(db) {
 /** 注入用：只给已采纳的兴趣，带"最近看到"限定。 */
 export function learnBrief(db, { limit = 5 } = {}) {
   const { interests } = readLearned(db)
-  if (!interests.length) return ''
-  return '【最近感兴趣】' + interests.slice(0, limit).map((x) => x.topic).join('、')
+  const parts = []
+  if (interests.length) parts.push('【最近感兴趣】' + interests.slice(0, limit).map((x) => x.topic).join('、'))
+  const { styles } = readLearned(db)
+  if (styles.length) parts.push('【最近说话方式】' + styles.slice(0, 3).map((x) => x.pattern).join('、'))
+  return parts.join('\n')
 }
