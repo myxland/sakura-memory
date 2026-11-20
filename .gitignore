@@ -45,3 +45,4 @@ coverage/
 .v51-build/
 .v4-build/
 source/_client_*.txt
+source/test-report/
