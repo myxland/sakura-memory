@@ -2821,3 +2821,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - rollbackLearned：按 kind/key 删除并可审计。
 - learnBrief 注入增加【最近说话方式】。
 - 验收 SIM-12F/G；CI 通过。
+
+## D-331 · v26 Phase 2：Governor 六维微调 + 审计/回滚 UI（2026-11-20）
+
+- Governor：学习升兴趣后对可演化维度做 ±0.1 微调；优先 curiosity/openness，未开启时退到 initiative/humor；预算/弧线仍由 driftTrait 把关。
+- learnBrowse 升级后自动调用 Governor；learnState 返回 audit；learnRollback 按 kind/key 回滚。
+- 成长页显示 兴趣/表达/变更/候选，兴趣与表达可回滚。
+- 验收 SIM-12H；CI 通过。

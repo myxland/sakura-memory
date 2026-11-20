@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -87,6 +87,23 @@ await check('SIM-12G', '30 天不用衰减，回滚生效', async () => {
   const rb = rollbackLearned(db, { kind: 'style', key: '短句', nowMs: T0 })
   assert(rb.ok, '回滚')
   return '衰减/回滚'
+})
+
+await check('SIM-12H', 'Governor 六维漂移受预算约束', async () => {
+  const before = Number(db.prepare("SELECT value FROM traits WHERE dim = 'curiosity'").get()?.value ?? 0)
+  const r = nudgeTraitsForLearning(db, { nowMs: T0, delta: 0.1 })
+  assert(r.ok && r.applied.length === 2, 'nudge：' + JSON.stringify(r))
+  const after = Number(db.prepare("SELECT value FROM traits WHERE dim = 'curiosity'").get()?.value ?? 0)
+  assert(after >= before && after <= 100, 'curiosity 越界')
+  let changes = 0
+  for (let i = 0; i < 100; i += 1) {
+    const x = nudgeTraitsForLearning(db, { nowMs: T0 + 1000 + i, delta: 0.5 })
+    changes += x.applied.filter((a) => a.ok).length
+  }
+  assert(changes >= 1, '应至少成功一次')
+  const v = Number(db.prepare("SELECT value FROM traits WHERE dim = 'curiosity'").get()?.value ?? 0)
+  assert(v >= 0 && v <= 100, '上限')
+  return 'nudge ' + r.applied.filter((a) => a.ok).length
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

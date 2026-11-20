@@ -4,6 +4,7 @@
  */
 import { getMeta, setMeta } from '../db/db.js'
 import { sha256Hex } from '../util/hash.js'
+import { driftTrait } from '../persona/traits.js'
 
 export function ensureLearnTables(db) {
   db.exec(`
@@ -155,6 +156,25 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources] }))
     return { ok: true, sources: sources.size }
   } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function nudgeTraitsForLearning(db, { reason = '学到新兴趣', nowMs, delta = 0.1 } = {}) {
+  const step = Math.max(-0.2, Math.min(0.2, Number(delta) || 0.1))
+  const applied = []
+  const rows = db.prepare('SELECT dim, evolution_enabled FROM traits').all()
+  const can = (d) => rows.some((x) => x.dim === d && Number(x.evolution_enabled) === 1)
+  // 默认优先开放/好奇；人格层没开启时退到可演化的基础维，仍受预算/弧线约束。
+  const dims = (can('openness') || can('curiosity')) ? ['curiosity', 'openness'] : ['initiative', 'humor']
+  for (const dim of dims) {
+    try {
+      const r = driftTrait(db, { dim, delta: step, reason: String(reason).slice(0, 100), nowMs })
+      applied.push({ dim, ...r })
+    } catch (error) { applied.push({ dim, ok: false, reason: String(error.message ?? error) }) }
+  }
+  try {
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(nowMs), 'trait_nudge', JSON.stringify({ applied }))
+  } catch { /* ignore */ }
+  return { ok: true, applied }
 }
 
 export function readLearned(db) {

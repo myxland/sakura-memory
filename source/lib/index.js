@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listLearned, learnBrief, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -1267,15 +1267,22 @@ if (op === 'learnBrowse') {
     const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
     const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
     const promoted = topics.map((x) => promoteInterest(db, { topic: x, nowMs: Date.now() })).filter((x) => x.ok)
+    if (promoted.length) { try { nudgeTraitsForLearning(db, { nowMs: Date.now(), delta: 0.1, reason: '学习到新兴趣' }) } catch { /* ignore */ } }
     if (usage) { try { recordTokenUsage(db, usage, { tz: config.tz ?? 'Asia/Hong_Kong' }) } catch { /* ignore */ } }
     return { s, promoted: promoted.length }
   })
   return json({ ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [] })
 }
+if (op === 'learnRollback') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => rollbackLearned(db, { kind: String(body?.kind ?? ''), key: String(body?.key ?? ''), nowMs: Date.now() }))
+  return json(r ?? { ok: false })
+}
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }) } })
+  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }) } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {
