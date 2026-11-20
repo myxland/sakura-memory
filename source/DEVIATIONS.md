@@ -3110,3 +3110,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnDiscover：帖子不足 10 时抓浏览器第 1/2 页并合并，避免置顶过滤后为空。
 - visual-baseline：当前页+成长页截图/manifest/--check；因动态内容哈希会变，仅作基线，不做像素阈值。
 - CI 796。
+
+## D-377 · v28-C：像素视觉回归（2026-11-20）
+
+- scripts/visual-diff.py：Pillow 像素差，阈值可调；baseline/current 对比。
+- 实测：card-list 0%、growth 0.02%、current 9.25%，阈值 15% 内。
+- 仅基础设施，页面动态内容仍需稳定状态。
+- B 发现仍 picked=0（贴吧只解析到置顶/公告，过滤后为空），待修。
