@@ -3015,3 +3015,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 百科 0/5：全部 timeout（网络）。
 - 合计 13/20 成功、67 候选、10 低质（15%），未达 10% 通过线。
 - 报告 docs/QUALITY-A1-REPORT.md；CI 789。
+
+## D-362 · v27-A：文档站只学兴趣、不学表达（2026-11-20）
+
+- isKnowledgeSite：MDN/Wikipedia 等文档站；learnUrl 抽取后清空 styles。
+- maxTokens 1200→2000，缓解 model_truncated。
+- quality-score 对文档站不计 styles。
+- 验收 SIM-12AB；S12 27 项；CI 790。

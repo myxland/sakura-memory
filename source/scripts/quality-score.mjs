@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { screenCandidate } from '../lib/learn/guard.js'
+import { isKnowledgeSite } from '../lib/learn/sources.js'
 
 const file = process.argv[2] ?? path.join('test-report', 'quality-raw.json')
 if (!fs.existsSync(file)) {
@@ -22,7 +23,7 @@ const topics = new Map()
 for (const r of raw.results ?? []) {
   const body = r.body ?? {}
   if (!body.ok) { rows.push({ url: r.url, status: 'error', error: body.error ?? r.error ?? r.timeout ? 'timeout' : 'unknown', candidates: 0, low: 0 }); continue }
-  const list = [...(body.interests ?? []), ...(body.styles ?? [])]
+  const list = [...(body.interests ?? []), ...(isKnowledgeSite(r.url) ? [] : (body.styles ?? []))]
   let low = 0
   const reasons = []
   for (const x of list) {

@@ -9,6 +9,15 @@ export function sourceOf(url) {
   return 'web'
 }
 
+const KNOWLEDGE_HOSTS = ['developer.mozilla.org', 'wikipedia.org', 'wikiwand.com', 'docs.python.org', 'nodejs.org', 'developer.apple.com']
+
+export function isKnowledgeSite(url) {
+  try {
+    const host = new URL(String(url)).hostname.toLowerCase()
+    return KNOWLEDGE_HOSTS.some((h) => host === h || host.endsWith('.' + h))
+  } catch { return false }
+}
+
 export function extractTitle(html, fallback = '') {
   const s = String(html ?? '')
   const og = s.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)

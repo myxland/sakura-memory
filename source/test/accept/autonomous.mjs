@@ -364,6 +364,26 @@ await check('SIM-12AA', 'B站标题模板被过滤，口语化表达保留', asy
   return '风格质量'
 })
 
+await check('SIM-12AB', '文档站不学表达，只学兴趣', async () => {
+  const kroot = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-know-'))
+  const kdir = path.join(kroot, 'd')
+  const km = createMind({ dataDir: kdir, keystore: path.join(kroot, 'k') }); km.close?.()
+  const fakeCtx = { get: (n) => n === 'llm' ? {
+    listProviders: () => [{ id: 'p' }],
+    listModels: async (provider) => [{ provider, id: 'm' }],
+    stream: async function* () { yield { type: 'text-delta', text: JSON.stringify({ interests: [{ topic: '旧书店', confidence: 0.8 }], style: [{ pattern: '定义式说明', example: 'x', confidence: 0.8 }] }) }; yield { type: 'finish', reason: { kind: 'stop' } } },
+  } : null }
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => kdir }
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('<html><body>' + '足够长的文档内容，用来测试知识站不学表达。'.repeat(100) + '</body></html>', { status: 200 })
+  try {
+    const r = await learnUrl({ lib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://developer.mozilla.org/en-US/docs/Web/HTML', ctx: fakeCtx, config: {} })
+    assert(r.ok && (r.styles ?? []).length === 0, '文档表达应清空：' + JSON.stringify(r.styles))
+    assert((r.interests ?? []).length === 1, '兴趣保留')
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(kroot, { recursive: true, force: true }) }
+  return '知识站'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

@@ -2,7 +2,7 @@
  * 把 DSH 的 ctx.llm 包成 complete({system,user})。
  * 只做一次非流式调用；usage 回调给调用方记账。
  */
-export function createLlmComplete(ctx, { provider, model, maxTokens = 1200, onUsage } = {}) {
+export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, onUsage } = {}) {
   return async ({ system = '', user = '' } = {}) => {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 90000)

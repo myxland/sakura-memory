@@ -104,7 +104,7 @@ import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
-import { sourceOf, normalizeArticle } from './learn/sources.js'
+import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -874,6 +874,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   let usage = null
   const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
   const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
+  if (ex.ok && isKnowledgeSite(finalUrl)) ex.styles = []
   if (!ex.ok) return { ok: false, error: ex.reason, articleId: ing.id }
   const stored = withCardDb(dataDir, (db) => {
     const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
