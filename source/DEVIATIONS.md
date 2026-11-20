@@ -3061,3 +3061,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 成长页加“从哪个吧找 / 自己找”，调 learnDiscover。
 - learnDiscover 无帖子时用 Edge 渲染列表兜底。
 - CD-134 覆盖；CI 795。
+
+## D-369 · v28-C：确定性对话扩到 2000/3000 轮（2026-11-20）
+
+- sim-dialogue 支持 --turns；2000、3000 轮均通过（写入/召回/注入）。
+- CI 795；A2 路由仍待重启。

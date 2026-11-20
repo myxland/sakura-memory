@@ -20,7 +20,8 @@ const profile = (() => {
   const i = process.argv.indexOf('--profile')
   return i >= 0 ? String(process.argv[i + 1] ?? 'standard') : 'standard'
 })()
-const TURNS = { smoke: 30, standard: 120, deep: 300 }[profile] ?? 120
+const turnsArg = (() => { const i = process.argv.indexOf('--turns'); return i >= 0 ? Number(process.argv[i + 1]) : 0 })()
+const TURNS = turnsArg > 0 ? Math.min(3000, Math.floor(turnsArg)) : ({ smoke: 30, standard: 120, deep: 300 }[profile] ?? 120)
 const T0 = Date.parse('2026-11-20T10:00:00+08:00')
 
 const TOPICS = [
