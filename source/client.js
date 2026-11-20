@@ -516,6 +516,8 @@ window.__ModuleLoader__.load({
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
         const [versions, setVersions] = React.useState([])
+        const [bookHtml, setBookHtml] = React.useState('')
+        const [sysNotify, setSysNotify] = React.useState('default')
         const [memData, setMemData] = React.useState(null)
         const [conflicts, setConflicts] = React.useState([])
         const [recentSearches, setRecentSearches] = React.useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentSearches') ?? '[]'); return Array.isArray(v) ? v.slice(0, 5) : [] } catch { return [] } })
@@ -527,7 +529,7 @@ window.__ModuleLoader__.load({
         React.useEffect(() => { loadFeatures() }, [loadFeatures])
         const [notices, setNotices] = React.useState(null)
         const [noticeOpen, setNoticeOpen] = React.useState(false)
-        const enableSystemNotify = async () => { try { const N = typeof window !== 'undefined' ? window.Notification : undefined; if (!N || typeof N.requestPermission !== 'function') { setNotice('当前宿主不支持系统通知'); return } const p = await N.requestPermission(); setNotice(p === 'granted' ? '系统通知已开启' : '系统通知未授权') } catch (e) { setNotice('开启失败：' + (e.message ?? e)) } }
+        const enableSystemNotify = async () => { try { const N = typeof window !== 'undefined' ? window.Notification : undefined; if (!N || typeof N.requestPermission !== 'function') { setNotice('当前宿主不支持系统通知'); return } const p = await N.requestPermission(); setSysNotify(p); setNotice(p === 'granted' ? '系统通知已开启（关闭需去浏览器权限设置）' : '系统通知未授权') } catch (e) { setNotice('开启失败：' + (e.message ?? e)) } }
         const snoozeNoticeUi = async (key) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'noticeSnooze', key, hours: 1 }); if (r.ok) await loadNotices() } catch { /* ignore */ } }
         const dismissNoticeUi = async (key) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'noticeDismiss', key }); if (r.ok) await loadNotices() } catch { /* ignore */ } }
         const loadNotices = React.useCallback(async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'notices' }); if (r.ok) setNotices(r) } catch { /* ignore */ } }, [])
@@ -679,6 +681,7 @@ window.__ModuleLoader__.load({
         const [chapterText, setChapterText] = React.useState('')
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
+        const [growthView, setGrowthView] = React.useState('long')
         const [digestData, setDigestData] = React.useState(null)
         const [collectionsData, setCollectionsData] = React.useState([])
         const [quizItems, setQuizItems] = React.useState([])
@@ -1830,6 +1833,7 @@ window.__ModuleLoader__.load({
             null,
             h('div', { style: S.card }, h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 2 } }, String(d.card.name || '') + (c.bound ? ' · 已绑定' : ' · 未绑定')), h('div', { style: S.hint }, String(c.oneLine || '还没有一句话简介')), h('div', { style: { ...S.row, marginTop: 6 } }, h('span', { style: S.hint }, '记忆 ' + (d.db.memories ?? 0)), h('span', { style: S.hint }, '关系 ' + ((d.relations ?? []).length)), h('span', { style: S.hint }, d.token.budget > 0 ? ('预算 ' + d.token.budget + '/天') : '预算不限'))),
             h('div', { style: S.card }, kv(L('绑定状态', 'Binding'), c.bound ? '已绑定会话' : '未绑定'), kv(L('简介字数', 'Intro chars'), String(c.chars)), kv('记忆条数', String(d.db.memories))),
+            bookHtml ? h('div', { style: { position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,.5)', padding: 20 } }, h('div', { style: { background: C.bg, borderRadius: 8, height: '100%', display: 'flex', flexDirection: 'column' } }, h('div', { style: { ...S.row, padding: 8, borderBottom: '1px solid ' + C.border } }, h('div', { style: { flex: 1, fontWeight: 600 } }, '记忆书预览'), h('button', { style: S.ghost, onClick: () => setBookHtml('') }, '关闭')), h('iframe', { srcDoc: bookHtml, style: { flex: 1, border: 'none', width: '100%' }, title: 'memory-book' }))) : null,
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('记忆健康', 'Memory health')), healthData ? h('div', { style: S.hint }, `热 ${healthData.hot} / 温 ${healthData.warm} / 冷 ${healthData.cold} · 活跃 ${healthData.active} · 休眠 ${healthData.dormant} · 隔离 ${healthData.quarantine}`) : null, h('button', { style: S.ghost, onClick: () => loadHealth(c.id) }, healthData ? L('刷新', 'Refresh') : '查看健康'), h('button', { style: S.ghost, onClick: runAudit }, '加密审计'), h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, '记忆书'), h('button', { style: S.ghost, onClick: showPrivacy }, '隐私报告')),
             h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('最近', 'Recent')),
               (d.db.recent ?? []).length ? (d.db.recent ?? []).slice(0, 3).map((m, i) => h('div', { key: m.id ?? i, style: { fontSize: 12, marginBottom: 3 } }, '· ' + String(m.gist ?? m.title ?? '(无摘要)').slice(0, 60))) : h('div', { style: S.hint }, '还没有记忆。聊几句就有了。'),
@@ -1891,97 +1895,63 @@ window.__ModuleLoader__.load({
           }
                       const loadProbeHist = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'probeHistory', id }); if (r.ok) setProbeHist(r.history ?? []) } catch { /* ignore */ } }
           async function runProbe(id) { try { const r = await call('api/dsh-mind/cards', { op: 'probe', id }); if (!r.ok) throw new Error(r.error ?? '探针失败'); setProbeResult(r) } catch (e2) { setRelNotice('探针失败：' + (e2.message ?? e2)) } }
-const growthTab = h(
-            'div',
-            null,
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '这里是什么'), h('div', { style: S.hint }, '这个页面是她这段时间的变化。上面是长期的事（目标、一起在做、边界、日记、时间轴），下面是今天的状态与提醒。'), h('div', { style: S.hint }, '记忆抽查和诊断属于维护工具，已经收起来，不影响日常。')),
-              h('div', { style: { ...S.row, marginBottom: 6 } },
-              h('div', { style: { ...S.hint, marginTop: 6, fontWeight: 600 } }, '长期的事'),
+          const growthTab = h('div', null,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '这里是什么'), h('div', { style: S.hint }, '这个页面是她这段时间的变化。用下面的三个页签分开看，不用一屏翻到底。')),
+            h('div', { style: { ...S.tabs, marginBottom: 8 } },
+              h('button', { style: S.tab(growthView === 'long'), onClick: () => setGrowthView('long') }, '长期的事'),
+              h('button', { style: S.tab(growthView === 'today'), onClick: () => setGrowthView('today') }, '今天'),
+              h('button', { style: S.tab(growthView === 'maint'), onClick: () => setGrowthView('maint') }, '维护工具')),
+            h('div', { style: { display: growthView === 'long' ? 'contents' : 'none' } },
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的目标'),
                 goals.length ? goals.slice(0, 5).map((g) => h('div', { key: g.id, style: S.kv }, h('span', null, (g.done ? '✓ ' : '') + g.text), g.done ? null : h('button', { style: S.ghost, onClick: () => doneGoal(g.id) }, '完成'))) : h('div', { style: S.hint }, '还没有目标。'),
                 h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她想做的一件小事', value: goalText, onChange: (e) => setGoalText(e.target.value) }), h('button', { style: S.ghost, onClick: addGoalUi }, '加目标'))),
-                h('div', { style: { ...S.card, marginTop: 6 } },
-                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '一起在做'),
-                  acts.length ? acts.slice(0, 5).map((a) => h('div', { key: a.id, style: S.kv }, h('span', null, (a.status === 'done' ? '✓ ' : '') + a.title))) : h('div', { style: S.hint }, '还没有一起做的事。'),
-                  h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '想一起看/听/读什么', value: actText, onChange: (e) => setActText(e.target.value) }), h('button', { style: S.ghost, onClick: addActUi }, '加'))),
-                h('div', { style: { ...S.card, marginTop: 6 } },
-                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
-                  bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text), h('button', { style: S.ghost, onClick: () => removeBdUi(x.id) }, '撤销'))) : h('div', { style: S.hint }, '还没有边界。'),
-                  h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, '加'))),
-                  h('div', { style: { ...S.card, marginTop: 6 } },
-                    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
-                    chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),
-                    h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, '加'))),
-                    h('div', { style: { ...S.card, marginTop: 6 } },
-                      h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
-                      journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
-                      h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, L('刷新', 'Refresh')))),
-                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('本周摘要', 'Weekly digest')), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
-                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('共同回忆', 'Shared memories')), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
-                h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('考考她', 'Quiz her')), quizItems.length ? quizItems.slice(0, 4).map((q, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, q.question + (quizShow[i] ? ' → ' + q.answer : ''), h('button', { style: S.ghost, onClick: () => setQuizShow((x) => ({ ...x, [i]: !x[i] })) }, quizShow[i] ? '藏答案' : '看答案'))) : h('div', { style: S.hint }, '还没有可出的题。'), h('button', { style: S.ghost, onClick: () => loadQuiz(d.card.id) }, '出题')),
-                      h('div', { style: { ...S.card, marginTop: 6 } },
-                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('关系时间轴', 'Relationship timeline')),
-                        timelineItems.length ? timelineItems.slice(0, 6).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, String(x.at).slice(0, 10)), ' ', String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '还没有事件。'),
-                        h('button', { style: S.ghost, onClick: () => loadTimeline(d.card.id) }, '刷新时间轴')),
-                      h('div', { style: { ...S.card, marginTop: 6 } },
-                        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '去年今天'),
-                        todayItems.length ? todayItems.map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 100))) : h('div', { style: S.hint }, '去年今天没有记录。')),
-              h('div', { style: { ...S.hint, marginTop: 6, fontWeight: 600 } }, '今天'),
-                        h('div', { style: { ...S.card, marginTop: 6 } },
-                          h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的动态（只给你看）'),
-                          feedItems.length ? feedItems.slice(0, 4).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有动态。'),
-                          h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeFeed(d.card.id) }, '写一条'), h('button', { style: S.ghost, onClick: () => loadFeed(d.card.id) }, L('刷新', 'Refresh')))),
-                        h('div', { style: { ...S.card, marginTop: 6 } },
-                          h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '每日一问'),
-                          dailyQ ? h('div', { style: { fontSize: 12 } }, dailyQ) : h('div', { style: S.hint }, '今天的问题还没取。'),
-                          h('button', { style: S.ghost, onClick: loadQuestion }, '看今天的问题')),
-                          h('div', { style: { ...S.card, marginTop: 6 } },
-                            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的状态'),
-                            h('div', { style: S.hint }, statusData ? ('现在：' + (statusData.state === 'busy' ? '在忙' : statusData.state === 'sleep' ? '困了' : statusData.state === 'away' ? '在外面' : '有空')) : '未设置'),
-                            h('div', { style: { ...S.row, marginTop: 4 } },
-                              h('button', { style: S.ghost, onClick: () => saveStatus('free') }, '有空'),
-                              h('button', { style: S.ghost, onClick: () => saveStatus('busy') }, '在忙'),
-                              h('button', { style: S.ghost, onClick: () => saveStatus('sleep') }, '困了'),
-                              h('button', { style: S.ghost, onClick: () => saveStatus('away') }, '在外面'))),
-                h('div', { style: { fontSize: 12, fontWeight: 600, margin: '6px 0 4px' } }, '最近状态'), statusHist.length ? statusHist.slice(0, 4).map((x, i) => h('div', { key: i, style: S.hint }, String(x.at).slice(11, 16) + ' · ' + x.state + (x.note ? ' · ' + x.note : ''))) : h('div', { style: S.hint }, '还没有记录。'),
-                          h('div', { style: { ...S.card, marginTop: 6 } },
-                            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '提醒'),
-                            reminderItems.length ? reminderItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.due ? '⏰ ' : '') + x.text)) : h('div', { style: S.hint }, '没有提醒。'),
-                            h('button', { style: S.ghost, onClick: loadReminders }, '刷新提醒')),
-            h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('主动消息草稿', 'Proactive drafts')), draftItems.length ? draftItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 50) + (x.status === 'pending' ? '' : '（' + x.status + '）')), x.status === 'pending' ? h('span', null, h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'approve') }, '发送'), h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'discard') }, '丢弃')) : null)) : h('div', { style: S.hint }, '没有草稿。'), h('button', { style: S.ghost, onClick: loadDrafts }, '加载草稿')),
-            h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('投递队列', 'Outbox')),
-              h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她要说的话', value: outboxText, onChange: (e) => setOutboxText(e.target.value) }), h('button', { style: S.ghost, onClick: addOutboxUi }, '加入')),
-              outboxItems.length ? outboxItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 40) + ' · ' + x.status), x.status === 'queued' ? h('span', null, h('button', { style: S.ghost, onClick: () => markOutbox(x.id, 'sent') }, '已发'), h('button', { style: S.ghost, onClick: () => markOutbox(x.id, 'failed') }, '失败')) : null)) : h('div', { style: S.hint }, '队列是空的。')),
-                            h('div', { style: { ...S.card, marginTop: 6 } },
-                              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'),
-                              calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'),
-                              h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '今天/明天要做的事', value: calTitle, onChange: (e) => setCalTitle(e.target.value) }), h('button', { style: S.ghost, onClick: addCalUi }, '加'))),
-                              h('div', { style: { ...S.card, marginTop: 6 } },
-                                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间胶囊'),
-                                capsItems.length ? capsItems.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, (x.opened ? '已打开：' : '未到时间：') + String(x.text).slice(0, 40))) : h('div', { style: S.hint }, '还没有胶囊。'),
-                                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '写给明天的话', value: capsText, onChange: (e) => setCapsText(e.target.value) }), h('button', { style: S.ghost, onClick: addCapsuleUi }, '封存'))),
-                                h('div', { style: { ...S.card, marginTop: 6 } },
-                                  h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '快捷指令'),
-              h('div', { style: { ...S.hint, marginTop: 6, fontWeight: 600 } }, '维护工具（不常用）'),
-                                  h('div', { style: { ...S.row } }, (cmdItems ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => { try { navigator.clipboard?.writeText(x.text) } catch { /* ignore */ } setNotice('已复制：' + x.text) } }, x.label)))),
-                h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'),
-            h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注入预览（维护）'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '问一句，看她会带入什么', value: explainQ, onChange: (e) => setExplainQ(e.target.value) }), h('button', { style: S.ghost, onClick: runExplain }, '预览')), explainRes ? h('div', { style: S.hint }, '约 ' + explainRes.used + ' tokens；' + String(explainRes.tail ?? '').slice(0, 200)) : null),
-                diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
-              diagResult && diagResult.issues.length
-                ? h('div', { style: S.card }, diagResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'warn' ? '#9a6700' : C.dim } }, x.message + ' → ' + x.fix)))
-                : null,
-            (d.db.traits ?? []).length
-                ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, DIM_LABEL[t.dim] ?? t.dim), h('span', null, Number(t.value).toFixed(0)), h('label', { style: { fontSize: 11, marginLeft: 6 } }, h('input', { type: 'checkbox', checked: Boolean(t.core), onChange: async () => { try { const r = await call('api/dsh-mind/growth', { op: 'coreSet', dim: t.dim, core: !t.core }); if (!r.ok) throw new Error(r.error); await loadCardDetail(d.card.id) } catch (e) { setRelNotice('失败：' + (e.message ?? e)) } } }), '核心'))))
-              : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。'), h('button', { style: S.ghost, onClick: () => loadCardDetail(c.id) }, L('刷新', 'Refresh'))),
-            (d.db.history ?? []).length
-              ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, DIM_LABEL[x.dim] ?? x.dim), h('span', null, `${Number(x.from_value).toFixed(0)} → ${Number(x.to_value).toFixed(0)}  ${String(x.at ?? '').slice(0, 10)}`))))
-              : null,
-          (d.db.habits ?? []).length
-            ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'),
-                (d.db.habits ?? []).map((x, i2) => h('div', { key: i2, style: S.kv }, h('span', null, (x.kind === 'time' ? '常来：' : '常聊：') + String(x.key)), h('span', null, '×' + Number(x.count)))))
-            : h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'), h('div', { style: S.hint }, '还没有习惯记录（多聊几次会出现）。')),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '一起在做'),
+                acts.length ? acts.slice(0, 5).map((a) => h('div', { key: a.id, style: S.kv }, h('span', null, (a.status === 'done' ? '✓ ' : '') + a.title))) : h('div', { style: S.hint }, '还没有。'),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '想一起看/听/读什么', value: actText, onChange: (e) => setActText(e.target.value) }), h('button', { style: S.ghost, onClick: addActUi }, '加'))),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
+                bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text))) : h('div', { style: S.hint }, '还没有边界。'),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, '加'))),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
+                chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, '加'))),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
+                journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, '刷新'))),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共同回忆'), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '考考她'), quizItems.length ? quizItems.slice(0, 4).map((q, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, q.question + (quizShow[i] ? ' → ' + q.answer : ''), h('button', { style: S.ghost, onClick: () => setQuizShow((x) => ({ ...x, [i]: !x[i] })) }, quizShow[i] ? '藏答案' : '看答案'))) : h('div', { style: S.hint }, '还没有可出的题。'), h('button', { style: S.ghost, onClick: () => loadQuiz(d.card.id) }, '出题')),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
+                timelineItems.length ? timelineItems.slice(0, 6).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, h('span', { style: S.hint }, String(x.at).slice(0, 10)), ' ', String(x.text).slice(0, 60))) : h('div', { style: S.hint }, '还没有事件。'),
+                h('button', { style: S.ghost, onClick: () => loadTimeline(d.card.id) }, '刷新时间轴')),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '去年今天'),
+                todayItems.length ? todayItems.map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 100))) : h('div', { style: S.hint }, '去年今天没有记录。'))
+            ), h('div', { style: { display: growthView === 'today' ? 'contents' : 'none' } },
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的动态（只给你看）'), feedItems.length ? feedItems.slice(0, 4).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有动态。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeFeed(d.card.id) }, '写一条'), h('button', { style: S.ghost, onClick: () => loadFeed(d.card.id) }, '刷新'))),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '每日一问'), dailyQ ? h('div', { style: { fontSize: 12 } }, dailyQ) : h('div', { style: S.hint }, '今天的问题还没取。'), h('button', { style: S.ghost, onClick: loadQuestion }, '看今天的问题')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的状态'), h('div', { style: S.hint }, statusData ? ('现在：' + (statusData.state === 'busy' ? '在忙' : statusData.state === 'sleep' ? '困了' : statusData.state === 'away' ? '在外面' : '有空')) : '未设置'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => saveStatus('free') }, '有空'), h('button', { style: S.ghost, onClick: () => saveStatus('busy') }, '在忙'), h('button', { style: S.ghost, onClick: () => saveStatus('sleep') }, '困了'), h('button', { style: S.ghost, onClick: () => saveStatus('away') }, '在外面')), h('div', { style: { fontSize: 12, fontWeight: 600, margin: '6px 0 4px' } }, '最近状态'), statusHist.length ? statusHist.slice(0, 4).map((x, i) => h('div', { key: i, style: S.hint }, String(x.at).slice(11, 16) + ' · ' + x.state + (x.note ? ' · ' + x.note : ''))) : h('div', { style: S.hint }, '还没有记录。')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '提醒'), reminderItems.length ? reminderItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.due ? '⏰ ' : '') + x.text)) : h('div', { style: S.hint }, '没有提醒。'), h('button', { style: S.ghost, onClick: loadReminders }, '刷新提醒')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '主动消息草稿'), draftItems.length ? draftItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 50) + (x.status === 'pending' ? '' : '（' + x.status + '）')), x.status === 'pending' ? h('span', null, h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'approve') }, '发送'), h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'discard') }, '丢弃')) : null)) : h('div', { style: S.hint }, '没有草稿。'), h('button', { style: S.ghost, onClick: loadDrafts }, '加载草稿')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '投递队列'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她要说的话', value: outboxText, onChange: (e) => setOutboxText(e.target.value) }), h('button', { style: S.ghost, onClick: addOutboxUi }, '加入')), outboxItems.length ? outboxItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 40) + ' · ' + x.status))) : h('div', { style: S.hint }, '队列是空的。')),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'), calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '今天/明天要做的事', value: calTitle, onChange: (e) => setCalTitle(e.target.value) }), h('button', { style: S.ghost, onClick: addCalUi }, '加'))),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间胶囊'), capsItems.length ? capsItems.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, (x.opened ? '已打开：' : '未到时间：') + String(x.text).slice(0, 40))) : h('div', { style: S.hint }, '还没有胶囊。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '写给明天的话', value: capsText, onChange: (e) => setCapsText(e.target.value) }), h('button', { style: S.ghost, onClick: addCapsuleUi }, '封存'))),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '快捷指令'), h('div', { style: { ...S.row } }, (cmdItems ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => { try { navigator.clipboard?.writeText(x.text) } catch { /* ignore */ } setNotice('已复制：' + x.text) } }, x.label))))
+            ), h('div', { style: { display: growthView === 'maint' ? 'contents' : 'none' } },
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注入预览（维护）'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '问一句，看她会带入什么', value: explainQ, onChange: (e) => setExplainQ(e.target.value) }), h('button', { style: S.ghost, onClick: runExplain }, '预览')), explainRes ? h('div', { style: S.hint }, '约 ' + explainRes.used + ' tokens；' + String(explainRes.tail ?? '').slice(0, 200)) : null),
+              h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => runDiagnose(d.card.id) }, '诊断最近回复'), diagResult ? h('span', { style: S.hint }, '评分 ' + diagResult.score + '，样本 ' + (diagResult.stats.replies ?? 0)) : null),
+              diagResult && diagResult.issues.length ? h('div', { style: S.card }, diagResult.issues.map((x, idx) => h('div', { key: idx, style: { fontSize: 12, marginBottom: 3, color: x.level === 'warn' ? '#9a6700' : C.danger } }, x.text))) : null,
+              (d.db.traits ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '当前维度'), (d.db.traits ?? []).map((t) => h('div', { key: t.dim, style: S.kv }, h('span', null, t.dim), h('span', { style: { color: C.dim } }, String(t.value))))) : h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '这张卡还没有自己的成长数据（绑定会话并产生对话后才会出现）。'), h('button', { style: S.ghost, onClick: () => loadCardMemories(d.card.id, 1, memQuery) }, '刷新')),
+              (d.db.history ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '最近变化'), (d.db.history ?? []).map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, x.dim), h('span', { style: { color: C.dim } }, String(x.from_value) + ' → ' + String(x.to_value))))) : null,
+              (d.db.habits ?? []).length ? h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'), (d.db.habits ?? []).map((x, i2) => h('div', { key: i2, style: S.kv }, h('span', null, (x.kind === 'time' ? '常来：' : '常聊：') + String(x.key)), h('span', { style: { color: C.dim } }, String(x.count))))) : h('div', { style: S.card }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '习惯'), h('div', { style: S.hint }, '还没有习惯记录（多聊几次会出现）。'))
+            )
           )
+
 
           const relPanel = h('div', null,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系网'), relGraph ? h('div', { style: S.hint }, '节点 ' + (relGraph.nodes?.length ?? 0) + ' · 关系 ' + (relGraph.edges?.length ?? 0)) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRelationGraph(c.id) }, '看关系网')),
@@ -2102,9 +2072,9 @@ const growthTab = h(
           async function loadGoals() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goals' }); if (r.ok) setGoals(r.goals ?? []) } catch { /* ignore */ } }
           async function addGoalUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'goalAdd', text: goalText }); if (!r.ok) throw new Error(r.error ?? '失败'); setGoalText(''); await loadGoals() } catch (e2) { setNotice('加目标失败：' + (e2.message ?? e2)) } }
           async function doneGoal(id) { try { await call('api/dsh-mind/diagnostics', { op: 'goalDone', id }); await loadGoals() } catch (e2) { setNotice('完成失败：' + (e2.message ?? e2)) } }
-          async function openMemoryBook(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryBook', id }); if (!r.ok) throw new Error(r.error ?? '失败'); const w = window.open('', '_blank'); if (w) { w.document.write(r.html); w.document.close() } else setRelNotice('弹窗被拦截，记忆书未打开') } catch (e2) { setRelNotice('记忆书失败：' + (e2.message ?? e2)) } }
-          async function showPrivacy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacyReport' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('记忆 ' + r.memories + ' 条，敏感 ' + r.sensitive + ' 条，人物 ' + r.persons) } catch (e2) { setRelNotice('隐私报告失败：' + (e2.message ?? e2)) } }
-          async function runAudit() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'encryptionAudit' }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('敏感明文 ' + (r.issues ?? []).length + ' 条') } catch (e2) { setRelNotice('审计失败：' + (e2.message ?? e2)) } }
+          async function openMemoryBook(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryBook', id }); if (!r.ok) throw new Error(r.error ?? '失败'); const opener = typeof window !== 'undefined' ? window.open : null; const w = typeof opener === 'function' ? opener.call(window, '', '_blank') : null; if (w) { w.document.write(r.html); w.document.close() } else setBookHtml(r.html) } catch (e2) { setNotice('记忆书失败：' + (e2.message ?? e2)) } }
+          async function showPrivacy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacyReport' }); if (!r.ok) throw new Error(r.error ?? '失败'); setNotice('记忆 ' + r.memories + ' 条，敏感 ' + r.sensitive + ' 条，人物 ' + r.persons) } catch (e2) { setNotice('隐私报告失败：' + (e2.message ?? e2)) } }
+          async function runAudit() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'encryptionAudit' }); if (!r.ok) throw new Error(r.error ?? '失败'); setNotice('敏感明文 ' + (r.issues ?? []).length + ' 条') } catch (e2) { setNotice('审计失败：' + (e2.message ?? e2)) } }
           async function loadMedia() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaList' }); if (r.ok) setMediaItems(r.items ?? []) } catch { /* ignore */ } }
           const attachMediaUi = async (memoryId) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mediaAttach', memoryId, kind: 'image', ref: mediaRef, desc: mediaDesc }); if (!r.ok) throw new Error(r.error ?? '失败'); setMediaRef(''); setMediaDesc(''); await loadMedia(); setRelNotice('已挂到最近一条记忆') } catch (e2) { setRelNotice('挂图失败：' + (e2.message ?? e2)) } }
           async function loadHealth(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryHealth', id }); if (r.ok) setHealthData(r) } catch { /* ignore */ } }
@@ -3475,7 +3445,7 @@ const growthTab = h(
           features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知'),
-            h('button', { style: S.ghost, onClick: enableSystemNotify }, '开启系统通知'),
+            h('button', { style: S.ghost, onClick: enableSystemNotify }, sysNotify === 'granted' ? '系统通知已开启（去浏览器关闭）' : sysNotify === 'denied' ? '系统通知被拒绝' : '开启系统通知'),
             notices?.quiet ? h('div', { style: S.hint }, '夜间静默：只显示到期通知。') : null,
             (notices?.items ?? []).length ? (notices.items ?? []).map((x, i) => h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 0', color: x.urgent ? C.text : C.dim } }, h('span', { style: { flex: 1 } }, (x.urgent ? '⏰ ' : '') + x.kind + '：' + String(x.text).slice(0, 50)), h('button', { style: S.ghost, onClick: () => snoozeNoticeUi(x.key) }, '稍后'), h('button', { style: S.ghost, onClick: () => dismissNoticeUi(x.key) }, '忽略'))) : h('div', { style: S.hint }, '没有新通知。')) : null,
           searchOpen ? h('div', { style: { position: 'fixed', top: 52, left: 20, right: 20, maxHeight: '60vh', overflow: 'auto', zIndex: 50, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },

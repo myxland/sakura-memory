@@ -121,7 +121,11 @@ export function runSelfCheck(opts) {
     : source.tier === 'L2'
       ? { usable: false, note: 'L2 未实现（故障桩）' }
       : { usable: Boolean(opts.anchorPath && statSafe(opts.anchorPath)), note: opts.anchorPath ? '锚点已配置' : '未配置外部锚点' }
-  warn('新鲜度来源可用', tierInfo.usable, `${source.tier}：${tierInfo.note}`, '配置 L1 外部锚点，否则恢复只能降级为 L0（anchor_unverified）')
+  if (source.tier === 'L1' && !opts.anchorPath) {
+    info('新鲜度来源', true, 'L1 未配置外部锚点：恢复只能降级为 L0（可选；不影响本地使用）')
+  } else {
+    warn('新鲜度来源可用', tierInfo.usable, `${source.tier}：${tierInfo.note}`, '配置 L1 外部锚点，否则恢复只能降级为 L0（anchor_unverified）')
+  }
 
   // 8.5 载荷完整性（§16.5-8：删载荷不留墓碑 → dangling，属主数据损坏）
   if (db) {
