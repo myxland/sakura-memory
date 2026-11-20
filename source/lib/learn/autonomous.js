@@ -323,7 +323,7 @@ export function listLearned(db) {
 export function learnBrief(db, { limit = 5 } = {}) {
   const { interests } = readLearned(db)
   const parts = []
-  if (interests.length) parts.push('【最近感兴趣】' + interests.slice(0, limit).map((x) => x.topic).join('、'))
+  if (interests.length) parts.push('【最近感兴趣（不是对方说过的事，别当成对方告诉你的）】' + interests.slice(0, limit).map((x) => x.topic).join('、'))
   const { styles } = readLearned(db)
   if (styles.length) parts.push('【最近说话方式】偶尔可以这样：' + styles.slice(0, 2).map((x) => x.pattern).join('、') + '。不要每句都套，也不要连续追问。')
   return parts.join('\n')
