@@ -34,6 +34,12 @@ node scripts/quality-audit.mjs
 - 抽取时过滤
 - 升级时再过滤（旧候选也不能绕过）
 
+## 一·B 工具
+
+- `scripts/quality-corpus.mjs`：20 条语料（论坛/文档/B站/百科）
+- `scripts/quality-run.mjs`：通过 DSH 页面依次调用 learnBrowse，写 `test-report/quality-raw.json`，不评分
+- `scripts/quality-audit.mjs`：对已有候选做低质统计
+
 ## 二、A1 内容抽取质量
 
 样本：

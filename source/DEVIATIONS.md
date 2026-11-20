@@ -2987,3 +2987,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - guard 增加 screenStyle/低质兴趣过滤；promoteInterest/promoteStyle 对旧候选也过滤，低质三来源也不能升级。
 - 新增 scripts/quality-audit.mjs、docs/QUALITY-VALIDATION.md。
 - 验收 SIM-12Z；CI 通过。
+
+## D-358 · v27-A：20 条质量语料与 runner（2026-11-20）
+
+- quality-corpus：5 论坛/5 文档/5 B站/5 百科。
+- quality-run：CDP 调 learnBrowse，逐条写 quality-raw.json，120s 超时，不评分。
+- 质量闸门仍待重启加载；先准备工具与基线。
