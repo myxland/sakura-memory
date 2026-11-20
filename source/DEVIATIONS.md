@@ -2844,3 +2844,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 定时：config.learn.autoIntervalMs >0 时 setInterval（最小 60s，unref，dispose 清理）；默认关闭。
 - 暂停后 learnUrl 直接返回 learn_paused。
 - 验收 SIM-12J/K；CI 93 文件 pass 773。
+
+## D-334 · v26 Phase 3：来源多样性 + 内容闸门（2026-11-20）
+
+- promoteInterest/promoteStyle 改为按 learn_articles.source 去重，至少 3 个不同来源才升级。
+- lib/learn/guard：提示词注入/广告/隐私/暴力规则；入库与抽取前拦截，模型返回的广告候选也过滤。
+- 验收 SIM-12L；S12 共 12 项；CI 93 文件通过。
