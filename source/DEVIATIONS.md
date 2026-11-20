@@ -2757,3 +2757,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 去掉小面板里的「选择人物/加人」旧入口；加人只在房间设置里。
 - 非房间会话仍显示原卡片小面板。
 - 验收 CD-133 更新；CI 85 文件通过。
+
+## D-322 · 修复登录后读不到 Cookie（2026-11-20）
+
+- 根因：openLogin 只打开 Edge，从未读取 profile 里的 Cookie；BROWSER-4 暴露 readCookies 缺失。
+- browser.readCookies：从当前打开窗口读 cookies，识别 BDUSS/SESSDATA，返回 Cookie 头（不回前端）。
+- cards op=outingLoginCapture：读取并只存内存；无登录返回 no_login_cookie。
+- 外出页加「读取登录」按钮；登录后点它，再「检测登录」。
+- 验收 BROWSER-4；CI 85 文件通过。

@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { openLogin, fetchHtml, browserStatus, closeBrowser, edgeProfileDir } from '../../lib/world/browser.js'
+import { openLogin, fetchHtml, browserStatus, closeBrowser, readCookies, edgeProfileDir } from '../../lib/world/browser.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -18,6 +18,7 @@ function fakeLauncher(html) {
     pages: () => [page],
     newPage: async () => page,
     close: async () => { calls.push('close') },
+    cookies: async () => [{ name: 'BDUSS', value: 'abc' }, { name: 'foo', value: 'bar' }],
   }
   const page = {
     goto: async (url) => { calls.push('goto:' + url) },
@@ -62,6 +63,19 @@ await check('BROWSER-3', '缺 playwright / 启动失败给明确错误', async (
   fs.rmSync(root, { recursive: true, force: true })
   return '缺依赖报错'
 })
+
+  await check('BROWSER-4', '从已打开窗口读取登录 Cookie', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw4-'))
+    const { launch } = fakeLauncher('<html></html>')
+    await openLogin(edgeProfileDir(path.join(root, 'd')), { launch })
+    const r = await readCookies(edgeProfileDir(path.join(root, 'd')))
+    assert(r.ok && r.hasLogin, '应识别登录：' + JSON.stringify(r))
+    assert(r.cookie.includes('BDUSS=abc') && r.cookie.includes('foo=bar'), 'Cookie 头')
+    await closeBrowser(edgeProfileDir(path.join(root, 'd')))
+    fs.rmSync(root, { recursive: true, force: true })
+    return '读取 Cookie'
+  })
+
 
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# Edge 浏览器（BROWSER）')

@@ -1373,6 +1373,15 @@ if (op === 'outingLogin') {
     return json({ ok: false, error: error.code === 'PLAYWRIGHT_MISSING' ? 'playwright_missing' : String(error.message ?? error) })
   }
 }
+if (op === 'outingLoginCapture') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = await readCookies(edgeProfileDir(lib.dataDirOf(card.id)))
+  if (!r.ok) return json(r)
+  if (!r.hasLogin) return json({ ok: false, error: 'no_login_cookie' })
+  outingCookies.set(card.id, r.cookie)
+  return json({ ok: true, hasCookie: true, count: r.count })
+}
 if (op === 'outingBrowserStatus') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })

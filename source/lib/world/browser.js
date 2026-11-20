@@ -66,6 +66,21 @@ export async function fetchHtml(profileDir, url, { headless = true, launch = def
   }
 }
 
+/** 读取当前已打开登录窗口的 Cookie（只给 Host 用，不返回前端）。 */
+export async function readCookies(profileDir, { urls = ['https://tieba.baidu.com'] } = {}) {
+  const key = path.resolve(profileDir)
+  const ctx = contexts.get(key)
+  if (!ctx) return { ok: false, reason: 'browser_not_open' }
+  try {
+    const cookies = await ctx.cookies(urls)
+    const header = cookies.map((c) => c.name + '=' + c.value).join('; ')
+    const hasLogin = cookies.some((c) => c.name === 'BDUSS' || c.name === 'SESSDATA')
+    return { ok: true, hasLogin, cookie: header, count: cookies.length }
+  } catch (error) {
+    return { ok: false, reason: error.message }
+  }
+}
+
 export async function closeBrowser(profileDir) {
   const key = path.resolve(profileDir)
   const ctx = contexts.get(key)

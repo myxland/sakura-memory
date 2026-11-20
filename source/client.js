@@ -1813,6 +1813,7 @@ window.__ModuleLoader__.load({
       h('button', { style: S.ghost, onClick: () => saveOuting({ cookie: outingCookie }) }, '存 Cookie')),
     h('div', { style: { ...S.row, marginTop: 4 } },
       h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'outingLogin', id: cardDetailData.card.id }); if (!r.ok) throw new Error(r.error === 'playwright_missing' ? '未安装 playwright-core' : r.error); setRelNotice('登录窗口已打开，请在 Edge 里登录贴吧') } catch (e2) { setRelNotice('打开登录窗口失败：' + (e2.message ?? e2)) } } }, '打开登录窗口（Edge）'),
+      h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'outingLoginCapture', id: cardDetailData.card.id }); if (!r.ok) throw new Error(r.error === 'no_login_cookie' ? '没有读到登录 Cookie：确认已登录且窗口还开着' : (r.error ?? '失败')); setRelNotice('已读取登录 Cookie'); await checkOutingLogin() } catch (e2) { setRelNotice('读取登录失败：' + (e2.message ?? e2)) } } }, '读取登录'),
       h('button', { style: S.ghost, onClick: async () => { try { await call('api/dsh-mind/cards', { op: 'outingBrowserClose', id: cardDetailData.card.id }); setRelNotice('浏览器已关闭') } catch (e2) { setRelNotice('关闭失败：' + (e2.message ?? e2)) } } }, '关闭浏览器')),
     h('div', { style: { ...S.row, marginTop: 4 } },
       h('button', { style: S.ghost, onClick: checkOutingLogin }, '检测登录'),
