@@ -861,6 +861,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
     try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), finalUrl, { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
+  if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const norm = normalizeArticle({ url: finalUrl, html, source: source ?? sourceOf(finalUrl), title: '' })
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
