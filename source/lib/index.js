@@ -858,11 +858,13 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
     const res = await fetch(u.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124', 'accept-language': 'zh-CN,zh;q=0.9' }, signal: AbortSignal.timeout(15000) })
     if (res.ok) html = await res.text()
   } catch { /* ignore */ }
+  if ((sourceOf(u.toString()) === 'zhihu' || sourceOf(u.toString()) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   if (!html || html.length < 500) {
     try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
   const norm = normalizeArticle({ url: u.toString(), html, source: source ?? sourceOf(u.toString()), title: '' })
+  if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing.ok) return ing
   if (ing.duplicate) return { ok: true, duplicate: true, articleId: ing.id }

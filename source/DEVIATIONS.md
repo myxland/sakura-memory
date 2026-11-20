@@ -2868,3 +2868,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - SIM-12O：假 ctx.llm 流 + 假 fetch 走通 learnUrl，候选入库、token_usage 记账；预算 >0 时超限返回 token_budget_exhausted。
 - S12 共 15 项；CI 通过。
 - 真实 provider 仍未验证（需重启宿主）。
+
+## D-338 · v26 Phase 3：登录墙 + 对抗补强（2026-11-20）
+
+- learnUrl 对知乎/NGA 登录墙提前返回 login_required（浏览器兜底前）。
+- SIM-12P：登录墙；SIM-12Q：候选上限 5、注入/非 JSON 丢弃；SIM-12R：同来源三篇不升级。
+- S12 共 18 项；CI 通过。
