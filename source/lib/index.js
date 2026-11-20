@@ -1312,7 +1312,7 @@ if (op === 'learnDiscover') {
   const dataDir = lib.dataDirOf(card.id)
   const terms = withCardDb(dataDir, (db) => {
     ensureLearnTables(db)
-    return [...new Set([...listLearned(db).interests.map((x) => x.topic), ...listLearnCandidates(db, { limit: 30 }).map((x) => x.topic).filter(Boolean)])]
+    return [...new Set(listLearned(db).interests.map((x) => x.topic).filter(Boolean))]
   }) ?? []
   let r = await fetchForum(forum)
   let items = r.ok ? r.items ?? [] : []
@@ -1322,11 +1322,15 @@ if (op === 'learnDiscover') {
       items = parseForum(html)
     } catch { /* ignore */ }
   }
-  const picked = discoverTieba({ forum, terms, limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })
-  const found = await picked
+  let found = await discoverTieba({ forum, terms, limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })
+  let fallback = false
+  if (found.ok && !found.items.length && terms.length) {
+    found = await discoverTieba({ forum, terms: [], limit: Number(body?.limit) || 5, fetchForum: async () => ({ ok: true, items }) })
+    fallback = true
+  }
   if (!found.ok) return json({ ok: false, error: found.reason })
   const added = found.items.map((x) => withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'tieba', nowMs: Date.now() })))
-  return json({ ok: true, forum, picked: found.items, added: added.filter((x) => x?.ok).length })
+  return json({ ok: true, forum, picked: found.items, fallback, added: added.filter((x) => x?.ok).length })
 }
 if (op === 'learnQueueAdd') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

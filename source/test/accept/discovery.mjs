@@ -12,7 +12,7 @@ const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: 期望 ${JSON.stri
 await check('B-1', '吧 URL 编码与兴趣匹配', async () => {
   assert(tiebaForumUrl('李毅吧').includes('%E6%9D%8E%E6%AF%85%E5%90%A7'), '编码')
   const items = [
-    { tid: '1', title: '旧书店推荐', url: 'https://tieba.baidu.com/p/1', excerpt: '周末去书店' },
+    { tid: '1', title: '周末旧书店推荐清单', url: 'https://tieba.baidu.com/p/1', excerpt: '周末去书店' },
     { tid: '2', title: '游戏攻略', url: 'https://tieba.baidu.com/p/2', excerpt: '原神' },
   ]
   eq(pickDiscovered(items, { terms: ['书店'] }).length, 1, '匹配')
@@ -22,9 +22,9 @@ await check('B-1', '吧 URL 编码与兴趣匹配', async () => {
 
 await check('B-2', '去重、上限、无兴趣标签返回空', async () => {
   const items = [
-    { tid: '1', title: '猫', url: 'u1' },
-    { tid: '1', title: '猫', url: 'u1' },
-    { tid: '2', title: '狗', url: 'u2' },
+    { tid: '1', title: '猫的日常分享', url: 'u1' },
+    { tid: '1', title: '猫的日常分享', url: 'u1' },
+    { tid: '2', title: '狗的日常分享', url: 'u2' },
   ]
   eq(pickDiscovered(items, { terms: ['猫', '狗'], limit: 5 }).length, 2, '去重')
   eq(pickDiscovered(items, { terms: ['不存在'] }).length, 0, '不匹配')
@@ -35,6 +35,18 @@ await check('B-3', '抓取失败明确返回', async () => {
   const r = await discoverTieba({ forum: 'x', fetchForum: async () => ({ ok: false, reason: 'http_403' }) })
   assert(r.ok === false && r.reason === 'http_403', '失败')
   return '失败'
+})
+
+await check('B-4', '过滤置顶/公告/纯数字标题', async () => {
+  const items = [
+    { tid: '1', title: '置顶【公告】吧规', url: 'u1' },
+    { tid: '2', title: '259', url: 'u2' },
+    { tid: '3', title: '今天去旧书店买了两本书', url: 'u3' },
+  ]
+  const out = pickDiscovered(items, { terms: [], limit: 5 })
+  eq(out.length, 1, '只留正常帖')
+  eq(out[0].tid, '3', '目标')
+  return '噪声过滤'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')
