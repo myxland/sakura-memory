@@ -81,9 +81,9 @@ cards op=learnAuto
 ## 三、测试
 
 ```
-S12：23 项
+S12：24 项
 learn-stress：1 项（1000 篇）
-全量 CI：94 文件 / pass 786 / fail 0
+全量 CI：94 文件 / pass 787 / fail 0
 ```
 
 ## 四、外部验证
