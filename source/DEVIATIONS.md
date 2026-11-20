@@ -3073,3 +3073,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 原因：手写 assistant 消息缺少 DSH Message 的 id/source/replayState。
 - 改为把历史拼进 user prompt，不伪造 assistant 消息；A2-1/2 通过。
 - 待重启再跑 5 轮。
+
+## D-371 · v28-A2：30 轮基线/学习层结果（2026-11-20）
+
+- 30 轮均成功；A 平均 79 字/15 问，B 60 字/28 问，文档词均 0。
+- 记忆 A≈B；B 明显过度套“先问再安慰”，连续追问，自然度 3.5 < A 4.5。
+- A2 结论：学习层有影响但未变好；learnBrief 表达改为“偶尔、最多2条、不要连续追问”。
+- 报告 docs/QUALITY-A2-REPORT.md；待重启复测。

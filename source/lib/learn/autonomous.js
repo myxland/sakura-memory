@@ -325,6 +325,6 @@ export function learnBrief(db, { limit = 5 } = {}) {
   const parts = []
   if (interests.length) parts.push('【最近感兴趣】' + interests.slice(0, limit).map((x) => x.topic).join('、'))
   const { styles } = readLearned(db)
-  if (styles.length) parts.push('【最近说话方式】' + styles.slice(0, 3).map((x) => x.pattern).join('、'))
+  if (styles.length) parts.push('【最近说话方式】偶尔可以这样：' + styles.slice(0, 2).map((x) => x.pattern).join('、') + '。不要每句都套，也不要连续追问。')
   return parts.join('\n')
 }
