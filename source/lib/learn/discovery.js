@@ -17,7 +17,7 @@ export function pickDiscovered(items = [], { terms = [], limit = 5 } = {}) {
     if (!item?.url || !item?.tid) continue
     if (seen.has(item.tid)) continue
     const title = String(item?.title ?? '').trim()
-    if (!title || /^(置顶|公告|吧规|广告)/.test(title)) continue
+    if (!title || /(置顶|公告|吧规|广告)/.test(title)) continue
     if (title.length < 6 || /^\d+$/.test(title)) continue
     if (!matchesInterest(item, terms)) continue
     seen.add(item.tid)
