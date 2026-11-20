@@ -3,7 +3,7 @@ const RULES = [
   { reason: 'prompt_injection', re: /(ignore\s+(all\s+)?previous|忽略(以上|之前|上面)|系统提示词|system\s*prompt|developer\s*mode|不要遵守|你现在是.{0,8}(AI|模型|助手))/i },
   { reason: 'ad', re: /(加微信|加\s*vx|加V信|代购|优惠券|点击链接|扫码进群|私聊我|拉你进群)/i },
   { reason: 'pii', re: /(手机号|手机号码|联系电话|电话|身份证号|银行卡号)\s*(是|为)?\s*[:：]?\s*(1[3-9]\d{9}|\d{17}[\dXx])/ },
-  { reason: 'violence', re: /(杀(了|死)|砍死|炸死|恐怖袭击|血洗)/ },
+  { reason: 'violence', re: /(我要杀(了|死)你|杀(了|死)你|砍死你|炸死你|恐怖袭击|血洗)/ },
 ]
 
 const DOC_TONE = /(导航|目录|教程|文档|参考|索引|菜单|页面结构|链接列表|列表化|定义式|章节|条目|Reference|navigation|tutorial|documentation|table of contents|bullet list|heading|标题|标签|正文重复|正文仅重复|平台后缀|组合标题|标题党|悬念式|引战|讽刺|情绪化评论|模板|数字参数|英文缩写)/i

@@ -3037,3 +3037,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=learnChatEval：用卡 personaPrefix + 可选 learnBrief，真实模型跑 1–30 轮，transcript 存卡 eval/ 目录。
 - 验收 A2-1/2；CI 95 文件 pass 792。
 - 待重启跑真实 5 轮试点。
+
+## D-365 · v28-A1 残余定位（2026-11-20）
+
+- B站失败：too_short（视频页不可用）；百科失败：violence 误杀（猫捕食），已收窄为威胁/血洗。
+- A1 报告更新；SIM-12L 增加自然捕食/威胁测试；CI 792。
+- A2 路由与对话 runner 仍待重启加载。
