@@ -2799,3 +2799,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 目标测试 dueAt=T0+1 天，当前时间越过 12:00 后变成过期，断言“进行中”失败。
 - 改为 T0+3 天；CI 恢复全绿。
+
+## D-328 · v26 Phase 1：LLM 适配 + 手动出去逛逛 + 学习 UI（2026-11-20）
+
+- lib/learn/llm：ctx.llm → complete({system,user})，自动选第一个 provider/model，收集 usage。
+- cards op=learnBrowse：URL 安全校验（禁 localhost/内网）、HTTP 抓取 + Edge 渲染兜底、素材入库、LLM 抽候选、跨 3 来源自动升兴趣；token 预算 >0 时超限拒绝；usage 记账。
+- 成长页「她的学习」：兴趣/候选数 + 网址输入 + 出去逛逛。
+- 验收 CD-134；CI 93 文件通过。
+- 未验证：真实模型调用（当前环境未确认 provider）；无模型时明确 no_model。

@@ -102,7 +102,8 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, listLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, listLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { createLlmComplete } from './learn/llm.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
@@ -1227,6 +1228,47 @@ if (op === 'collections') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
+}
+if (op === 'learnBrowse') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const rawUrl = String(body?.url ?? '').trim()
+  let u
+  try { u = new URL(rawUrl) } catch { return json({ ok: false, error: 'bad_url' }) }
+  if (!/^https?:$/.test(u.protocol)) return json({ ok: false, error: 'bad_url' })
+  const host = u.hostname.toLowerCase()
+  if (host === 'localhost' || host.endsWith('.local') || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return json({ ok: false, error: 'bad_url' })
+  const dataDir = lib.dataDirOf(card.id)
+  const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
+  if (budget > 0) {
+    const stats = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' }))
+    if (stats && stats.today.total >= budget) return json({ ok: false, error: 'token_budget_exhausted' })
+  }
+  let html = ''
+  try {
+    const res = await fetch(u.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124', 'accept-language': 'zh-CN,zh;q=0.9' }, signal: AbortSignal.timeout(15000) })
+    if (res.ok) html = await res.text()
+  } catch { /* ignore */ }
+  if (!html || html.length < 500) {
+    try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), u.toString(), { waitForSelector: 'body' }) } catch { /* ignore */ }
+  }
+  if (!html) return json({ ok: false, error: 'fetch_failed' })
+  const title = String(body?.title ?? (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')).slice(0, 200)
+  const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: body?.source ?? 'web', url: u.toString(), title, text: html, nowMs: Date.now() }))
+  if (!ing.ok) return json(ing)
+  if (ing.duplicate) return json({ ok: true, duplicate: true, articleId: ing.id })
+  let usage = null
+  const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
+  const ex = await extractCandidates({ title, text: html, source: body?.source ?? 'web', complete })
+  if (!ex.ok) return json({ ok: false, error: ex.reason, articleId: ing.id })
+  const stored = withCardDb(dataDir, (db) => {
+    const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
+    const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
+    const promoted = topics.map((x) => promoteInterest(db, { topic: x, nowMs: Date.now() })).filter((x) => x.ok)
+    if (usage) { try { recordTokenUsage(db, usage, { tz: config.tz ?? 'Asia/Hong_Kong' }) } catch { /* ignore */ } }
+    return { s, promoted: promoted.length }
+  })
+  return json({ ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [] })
 }
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

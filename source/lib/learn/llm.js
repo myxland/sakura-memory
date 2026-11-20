@@ -1,0 +1,34 @@
+/**
+ * 把 DSH 的 ctx.llm 包成 complete({system,user})。
+ * 只做一次非流式调用；usage 回调给调用方记账。
+ */
+export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsage } = {}) {
+  return async ({ system = '', user = '' } = {}) => {
+    const llm = typeof ctx?.get === 'function' ? ctx.get('llm') : null
+    if (!llm || typeof llm.stream !== 'function') throw new Error('no_llm')
+    let routeProvider = provider
+    let routeModel = model
+    try {
+      const models = typeof llm.listModels === 'function' ? llm.listModels() : []
+      if (!routeProvider && models.length) routeProvider = models[0].provider
+      if (!routeModel && models.length) {
+        const found = models.find((m) => !routeProvider || m.provider === routeProvider)
+        routeModel = found?.id
+      }
+    } catch { /* ignore */ }
+    if (!routeProvider || !routeModel) throw new Error('no_model')
+    let text = ''
+    for await (const chunk of llm.stream({
+      provider: routeProvider,
+      model: routeModel,
+      system: String(system),
+      messages: [{ role: 'user', content: [{ type: 'text', text: String(user) }] }],
+      maxTokens,
+    })) {
+      if (chunk?.type === 'text-delta') text += String(chunk.text ?? '')
+      else if (chunk?.type === 'usage' && typeof onUsage === 'function') onUsage(chunk.usage)
+      else if (chunk?.type === 'finish' && chunk.reason?.kind === 'error') throw new Error(chunk.reason.failure?.message || 'model_error')
+    }
+    return text
+  }
+}
