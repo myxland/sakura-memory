@@ -10,7 +10,7 @@ import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -169,7 +169,7 @@ await check('SIM-12M', '队列 runner 处理并标记', async () => {
   mk.close?.()
   withCardDb(dir, (db) => { ensureLearnTables(db); addQueue(db, { url: 'https://example.com/q', nowMs: T0 }) })
   const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
-  const r = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  const r = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }), manual: true })
   assert(r.ok && r.done === 1, '应处理 1 条：' + JSON.stringify(r))
   const q = withCardDb(dir, (db) => listQueue(db))
   assert(q[0].status === 'done', '应标记 done')
@@ -184,10 +184,10 @@ await check('SIM-12N', '队列失败重试，两次后放弃', async () => {
   mk.close?.()
   withCardDb(dir, (db) => { ensureLearnTables(db); addQueue(db, { url: 'https://example.com/retry', nowMs: T0 }) })
   const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
-  await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: false, error: 'fetch_failed' }) })
+  await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: false, error: 'fetch_failed' }), manual: true })
   let q = withCardDb(dir, (db) => listQueue(db))[0]
   assert(q.status === 'pending' && q.attempts === 1, '第一次失败应待重试：' + JSON.stringify(q))
-  await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: false, error: 'fetch_failed' }) })
+  await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: false, error: 'fetch_failed' }), manual: true })
   q = withCardDb(dir, (db) => listQueue(db))[0]
   assert(q.status === 'failed' && q.attempts === 2, '第二次失败应放弃：' + JSON.stringify(q))
   fs.rmSync(qroot, { recursive: true, force: true })
@@ -270,6 +270,23 @@ await check('SIM-12T', '内网/重定向到内网被拒', async () => {
   const good = await fetchPublicText('https://example.com/x', { fetchImpl: fake })
   assert(good.ok && good.text === 'ok', '正常抓取')
   return 'SSRF'
+})
+
+await check('SIM-12U', '自动开关：关闭时定时跳过，开启后处理', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-auto-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k') })
+  mk.close?.()
+  withCardDb(dir, (db) => { ensureLearnTables(db); addQueue(db, { url: 'https://example.com/auto', nowMs: T0 }); setLearnAuto(db, false) })
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  const off = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  assert(off.done === 0, '关闭应跳过：' + JSON.stringify(off))
+  withCardDb(dir, (db) => setLearnAuto(db, true))
+  assert(withCardDb(dir, (db) => isLearnAuto(db)) === true, '开启')
+  const on = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  assert(on.done === 1, '开启应处理：' + JSON.stringify(on))
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return '自动开关'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

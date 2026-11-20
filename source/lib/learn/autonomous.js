@@ -235,6 +235,15 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
+export function setLearnAuto(db, on) {
+  ensureLearnTables(db)
+  try { setMeta(db, 'learn.auto', on ? '1' : '0'); return { ok: true, auto: Boolean(on) } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function isLearnAuto(db) {
+  try { return String(getMeta(db, 'learn.auto', '0')) === '1' } catch { return false }
+}
+
 export function setLearnPaused(db, on) {
   ensureLearnTables(db)
   try { setMeta(db, 'learn.paused', on ? '1' : '0'); return { ok: true, paused: Boolean(on) } } catch (error) { return { ok: false, reason: error.message } }

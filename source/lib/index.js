@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle } from './learn/sources.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
@@ -883,12 +883,13 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
-export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl } = {}) {
+export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl, manual = false } = {}) {
   let done = 0
   const results = []
   for (const card of lib.list()) {
     if (done >= limit) break
     const dataDir = lib.dataDirOf(card.id)
+    if (!manual && !withCardDbReadOnly(dataDir, (db) => { try { return isLearnAuto(db) } catch { return false } })) continue
     const q = withCardDb(dataDir, (db) => nextQueue(db))
     if (!q) continue
     let r
@@ -1308,7 +1309,13 @@ if (op === 'learnQueueList') {
   return json({ ok: true, queue: withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return listQueue(db, { limit: 50 }) }) ?? [] })
 }
 if (op === 'learnQueueRun') {
-  return json(await runLearnQueueOnce({ lib, ctx, config, limit: Math.max(1, Math.min(5, Number(body?.limit) || 1)) }))
+  return json(await runLearnQueueOnce({ lib, ctx, config, limit: Math.max(1, Math.min(5, Number(body?.limit) || 1)), manual: true }))
+}
+if (op === 'learnAuto') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => setLearnAuto(db, body?.auto === true))
+  return json(r ?? { ok: false })
 }
 if (op === 'learnPause') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -1334,7 +1341,7 @@ if (op === 'learnRollback') {
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db) } })
+  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db) } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {

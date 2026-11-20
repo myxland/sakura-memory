@@ -2903,3 +2903,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - sources 增加站点正文：NGA postcontent、知乎 RichText、B站 __INITIAL_STATE__ title/desc。
 - SIM-12I 扩展；仍不调用站点私有接口，只读页面。
 - CI 通过。
+
+## D-344 · v26 Phase 3：每卡自动学习开关（2026-11-20）
+
+- learn.auto KV：默认关；learnAuto 路由切换；learnState 返回 auto。
+- 定时器默认 30 分钟（config.learn.autoIntervalMs 可覆盖），只处理 auto=1 的卡；手动“跑一条”不受影响。
+- 成长页“自动学习：开/关”。
+- 验收 SIM-12U；CI 通过。
