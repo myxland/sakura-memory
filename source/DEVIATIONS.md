@@ -2960,3 +2960,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 真机：MDN CSS 抽取成功，候选 10（兴趣 5、表达 5），stored=10；跨来源不足未升级，符合规则。
 - 队列 add/run 成功，但 HTML 页面 br 返回 bad_json；增加 maxTokens 1200、finish=max-tokens 报 model_truncated、空文本报 empty_model、JSON 数组兜底、bad_json 带 preview。
 - CI 通过。
+
+## D-353 · v26 真机：队列/自动/知乎反爬（2026-11-20）
+
+- 队列新 URL 真机成功：stored=10，候选 20。
+- 自动开关真机：auto=true/false 均 200。
+- 知乎 question 返回 40362 反爬 JSON，之前被当正文入库并返回空候选；现提前报 source_blocked。
+- 验收 SIM-12X；CI 通过。

@@ -318,6 +318,20 @@ await check('SIM-12W', 'LLM 适配：先 listProviders 再 listModels(provider)'
   return '适配'
 })
 
+await check('SIM-12X', '知乎 403 反爬明确报 source_blocked', async () => {
+  const proot = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-block-'))
+  const pdir = path.join(proot, 'd')
+  const pm = createMind({ dataDir: pdir, keystore: path.join(proot, 'k') }); pm.close?.()
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => pdir }
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('{"error":{"message":"您当前请求存在异常","code":40362}}', { status: 200 })
+  try {
+    const r = await learnUrl({ lib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://www.zhihu.com/question/1', ctx: {}, config: {} })
+    assert(r.ok === false && r.error === 'source_blocked', '反爬：' + JSON.stringify(r))
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(proot, { recursive: true, force: true }) }
+  return '反爬'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')
