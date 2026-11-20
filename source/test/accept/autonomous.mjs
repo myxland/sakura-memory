@@ -346,6 +346,16 @@ await check('SIM-12Y', '浏览器兜底拿到 403 也报 source_blocked', async 
   return '兜底反爬'
 })
 
+await check('SIM-12Z', '旧的低质候选即使三来源也不能升级', async () => {
+  for (const [n, src] of [['z1', 'tieba'], ['z2', 'nga'], ['z3', 'web']]) {
+    const r = ingestArticle(db, { source: src, url: 'https://quality.example/' + n, title: n, text: '这是一篇足够长的文章，用来测试低质候选在升级时被过滤。', nowMs: T0 })
+    storeCandidates(db, { articleId: r.id, interests: [{ kind: 'interest', topic: 'CSS 教程', example: '目录', confidence: 0.9 }], styles: [], nowMs: T0 })
+  }
+  const r = promoteInterest(db, { topic: 'CSS 教程', nowMs: T0 })
+  assert(r.ok === false && r.reason === 'not_enough_sources' && r.sources === 0, '低质应过滤：' + JSON.stringify(r))
+  return '低质过滤'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

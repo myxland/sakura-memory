@@ -2980,3 +2980,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 真机：知乎 question 返回 {"ok":false,"error":"source_blocked"}，未再入库错误页。
 - learnUrl 支持注入 browserFetch；SIM-12Y 覆盖 HTTP 403 + 浏览器兜底 40362。
 - S12 24 项；CI 94 文件 pass 787。
+
+## D-357 · v27-A：质量闸门与基线（2026-11-20）
+
+- 基线：6 篇素材/20 候选，8 条低质（40%，doc_tone 6 + low_quality_interest 2）。
+- guard 增加 screenStyle/低质兴趣过滤；promoteInterest/promoteStyle 对旧候选也过滤，低质三来源也不能升级。
+- 新增 scripts/quality-audit.mjs、docs/QUALITY-VALIDATION.md。
+- 验收 SIM-12Z；CI 通过。

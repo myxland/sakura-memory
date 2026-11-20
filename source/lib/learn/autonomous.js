@@ -170,8 +170,8 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const t = String(topic ?? '').trim()
   if (!t) return { ok: false, reason: 'missing_topic' }
-  const rows = db.prepare("SELECT a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
-  const sources = new Set(rows.map((r) => r.source).filter(Boolean))
+  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
+  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   try {
@@ -216,8 +216,8 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const ptn = String(pattern ?? '').trim()
   if (!ptn) return { ok: false, reason: 'missing_pattern' }
-  const rows = db.prepare("SELECT a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
-  const sources = new Set(rows.map((r) => r.source).filter(Boolean))
+  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
+  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok).map((r) => r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   try {

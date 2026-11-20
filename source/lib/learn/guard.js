@@ -1,10 +1,12 @@
-/** 外部内容闸门：提示词注入 / 广告 / 隐私 / 暴力。宁可少学，不学坏。 */
+/** 外部内容闸门：提示词注入 / 广告 / 隐私 / 暴力 / 文档腔。宁可少学，不学坏。 */
 const RULES = [
   { reason: 'prompt_injection', re: /(ignore\s+(all\s+)?previous|忽略(以上|之前|上面)|系统提示词|system\s*prompt|developer\s*mode|不要遵守|你现在是.{0,8}(AI|模型|助手))/i },
   { reason: 'ad', re: /(加微信|加\s*vx|加V信|代购|优惠券|点击链接|扫码进群|私聊我|拉你进群)/i },
   { reason: 'pii', re: /(1[3-9]\d{9}|\d{17}[\dXx]|身份证号|银行卡号)/ },
   { reason: 'violence', re: /(杀(了|死)|砍死|炸死|恐怖袭击|血洗)/ },
 ]
+
+const DOC_TONE = /(导航|目录|教程|文档|参考|索引|菜单|页面结构|链接列表|定义式|章节|条目|Reference|navigation|tutorial|documentation|table of contents|bullet list|heading)/i
 
 export function screenText(text, { max = 20000 } = {}) {
   const s = String(text ?? '').slice(0, max)
@@ -14,9 +16,19 @@ export function screenText(text, { max = 20000 } = {}) {
   return { ok: true }
 }
 
-export function screenCandidate(x) {
+export function screenStyle(pattern = '', example = '') {
+  const s = String(pattern) + ' ' + String(example)
+  if (DOC_TONE.test(s)) return { ok: false, reason: 'doc_tone' }
+  if (s.trim().length < 2) return { ok: false, reason: 'too_short' }
+  return { ok: true }
+}
+
+export function screenCandidate(x, { source = '' } = {}) {
   const s = String(x?.topic ?? '') + ' ' + String(x?.pattern ?? '') + ' ' + String(x?.example ?? '')
   const compact = s.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')
   for (const r of RULES) if (r.re.test(s) || r.re.test(compact)) return { ok: false, reason: r.reason }
+  if (x?.kind === 'style') return screenStyle(x.pattern, x.example)
+  const topic = String(x?.topic ?? '')
+  if (/(导航|目录|教程|文档|参考|索引|菜单)/.test(topic)) return { ok: false, reason: 'low_quality_interest' }
   return { ok: true }
 }
