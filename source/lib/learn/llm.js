@@ -4,7 +4,8 @@
  */
 export function createLlmComplete(ctx, { provider, model, maxTokens = 700, onUsage } = {}) {
   return async ({ system = '', user = '' } = {}) => {
-    const llm = typeof ctx?.get === 'function' ? ctx.get('llm') : null
+    let llm = null
+    try { llm = typeof ctx?.get === 'function' ? ctx.get('llm') : null } catch { llm = null }
     if (!llm || typeof llm.stream !== 'function') throw new Error('no_llm')
     let routeProvider = provider
     let routeModel = model

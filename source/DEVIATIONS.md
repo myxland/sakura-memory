@@ -2922,3 +2922,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 路由加 try/catch，避免 handler 抛错时宿主只回空 400；错误会以 JSON 显示。
 - 复测发现旧宿主未 HMR，需要再次重启才能看到新代码。
 - CI 通过。
+
+## D-347 · v26：LLM 服务获取兜底（2026-11-20）
+
+- createLlmComplete 对 ctx.get('llm') 抛错也兜底为 null，返回 no_model 而不是 500/400。
+- CI 通过；仍待重启验证实际 400 原因。
