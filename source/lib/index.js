@@ -102,6 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
+import { ensureLearnTables, listLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
 import { buildMemoryBook } from './self/book.js'
@@ -1226,6 +1227,12 @@ if (op === 'collections') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
+}
+if (op === 'learnState') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }) } })
+  return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

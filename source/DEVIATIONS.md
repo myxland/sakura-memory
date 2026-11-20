@@ -2787,3 +2787,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 素材清洗/URL 去重；抽取接受注入的 complete（测试假模型），坏 JSON/无模型明确失败；单来源不升级、跨 3 来源升兴趣；学习层不写 memories/traits。
 - 验收 SIM-12A–D；CI 通过。
 - 未做：路由/UI/上下文注入/真实 LLM 适配（后续 Phase）。
+
+## D-326 · v26 Phase 1：学习状态接口（2026-11-20）
+
+- cards op=learnState：按卡初始化 learn_* 表，返回已学兴趣/表达 + 候选。
+- 只读展示，不触发模型/抓取。
+- 待做：真实 LLM complete 适配、手动「出去逛逛」、学习层注入。
+- CI 93 文件通过。
