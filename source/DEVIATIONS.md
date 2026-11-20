@@ -2794,3 +2794,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 只读展示，不触发模型/抓取。
 - 待做：真实 LLM complete 适配、手动「出去逛逛」、学习层注入。
 - CI 93 文件通过。
+
+## D-327 · 修复 GOAL-2 时间依赖（2026-11-20）
+
+- 目标测试 dueAt=T0+1 天，当前时间越过 12:00 后变成过期，断言“进行中”失败。
+- 改为 T0+3 天；CI 恢复全绿。
