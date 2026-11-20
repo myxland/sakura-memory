@@ -2850,3 +2850,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - promoteInterest/promoteStyle 改为按 learn_articles.source 去重，至少 3 个不同来源才升级。
 - lib/learn/guard：提示词注入/广告/隐私/暴力规则；入库与抽取前拦截，模型返回的广告候选也过滤。
 - 验收 SIM-12L；S12 共 12 项；CI 93 文件通过。
+
+## D-335 · v26 Phase 3：队列 runner 可测（2026-11-20）
+
+- runLearnQueueOnce 支持注入 runner（默认 learnUrl），便于离线验收。
+- SIM-12M：一条队列处理并标记 done。
+- S12 共 13 项；CI 通过。

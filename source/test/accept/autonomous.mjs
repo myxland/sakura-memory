@@ -6,6 +6,8 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
 import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
+import { runLearnQueueOnce } from '../../lib/index.js'
+import { withCardDb } from '../../lib/cards/tokens.js'
 import { screenText } from '../../lib/learn/guard.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
@@ -150,6 +152,21 @@ await check('SIM-12L', '注入/广告/隐私/暴力被拒', async () => {
   const ad = await extractCandidates({ text: '正常内容足够长的文章，用来测试候选清洗逻辑。', complete: async () => JSON.stringify({ interests: [{ topic: '加微信', confidence: 0.9 }], style: [] }) })
   assert(ad.ok && ad.interests.length === 0, '广告候选应被过滤：' + JSON.stringify(ad))
   return '闸门'
+})
+
+await check('SIM-12M', '队列 runner 处理并标记', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k'), tz: 'Asia/Hong_Kong' })
+  mk.close?.()
+  withCardDb(dir, (db) => { ensureLearnTables(db); addQueue(db, { url: 'https://example.com/q', nowMs: T0 }) })
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  const r = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  assert(r.ok && r.done === 1, '应处理 1 条：' + JSON.stringify(r))
+  const q = withCardDb(dir, (db) => listQueue(db))
+  assert(q[0].status === 'done', '应标记 done')
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return 'runner'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

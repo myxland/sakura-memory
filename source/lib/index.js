@@ -882,7 +882,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
-export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1 } = {}) {
+export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl } = {}) {
   let done = 0
   const results = []
   for (const card of lib.list()) {
@@ -891,7 +891,7 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1 } = {
     const q = withCardDb(dataDir, (db) => nextQueue(db))
     if (!q) continue
     let r
-    try { r = await learnUrl({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
+    try { r = await runner({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
     withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : 'failed', note: r?.error ?? '' }))
     results.push({ cardId: card.id, url: q.url, ...r })
     done += 1
