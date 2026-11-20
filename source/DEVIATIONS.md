@@ -2993,3 +2993,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - quality-corpus：5 论坛/5 文档/5 B站/5 百科。
 - quality-run：CDP 调 learnBrowse，逐条写 quality-raw.json，120s 超时，不评分。
 - 质量闸门仍待重启加载；先准备工具与基线。
+
+## D-359 · v27-A：抽取结果评分脚本（2026-11-20）
+
+- quality-score：读取 quality-raw.json，统计成功/失败、候选、低质率、原因、重复主题，写 quality-score.md。
+- 质量闸门尚未加载，等待重启后跑 5 篇试点。

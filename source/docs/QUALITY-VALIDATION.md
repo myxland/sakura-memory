@@ -39,6 +39,7 @@ node scripts/quality-audit.mjs
 - `scripts/quality-corpus.mjs`：20 条语料（论坛/文档/B站/百科）
 - `scripts/quality-run.mjs`：通过 DSH 页面依次调用 learnBrowse，写 `test-report/quality-raw.json`，不评分
 - `scripts/quality-audit.mjs`：对已有候选做低质统计
+- `scripts/quality-score.mjs`：对 quality-raw.json 评分，输出 quality-score.md
 
 ## 二、A1 内容抽取质量
 
