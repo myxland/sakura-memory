@@ -1325,7 +1325,7 @@ if (op === 'learnPause') {
   return json(r ?? { ok: false })
 }
 if (op === 'learnBrowse') {
-  return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source }))
+  try { return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source })) } catch (error) { return json({ ok: false, error: 'learn_failed: ' + String(error?.message ?? error).slice(0, 300) }) }
 }
 if (op === 'learnDecay') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

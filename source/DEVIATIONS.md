@@ -2916,3 +2916,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - addQueue 默认 sourceOf(url)，不再一律 web；learnUrl 传入 web 时按最终 URL 重新识别。
 - 修复知乎/NGA/B站入队后被标记 web、站点正文/登录墙判断失效的问题。
 - CI 通过。
+
+## D-346 · v26：learnBrowse 错误捕获（2026-11-20）
+
+- 路由加 try/catch，避免 handler 抛错时宿主只回空 400；错误会以 JSON 显示。
+- 复测发现旧宿主未 HMR，需要再次重启才能看到新代码。
+- CI 通过。
