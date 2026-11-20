@@ -862,6 +862,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source } = {}
     try { html = await fetchBrowserHtml(edgeProfileDir(dataDir), finalUrl, { waitForSelector: 'body' }) } catch { /* ignore */ }
   }
   if (!html) return { ok: false, error: 'fetch_failed' }
+  if (/(请求存在异常|40362|安全验证|访问被拒绝|当前请求存在异常)/i.test(String(html))) return { ok: false, error: 'source_blocked' }
   if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const src = source && source !== 'web' ? source : sourceOf(finalUrl)
   const norm = normalizeArticle({ url: finalUrl, html, source: src, title: '' })

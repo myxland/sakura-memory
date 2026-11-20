@@ -2967,3 +2967,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 自动开关真机：auto=true/false 均 200。
 - 知乎 question 返回 40362 反爬 JSON，之前被当正文入库并返回空候选；现提前报 source_blocked。
 - 验收 SIM-12X；CI 通过。
+
+## D-354 · v26：浏览器兜底后再判反爬（2026-11-20）
+
+- 真机：知乎返回 117 字节 40362 JSON；HTTP 阶段为空，Edge 兜底才拿到，旧检查在兜底前，仍入库。
+- 兜底后补 source_blocked 检查。
+- 清理本次误入库的知乎错误页。
+- CI 通过。
