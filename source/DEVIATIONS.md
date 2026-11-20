@@ -3043,3 +3043,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - B站失败：too_short（视频页不可用）；百科失败：violence 误杀（猫捕食），已收窄为威胁/血洗。
 - A1 报告更新；SIM-12L 增加自然捕食/威胁测试；CI 792。
 - A2 路由与对话 runner 仍待重启加载。
+
+## D-366 · v28-A2：真实对话 runner 脚本（2026-11-20）
+
+- scripts/chat-eval-run.mjs：同卡同脚本，先基线后学习层，写 test-report/chat-*.json。
+- 5 轮试点，600s 超时；待重启加载 learnChatEval。
