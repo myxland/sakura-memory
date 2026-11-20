@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle } from './learn/sources.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
@@ -1317,6 +1317,12 @@ if (op === 'learnPause') {
 }
 if (op === 'learnBrowse') {
   return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source }))
+}
+if (op === 'learnDecay') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => decayLearned(db, { nowMs: Date.now(), days: Number(body?.days) || 30 }))
+  return json(r ?? { ok: false })
 }
 if (op === 'learnRollback') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
