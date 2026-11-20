@@ -2856,3 +2856,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - runLearnQueueOnce 支持注入 runner（默认 learnUrl），便于离线验收。
 - SIM-12M：一条队列处理并标记 done。
 - S12 共 13 项；CI 通过。
+
+## D-336 · v26 Phase 3：队列重试 + 绕过加固（2026-11-20）
+
+- learn_queue.attempts：失败一次回 pending，第二次 failed；暂停不计数。
+- 内容闸门先压缩空白/零宽字符再匹配，挡住“忽 略 以 上”这类绕过。
+- 验收 SIM-12N、SIM-12L 扩展；S12 共 14 项；CI 通过。

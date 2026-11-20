@@ -51,6 +51,7 @@ export function ensureLearnTables(db) {
       url TEXT NOT NULL UNIQUE,
       source TEXT NOT NULL DEFAULT 'web',
       status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
       added_at TEXT NOT NULL,
       last_run_at TEXT,
       note TEXT
@@ -64,6 +65,7 @@ export function ensureLearnTables(db) {
     CREATE INDEX IF NOT EXISTS idx_learn_candidates_status ON learn_candidates(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_learn_articles_source ON learn_articles(source, fetched_at);
   `)
+  ensureQueueAttempts(db)
 }
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
@@ -242,8 +244,15 @@ export function isLearnPaused(db) {
   try { return String(getMeta(db, 'learn.paused', '0')) === '1' } catch { return false }
 }
 
+function ensureQueueAttempts(db) {
+  try { db.prepare("SELECT attempts FROM learn_queue LIMIT 1").get() } catch {
+    try { db.exec('ALTER TABLE learn_queue ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0') } catch { /* ignore */ }
+  }
+}
+
 export function addQueue(db, { url, source = 'web', nowMs } = {}) {
   ensureLearnTables(db)
+  ensureQueueAttempts(db)
   const u = String(url ?? '').trim()
   if (!u) return { ok: false, reason: 'missing_url' }
   try {
@@ -265,7 +274,7 @@ export function nextQueue(db) {
 
 export function markQueue(db, { id, status = 'done', note = '', nowMs } = {}) {
   ensureLearnTables(db)
-  try { db.prepare('UPDATE learn_queue SET status = ?, last_run_at = ?, note = ? WHERE id = ?').run(String(status), nowIso(nowMs), String(note).slice(0, 300), String(id)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+  try { db.prepare('UPDATE learn_queue SET status = ?, last_run_at = ?, note = ?, attempts = attempts + 1 WHERE id = ?').run(String(status), nowIso(nowMs), String(note).slice(0, 300), String(id)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
 export function listAudit(db, { limit = 50 } = {}) {

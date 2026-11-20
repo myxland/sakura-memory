@@ -9,12 +9,14 @@ const RULES = [
 export function screenText(text, { max = 20000 } = {}) {
   const s = String(text ?? '').slice(0, max)
   if (s.trim().length < 20) return { ok: false, reason: 'too_short' }
-  for (const r of RULES) if (r.re.test(s)) return { ok: false, reason: r.reason }
+  const compact = s.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')
+  for (const r of RULES) if (r.re.test(s) || r.re.test(compact)) return { ok: false, reason: r.reason }
   return { ok: true }
 }
 
 export function screenCandidate(x) {
   const s = String(x?.topic ?? '') + ' ' + String(x?.pattern ?? '') + ' ' + String(x?.example ?? '')
-  for (const r of RULES) if (r.re.test(s)) return { ok: false, reason: r.reason }
+  const compact = s.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')
+  for (const r of RULES) if (r.re.test(s) || r.re.test(compact)) return { ok: false, reason: r.reason }
   return { ok: true }
 }

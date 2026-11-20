@@ -892,7 +892,9 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
     if (!q) continue
     let r
     try { r = await runner({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
-    withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : 'failed', note: r?.error ?? '' }))
+    const attempts = Number(q.attempts ?? 0)
+    const failStatus = r?.error === 'learn_paused' ? 'pending' : (attempts < 1 ? 'pending' : 'failed')
+    withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : failStatus, note: r?.error ?? '' }))
     results.push({ cardId: card.id, url: q.url, ...r })
     done += 1
   }
