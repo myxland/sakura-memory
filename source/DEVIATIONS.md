@@ -3134,3 +3134,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 贴吧列表只解析到置顶/公告，过滤后为空；learnDiscover 改为入队吧首页 URL，让她读整页。
 - 返回 fallback:true；CI 798。
+
+## D-381 · v28 性能：3000 记忆冷启动（2026-11-21）
+
+- perf-startup：3000 条记忆后重开，冷启动 7ms，库 3428KB，重开可搜索。
+- CI 97 文件 pass 798。
+- E2E 状态依赖导致 smoke 暂不稳定，未改入口。
