@@ -3129,3 +3129,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - e2e-smoke 增加 更多→成长状态，断言长期的事/今天/维护工具/她的学习。
 - 真机通过；CI 仍 798。
+
+## D-380 · v28-B：发现为空时退到吧首页（2026-11-21）
+
+- 贴吧列表只解析到置顶/公告，过滤后为空；learnDiscover 改为入队吧首页 URL，让她读整页。
+- 返回 fallback:true；CI 798。

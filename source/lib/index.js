@@ -1337,6 +1337,11 @@ if (op === 'learnDiscover') {
     fallback = true
   }
   if (!found.ok) return json({ ok: false, error: found.reason })
+  if (!found.items.length) {
+    const forumUrl = 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum)
+    const one = withCardDb(dataDir, (db) => addQueue(db, { url: forumUrl, source: 'tieba', nowMs: Date.now() }))
+    return json({ ok: true, forum, picked: [{ url: forumUrl, title: forum + ' 吧首页' }], fallback: true, added: one?.ok ? 1 : 0 })
+  }
   const added = found.items.map((x) => withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'tieba', nowMs: Date.now() })))
   return json({ ok: true, forum, picked: found.items, fallback, added: added.filter((x) => x?.ok).length })
 }
