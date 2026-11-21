@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -404,6 +404,21 @@ await check('SIM-12AE', '兴趣主题去空白/标点后归一', async () => {
   const r = await extractCandidates({ text: '这是一篇足够长的文章，用来测试兴趣归一化。', complete: async () => JSON.stringify({ interests: [{ topic: '旧 书店！', confidence: 0.8 }] }) })
   assert(r.ok && r.interests[0].topic === '旧书店', '归一：' + JSON.stringify(r.interests))
   return '归一'
+})
+
+await check('SIM-12AF', '自动间隔未到不重复跑', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-interval-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k') }); mk.close?.()
+  withCardDb(dir, (db) => { ensureLearnTables(db); setLearnAuto(db, true, { intervalMinutes: 1 }); addQueue(db, { url: 'https://example.com/int', nowMs: T0 }); markLearnAutoRun(db, Date.now()) })
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  const skip = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  assert(skip.done === 0, '未到间隔应跳过：' + JSON.stringify(skip))
+  withCardDb(dir, (db) => markLearnAutoRun(db, 0))
+  const run = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }) })
+  assert(run.done === 1, '到点应处理：' + JSON.stringify(run))
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return '间隔'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

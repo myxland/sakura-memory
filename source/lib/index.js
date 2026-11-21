@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, markLearnAutoRun, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -896,7 +896,12 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
   for (const card of lib.list()) {
     if (done >= limit) break
     const dataDir = lib.dataDirOf(card.id)
-    if (!manual && !withCardDbReadOnly(dataDir, (db) => { try { return isLearnAuto(db) } catch { return false } })) continue
+    if (!manual) {
+      const state = withCardDbReadOnly(dataDir, (db) => { try { return { auto: isLearnAuto(db), last: learnLastAutoMs(db), interval: learnIntervalMs(db) } } catch { return null } })
+      if (!state?.auto) continue
+      const now = Date.now()
+      if (state.last && now - state.last < state.interval) continue
+    }
     let q = withCardDb(dataDir, (db) => nextQueue(db))
     if (!q && !manual) {
       const terms = withCardDb(dataDir, (db) => { try { return listLearned(db).interests.map((x) => x.topic).filter(Boolean) } catch { return [] } })
@@ -904,7 +909,7 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
       if (d.ok) for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'bilibili', nowMs: Date.now() }))
       q = withCardDb(dataDir, (db) => nextQueue(db))
     }
-    if (!q) continue
+    if (!q) { if (!manual) withCardDb(dataDir, (db) => markLearnAutoRun(db, Date.now())); continue }
     let r
     try { r = await runner({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
     const attempts = Number(q.attempts ?? 0)
@@ -912,6 +917,7 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
     withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : failStatus, note: r?.error ?? '' }))
     results.push({ cardId: card.id, url: q.url, ...r })
     done += 1
+    if (!manual) withCardDb(dataDir, (db) => markLearnAutoRun(db, Date.now()))
   }
   return { ok: true, done, results }
 }
@@ -1378,7 +1384,7 @@ if (op === 'learnQueueRun') {
 if (op === 'learnAuto') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const r = withCardDb(lib.dataDirOf(card.id), (db) => setLearnAuto(db, body?.auto === true))
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => setLearnAuto(db, body?.auto === true, { intervalMinutes: body?.intervalMinutes }))
   return json(r ?? { ok: false })
 }
 if (op === 'learnPause') {
@@ -1439,7 +1445,7 @@ if (op === 'learnState') {
   const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); const st = tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' })
     const articles = db.prepare('SELECT COUNT(*) AS c FROM learn_articles').get()?.c ?? 0
     const pendingQueue = db.prepare("SELECT COUNT(*) AS c FROM learn_queue WHERE status = 'pending'").get()?.c ?? 0
-    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), articles, pendingQueue, tokens: st?.today?.total ?? 0 } })
+    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, articles, pendingQueue, tokens: st?.today?.total ?? 0 } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {

@@ -249,9 +249,25 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
-export function setLearnAuto(db, on) {
+export function setLearnAuto(db, on, { intervalMinutes } = {}) {
   ensureLearnTables(db)
-  try { setMeta(db, 'learn.auto', on ? '1' : '0'); return { ok: true, auto: Boolean(on) } } catch (error) { return { ok: false, reason: error.message } }
+  try {
+    setMeta(db, 'learn.auto', on ? '1' : '0')
+    if (intervalMinutes !== undefined) setMeta(db, 'learn.interval_min', String(Math.max(1, Math.min(1440, Number(intervalMinutes) || 30))))
+    return { ok: true, auto: Boolean(on), intervalMinutes: Number(getMeta(db, 'learn.interval_min', '30')) || 30 }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function learnIntervalMs(db) {
+  try { return Math.max(1, Number(getMeta(db, 'learn.interval_min', '30')) || 30) * 60000 } catch { return 30 * 60000 }
+}
+
+export function learnLastAutoMs(db) {
+  try { return Number(getMeta(db, 'learn.last_auto_ms', '0')) || 0 } catch { return 0 }
+}
+
+export function markLearnAutoRun(db, nowMs) {
+  try { setMeta(db, 'learn.last_auto_ms', String(Number(nowMs ?? Date.now()))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
 export function isLearnAuto(db) {

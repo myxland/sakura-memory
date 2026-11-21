@@ -3186,3 +3186,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - normalizeTopic：去空白/中英文标点，最多20字；抽取与升级统一使用。
 - SIM-12AE 覆盖；S12 29 项；CI 802。
+
+## D-390 · v28-C：每卡自动间隔 1/5/30 分钟（2026-11-21）
+
+- 定时器改为 60s tick，每卡按 learn.interval_min（默认30）判断是否到点；last_auto_ms 记录。
+- UI 增加间隔选择；learnAuto 接受 intervalMinutes；learnState 返回。
+- SIM-12AF 覆盖未到点跳过/到点执行；S12 30 项；CI 803。
