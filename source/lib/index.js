@@ -1369,6 +1369,9 @@ if (op === 'learnQueueList') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json({ ok: true, queue: withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return listQueue(db, { limit: 50 }) }) ?? [] })
 }
+if (op === 'learnAutoRun') {
+  return json(await runLearnQueueOnce({ lib, ctx, config, limit: 1, manual: false }))
+}
 if (op === 'learnQueueRun') {
   return json(await runLearnQueueOnce({ lib, ctx, config, limit: Math.max(1, Math.min(5, Number(body?.limit) || 1)), manual: true }))
 }

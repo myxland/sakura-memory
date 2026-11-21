@@ -3175,3 +3175,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 学习卡显示前 3 条候选及状态、前 2 条审计动作。
 - CD-134 仍通过；CI 98 文件 pass 802。
+
+## D-388 · v28：立即自动按钮（2026-11-21）
+
+- cards op=learnAutoRun：manual=false 跑一轮，队列空时触发 B 站兴趣发现。
+- 成长页“立即自动”，不必等 30 分钟即可验证自动链路。
+- CD-134 覆盖；CI 802。
