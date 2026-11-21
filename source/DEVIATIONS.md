@@ -3124,3 +3124,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - visual-diff 默认阈值 0.12；当前 0/0.02/9.25%，3 张无异常。
 - B 发现加 settle 3000ms + 滚动，待重启验证。
 - CI 796。
+
+## D-379 · v28-5：UI smoke 扩展到成长页（2026-11-21）
+
+- e2e-smoke 增加 更多→成长状态，断言长期的事/今天/维护工具/她的学习。
+- 真机通过；CI 仍 798。

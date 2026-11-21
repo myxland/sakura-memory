@@ -32,6 +32,14 @@ try {
   for (const tab of ['概览', '记忆', '关系', '更多']) {
     if (!detailText.includes(tab)) throw new Error('详情缺少页签：' + tab)
   }
+  await page.getByText('更多', { exact: true }).last().click()
+  await page.waitForTimeout(400)
+  await page.getByText('成长状态', { exact: true }).last().click()
+  await page.waitForTimeout(700)
+  const growText = await body.innerText({ timeout: 5000 })
+  for (const tab of ['长期的事', '今天', '维护工具', '她的学习']) {
+    if (!growText.includes(tab)) throw new Error('成长页缺少：' + tab)
+  }
   await page.screenshot({ path: outDir + '/u1-detail.png', fullPage: false })
   fs.writeFileSync(outDir + '/u1-detail.txt', detailText)
   console.log('U1 OK: 详情页签可见')
