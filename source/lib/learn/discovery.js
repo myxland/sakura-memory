@@ -31,6 +31,15 @@ export function bilibiliRankingUrl() {
   return 'https://api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all'
 }
 
+export function bilibiliSearchUrl(keyword) {
+  return 'https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=' + encodeURIComponent(String(keyword ?? '').trim())
+}
+
+export function parseBilibiliSearch(json, { limit = 5 } = {}) {
+  const list = Array.isArray(json?.data?.result) ? json.data.result : []
+  return list.map((x) => ({ tid: String(x.bvid ?? ''), title: String(x.title ?? '').replace(/<[^>]+>/g, ''), url: x.bvid ? 'https://www.bilibili.com/video/' + x.bvid : '' })).filter((x) => x.url && x.title).slice(0, limit)
+}
+
 export function parseBilibiliRanking(json, { terms = [], limit = 5 } = {}) {
   const list = Array.isArray(json?.data?.list) ? json.data.list : []
   const items = list.map((x) => ({ tid: String(x.bvid ?? x.aid ?? ''), title: String(x.title ?? ''), url: x.bvid ? 'https://www.bilibili.com/video/' + x.bvid : '' })).filter((x) => x.url && x.title)
@@ -38,10 +47,23 @@ export function parseBilibiliRanking(json, { terms = [], limit = 5 } = {}) {
 }
 
 export async function discoverBilibili({ terms = [], limit = 5, fetchImpl = globalThis.fetch } = {}) {
+  const headers = { 'user-agent': 'Mozilla/5.0 Chrome/124', referer: 'https://www.bilibili.com/' }
   try {
-    const res = await fetchImpl(bilibiliRankingUrl(), { headers: { 'user-agent': 'Mozilla/5.0 Chrome/124', referer: 'https://www.bilibili.com/' } })
-    if (!res.ok) return { ok: false, reason: 'http_' + res.status, items: [] }
-    return { ok: true, items: parseBilibiliRanking(await res.json(), { terms, limit }) }
+    const items = []
+    for (const term of terms.slice(0, 2)) {
+      const res = await fetchImpl(bilibiliSearchUrl(term), { headers })
+      if (!res.ok) continue
+      items.push(...parseBilibiliSearch(await res.json(), { limit }))
+    }
+    if (!items.length) {
+      const res = await fetchImpl(bilibiliRankingUrl(), { headers })
+      if (!res.ok) return { ok: false, reason: 'http_' + res.status, items: [] }
+      return { ok: true, items: parseBilibiliRanking(await res.json(), { terms, limit }) }
+    }
+    const seen = new Set()
+    const out = []
+    for (const x of items) { if (seen.has(x.tid)) continue; seen.add(x.tid); out.push(x); if (out.length >= limit) break }
+    return { ok: true, items: out }
   } catch (error) { return { ok: false, reason: String(error.message ?? error), items: [] } }
 }
 

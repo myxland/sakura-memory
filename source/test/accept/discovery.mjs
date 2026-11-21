@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** B 自主发现：按兴趣从吧列表挑帖子入队的纯函数验收。 */
-import { tiebaForumUrl, pickDiscovered, discoverTieba, parseBilibiliRanking } from '../../lib/learn/discovery.js'
+import { tiebaForumUrl, pickDiscovered, discoverTieba, parseBilibiliRanking, parseBilibiliSearch } from '../../lib/learn/discovery.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -60,6 +60,17 @@ await check('B-5', 'B站排行解析与兴趣过滤', async () => {
   eq(hit.length, 1, '兴趣')
   eq(hit[0].url, 'https://www.bilibili.com/video/BV1', 'url')
   return 'B站排行'
+})
+
+await check('B-6', 'B站搜索解析与去标签', async () => {
+  const json = { data: { result: [
+    { bvid: 'BV1', title: '<em class="keyword">猫</em>的日常' },
+    { bvid: 'BV2', title: '狗的日常' },
+  ] } }
+  const out = parseBilibiliSearch(json, { limit: 5 })
+  eq(out.length, 2, '条数')
+  eq(out[0].title, '猫的日常', '去标签')
+  return 'B站搜索'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

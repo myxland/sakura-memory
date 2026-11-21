@@ -3164,3 +3164,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - runLearnQueueOnce：auto 卡、队列空时先用 B站排行按兴趣发现 3 条入队，再处理。
 - 注入 discoverBili 便于离线验收；SIM-12AD 通过；S12 28 项。
 - CI 98 文件 pass 800。
+
+## D-386 · v28-B：B站兴趣搜索发现（2026-11-21）
+
+- discoverBilibili：有已学兴趣时走搜索接口（最多2个词），无结果再回排行；标题去 em 标签、去重。
+- B-6 覆盖；真实搜索“猫”返回 2 条。
+- CI 98 文件 pass 800。
