@@ -3170,3 +3170,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - discoverBilibili：有已学兴趣时走搜索接口（最多2个词），无结果再回排行；标题去 em 标签、去重。
 - B-6 覆盖；真实搜索“猫”返回 2 条。
 - CI 98 文件 pass 800。
+
+## D-387 · v28：学习页候选与审计可见（2026-11-21）
+
+- 学习卡显示前 3 条候选及状态、前 2 条审计动作。
+- CD-134 仍通过；CI 98 文件 pass 802。
