@@ -3203,3 +3203,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 真机发现卡库没有 meta 表时 auto/interval 写入失败；ensureLearnTables 补建 meta。
 - 定时 1 分钟实测未触发（last_auto 仍 0），原因待查；不是结论。
 - CI 804。
+
+## D-393 · v28：真正补上定时器（2026-11-22）
+
+- 复盘：之前声称的 setInterval 实际不在源码里，插入静默失败，测试只覆盖 runner/auto，未覆盖宿主定时器。
+- 在 dispose 前补 setInterval：默认 60s tick，非卡模式，unref，dispose 清理。
+- CI 804。

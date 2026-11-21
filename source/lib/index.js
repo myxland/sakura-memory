@@ -3698,7 +3698,15 @@ if (op === 'experienceDelete') {
   // 因此：close 做成幂等；注册到 ctx.on('dispose')；并**返回一个函数**（合法 disposer），
   // 需要观测的字段挂在函数上，自测仍可读 applied.mind / applied.mounted。
   let closed = false
+  let learnTimer = null
+  const learnEveryMs = Number(config.learn?.autoIntervalMs ?? 60 * 1000) || 0
+  if (!presetCardId && learnEveryMs > 0) {
+    learnTimer = setInterval(() => { runLearnQueueOnce({ lib, ctx, config, limit: 1 }).catch(() => {}) }, Math.max(30000, learnEveryMs))
+    learnTimer.unref?.()
+    mounted.learnTimer = learnEveryMs
+  }
   const dispose = () => {
+    if (learnTimer) { clearInterval(learnTimer); learnTimer = null }
     if (closed) return
     closed = true
     try {
