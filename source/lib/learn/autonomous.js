@@ -10,6 +10,7 @@ import { sourceOf } from './sources.js'
 
 export function ensureLearnTables(db) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     CREATE TABLE IF NOT EXISTS learn_articles (
       id TEXT PRIMARY KEY,
       source TEXT NOT NULL,

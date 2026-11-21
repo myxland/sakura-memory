@@ -3197,3 +3197,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - learn_audit 记录 browse：url/ms/stored/promoted/tokens；learnState 返回 lastBrowse；UI 显示上次 ms。
 - CI 98 文件 pass 804。
+
+## D-392 · v28：卡库 meta 表兜底（2026-11-21）
+
+- 真机发现卡库没有 meta 表时 auto/interval 写入失败；ensureLearnTables 补建 meta。
+- 定时 1 分钟实测未触发（last_auto 仍 0），原因待查；不是结论。
+- CI 804。
