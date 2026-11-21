@@ -26,6 +26,15 @@ try {
   await page.waitForTimeout(800)
   const listText = await body.innerText({ timeout: 5000 })
   if (!listText.includes('新建') && !listText.includes('Details')) throw new Error('人物卡面板未打开')
+  const search = page.getByPlaceholder('搜索卡/记忆/人物 (Ctrl+K)')
+  if (await search.count()) {
+    await search.first().fill('小樱')
+    await page.waitForTimeout(800)
+    if (!(await body.innerText()).includes('小樱')) throw new Error('搜索无结果')
+    await page.screenshot({ path: outDir + '/u1-search.png', fullPage: false })
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+  }
   const details = page.getByText('详情', { exact: true })
   if (await details.count() === 0) throw new Error('没有「详情」按钮')
   await details.first().click()

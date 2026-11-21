@@ -3153,3 +3153,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnState 返回素材数/待跑队列/今日 token；学习卡显示。
 - e2e-smoke 先 page.reload，避免页面状态导致“面板未打开”；详情+成长通过。
 - CI 98 文件 pass 800。
+
+## D-384 · v28-5：E2E 搜索流程（2026-11-21）
+
+- e2e-smoke 增加搜索“小樱”、截图、Esc 关闭，再进详情/成长。
+- 真机通过。
