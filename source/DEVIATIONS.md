@@ -3215,3 +3215,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 定时回调用了不存在的 lib 变量，导致 client 测试定时器一触发就 ReferenceError。
 - 改用 cardLib（createCardLibrary 实例）并判空。
 - CI 恢复。
+
+## D-395 · v28：定时器静态检查（2026-11-22）
+
+- 新增 static-timer：setInterval/cardLib/dispose/非卡模式四项，防止再次“声称加了但源码没有”。
+- CI 98 文件 pass 808。
