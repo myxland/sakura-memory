@@ -1427,7 +1427,10 @@ if (op === 'learnRollback') {
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db) } })
+  const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); const st = tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' })
+    const articles = db.prepare('SELECT COUNT(*) AS c FROM learn_articles').get()?.c ?? 0
+    const pendingQueue = db.prepare("SELECT COUNT(*) AS c FROM learn_queue WHERE status = 'pending'").get()?.c ?? 0
+    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), articles, pendingQueue, tokens: st?.today?.total ?? 0 } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {

@@ -3147,3 +3147,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - UI 增加“B站找”；B-5 覆盖。
 - 贴吧发现：过滤后为空退吧首页。
 - CI 98 文件 pass 799。
+
+## D-383 · v28：学习统计 + E2E 稳定（2026-11-21）
+
+- learnState 返回素材数/待跑队列/今日 token；学习卡显示。
+- e2e-smoke 先 page.reload，避免页面状态导致“面板未打开”；详情+成长通过。
+- CI 98 文件 pass 800。

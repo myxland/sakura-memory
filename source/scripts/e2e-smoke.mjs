@@ -16,6 +16,8 @@ try {
   const page = ctx.pages().find((p) => p.url().startsWith('dsh-app://')) ?? ctx.pages()[0]
   if (!page) throw new Error('no page')
   await page.bringToFront()
+  await page.reload()
+  await page.waitForTimeout(1500)
   const body = page.locator('body')
   const initial = await body.innerText({ timeout: 5000 })
   if (!initial.includes('人物卡管理')) throw new Error('找不到「人物卡管理」入口')
