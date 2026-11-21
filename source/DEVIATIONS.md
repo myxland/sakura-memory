@@ -3209,3 +3209,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 复盘：之前声称的 setInterval 实际不在源码里，插入静默失败，测试只覆盖 runner/auto，未覆盖宿主定时器。
 - 在 dispose 前补 setInterval：默认 60s tick，非卡模式，unref，dispose 清理。
 - CI 804。
+
+## D-394 · v28：修定时器 cardLib 引用（2026-11-22）
+
+- 定时回调用了不存在的 lib 变量，导致 client 测试定时器一触发就 ReferenceError。
+- 改用 cardLib（createCardLibrary 实例）并判空。
+- CI 恢复。

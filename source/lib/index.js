@@ -3701,7 +3701,7 @@ if (op === 'experienceDelete') {
   let learnTimer = null
   const learnEveryMs = Number(config.learn?.autoIntervalMs ?? 60 * 1000) || 0
   if (!presetCardId && learnEveryMs > 0) {
-    learnTimer = setInterval(() => { runLearnQueueOnce({ lib, ctx, config, limit: 1 }).catch(() => {}) }, Math.max(30000, learnEveryMs))
+    learnTimer = setInterval(() => { if (cardLib) runLearnQueueOnce({ lib: cardLib, ctx, config, limit: 1 }).catch(() => {}) }, Math.max(30000, learnEveryMs))
     learnTimer.unref?.()
     mounted.learnTimer = learnEveryMs
   }
