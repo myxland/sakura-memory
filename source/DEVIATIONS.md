@@ -3181,3 +3181,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - cards op=learnAutoRun：manual=false 跑一轮，队列空时触发 B 站兴趣发现。
 - 成长页“立即自动”，不必等 30 分钟即可验证自动链路。
 - CD-134 覆盖；CI 802。
+
+## D-389 · v28：兴趣主题归一化（2026-11-21）
+
+- normalizeTopic：去空白/中英文标点，最多20字；抽取与升级统一使用。
+- SIM-12AE 覆盖；S12 29 项；CI 802。

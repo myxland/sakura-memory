@@ -400,6 +400,12 @@ await check('SIM-12AD', '自动模式队列空时先发现B站', async () => {
   return '自动发现'
 })
 
+await check('SIM-12AE', '兴趣主题去空白/标点后归一', async () => {
+  const r = await extractCandidates({ text: '这是一篇足够长的文章，用来测试兴趣归一化。', complete: async () => JSON.stringify({ interests: [{ topic: '旧 书店！', confidence: 0.8 }] }) })
+  assert(r.ok && r.interests[0].topic === '旧书店', '归一：' + JSON.stringify(r.interests))
+  return '归一'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

@@ -136,12 +136,16 @@ export async function extractCandidates({ title = '', text = '', source = '', co
   } catch { return { ok: false, reason: 'bad_json', preview: String(raw ?? '').slice(0, 200) } }
   const cap = (arr, kind) => (Array.isArray(arr) ? arr : []).slice(0, 5).map((x) => ({
     kind,
-    topic: kind === 'interest' ? String(x?.topic ?? '').trim().slice(0, 20) : undefined,
+    topic: kind === 'interest' ? normalizeTopic(x?.topic) : undefined,
     pattern: kind === 'style' ? String(x?.pattern ?? '').trim().slice(0, 40) : undefined,
     example: String(x?.example ?? x?.why ?? '').trim().slice(0, 200),
     confidence: Math.max(0, Math.min(1, Number(x?.confidence ?? 0.5))),
   })).filter((x) => (x.topic && x.topic.length >= 2) || (x.pattern && x.pattern.length >= 2)).filter((x) => screenCandidate(x).ok)
   return { ok: true, interests: cap(parsed.interests, 'interest'), styles: cap(parsed.style, 'style') }
+}
+
+export function normalizeTopic(s) {
+  return String(s ?? '').replace(/[\s，。！？、,.!?：:；;]/g, '').slice(0, 20)
 }
 
 export function storeCandidates(db, { articleId, interests = [], styles = [], nowMs } = {}) {
@@ -168,7 +172,7 @@ export function listCandidates(db, { status = 'pending', limit = 50 } = {}) {
 /** 升兴趣：同一 topic 至少 3 篇不同文章才自动采纳；force 供人工确认。 */
 export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   ensureLearnTables(db)
-  const t = String(topic ?? '').trim()
+  const t = normalizeTopic(topic)
   if (!t) return { ok: false, reason: 'missing_topic' }
   const rows = db.prepare("SELECT c.topic, c.example, a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
   const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source).filter(Boolean))
