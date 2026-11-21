@@ -3158,3 +3158,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - e2e-smoke 增加搜索“小樱”、截图、Esc 关闭，再进详情/成长。
 - 真机通过。
+
+## D-385 · v28-B：自动模式空队列先发现 B 站（2026-11-21）
+
+- runLearnQueueOnce：auto 卡、队列空时先用 B站排行按兴趣发现 3 条入队，再处理。
+- 注入 discoverBili 便于离线验收；SIM-12AD 通过；S12 28 项。
+- CI 98 文件 pass 800。

@@ -890,14 +890,20 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
-export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl, manual = false } = {}) {
+export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl, manual = false, discoverBili = discoverBilibili } = {}) {
   let done = 0
   const results = []
   for (const card of lib.list()) {
     if (done >= limit) break
     const dataDir = lib.dataDirOf(card.id)
     if (!manual && !withCardDbReadOnly(dataDir, (db) => { try { return isLearnAuto(db) } catch { return false } })) continue
-    const q = withCardDb(dataDir, (db) => nextQueue(db))
+    let q = withCardDb(dataDir, (db) => nextQueue(db))
+    if (!q && !manual) {
+      const terms = withCardDb(dataDir, (db) => { try { return listLearned(db).interests.map((x) => x.topic).filter(Boolean) } catch { return [] } })
+      const d = await discoverBili({ terms, limit: 3 }).catch(() => ({ ok: false, items: [] }))
+      if (d.ok) for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'bilibili', nowMs: Date.now() }))
+      q = withCardDb(dataDir, (db) => nextQueue(db))
+    }
     if (!q) continue
     let r
     try { r = await runner({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }

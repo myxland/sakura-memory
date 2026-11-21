@@ -386,6 +386,20 @@ await check('SIM-12AB', '文档站不学表达，只学兴趣', async () => {
   return '知识站'
 })
 
+await check('SIM-12AD', '自动模式队列空时先发现B站', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-discover-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k') }); mk.close?.()
+  withCardDb(dir, (db) => { ensureLearnTables(db); setLearnAuto(db, true) })
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  const r = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }), discoverBili: async () => ({ ok: true, items: [{ url: 'https://www.bilibili.com/video/BVX', title: 'x' }] }) })
+  assert(r.ok && r.done === 1, '应发现并处理：' + JSON.stringify(r))
+  const q = withCardDb(dir, (db) => listQueue(db))[0]
+  assert(q.status === 'done' && q.url.includes('BVX'), '队列')
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return '自动发现'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')
