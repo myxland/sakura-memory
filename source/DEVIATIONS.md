@@ -3192,3 +3192,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 定时器改为 60s tick，每卡按 learn.interval_min（默认30）判断是否到点；last_auto_ms 记录。
 - UI 增加间隔选择；learnAuto 接受 intervalMinutes；learnState 返回。
 - SIM-12AF 覆盖未到点跳过/到点执行；S12 30 项；CI 803。
+
+## D-391 · v28：学习延迟审计 + 上次耗时（2026-11-21）
+
+- learn_audit 记录 browse：url/ms/stored/promoted/tokens；learnState 返回 lastBrowse；UI 显示上次 ms。
+- CI 98 文件 pass 804。

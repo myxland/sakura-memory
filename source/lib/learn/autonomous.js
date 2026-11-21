@@ -317,6 +317,14 @@ export function markQueue(db, { id, status = 'done', note = '', nowMs } = {}) {
   try { db.prepare('UPDATE learn_queue SET status = ?, last_run_at = ?, note = ?, attempts = attempts + 1 WHERE id = ?').run(String(status), nowIso(nowMs), String(note).slice(0, 300), String(id)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
+export function recordAudit(db, action, payload = {}, nowMs) {
+  ensureLearnTables(db)
+  try {
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(nowMs), String(action), JSON.stringify(payload))
+    return { ok: true }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function listAudit(db, { limit = 50 } = {}) {
   ensureLearnTables(db)
   try { return db.prepare('SELECT * FROM learn_audit ORDER BY at DESC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 50))) } catch { return [] }

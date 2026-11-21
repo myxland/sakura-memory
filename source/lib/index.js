@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, markLearnAutoRun, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, markLearnAutoRun, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -843,6 +843,7 @@ export async function healStaleBindings({ lib, persistence = null, onChanged = n
 
 /** 读取一个 URL → 素材 → LLM 候选 → 升兴趣/表达；路由与调度共用。 */
 export async function learnUrl({ lib, card, url, ctx, config = {}, source, browserFetch = fetchBrowserHtml } = {}) {
+  const startedAt = Date.now()
   const rawUrl = String(url ?? '').trim()
   let u
   try { u = new URL(rawUrl) } catch { return { ok: false, error: 'bad_url' } }
@@ -886,7 +887,8 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
     if (usage) { try { recordTokenUsage(db, usage, { tz: config.tz ?? 'Asia/Hong_Kong' }) } catch { /* ignore */ } }
     return { s, promoted: promoted.length }
   })
-  return { ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [] }
+  try { withCardDb(dataDir, (db) => recordAudit(db, 'browse', { url: norm.url, ms: Date.now() - startedAt, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, tokens: usage?.totalTokens ?? null })) } catch { /* ignore */ }
+  return { ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [], ms: Date.now() - startedAt }
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
@@ -1443,9 +1445,12 @@ if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const data = withCardDb(lib.dataDirOf(card.id), (db) => { ensureLearnTables(db); const st = tokenStats(db, { tz: config.tz ?? 'Asia/Hong_Kong' })
+    const b = db.prepare("SELECT payload_json FROM learn_audit WHERE action = 'browse' ORDER BY at DESC LIMIT 1").get()
+    let lastBrowse = null
+    try { lastBrowse = b ? JSON.parse(b.payload_json) : null } catch { /* ignore */ }
     const articles = db.prepare('SELECT COUNT(*) AS c FROM learn_articles').get()?.c ?? 0
     const pendingQueue = db.prepare("SELECT COUNT(*) AS c FROM learn_queue WHERE status = 'pending'").get()?.c ?? 0
-    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, articles, pendingQueue, tokens: st?.today?.total ?? 0 } })
+    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, articles, pendingQueue, tokens: st?.today?.total ?? 0, lastBrowse } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {
