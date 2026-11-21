@@ -49,7 +49,7 @@ export async function openLogin(profileDir, { url = 'https://tieba.baidu.com/', 
 }
 
 /** 用浏览器抓页面 HTML（默认无头；已有登录窗口时复用）。 */
-export async function fetchHtml(profileDir, url, { headless = true, launch = defaultLaunch, timeoutMs = 20000, waitForSelector = '' } = {}) {
+export async function fetchHtml(profileDir, url, { headless = true, launch = defaultLaunch, timeoutMs = 20000, waitForSelector = '', settleMs = 0, scroll = false } = {}) {
   const ctx = await getContext(profileDir, { headless, launch })
   const page = await ctx.newPage()
   try {
@@ -58,7 +58,8 @@ export async function fetchHtml(profileDir, url, { headless = true, launch = def
     if (waitForSelector) {
       try { await page.waitForSelector(waitForSelector, { timeout: 8000 }) } catch { /* ignore */ }
     }
-    await page.waitForTimeout?.(waitForSelector ? 300 : 1200)
+    if (scroll) { try { await page.evaluate?.(() => window.scrollTo(0, document.body.scrollHeight)) } catch { /* ignore */ } }
+    await page.waitForTimeout?.(settleMs > 0 ? settleMs : (waitForSelector ? 300 : 1200))
     return await page.content()
   } finally {
     try {

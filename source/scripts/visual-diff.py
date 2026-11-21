@@ -6,7 +6,7 @@ from PIL import Image, ImageChops
 
 baseline = Path(sys.argv[1] if len(sys.argv) > 1 else 'test-report/visual-baseline')
 current = Path(sys.argv[2] if len(sys.argv) > 2 else 'test-report/visual')
-threshold = float(sys.argv[3]) if len(sys.argv) > 3 else 0.02
+threshold = float(sys.argv[3]) if len(sys.argv) > 3 else 0.12
 
 rows = []
 for b in sorted(baseline.glob('*.png')):

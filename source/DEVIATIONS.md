@@ -3117,3 +3117,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 实测：card-list 0%、growth 0.02%、current 9.25%，阈值 15% 内。
 - 仅基础设施，页面动态内容仍需稳定状态。
 - B 发现仍 picked=0（贴吧只解析到置顶/公告，过滤后为空），待修。
+
+## D-378 · v28 性能深入与视觉阈值（2026-11-21）
+
+- perf-deep：10000 记忆写 10.2s/注入39ms/搜索24ms；1000 房间消息写10.2s/读7ms。
+- visual-diff 默认阈值 0.12；当前 0/0.02/9.25%，3 张无异常。
+- B 发现加 settle 3000ms + 滚动，待重启验证。
+- CI 796。

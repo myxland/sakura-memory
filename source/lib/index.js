@@ -1325,7 +1325,7 @@ if (op === 'learnDiscover') {
   if (items.length < 10) {
     try {
       for (const pn of [1, 2]) {
-        const html = await fetchBrowserHtml(edgeProfileDir(dataDir), 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=' + pn, { waitForSelector: 'a[href*="/p/"]' })
+        const html = await fetchBrowserHtml(edgeProfileDir(dataDir), 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum) + '&pn=' + pn, { waitForSelector: 'a[href*="/p/"]', settleMs: 3000, scroll: true })
         items = items.concat(parseForum(html))
       }
     } catch { /* ignore */ }
