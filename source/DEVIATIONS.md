@@ -3140,3 +3140,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - perf-startup：3000 条记忆后重开，冷启动 7ms，库 3428KB，重开可搜索。
 - CI 97 文件 pass 798。
 - E2E 状态依赖导致 smoke 暂不稳定，未改入口。
+
+## D-382 · v28-B：B站排行发现（2026-11-21）
+
+- discovery 增加 B站排行 API 解析/兴趣过滤；cards op=learnDiscover source=bilibili。
+- UI 增加“B站找”；B-5 覆盖。
+- 贴吧发现：过滤后为空退吧首页。
+- CI 98 文件 pass 799。

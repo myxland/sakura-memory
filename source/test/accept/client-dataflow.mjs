@@ -2576,7 +2576,7 @@ await check('CD-134', '成长页有她的学习入口', async () => {
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('她的学习') && text.includes('出去逛逛') && text.includes('自己找') && text.includes('清理30天'), '学习入口：' + text.slice(0, 260))
+  assert(text.includes('她的学习') && text.includes('出去逛逛') && text.includes('自己找') && text.includes('B站找') && text.includes('清理30天'), '学习入口：' + text.slice(0, 260))
   return '学习入口'
 })
 

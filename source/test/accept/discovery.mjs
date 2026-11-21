@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** B 自主发现：按兴趣从吧列表挑帖子入队的纯函数验收。 */
-import { tiebaForumUrl, pickDiscovered, discoverTieba } from '../../lib/learn/discovery.js'
+import { tiebaForumUrl, pickDiscovered, discoverTieba, parseBilibiliRanking } from '../../lib/learn/discovery.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -13,7 +13,7 @@ await check('B-1', '吧 URL 编码与兴趣匹配', async () => {
   assert(tiebaForumUrl('李毅吧').includes('%E6%9D%8E%E6%AF%85%E5%90%A7'), '编码')
   const items = [
     { tid: '1', title: '周末旧书店推荐清单', url: 'https://tieba.baidu.com/p/1', excerpt: '周末去书店' },
-    { tid: '2', title: '游戏攻略', url: 'https://tieba.baidu.com/p/2', excerpt: '原神' },
+    { tid: '2', title: '游戏攻略分享', url: 'https://tieba.baidu.com/p/2', excerpt: '原神' },
   ]
   eq(pickDiscovered(items, { terms: ['书店'] }).length, 1, '匹配')
   eq(pickDiscovered(items, { terms: ['书店'] })[0].tid, '1', '目标')
@@ -47,6 +47,19 @@ await check('B-4', '过滤置顶/公告/纯数字标题', async () => {
   eq(out.length, 1, '只留正常帖')
   eq(out[0].tid, '3', '目标')
   return '噪声过滤'
+})
+
+await check('B-5', 'B站排行解析与兴趣过滤', async () => {
+  const json = { data: { list: [
+    { bvid: 'BV1', title: '旧书店探店视频', aid: 1 },
+    { bvid: 'BV2', title: '游戏攻略分享', aid: 2 },
+  ] } }
+  const all = parseBilibiliRanking(json, { terms: [], limit: 5 })
+  eq(all.length, 2, '全量')
+  const hit = parseBilibiliRanking(json, { terms: ['书店'], limit: 5 })
+  eq(hit.length, 1, '兴趣')
+  eq(hit[0].url, 'https://www.bilibili.com/video/BV1', 'url')
+  return 'B站排行'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -27,6 +27,24 @@ export function pickDiscovered(items = [], { terms = [], limit = 5 } = {}) {
   return out
 }
 
+export function bilibiliRankingUrl() {
+  return 'https://api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all'
+}
+
+export function parseBilibiliRanking(json, { terms = [], limit = 5 } = {}) {
+  const list = Array.isArray(json?.data?.list) ? json.data.list : []
+  const items = list.map((x) => ({ tid: String(x.bvid ?? x.aid ?? ''), title: String(x.title ?? ''), url: x.bvid ? 'https://www.bilibili.com/video/' + x.bvid : '' })).filter((x) => x.url && x.title)
+  return pickDiscovered(items, { terms, limit })
+}
+
+export async function discoverBilibili({ terms = [], limit = 5, fetchImpl = globalThis.fetch } = {}) {
+  try {
+    const res = await fetchImpl(bilibiliRankingUrl(), { headers: { 'user-agent': 'Mozilla/5.0 Chrome/124', referer: 'https://www.bilibili.com/' } })
+    if (!res.ok) return { ok: false, reason: 'http_' + res.status, items: [] }
+    return { ok: true, items: parseBilibiliRanking(await res.json(), { terms, limit }) }
+  } catch (error) { return { ok: false, reason: String(error.message ?? error), items: [] } }
+}
+
 export async function discoverTieba({ forum, terms = [], limit = 5, fetchForum } = {}) {
   if (typeof fetchForum !== 'function') return { ok: false, reason: 'no_fetcher' }
   const r = await fetchForum(forum)
