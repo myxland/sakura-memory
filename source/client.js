@@ -456,6 +456,7 @@ window.__ModuleLoader__.load({
         const [bundleText, setBundleText] = React.useState('')
         const [diagHand, setDiagHand] = React.useState(null)
         const [diagExport, setDiagExport] = React.useState(null)
+          const [diagPackFile, setDiagPackFile] = React.useState(null)
         const [diagBusy, setDiagBusy] = React.useState(false)
         const [diagError, setDiagError] = React.useState(null)
         const [diagNote, setDiagNote] = React.useState(null)
@@ -2741,7 +2742,8 @@ window.__ModuleLoader__.load({
         )
       }
 
-        const loadDiag = React.useCallback(async (kind) => {
+        const makeDiagPack = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'diagPack' }); if (r.file) setDiagPackFile(r.file); setDiagNote(r.file ? '诊断包：' + r.file : '诊断包已生成（无文件）') } catch (e) { setDiagError(String(e.message ?? e)) } }
+          const loadDiag = React.useCallback(async (kind) => {
           try {
             const r = await call('api/dsh-mind/diagnostics', { op: kind })
             if (!r.ok) throw new Error(r.error ?? 'unknown')
@@ -2885,7 +2887,7 @@ window.__ModuleLoader__.load({
               kv('结论', r.line ?? (sc.ok === false ? '有问题' : '通过')),
               kv('写模式', r.writeMode ?? '—'),
               kv('数据库', r.db?.ok === false ? '异常' : `${r.db?.memories ?? '—'} 条记忆 / ${r.db?.bytes ?? '—'} 字节`),
-              h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => loadDiag('selfcheck'), disabled: diagBusy }, '重新自检'),
+              h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => loadDiag('selfcheck'), disabled: diagBusy }, '重新自检'), h('button', { style: { ...S.ghost, marginTop: 6, marginLeft: 6 }, onClick: makeDiagPack }, '导出诊断包'), diagPackFile ? h('div', { style: S.hint }, diagPackFile) : null,
             ),
             checks.length
               ? checks.slice(0, 20).map((c, i) =>

@@ -3353,3 +3353,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 学习卡 兴趣/表达/变更/候选/素材/队列/paused/加载中 加 L()。
 - i18n 91/1019≈9%。
 - CI 822。
+
+## D-416 · v29-S4：诊断包导出 UI（2026-11-23）
+
+- 体检页增加“导出诊断包”，调用 diagPack 并显示落盘路径。
+- CI 822。
