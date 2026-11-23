@@ -3363,3 +3363,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - D-416 首次 CI 出现 1 项失败（client-dataflow 偶发），立即重跑 99 文件 pass 822 / fail 0。
 - 未改代码；记录以防把偶发当稳定。
+
+## D-418 · v29-S4：通用 UI 标签英文化 + 模块级 L 兜底（2026-11-23）
+
+- 返回/删除/保存/取消/关闭/刷新/清空/忽略/回滚 共14处加 L()。
+- MindPanel 外组件无 lang，模块级 L(zh) 兜底，避免 L is not defined；面板内仍用带 lang 的 L。
+- i18n 95/1022≈9%；CD-133 恢复通过。
+- CI 822。
