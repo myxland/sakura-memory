@@ -3311,3 +3311,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 学习 UI 主要按钮加 L()；i18n 85/1020≈8%。
 - CHANGELOG.md。
 - CI 821。
+
+## D-409 · v29-S4：功能开关 learn（2026-11-23）
+
+- features 增加 learn（默认 true）；关闭后学习卡显示“学习已关闭”。
+- Q10 从“只有 notices 被消费”扩展到 notices + learn。
+- CI 821。

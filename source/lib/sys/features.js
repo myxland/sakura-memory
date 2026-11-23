@@ -5,7 +5,7 @@
 import { getMeta, setMeta } from '../db/db.js'
 
 const KEY = 'features.v1'
-const DEFAULTS = Object.freeze({ notices: true, drafts: true, outbox: true, relationGraph: true, conflicts: true })
+const DEFAULTS = Object.freeze({ notices: true, drafts: true, outbox: true, relationGraph: true, conflicts: true, learn: true })
 
 export function getFeatures(db) {
   try {
