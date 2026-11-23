@@ -1338,6 +1338,7 @@ if (op === 'collections') {
   return json({ ok: true, items: withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryCollections(db, { limit: body?.limit })) ?? [] })
 }
 if (op === 'learnDiscover') {
+  if (getFeatures(mind.db).learn === false) return json({ error: 'learn_disabled' })
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const source = String(body?.source ?? 'tieba')
@@ -1426,6 +1427,7 @@ if (op === 'learnModels') {
   } catch (error) { return json({ ok: false, error: String(error?.message ?? error) }) }
 }
 if (op === 'learnChatEval') {
+  if (getFeatures(mind.db).learn === false) return json({ error: 'learn_disabled' })
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const cardMind = mindFor(card)
@@ -1445,6 +1447,7 @@ if (op === 'learnChatEval') {
   return json({ ok: r.ok, error: r.reason, rounds: r.rounds, transcript: r.transcript })
 }
 if (op === 'learnBrowse') {
+  if (getFeatures(mind.db).learn === false) return json({ error: 'learn_disabled' })
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   try { return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source })) } catch (error) { return json({ ok: false, error: 'learn_failed: ' + String(error?.message ?? error).slice(0, 300) }) }

@@ -3329,3 +3329,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - scripts/release-gate.mjs：9222 可用时跑 U1 e2e + 视觉像素对比；不可用 SKIP。
 - 不改 CI（CI 无 9222）。
 - CI 821。
+
+## D-412 · v29-S4：学习开关后端生效（2026-11-23）
+
+- features.learn=false 时 learnBrowse/learnDiscover/learnChatEval 返回 learn_disabled。
+- 前端关闭 + 后端拒绝，Q10 不再只是 UI 隐藏。
+- CI 821。
