@@ -3323,3 +3323,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - diagnostics op=errorBudget：读 failures.json，返回 count/max/status/recent。
 - 默认上限 20，可用 config.errorBudget.maxFailures 覆盖。
 - CI 821。
+
+## D-411 · v29-S4：发布门禁脚本（2026-11-23）
+
+- scripts/release-gate.mjs：9222 可用时跑 U1 e2e + 视觉像素对比；不可用 SKIP。
+- 不改 CI（CI 无 9222）。
+- CI 821。
