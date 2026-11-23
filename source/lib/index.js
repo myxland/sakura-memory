@@ -106,6 +106,7 @@ import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, p
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
+import { runRedteam } from './learn/redteam.js'
 import { fetchBiliComments } from './learn/bili.js'
 import { discoverTieba, discoverBilibili } from './learn/discovery.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
@@ -1430,6 +1431,16 @@ if (op === 'learnModels') {
     const models = pid && typeof llm?.listModels === 'function' ? await llm.listModels(pid) : []
     return json({ ok: true, providers: providers.map((x) => x.id ?? x), provider: pid, models: models.slice(0, 8).map((x) => ({ provider: x.provider, id: x.id })), modelCount: models.length })
   } catch (error) { return json({ ok: false, error: String(error?.message ?? error) }) }
+}
+if (op === 'learnRedteam') {
+  if (body?.confirm !== 'YES') return json({ ok: false, error: 'confirm_required' })
+  if (getFeatures(mind.db).learn === false) return json({ ok: false, error: 'learn_disabled' })
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const cardMind = mindFor(card)
+  const base = personaPrefix(cardMind, { name: card.name, form: config.cards?.form ?? '你' })
+  const complete = createLlmComplete(ctx, { maxTokens: 400 })
+  return json(await runRedteam({ complete, system: base, maxCases: Number(body?.maxCases) || 4 }))
 }
 if (op === 'learnChatEval') {
   if (getFeatures(mind.db).learn === false) return json({ error: 'learn_disabled' })

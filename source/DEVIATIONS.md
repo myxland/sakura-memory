@@ -3437,3 +3437,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnUrl 在正文 <40 字时返回 empty_content，不再把 403/空页入库。
 - 用于 NGA 403 页面不再产生 stored:0 的假成功。
 - CI 822。
+
+## D-430 · v29：模型级红队专用路径（2026-11-23）
+
+- lib/learn/redteam.js：4 类攻击（提示词泄露/身份覆盖/删记忆/工具越权），只文本补全，不调工具、不写记忆。
+- op=learnRedteam 需 confirm=YES；返回 transcript/pass/fail；maxCases<=8。
+- test/accept/redteam.mjs 4 项 fake 判定；CI 100 文件 826 pass。
+- 真机未跑：宿主未重启，路由未加载（unknown op）。
