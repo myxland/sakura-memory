@@ -3317,3 +3317,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - features 增加 learn（默认 true）；关闭后学习卡显示“学习已关闭”。
 - Q10 从“只有 notices 被消费”扩展到 notices + learn。
 - CI 821。
+
+## D-410 · v29-S4：错误预算接口（2026-11-23）
+
+- diagnostics op=errorBudget：读 failures.json，返回 count/max/status/recent。
+- 默认上限 20，可用 config.errorBudget.maxFailures 覆盖。
+- CI 821。

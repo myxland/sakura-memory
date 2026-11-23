@@ -2318,6 +2318,11 @@ if (op === 'features') return json({ ok: true, features: getFeatures(mind.db) })
 if (op === 'featureSet') return json(setFeature(mind.db, { key: body?.key, enabled: body?.enabled }))
 if (op === 'deliver') return json(deliverHost({ text: body?.text, chunks: body?.chunks }))
 if (op === 'wake') return json(wakeHost({ reason: body?.reason, text: body?.text }))
+if (op === 'errorBudget') {
+  const items = readFailures(mind.dataDir, 100) ?? []
+  const max = Number(config.errorBudget?.maxFailures ?? 20) || 20
+  return json({ ok: true, count: items.length, max, status: items.length >= max ? 'exceeded' : 'ok', recent: items.slice(0, 5) })
+}
 if (op === 'hostCaps') return json(hostCapabilities())
 if (op === 'notices') return json(listVisibleNotices(mind.db, { nowMs: Date.now() }))
 if (op === 'noticePrefs') return json({ ok: true, ...getQuietPrefs(mind.db) })
