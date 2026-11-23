@@ -3253,3 +3253,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - promoteStance：3来源/3天，只记录 learned_stances，不进注入。
 - listLearned 返回 stances；SIM-12AL。
 - CI 815。
+
+## D-400 · v29-S1：扫描可观测 + stances（2026-11-23）
+
+- 每次 runLearnQueueOnce 记录 learn.last_scan_ms；learnState/UI 显示扫描时间；SIM-12AM。
+- stances 已入库/升级/只记录不注入；S12 37 项。
+- CI 817。

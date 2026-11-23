@@ -329,6 +329,14 @@ export function learnLastAutoMs(db) {
   try { return Number(getMeta(db, 'learn.last_auto_ms', '0')) || 0 } catch { return 0 }
 }
 
+export function markLearnScan(db, nowMs) {
+  try { setMeta(db, 'learn.last_scan_ms', String(Number(nowMs ?? Date.now()))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function learnLastScanMs(db) {
+  try { return Number(getMeta(db, 'learn.last_scan_ms', '0')) || 0 } catch { return 0 }
+}
+
 export function markLearnAutoRun(db, nowMs) {
   try { setMeta(db, 'learn.last_auto_ms', String(Number(nowMs ?? Date.now()))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }

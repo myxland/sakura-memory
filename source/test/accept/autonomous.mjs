@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -487,6 +487,18 @@ await check('SIM-12AL', '观点素材：抽取/三来源/只记录不注入', as
   assert(listLearned(db).stances.length >= 1, '已记录')
   assert(!learnBrief(db).includes('老片更有味道'), '观点不应进注入')
   return '观点素材'
+})
+
+await check('SIM-12AM', '每次扫描记录 last_scan', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-scan-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k') }); mk.close?.()
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }), manual: true })
+  const ms = withCardDb(dir, (db) => learnLastScanMs(db))
+  assert(ms > 0, '应记录扫描时间')
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return '扫描时间'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

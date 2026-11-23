@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, markLearnAutoRun, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -907,6 +907,7 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
   for (const card of lib.list()) {
     if (done >= limit) break
     const dataDir = lib.dataDirOf(card.id)
+    withCardDb(dataDir, (db) => { try { markLearnScan(db, Date.now()) } catch { /* ignore */ } })
     if (!manual) {
       const state = withCardDbReadOnly(dataDir, (db) => { try { return { auto: isLearnAuto(db), last: learnLastAutoMs(db), interval: learnIntervalMs(db) } } catch { return null } })
       if (!state?.auto) continue
@@ -1472,7 +1473,7 @@ if (op === 'learnState') {
     try { lastBrowse = b ? JSON.parse(b.payload_json) : null } catch { /* ignore */ }
     const articles = db.prepare('SELECT COUNT(*) AS c FROM learn_articles').get()?.c ?? 0
     const pendingQueue = db.prepare("SELECT COUNT(*) AS c FROM learn_queue WHERE status = 'pending'").get()?.c ?? 0
-    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, articles, pendingQueue, tokens: st?.today?.total ?? 0, lastBrowse } })
+    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, lastScanMs: learnLastScanMs(db), articles, pendingQueue, tokens: st?.today?.total ?? 0, lastBrowse } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {
