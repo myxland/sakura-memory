@@ -3347,3 +3347,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - lib/learn/bili：bvid → view aid → 热门评论，去标签，最多8条。
 - learnUrl 对 bilibili 追加评论正文；SIM-12AQ；真实评论 3 条。
 - CI 822。
+
+## D-415 · v29-S4：学习统计英文化（2026-11-23）
+
+- 学习卡 兴趣/表达/变更/候选/素材/队列/paused/加载中 加 L()。
+- i18n 91/1019≈9%。
+- CI 822。
