@@ -20,8 +20,9 @@ window.__ModuleLoader__.load({
       ReactDOM = null
     }
     const portal = (node) => (ReactDOM && typeof document !== 'undefined' && document.body ? ReactDOM.createPortal(node, document.body) : node)
-    // 模块级 L 兜底：MindPanel 外的组件没有语言状态，至少不崩；面板内仍用带 lang 的 L
-const L = (zh) => zh
+    // 全局语言状态：面板内外共用；默认中文，切换后所有 L() 同步
+let UI_LANG = 'zh'
+const L = (zh, en) => (UI_LANG === 'en' ? en : zh)
 const h = React.createElement
 
     const C = {
@@ -437,6 +438,7 @@ const h = React.createElement
 
       const [tab, setTab] = React.useState('cards')
         const [lang, setLang] = React.useState(() => { try { return localStorage.getItem('dsh-mind.lang') === 'en' ? 'en' : 'zh' } catch { return 'zh' } })
+        React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])

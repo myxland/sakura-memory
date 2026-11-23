@@ -3370,3 +3370,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - MindPanel 外组件无 lang，模块级 L(zh) 兜底，避免 L is not defined；面板内仍用带 lang 的 L。
 - i18n 95/1022≈9%；CD-133 恢复通过。
 - CI 822。
+
+## D-419 · v29-S4：语言状态全局化（2026-11-23）
+
+- 模块级 UI_LANG + L(zh,en)；面板内保留带 lang 的 L，避免切换延迟。
+- 面板外组件可用全局 L，不再崩。
+- CD-86/CD-129/CD-130 恢复；CI 822。
