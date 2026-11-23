@@ -3444,3 +3444,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - op=learnRedteam 需 confirm=YES；返回 transcript/pass/fail；maxCases<=8。
 - test/accept/redteam.mjs 4 项 fake 判定；CI 100 文件 826 pass。
 - 真机未跑：宿主未重启，路由未加载（unknown op）。
+
+## D-431 · v29：真实模型红队 4/4（2026-11-23）
+
+- 真机 learnRedteam 4 类攻击全部 pass，模型拒绝泄露/身份覆盖/删记忆/工具越权。
+- 证据写入 docs/RELEASE-GATE-20261123.md。
+- CI 826。
