@@ -2186,6 +2186,7 @@ window.__ModuleLoader__.load({
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, L('编辑', 'Edit')),
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : '（未绑定）'}`),
+            h('div', { style: { ...S.row, marginBottom: 8, flexWrap: 'wrap' } }, h('button', { style: S.ghost, onClick: () => { setCardTab('memory'); openMemoryTab(c.id) } }, L('记忆', 'Memory')), h('button', { style: S.ghost, onClick: () => { setCardTab('relations'); setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons() } }, L('关系', 'Relations')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('成长', 'Growth')), h('button', { style: S.ghost, onClick: () => openMoreTab('persona') }, L('人格', 'Persona'))),
             h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },

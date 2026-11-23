@@ -3277,3 +3277,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - op=search 遍历各卡库查 memories，返回 cardId/cardName；UI 结果标注 [卡名]。
 - 搜索不再只搜宿主库/卡名。
 - CI 820。
+
+## D-404 · v29-S2：详情快捷条（2026-11-23）
+
+- 详情标题下加 记忆/关系/成长/人格 快捷按钮，直接切页签/子页。
+- U5 骨架屏已有（dsh-mind-skeleton）；B9 最近对话入口受宿主会话 API 限制，未做。
+- CI 820。
