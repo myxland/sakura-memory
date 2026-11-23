@@ -889,7 +889,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
     return { ok: false, error: ex.reason, articleId: ing.id }
   }
   const stored = withCardDb(dataDir, (db) => {
-    const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
+    const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, stances: ex.stances, nowMs: Date.now() })
     const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
     const promoted = topics.map((x) => promoteInterest(db, { topic: x, nowMs: Date.now() })).filter((x) => x.ok)
     if (promoted.length) { try { nudgeTraitsForLearning(db, { nowMs: Date.now(), delta: 0.1, reason: '学习到新兴趣' }) } catch { /* ignore */ } }
@@ -897,7 +897,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
     return { s, promoted: promoted.length }
   })
   try { withCardDb(dataDir, (db) => recordAudit(db, 'browse', { url: norm.url, ms: Date.now() - startedAt, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, tokens: usage?.totalTokens ?? null })) } catch { /* ignore */ }
-  return { ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [], ms: Date.now() - startedAt }
+  return { ok: true, articleId: ing.id, stored: stored?.s?.stored ?? 0, promoted: stored?.promoted ?? 0, interests: ex.interests ?? [], styles: ex.styles ?? [], stances: ex.stances ?? [], ms: Date.now() - startedAt }
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */

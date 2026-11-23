@@ -42,6 +42,15 @@ export function ensureLearnTables(db) {
       first_seen TEXT NOT NULL,
       last_seen TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS learned_stances (
+      topic TEXT NOT NULL,
+      view TEXT NOT NULL,
+      weight REAL NOT NULL DEFAULT 0,
+      sources_json TEXT NOT NULL DEFAULT '[]',
+      first_seen TEXT NOT NULL,
+      last_seen TEXT NOT NULL,
+      PRIMARY KEY(topic, view)
+    );
     CREATE TABLE IF NOT EXISTS learned_styles (
       pattern TEXT PRIMARY KEY,
       weight REAL NOT NULL DEFAULT 0,
@@ -148,25 +157,25 @@ export async function extractCandidates({ title = '', text = '', source = '', co
   } catch { return { ok: false, reason: 'bad_json', preview: String(raw ?? '').slice(0, 200) } }
   const cap = (arr, kind) => (Array.isArray(arr) ? arr : []).slice(0, 5).map((x) => ({
     kind,
-    topic: kind === 'interest' ? normalizeTopic(x?.topic) : undefined,
+    topic: (kind === 'interest' || kind === 'stance') ? normalizeTopic(x?.topic) : undefined,
     pattern: kind === 'style' ? String(x?.pattern ?? '').trim().slice(0, 40) : undefined,
-    example: String(x?.example ?? x?.why ?? '').trim().slice(0, 200),
+    example: String(x?.example ?? x?.why ?? x?.view ?? '').trim().slice(0, 200),
     confidence: Math.max(0, Math.min(1, Number(x?.confidence ?? 0.5))),
   })).filter((x) => (x.topic && x.topic.length >= 2) || (x.pattern && x.pattern.length >= 2)).filter((x) => screenCandidate(x).ok && screenCoreConflict(x, core ?? {}).ok)
-  return { ok: true, interests: cap(parsed.interests, 'interest'), styles: cap(parsed.style, 'style') }
+  return { ok: true, interests: cap(parsed.interests, 'interest'), styles: cap(parsed.style, 'style'), stances: cap(parsed.stances, 'stance').slice(0, 3) }
 }
 
 export function normalizeTopic(s) {
   return String(s ?? '').replace(/[\s，。！？、,.!?：:；;]/g, '').slice(0, 20)
 }
 
-export function storeCandidates(db, { articleId, interests = [], styles = [], nowMs } = {}) {
+export function storeCandidates(db, { articleId, interests = [], styles = [], stances = [], nowMs } = {}) {
   ensureLearnTables(db)
   const at = nowIso(nowMs)
   let n = 0
   try {
     const stmt = db.prepare('INSERT INTO learn_candidates(id, article_id, kind, topic, pattern, example, confidence, status, created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    for (const x of [...interests, ...styles]) {
+    for (const x of [...interests, ...styles, ...stances]) {
       stmt.run(nid('lc', Date.now()), String(articleId), x.kind, x.topic ?? null, x.pattern ?? null, x.example ?? null, x.confidence ?? 0.5, 'pending', at)
       n += 1
     }
@@ -235,6 +244,7 @@ export function readLearned(db) {
     return {
       interests: db.prepare('SELECT topic, weight, last_seen FROM learned_interests ORDER BY weight DESC LIMIT 20').all(),
       styles: db.prepare('SELECT pattern, weight, last_seen FROM learned_styles ORDER BY weight DESC LIMIT 20').all(),
+      stances: db.prepare('SELECT topic, view, weight, last_seen FROM learned_stances ORDER BY weight DESC LIMIT 20').all(),
     }
   } catch { return { interests: [], styles: [] } }
 }
@@ -266,6 +276,27 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
 }
 
 /** 30 天不用的兴趣/表达衰减；weight < 0.05 删除。 */
+export function promoteStance(db, { topic, view, force = false, nowMs } = {}) {
+  ensureLearnTables(db)
+  const t = normalizeTopic(topic)
+  const v = String(view ?? '').trim().slice(0, 200)
+  if (!t || !v) return { ok: false, reason: 'missing_topic_or_view' }
+  const rows = db.prepare("SELECT c.example, c.topic, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'stance' AND c.topic = ? AND c.status = 'pending'").all(t)
+  const good = rows.filter((r) => screenCandidate({ kind: 'stance', topic: r.topic, example: r.example }, { source: r.source }).ok)
+  const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
+  const bySourceDays = new Map()
+  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
+  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
+  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  const at = nowIso(nowMs)
+  try {
+    db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen').run(t, v, 0.2, JSON.stringify([...sources]), at, at)
+    db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'stance' AND topic = ? AND status = 'pending'").run(at, t)
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_stance', JSON.stringify({ topic: t, view: v, sources: [...sources] }))
+    return { ok: true, sources: sources.size }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function decayLearned(db, { nowMs, days = 30 } = {}) {
   ensureLearnTables(db)
   const at = Number.isFinite(nowMs) ? nowMs : Date.now()

@@ -3246,3 +3246,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 30 天衰减改为权重 *0.5，<0.05 才删；不再硬删。
 - persona_audit 记录 promote/rollback；核心冲突按显式否定/禁用词拒绝。
 - SIM-12AI/AJ/AK；CI 813。
+
+## D-399 · v29-S1：观点素材 learned_stances（2026-11-23）
+
+- extracted stances：topic/view/example/confidence，最多3条，过 guard/core。
+- promoteStance：3来源/3天，只记录 learned_stances，不进注入。
+- listLearned 返回 stances；SIM-12AL。
+- CI 815。

@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -473,6 +473,20 @@ await check('SIM-12AK', '同一来源连续3天可升级', async () => {
   const r = promoteInterest(db, { topic: '三天兴趣', nowMs: T0 + 2 * 86400000 })
   assert(r.ok && r.sources === 1, '三天应升级：' + JSON.stringify(r))
   return '三天'
+})
+
+await check('SIM-12AL', '观点素材：抽取/三来源/只记录不注入', async () => {
+  const ex = await extractCandidates({ text: '这是一篇足够长的观点文章，用来测试 stance 抽取。', complete: async () => JSON.stringify({ interests: [], style: [], stances: [{ topic: '电影', view: '老片更有味道', confidence: 0.8 }] }) })
+  assert(ex.ok && ex.stances.length === 1 && ex.stances[0].kind === 'stance', '抽取：' + JSON.stringify(ex))
+  for (const [n, src] of [['s1', 'tieba'], ['s2', 'nga'], ['s3', 'web']]) {
+    const r = ingestArticle(db, { source: src, url: 'https://stance.example/' + n, title: n, text: '这是一篇足够长的观点文章，用来测试观点素材升级。', nowMs: T0 })
+    storeCandidates(db, { articleId: r.id, stances: [{ kind: 'stance', topic: '电影', example: '老片更有味道', confidence: 0.8 }], nowMs: T0 })
+  }
+  const p = promoteStance(db, { topic: '电影', view: '老片更有味道', nowMs: T0 })
+  assert(p.ok && p.sources === 3, '升级：' + JSON.stringify(p))
+  assert(listLearned(db).stances.length >= 1, '已记录')
+  assert(!learnBrief(db).includes('老片更有味道'), '观点不应进注入')
+  return '观点素材'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
