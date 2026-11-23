@@ -43,6 +43,7 @@ for (const [script, label] of [
   ['scripts/check-test-inventory.mjs', '测试清点'],
   ['scripts/check-docs.mjs', '文档检查'],
   ['scripts/check-contract.mjs', '契约检查'],
+  ['scripts/check-errors.mjs', '错误文案检查'],
 ]) {
   if (fs.existsSync(path.join(root, script))) run([script], label)
 }
@@ -61,6 +62,9 @@ for (const f of files) {
   if (m) { pass += Number(m[2]); fail += Number(m[3]); skip += Number(sm?.[1] ?? 0) } else { failed += 1; console.log(`- ❌ ${f} 无合计`) }
   if (Number(m?.[3] ?? 0) > 0 || r.status !== 0) { failed += 1; console.log(`- ❌ ${f}`); console.log(out.split('\n').filter((x) => x.includes('❌')).slice(0, 5).join('\n')) }
 }
+
+run([path.join('test', 'accept', 'run.mjs'), '--tier', 'L1'], '§16.5 L1')
+run([path.join('test', 'accept', 'run.mjs'), '--tier', 'L2'], '§16.5 L2')
 
 console.log(`\n## 全量（${ran}/${files.length} 个文件）\npass ${pass} / fail ${fail} / skip ${skip}`)
 console.log(failed ? `\n结论：失败 ${failed} 项` : '\n结论：通过')

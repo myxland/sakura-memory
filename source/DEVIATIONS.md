@@ -3220,3 +3220,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 新增 static-timer：setInterval/cardLib/dispose/非卡模式四项，防止再次“声称加了但源码没有”。
 - CI 98 文件 pass 808。
+
+## D-396 · v29-S0：TDZ/恢复/CI/URL锁/来源多样性（2026-11-23）
+
+- TDZ：local 提前声明；静态检查 TDZ-1/2；预算/成长注册恢复。
+- 恢复：op=restoreBackup 改走 restoreLedger（账本并集/删除重放/开库）。
+- CI：加入 check-errors、§16.5 L1/L2。
+- 学习失败删文章可重试；SIM-12AG。
+- 来源多样性：learn_articles.source_key=host，web 不同站点算不同来源；SIM-12AH。
+- CI 99 文件 pass 812。

@@ -421,6 +421,38 @@ await check('SIM-12AF', '自动间隔未到不重复跑', async () => {
   return '间隔'
 })
 
+await check('SIM-12AG', '抽取失败不锁 URL，可重试', async () => {
+  const rroot = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-retry-url-'))
+  const rdir = path.join(rroot, 'd')
+  const rm = createMind({ dataDir: rdir, keystore: path.join(rroot, 'k') }); rm.close?.()
+  let call = 0
+  const ctx = { get: (n) => n === 'llm' ? {
+    listProviders: () => [{ id: 'p' }],
+    listModels: async (provider) => [{ provider, id: 'm' }],
+    stream: async function* () { call += 1; if (call === 1) throw new Error('boom'); yield { type: 'text-delta', text: JSON.stringify({ interests: [{ topic: '重试', confidence: 0.8 }], style: [] }) }; yield { type: 'finish', reason: { kind: 'stop' } } },
+  } : null }
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => rdir }
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('<html><body>' + '足够长的重试内容，用来测试失败后同一 URL 可以重新抽取。'.repeat(100) + '</body></html>', { status: 200 })
+  try {
+    const first = await learnUrl({ lib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://example.com/retry-url', ctx, config: {} })
+    assert(first.ok === false, '首次应失败')
+    const second = await learnUrl({ lib, card: { id: 'c1', tokenBudgetPerDay: 0 }, url: 'https://example.com/retry-url', ctx, config: {} })
+    assert(second.ok === true && second.duplicate !== true, '重试应成功：' + JSON.stringify(second))
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(rroot, { recursive: true, force: true }) }
+  return '可重试'
+})
+
+await check('SIM-12AH', '不同网站（web）算不同来源', async () => {
+  for (const [n, host] of [['a', 'site-a.example'], ['b', 'site-b.example'], ['c', 'site-c.example']]) {
+    const r = ingestArticle(db, { source: 'web', url: 'https://' + host + '/x', title: n, text: '这是一篇足够长的多站来源文章，用来测试来源多样性。', nowMs: T0 })
+    storeCandidates(db, { articleId: r.id, interests: [{ kind: 'interest', topic: '多站兴趣', example: 'x', confidence: 0.8 }], styles: [], nowMs: T0 })
+  }
+  const r = promoteInterest(db, { topic: '多站兴趣', nowMs: T0 })
+  assert(r.ok && r.sources === 3, '三网站应升级：' + JSON.stringify(r))
+  return '多站'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

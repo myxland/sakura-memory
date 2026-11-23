@@ -14,6 +14,7 @@ export function ensureLearnTables(db) {
     CREATE TABLE IF NOT EXISTS learn_articles (
       id TEXT PRIMARY KEY,
       source TEXT NOT NULL,
+      source_key TEXT,
       url TEXT NOT NULL UNIQUE,
       title TEXT,
       author TEXT,
@@ -67,6 +68,7 @@ export function ensureLearnTables(db) {
     CREATE INDEX IF NOT EXISTS idx_learn_candidates_status ON learn_candidates(status, created_at);
     CREATE INDEX IF NOT EXISTS idx_learn_articles_source ON learn_articles(source, fetched_at);
   `)
+  ensureArticleSourceKey(db)
   ensureQueueAttempts(db)
 }
 
@@ -98,8 +100,9 @@ export function ingestArticle(db, { source = 'web', url = '', title = '', author
     const existing = db.prepare('SELECT id FROM learn_articles WHERE url = ?').get(String(url))
     if (existing) return { ok: true, id: existing.id, duplicate: true }
     const id = nid('la', Date.now())
-    db.prepare('INSERT INTO learn_articles(id, source, url, title, author, published_at, text_hash, text, fetched_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(id, String(source).slice(0, 20), String(url).slice(0, 1000), String(title).slice(0, 200), String(author).slice(0, 80), String(publishedAt).slice(0, 40), hash, clean, at)
+    const sourceKey = String(source).slice(0, 20) === 'web' ? (() => { try { return new URL(String(url)).hostname.toLowerCase().slice(0, 120) } catch { return 'web' } })() : String(source).slice(0, 20)
+    db.prepare('INSERT INTO learn_articles(id, source, source_key, url, title, author, published_at, text_hash, text, fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(id, String(source).slice(0, 20), sourceKey, String(url).slice(0, 1000), String(title).slice(0, 200), String(author).slice(0, 80), String(publishedAt).slice(0, 40), hash, clean, at)
     return { ok: true, id, duplicate: false }
   } catch (error) {
     return { ok: false, reason: error.message }
@@ -175,8 +178,8 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const t = normalizeTopic(topic)
   if (!t) return { ok: false, reason: 'missing_topic' }
-  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
-  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source).filter(Boolean))
+  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
+  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   try {
@@ -221,8 +224,8 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const ptn = String(pattern ?? '').trim()
   if (!ptn) return { ok: false, reason: 'missing_pattern' }
-  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
-  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok).map((r) => r.source).filter(Boolean))
+  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source, a.source_key FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
+  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   try {
@@ -282,6 +285,12 @@ export function setLearnPaused(db, on) {
 
 export function isLearnPaused(db) {
   try { return String(getMeta(db, 'learn.paused', '0')) === '1' } catch { return false }
+}
+
+function ensureArticleSourceKey(db) {
+  try { db.prepare('SELECT source_key FROM learn_articles LIMIT 1').get() } catch {
+    try { db.exec('ALTER TABLE learn_articles ADD COLUMN source_key TEXT') } catch { /* ignore */ }
+  }
 }
 
 function ensureQueueAttempts(db) {

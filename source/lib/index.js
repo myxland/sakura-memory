@@ -119,6 +119,7 @@ import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/e
 import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.js'
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
 import { restoreBackup, verifyBackup } from './port/backup.js'
+import { restore as restoreLedger } from './port/restore.js'
 import { hostCapabilities } from './port/host.js'
 import { deliver as deliverHost, wake as wakeHost } from './port/delivery-host.js'
 import { take } from './sys/rate-limit.js'
@@ -873,12 +874,18 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing) return { ok: false, error: 'db_unavailable' }
   if (!ing.ok) return ing
-  if (ing.duplicate) return { ok: true, duplicate: true, articleId: ing.id }
+  if (ing.duplicate) {
+    const has = withCardDbReadOnly(dataDir, (db) => { try { return Number(db.prepare('SELECT COUNT(*) AS c FROM learn_candidates WHERE article_id = ?').get(ing.id)?.c ?? 0) } catch { return 0 } })
+    if (has > 0) return { ok: true, duplicate: true, articleId: ing.id }
+  }
   let usage = null
   const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
   const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
   if (ex.ok && isKnowledgeSite(finalUrl)) ex.styles = []
-  if (!ex.ok) return { ok: false, error: ex.reason, articleId: ing.id }
+  if (!ex.ok) {
+    try { withCardDb(dataDir, (db) => { db.prepare('DELETE FROM learn_candidates WHERE article_id = ?').run(ing.id); db.prepare('DELETE FROM learn_articles WHERE id = ?').run(ing.id) }) } catch { /* ignore */ }
+    return { ok: false, error: ex.reason, articleId: ing.id }
+  }
   const stored = withCardDb(dataDir, (db) => {
     const s = storeCandidates(db, { articleId: ing.id, interests: ex.interests, styles: ex.styles, nowMs: Date.now() })
     const topics = [...new Set((ex.interests ?? []).map((x) => x.topic).filter(Boolean))]
@@ -3289,6 +3296,7 @@ if (op === 'experienceDelete') {
           }
           const agentCtx = agent?.ctx ?? ctx
           const cardMind = mindFor(card)
+          const local = []
           // token 记账与每日预算（禁言）：记在卡自己的库
           try {
             ensureTokenTable(cardMind.db)
@@ -3338,7 +3346,6 @@ if (op === 'experienceDelete') {
           } catch {
             /* 记账失败不影响会话 */
           }
-          const local = []
 
           const tSvc = service(agentCtx, 'tools')
           if (tSvc && typeof tSvc.register === 'function') {
