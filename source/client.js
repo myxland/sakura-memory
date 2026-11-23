@@ -438,6 +438,8 @@ window.__ModuleLoader__.load({
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])
+        const [recentCards, setRecentCards] = React.useState([])
+        React.useEffect(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentCards') || '[]'); if (Array.isArray(v)) setRecentCards(v.slice(0, 5)) } catch { /* ignore */ } }, [])
       const [stats, setStats] = React.useState(null)
       const [cardStats, setCardStats] = React.useState({})
       const [pending, setPending] = React.useState({})
@@ -2250,6 +2252,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
+          recentCards.length ? h('div', { style: { ...S.row, marginBottom: 6, flexWrap: 'wrap' } }, h('span', { style: S.hint }, '最近访问：'), recentCards.map((id) => { const rc = cards.find((x) => x.id === id); return rc ? h('button', { key: id, style: S.ghost, onClick: () => openCardDetail(id) }, rc.name) : null })) : null,
           cards.length === 0
             ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有人物卡。先建一张，再开始聊。'), h('button', { style: S.primary, onClick: openWizard, disabled: busy }, '用向导建第一张'))
             : cards.map((c) =>
