@@ -3341,3 +3341,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - scripts/i18n-gate.mjs 最低 8%，当前 85/1021。
 - docs/I18N-STATUS 更新到 8%。
 - CI 821。
+
+## D-414 · v29-S1：B站评论正文（2026-11-23）
+
+- lib/learn/bili：bvid → view aid → 热门评论，去标签，最多8条。
+- learnUrl 对 bilibili 追加评论正文；SIM-12AQ；真实评论 3 条。
+- CI 822。

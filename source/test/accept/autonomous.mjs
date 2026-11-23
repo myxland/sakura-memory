@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { buildInjection } from '../../lib/index.js'
 import { sourceOf, normalizeArticle } from '../../lib/learn/sources.js'
+import { fetchBiliComments } from '../../lib/learn/bili.js'
 import { runLearnQueueOnce, learnUrl } from '../../lib/index.js'
 import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
@@ -518,6 +519,16 @@ await check('SIM-12AP', '已学 URL 不再入队', async () => {
   const r = addQueue(db, { url: 'https://queued.example/x', nowMs: T0 })
   assert(r.ok && r.skipped === true, '应跳过：' + JSON.stringify(r))
   return '已学跳过'
+})
+
+await check('SIM-12AQ', 'B站评论解析', async () => {
+  const fake = async (url) => {
+    if (String(url).includes('/view?')) return { ok: true, json: async () => ({ data: { aid: 42 } }) }
+    return { ok: true, json: async () => ({ data: { replies: [{ content: { message: '第一条评论' } }, { content: { message: '<b>第二条</b>' } }] } }) }
+  }
+  const r = await fetchBiliComments('https://www.bilibili.com/video/BV1abc', { fetchImpl: fake, limit: 5 })
+  assert(r.ok && r.text.includes('第一条评论') && r.text.includes('第二条'), '评论：' + JSON.stringify(r))
+  return '评论'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

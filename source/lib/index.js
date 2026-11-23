@@ -106,6 +106,7 @@ import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, p
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
+import { fetchBiliComments } from './learn/bili.js'
 import { discoverTieba, discoverBilibili } from './learn/discovery.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
@@ -870,6 +871,9 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const src = source && source !== 'web' ? source : sourceOf(finalUrl)
   const norm = normalizeArticle({ url: finalUrl, html, source: src, title: '' })
+  if (norm.source === 'bilibili') {
+    try { const c = await fetchBiliComments(finalUrl); if (c.ok && c.text) norm.text += '\n' + c.text } catch { /* ignore */ }
+  }
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing) return { ok: false, error: 'db_unavailable' }
