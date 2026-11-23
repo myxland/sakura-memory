@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -901,7 +901,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
 }
 
 /** 处理每张卡队列里的下一条；定时器与手动按钮共用。 */
-export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl, manual = false, discoverBili = discoverBilibili } = {}) {
+export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runner = learnUrl, manual = false, discoverBili = discoverBilibili, discoverTiebaFn = discoverTieba } = {}) {
   let done = 0
   const results = []
   for (const card of lib.list()) {
@@ -920,6 +920,15 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
       const d = await discoverBili({ terms, limit: 3 }).catch(() => ({ ok: false, items: [] }))
       if (d.ok) for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'bilibili', nowMs: Date.now() }))
       q = withCardDb(dataDir, (db) => nextQueue(db))
+      if (!q) {
+        const forum = withCardDbReadOnly(dataDir, (db) => { try { return learnForum(db) } catch { return '' } }) ?? ''
+        if (forum) {
+          const tr = await discoverTiebaFn({ forum, terms, limit: 3, fetchForum: async (kw) => await fetchForum(kw) }).catch(() => ({ ok: false, items: [] }))
+          if (tr.ok) for (const x of tr.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'tieba', nowMs: Date.now() }))
+          if (!tr.ok || !(tr.items ?? []).length) withCardDb(dataDir, (db) => addQueue(db, { url: 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum), source: 'tieba', nowMs: Date.now() }))
+          q = withCardDb(dataDir, (db) => nextQueue(db))
+        }
+      }
     }
     if (!q) { if (!manual) withCardDb(dataDir, (db) => markLearnAutoRun(db, Date.now())); continue }
     let r
@@ -1334,6 +1343,7 @@ if (op === 'learnDiscover') {
   const source = String(body?.source ?? 'tieba')
   const forum = String(body?.forum ?? config.learn?.forum ?? '').trim()
   if (source === 'tieba' && !forum) return json({ ok: false, error: 'forum_required' })
+  if (forum) withCardDb(lib.dataDirOf(card.id), (db) => setLearnForum(db, forum))
   const dataDir = lib.dataDirOf(card.id)
   const terms = withCardDb(dataDir, (db) => {
     ensureLearnTables(db)

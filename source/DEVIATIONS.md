@@ -3259,3 +3259,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 每次 runLearnQueueOnce 记录 learn.last_scan_ms；learnState/UI 显示扫描时间；SIM-12AM。
 - stances 已入库/升级/只记录不注入；S12 37 项。
 - CI 817。
+
+## D-401 · v29-S1：自动多来源回退（2026-11-23）
+
+- 自动模式 B 站发现为空时，读取 learn.forum（手动自己找时保存）并回退贴吧；无帖入队吧首页。
+- SIM-12AN；S12 38 项；CI 818。

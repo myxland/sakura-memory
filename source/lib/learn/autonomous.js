@@ -329,6 +329,14 @@ export function learnLastAutoMs(db) {
   try { return Number(getMeta(db, 'learn.last_auto_ms', '0')) || 0 } catch { return 0 }
 }
 
+export function setLearnForum(db, forum) {
+  try { setMeta(db, 'learn.forum', String(forum ?? '').slice(0, 40)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function learnForum(db) {
+  try { return String(getMeta(db, 'learn.forum', '')) } catch { return '' }
+}
+
 export function markLearnScan(db, nowMs) {
   try { setMeta(db, 'learn.last_scan_ms', String(Number(nowMs ?? Date.now()))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }

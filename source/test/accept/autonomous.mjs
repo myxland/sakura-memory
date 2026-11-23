@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, setLearnForum, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -499,6 +499,18 @@ await check('SIM-12AM', '每次扫描记录 last_scan', async () => {
   assert(ms > 0, '应记录扫描时间')
   fs.rmSync(qroot, { recursive: true, force: true })
   return '扫描时间'
+})
+
+await check('SIM-12AN', '自动模式 B站空时回退贴吧', async () => {
+  const qroot = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-tieba-'))
+  const dir = path.join(qroot, 'd')
+  const mk = createMind({ dataDir: dir, keystore: path.join(qroot, 'k') }); mk.close?.()
+  withCardDb(dir, (db) => { ensureLearnTables(db); setLearnAuto(db, true); setLearnForum(db, '李毅吧') })
+  const lib = { list: () => [{ id: 'c1', tokenBudgetPerDay: 0 }], dataDirOf: () => dir }
+  const r = await runLearnQueueOnce({ lib, ctx: {}, config: {}, runner: async () => ({ ok: true }), discoverBili: async () => ({ ok: true, items: [] }), discoverTiebaFn: async () => ({ ok: true, items: [{ url: 'https://tieba.baidu.com/p/1', title: 'x' }] }) })
+  assert(r.ok && r.done === 1, '应回退贴吧：' + JSON.stringify(r))
+  fs.rmSync(qroot, { recursive: true, force: true })
+  return '自动多来源'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
