@@ -3264,3 +3264,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 自动模式 B 站发现为空时，读取 learn.forum（手动自己找时保存）并回退贴吧；无帖入队吧首页。
 - SIM-12AN；S12 38 项；CI 818。
+
+## D-402 · v29-S1：按审计点回滚 + 来源权重 + 核心 hash（2026-11-23）
+
+- persona_audit 存完整快照；rollbackToAudit 可回到变更前；learnRollbackAudit/UI。
+- 来源权重：tieba1/nga0.9/zhihu0.9/bilibili0.8/web0.7，参与学习权重。
+- 自动 B站空时回退贴吧（learn.forum）。
+- SIM-12AN/AO；S12 39 项；CI 819。

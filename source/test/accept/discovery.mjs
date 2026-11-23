@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** B 自主发现：按兴趣从吧列表挑帖子入队的纯函数验收。 */
-import { tiebaForumUrl, pickDiscovered, discoverTieba, parseBilibiliRanking, parseBilibiliSearch } from '../../lib/learn/discovery.js'
+import { tiebaForumUrl, pickDiscovered, discoverTieba, parseBilibiliRanking, parseBilibiliSearch, sourceWeight } from '../../lib/learn/discovery.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -71,6 +71,12 @@ await check('B-6', 'B站搜索解析与去标签', async () => {
   eq(out.length, 2, '条数')
   eq(out[0].title, '猫的日常', '去标签')
   return 'B站搜索'
+})
+
+await check('B-7', '来源权重：论坛高、网页低', async () => {
+  assert(sourceWeight('tieba') > sourceWeight('web'), '论坛应高于网页')
+  assert(sourceWeight('bilibili') < sourceWeight('tieba'), 'B站低于贴吧')
+  return '权重'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

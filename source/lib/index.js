@@ -102,7 +102,7 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -1462,6 +1462,11 @@ if (op === 'learnApprove') {
   const key = String(body?.key ?? '')
   const r = withCardDb(lib.dataDirOf(card.id), (db) => kind === 'style' ? promoteStyle(db, { pattern: key, force: true, nowMs: Date.now() }) : promoteInterest(db, { topic: key, force: true, nowMs: Date.now() }))
   return json(r ?? { ok: false })
+}
+if (op === 'learnRollbackAudit') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => rollbackToAudit(db, body?.auditId, Date.now())) ?? { ok: false })
 }
 if (op === 'learnClear') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

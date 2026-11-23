@@ -1,4 +1,10 @@
 /** B 自主发现：从吧列表里按兴趣挑帖子入队（纯函数 + 可注入抓取）。 */
+export const SOURCE_WEIGHT = Object.freeze({ tieba: 1, nga: 0.9, zhihu: 0.9, bilibili: 0.8, web: 0.7 })
+
+export function sourceWeight(key) {
+  return SOURCE_WEIGHT[String(key ?? '')] ?? 0.5
+}
+
 export function tiebaForumUrl(kw, page = 1) {
   const name = encodeURIComponent(String(kw ?? '').trim())
   return `https://tieba.baidu.com/f?kw=${name}&pn=${Math.max(1, Number(page) || 1)}`

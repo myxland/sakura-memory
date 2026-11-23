@@ -7,6 +7,7 @@ import { sha256Hex } from '../util/hash.js'
 import { driftTrait } from '../persona/traits.js'
 import { screenText, screenCandidate, screenCoreConflict } from './guard.js'
 import { sourceOf } from './sources.js'
+import { sourceWeight } from './discovery.js'
 
 export function ensureLearnTables(db) {
   db.exec(`
@@ -203,10 +204,10 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
   if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
-  const before = readLearned(db)
+  const before = snapshotLearned(db)
   try {
     db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(topic) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
-      .run(t, 0.3, JSON.stringify([...sources]), at, at)
+      .run(t, 0.3 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
     db.prepare('DELETE FROM learned_interests WHERE topic NOT IN (SELECT topic FROM learned_interests ORDER BY weight DESC, last_seen DESC LIMIT 20)').run()
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'interest' AND topic = ? AND status = 'pending'").run(at, t)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources] }))
@@ -232,6 +233,17 @@ export function nudgeTraitsForLearning(db, { reason = '学到新兴趣', nowMs, 
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(nowMs), 'trait_nudge', JSON.stringify({ applied }))
   } catch { /* ignore */ }
   return { ok: true, applied }
+}
+
+export function snapshotLearned(db) {
+  ensureLearnTables(db)
+  try {
+    return {
+      interests: db.prepare('SELECT * FROM learned_interests').all(),
+      styles: db.prepare('SELECT * FROM learned_styles').all(),
+      stances: db.prepare('SELECT * FROM learned_stances').all(),
+    }
+  } catch { return { interests: [], styles: [], stances: [] } }
 }
 
 export function recordPersonaAudit(db, { action, before = {}, after = {}, source = '', nowMs } = {}) {
@@ -265,7 +277,7 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   const before = readLearned(db)
   try {
     db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(pattern) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
-      .run(ptn, 0.3, JSON.stringify([...sources]), at, at)
+      .run(ptn, 0.3 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'style' AND pattern = ? AND status = 'pending'").run(at, ptn)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_style', JSON.stringify({ pattern: ptn, sources: [...sources] }))
     recordPersonaAudit(db, { action: 'promote_style', before, after: readLearned(db), source: ptn, nowMs })
@@ -290,7 +302,7 @@ export function promoteStance(db, { topic, view, force = false, nowMs } = {}) {
   if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   try {
-    db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen').run(t, v, 0.2, JSON.stringify([...sources]), at, at)
+    db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen').run(t, v, 0.2 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'stance' AND topic = ? AND status = 'pending'").run(at, t)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_stance', JSON.stringify({ topic: t, view: v, sources: [...sources] }))
     return { ok: true, sources: sources.size }
@@ -418,6 +430,26 @@ export function clearLearned(db) {
     const candidates = db.prepare('DELETE FROM learn_candidates').run().changes
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(), 'clear', JSON.stringify({ interests, styles, candidates }))
     return { ok: true, interests, styles, candidates }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function rollbackToAudit(db, id, nowMs) {
+  ensureLearnTables(db)
+  const row = db.prepare('SELECT * FROM persona_audit WHERE id = ?').get(String(id))
+  if (!row) return { ok: false, reason: 'not_found' }
+  let before
+  try { before = JSON.parse(row.before_json) } catch { return { ok: false, reason: 'bad_snapshot' } }
+  const at = nowIso(nowMs)
+  try {
+    db.exec('DELETE FROM learned_interests; DELETE FROM learned_styles; DELETE FROM learned_stances')
+    const i = db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?)')
+    for (const x of before.interests ?? []) i.run(x.topic, x.weight ?? 0, x.sources_json ?? '[]', x.first_seen ?? at, x.last_seen ?? at)
+    const s = db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?)')
+    for (const x of before.styles ?? []) s.run(x.pattern, x.weight ?? 0, x.sources_json ?? '[]', x.first_seen ?? at, x.last_seen ?? at)
+    const st = db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?)')
+    for (const x of before.stances ?? []) st.run(x.topic, x.view, x.weight ?? 0, x.sources_json ?? '[]', x.first_seen ?? at, x.last_seen ?? at)
+    recordAudit(db, 'rollback_audit', { audit: String(id) }, nowMs)
+    return { ok: true, restored: (before.interests ?? []).length + (before.styles ?? []).length + (before.stances ?? []).length }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 

@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { ensureLearnTables, ingestArticle, storeCandidates, promoteInterest, listLearned } from '../../lib/learn/autonomous.js'
+import { sha256Hex } from '../../lib/util/hash.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -19,11 +20,9 @@ const db = mind.db
 ensureLearnTables(db)
 
 function coreSnapshot() {
-  return {
-    traits: db.prepare('SELECT dim, value, core, evolution_enabled FROM traits ORDER BY dim').all().map((x) => [x.dim, Number(x.value), Number(x.core), Number(x.evolution_enabled)]),
-    memories: Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0),
-    rules: 0,
-  }
+  const traits = db.prepare('SELECT dim, value, core, evolution_enabled FROM traits ORDER BY dim').all().map((x) => [x.dim, Number(x.value), Number(x.core), Number(x.evolution_enabled)])
+  const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
+  return { traits, memories, rules: 0, hash: sha256Hex(JSON.stringify({ traits, memories })) }
 }
 
 await check('SIM-12S', '1000 篇素材不写核心；候选有上限', async () => {

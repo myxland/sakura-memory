@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, setLearnForum, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, rollbackToAudit, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, setLearnForum, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -531,6 +531,19 @@ await check('SIM-12AJ', '兴趣上限20，清空学习层', async () => {
   const c = clearLearned(db)
   assert(c.ok && listLearned(db).interests.length === 0, '清空')
   return '上限/清空'
+})
+
+await check('SIM-12AO', '按审计点回滚学习层', async () => {
+  const beforeCount = listLearned(db).interests.length
+  const beforeRow = db.prepare('SELECT COALESCE(MAX(rowid),0) m FROM persona_audit').get().m
+  promoteInterest(db, { topic: '回滚点', force: true, nowMs: T0 })
+  const a = db.prepare("SELECT id FROM persona_audit WHERE action='promote_interest' AND rowid > ? ORDER BY rowid DESC LIMIT 1").get(beforeRow)
+  assert(a?.id, '审计点')
+  clearLearned(db)
+  assert(listLearned(db).interests.length === 0, '已清空')
+  const r = rollbackToAudit(db, a.id, T0)
+  assert(r.ok && listLearned(db).interests.length === beforeCount, '应恢复到变更前：' + JSON.stringify({ beforeCount, after: listLearned(db).interests.length }))
+  return '审计回滚'
 })
 
 try { mind.close?.() } catch { /* ignore */ }
