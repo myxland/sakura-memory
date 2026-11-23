@@ -52,7 +52,8 @@ function siteText(html, source) {
       try {
         const data = JSON.parse(m[1])
         const v = data?.videoData ?? {}
-        return [v.title, v.desc].filter(Boolean).join('\n')
+        const tags = Array.isArray(v.tags) ? v.tags.join(' ') : ''
+        return [v.title, v.tname, v.desc, tags].filter(Boolean).join('\n')
       } catch { /* ignore */ }
     }
   }

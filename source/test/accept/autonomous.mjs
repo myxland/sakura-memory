@@ -129,8 +129,8 @@ await check('SIM-12I', '贴吧/知乎/NGA/B站/网页来源识别', async () => 
   assert(nga.text.includes('NGA 正文内容'), 'NGA 正文')
   const zh = normalizeArticle({ url: 'https://zhuanlan.zhihu.com/p/1', html: '<div class="RichText ztext">知乎正文内容，足够长。</div>' })
   assert(zh.text.includes('知乎正文内容'), '知乎正文')
-  const bi = normalizeArticle({ url: 'https://www.bilibili.com/video/BV1xx', html: '<script>window.__INITIAL_STATE__={"videoData":{"title":"B站标题","desc":"B站简介"}};</script>' })
-  assert(bi.text.includes('B站标题') && bi.text.includes('B站简介'), 'B站正文')
+  const bi = normalizeArticle({ url: 'https://www.bilibili.com/video/BV1xx', html: '<script>window.__INITIAL_STATE__={"videoData":{"title":"B站标题","tname":"音乐区","desc":"B站简介","tags":["怀旧","MV"]}};</script>' })
+  assert(bi.text.includes('B站标题') && bi.text.includes('音乐区') && bi.text.includes('怀旧'), 'B站正文')
   return '来源'
 })
 
@@ -511,6 +511,13 @@ await check('SIM-12AN', '自动模式 B站空时回退贴吧', async () => {
   assert(r.ok && r.done === 1, '应回退贴吧：' + JSON.stringify(r))
   fs.rmSync(qroot, { recursive: true, force: true })
   return '自动多来源'
+})
+
+await check('SIM-12AP', '已学 URL 不再入队', async () => {
+  ingestArticle(db, { source: 'web', url: 'https://queued.example/x', title: 'x', text: '这是一篇足够长的已学文章，用来测试入队去重。', nowMs: T0 })
+  const r = addQueue(db, { url: 'https://queued.example/x', nowMs: T0 })
+  assert(r.ok && r.skipped === true, '应跳过：' + JSON.stringify(r))
+  return '已学跳过'
 })
 
 await check('SIM-12D', '学习层不写记忆/核心', async () => {

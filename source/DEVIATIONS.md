@@ -3291,3 +3291,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 搜索覆盖卡内记忆，结果标注卡名。
 - U5 骨架屏已有；B9 最近对话入口受宿主会话 API 限制未做。
 - CI 820。
+
+## D-406 · v29-S1/S3：B站深度 + 已学URL跳过（2026-11-23）
+
+- B站正文增加 tname/tags（标题/分区/简介/标签）。
+- addQueue 跳过 learn_articles 已有 URL；SIM-12AP。
+- 贴吧发现仍以吧首页兜底；NGA/知乎外部限制。
+- CI 821。

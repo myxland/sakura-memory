@@ -392,6 +392,8 @@ export function addQueue(db, { url, source = '', nowMs } = {}) {
   const u = String(url ?? '').trim()
   if (!u) return { ok: false, reason: 'missing_url' }
   try {
+    const known = db.prepare('SELECT 1 AS x FROM learn_articles WHERE url = ?').get(u)
+    if (known) return { ok: true, skipped: true, reason: 'already_learned' }
     const id = nid('lq', Date.now())
     const src = source || sourceOf(u)
     db.prepare('INSERT OR IGNORE INTO learn_queue(id, url, source, status, added_at) VALUES(?,?,?,?,?)').run(id, u.slice(0, 1000), String(src).slice(0, 20), 'pending', nowIso(nowMs))
