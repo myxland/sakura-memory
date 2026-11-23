@@ -382,17 +382,17 @@ const h = React.createElement
         beloved: L('深爱', 'Deep love'),
         partner: L('伴侣', 'Partner'),
         friend: L('朋友', 'Friend'),
-        colleague: '同事',
-        stranger: '陌生人',
-        rival: '对手',
+        colleague: L('同事', 'Colleague'),
+        stranger: L('陌生人', 'Stranger'),
+        rival: L('对手', 'Rival'),
       }
 
       const TRAIT_LABEL = { warmth: L('温度', 'Temperature'), rationality: '理性', initiative: L('主动', 'Proactive'), humor: '幽默', patience: '耐心', verbosity: '话量' }
-      const VOICE_LABEL = { address: '称呼', form: '自称', length: '句长', tone: '语气词', exclamation: '感叹号', emoji: 'emoji', examples: '例句', banned: '禁用' }
-      const IMPRESSION_LABEL = { trust: '信任', closeness: '亲近', respect: '敬重', attraction: '心动', resentment: '怨气' }
-        const ORIGIN_LABEL = { conversation: '对话', manual: '手动', import: '导入', seed: '初始', system: '系统', plugin: '插件', fact: '事实' }
-        const SENSITIVITY_LABEL = { normal: '普通', personal: '个人', sensitive: '敏感', restricted: '受限' }
-        const DIM_LABEL = { warmth: L('温度', 'Temperature'), rationality: '理性', initiative: L('主动', 'Proactive'), humor: '幽默', patience: '耐心', verbosity: '话量', calmness: '冷静', curiosity: '好奇', discipline: '自律', empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: L('习惯', 'Habits'), affect_display: '情绪外显', clinginess: '依恋', expressiveness: '表达欲', orderliness: '条理', self_deprecation: '自嘲', sharpness: '锋利' }
+      const VOICE_LABEL = { address: L('称呼', 'Address'), form: L('自称', 'Self-name'), length: L('句长', 'Sentence length'), tone: L('语气词', 'Particles'), exclamation: L('感叹号', 'Exclamation'), emoji: 'emoji', examples: L('例句', 'Example'), banned: L('禁用', 'Banned') }
+      const IMPRESSION_LABEL = { trust: L('信任', 'Trust'), closeness: '亲近', respect: L('敬重', 'Respect'), attraction: L('心动', 'Attraction'), resentment: L('怨气', 'Resentment') }
+        const ORIGIN_LABEL = { conversation: L('对话', 'Dialog'), manual: L('手动', 'Manual'), import: '导入', seed: L('初始', 'Initial'), system: L('系统', 'System'), plugin: '插件', fact: L('事实', 'Fact') }
+        const SENSITIVITY_LABEL = { normal: L('普通', 'Normal'), personal: L('个人', 'Personal'), sensitive: L('敏感', 'Sensitive'), restricted: L('受限', 'Restricted') }
+        const DIM_LABEL = { warmth: L('温度', 'Temperature'), rationality: '理性', initiative: L('主动', 'Proactive'), humor: '幽默', patience: '耐心', verbosity: '话量', calmness: L('冷静', 'Calm'), curiosity: L('好奇', 'Curious'), discipline: L('自律', 'Disciplined'), empathy: '共情', assertiveness: '坚定', openness: '开放', conscientiousness: '尽责', extraversion: '外向', agreeableness: '宜人', neuroticism: '情绪稳定', boundary_sense: '边界感', closeness: '亲近', habit: L('习惯', 'Habits'), affect_display: '情绪外显', clinginess: '依恋', expressiveness: '表达欲', orderliness: '条理', self_deprecation: '自嘲', sharpness: '锋利' }
     const EMPTY_FORM = {
       id: null,
       name: '',
