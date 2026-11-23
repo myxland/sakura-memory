@@ -2391,7 +2391,10 @@ if (op === 'search') {
   }
   return json(r)
 }
-if (op === 'diagPack') return json(buildDiagnosticsPack({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), nowMs: Date.now() }))
+if (op === 'diagPack') {
+  const pack = buildDiagnosticsPack({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), nowMs: Date.now() })
+  try { const dir = path.join(mind.dataDir, 'diagnostics'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, 'diag-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json'); fs.writeFileSync(file, JSON.stringify(pack, null, 2)); return json({ ...pack, file }) } catch { return json(pack) }
+}
 if (op === 'dataCheck') return json(dataCheck({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), expectedVersion: VERSIONS.DB_SCHEMA_VERSION }))
 if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }
 if (op === 'encryptionAudit') return json(auditEncryption(mind.db))

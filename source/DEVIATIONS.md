@@ -3298,3 +3298,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - addQueue 跳过 learn_articles 已有 URL；SIM-12AP。
 - 贴吧发现仍以吧首页兜底；NGA/知乎外部限制。
 - CI 821。
+
+## D-407 · v29-S4：免打扰 UI + 诊断包落盘（2026-11-23）
+
+- 通知面板增加免打扰开关/起止小时，调 noticePrefsSet。
+- diagPack 写入 dataDir/diagnostics/*.json 并返回 file。
+- CI 821。
