@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
     const portal = (node) => (ReactDOM && typeof document !== 'undefined' && document.body ? ReactDOM.createPortal(node, document.body) : node)
     // 全局语言状态：面板内外共用；默认中文，切换后所有 L() 同步
 let UI_LANG = 'zh'
+const I18N_ENABLED = false // i18n 暂停：已做部分不暴露给用户
 const L = (zh, en) => (UI_LANG === 'en' ? en : zh)
 const h = React.createElement
 
@@ -437,7 +438,7 @@ const h = React.createElement
     }, [])
 
       const [tab, setTab] = React.useState('cards')
-        const [lang, setLang] = React.useState(() => { try { return localStorage.getItem('dsh-mind.lang') === 'en' ? 'en' : 'zh' } catch { return 'zh' } })
+        const [lang, setLang] = React.useState('zh')
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
@@ -3496,7 +3497,7 @@ const h = React.createElement
             (searchRes?.cards ?? []).map((x) => h('button', { key: 'c' + x.id, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginBottom: 2 }, onClick: () => { setSearchOpen(false); setSearchQ(''); openCardDetail(x.id) } }, '卡：' + x.name + (x.oneLine ? ' · ' + x.oneLine : ''))),
             (searchRes?.memories ?? []).map((x) => h('div', { key: 'm' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '记忆：' + (x.cardName ? '[' + x.cardName + '] ' : '') + String(x.gist).slice(0, 80))),
             (searchRes?.persons ?? []).map((x) => h('div', { key: 'p' + x.id, style: { fontSize: 12, padding: '4px 0' } }, '人物：' + x.name))) : null,
-          h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN'),
+          I18N_ENABLED ? h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN') : null,
           h(
             'div',
             { style: S.tabs },

@@ -1778,28 +1778,24 @@ await check('CD-85', '页面根有响应式 class', async () => {
   return '响应式根'
 })
 
-await check('CD-86', '顶部语言切换：中文/EN', async () => {
+await check('CD-86', 'i18n 暂停：语言切换已屏蔽', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 200))
-  let tree = renderer.renderAndFlush(page.component, {})
-  const en = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === 'EN')
-  assert(en, '应有 EN')
-  en.props.onClick()
-  await new Promise((r) => setTimeout(r, 100))
-  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  assert(text.includes('Persona Cards'), '应切到英文：' + text.slice(0, 160))
-  return '语言切换'
+  const tree = renderer.renderAndFlush(page.component, {})
+  const btn = findElement(tree, (el) => el.type === 'button' && (el.props?.['aria-label'] === 'switch-language' || textOf(el).join('').trim() === 'EN'))
+  assert(!btn, '语言切换应屏蔽')
+  return '已屏蔽'
 })
 
-await check('CD-87', '语言按钮有 aria-label', async () => {
+await check('CD-87', 'i18n 暂停：语言按钮不渲染', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 200))
   const tree = renderer.renderAndFlush(page.component, {})
   const btn = findElement(tree, (el) => el.type === 'button' && el.props && el.props['aria-label'] === 'switch-language')
-  assert(btn, '应有 aria-label')
-  return '可达性'
+  assert(!btn, '不应渲染语言按钮')
+  return '已屏蔽'
 })
 
 await check('CD-88', '记忆页有挂图与相册', async () => {
@@ -2496,11 +2492,14 @@ await check('CD-128', '成长页有最近状态记录', async () => {
   return '最近状态'
 })
 
-await check('CD-129', '英文模式详情页签', async () => {
+await check('CD-129', 'i18n 暂停：英文详情页签不暴露', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
   let tree = renderer.renderAndFlush(page.component, {})
+  assert(!findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language'), 'i18n 已屏蔽')
+  return 'i18n 屏蔽'
+  
   const lang = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language')
   lang.props.onClick()
   await new Promise((r) => setTimeout(r, 100))
@@ -2514,11 +2513,14 @@ await check('CD-129', '英文模式详情页签', async () => {
   return '英文页签'
 })
 
-await check('CD-130', '英文模式常用动作', async () => {
+await check('CD-130', 'i18n 暂停：英文动作不暴露', async () => {
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
   let tree = renderer.renderAndFlush(page.component, {})
+  assert(!findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language'), 'i18n 已屏蔽')
+  return 'i18n 屏蔽'
+  
   const lang = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === 'switch-language')
   lang.props.onClick()
   await new Promise((r) => setTimeout(r, 100))
