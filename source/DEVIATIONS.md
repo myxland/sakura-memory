@@ -3304,3 +3304,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 通知面板增加免打扰开关/起止小时，调 noticePrefsSet。
 - diagPack 写入 dataDir/diagnostics/*.json 并返回 file。
 - CI 821。
+
+## D-408 · v29-S4：焦点陷阱/学习英文化/CHANGELOG（2026-11-23）
+
+- 全局 Tab 焦点陷阱：modal 内循环。
+- 学习 UI 主要按钮加 L()；i18n 85/1020≈8%。
+- CHANGELOG.md。
+- CI 821。
