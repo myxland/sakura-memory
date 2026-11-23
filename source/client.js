@@ -38,23 +38,23 @@ const h = React.createElement
     }
 
     const HUMAN_ERRORS = {
-      card_not_found: '这张卡不存在或已删除',
-      person_not_found: '这个人还没在档案里',
-      no_cookie: '还没填登录 Cookie',
-      not_logged_in: '登录已失效，请重新登录贴吧',
-      playwright_missing: '没安装 playwright-core，无法打开登录窗口',
-      review_on: '审核还开着：先去外出页关掉审核',
-      posting_disabled: '发言开关没开',
-      outing_disabled: '外出开关没开',
-      token_budget_exhausted: '这张卡今天的 token 预算用完了',
-      detail_failed: '详情加载失败',
-      tts_unavailable: '当前宿主没有语音能力',
-      edit_disabled: '编辑开关没打开',
+      card_not_found: L('这张卡不存在或已删除', 'This card is gone'),
+      person_not_found: L('这个人还没在档案里', 'This person is not in the archive'),
+      no_cookie: L('还没填登录 Cookie', 'Login cookie is empty'),
+      not_logged_in: L('登录已失效，请重新登录贴吧', 'Login expired, please sign in to Tieba again'),
+      playwright_missing: L('没安装 playwright-core，无法打开登录窗口', 'playwright-core missing, cannot open login window'),
+      review_on: L('审核还开着：先去外出页关掉审核', 'Review mode is on: turn it off on Outing first'),
+      posting_disabled: L('发言开关没开', 'Speaking switch is off'),
+      outing_disabled: L('外出开关没开', 'Outing switch is off'),
+      token_budget_exhausted: L('这张卡今天的 token 预算用完了', 'This card has used its daily token budget'),
+      detail_failed: L('详情加载失败', 'Detail failed to load'),
+      tts_unavailable: L('当前宿主没有语音能力', 'Host has no voice capability'),
+      edit_disabled: L('编辑开关没打开', 'Edit switch is off'),
     }
     function humanError(input) {
       const s = String(input ?? '')
       for (const key of Object.keys(HUMAN_ERRORS)) if (s.includes(key)) return HUMAN_ERRORS[key]
-      if (/Failed to fetch|NetworkError|Load failed/i.test(s)) return '连不上本地面板服务：确认 DSH 还在运行'
+      if (/Failed to fetch|NetworkError|Load failed/i.test(s)) return L('连不上本地面板服务：确认 DSH 还在运行', 'Cannot reach local panel: is DSH running?')
       return s
     }
 
@@ -71,7 +71,7 @@ const h = React.createElement
       if (!ct.includes('json')) {
         const text = (await res.text().catch(() => '')).slice(0, 120)
         throw new Error(
-          humanError(`接口 ${path} 返回 ${res.status} ${text.trim() || '(空正文)'}｜多半是 Host 侧路由未注册（插件未加载或 connection 服务未就绪）`),
+          humanError(`接口 ${path} 返回 ${res.status} ${text.trim() || L('(空正文)', '(empty body)')}｜多半是 Host 侧路由未注册（插件未加载或 connection 服务未就绪）`),
         )
       }
       return res.json()
@@ -211,7 +211,7 @@ const h = React.createElement
       }
       return h('div', { style: { ...S.card, background: C.bg2 } },
         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('编辑档案', 'Edit profile')),
-        archMsg ? null : (archiveAllow ? null : h('div', { style: { ...S.hint, color: '#9a6700', marginBottom: 4 } }, '编辑档案已关闭：到「参数 → 编辑档案」把 0 改成 1 并保存。')),
+        archMsg ? null : (archiveAllow ? null : h('div', { style: { ...S.hint, color: '#9a6700', marginBottom: 4 } }, L('编辑档案已关闭：到「参数 → 编辑档案」把 0 改成 1 并保存。', 'Editing is off: Settings → Edit profile, set 0 to 1 and save.'))),
         msg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, msg) : null,
         h('div', { style: S.row },
           h('input', { style: { ...S.input, flex: 1 }, placeholder: L('事实键（如 头发颜色）', 'Fact key (e.g. hair color)'), value: factKey, onChange: (ev) => setFactKey(ev.target.value) }),
@@ -239,7 +239,7 @@ const h = React.createElement
               h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
                 h('option', { value: '' }, L('选一条事实…', 'Select a fact…')),
                 (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
-              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: () => askConfirm('删除事实', '确定删除事实「' + archFactDel + '」？', async () => {
+              h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: () => askConfirm(L('删除事实', 'Delete fact'), L('确定删除事实「', 'Delete fact "') + archFactDel + '」？', async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
@@ -378,10 +378,10 @@ const h = React.createElement
 
       // 关系类型：存英文（数据稳定），显示中文
       const RELATION_KIND_LABEL = {
-        family: '家人',
-        beloved: '深爱',
-        partner: '伴侣',
-        friend: '朋友',
+        family: L('家人', 'Family'),
+        beloved: L('深爱', 'Deep love'),
+        partner: L('伴侣', 'Partner'),
+        friend: L('朋友', 'Friend'),
         colleague: '同事',
         stranger: '陌生人',
         rival: '对手',
@@ -3063,9 +3063,9 @@ const h = React.createElement
           h('div', { key: 'facts', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `事实（${(p.facts ?? []).length}）`),
             (p.facts ?? []).length ? (p.facts ?? []).map((f) => h('div', { key: f.id, style: S.kv }, h('span', null, f.fact_key), h('span', { style: { color: C.dim } }, (String(f.value ?? '') + (f.quote ? L('（证据：', '(evidence: ') + String(f.quote).slice(0, 60) + '）' : ''))))) : h('div', { style: S.hint }, L('还没有事实。', 'No facts yet.'))),
           h('div', { key: 'imp', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('印象', 'Impression')),
-            Object.keys(p.impressions ?? {}).length ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, DIM_LABEL[d] ?? d), h('span', null, Number(v).toFixed(2)))) : h('div', { style: S.hint }, '还没有印象。')),
+            Object.keys(p.impressions ?? {}).length ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, DIM_LABEL[d] ?? d), h('span', null, Number(v).toFixed(2)))) : h('div', { style: S.hint }, L('还没有印象。', 'No impressions yet.'))),
           h('div', { key: 'ep', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `共同经历（${(p.episodes ?? []).length}）`),
-            (p.episodes ?? []).length ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (e.summary ?? e.text ?? ''))) : h('div', { style: S.hint }, '还没有经历。')),
+            (p.episodes ?? []).length ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (e.summary ?? e.text ?? ''))) : h('div', { style: S.hint }, L('还没有经历。', 'No episodes yet.'))),
           h('div', { key: 'mem', style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `相关记忆（${(memories ?? []).length}）`),
             memories === null ? h('div', { style: S.hint }, L('载入中…', 'Loading…')) : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? L('(无摘要)', '(no summary)')))) : h('div', { style: S.hint }, '还没有相关记忆。')),
           h('div', { key: 'lessons', style: S.card },
@@ -3249,7 +3249,7 @@ const h = React.createElement
                 h('div', { style: { flex: 1 } }),
                 p.role === 'owner' ? null : h('button', { style: S.dangerBtn, onClick: () => removePerson(p.id) }, '删除这个人'),
               ),
-              h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`),
+              h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${p.name ?? p.id}${p.role === 'owner' ? L('（你）', '(you)') : ''}`),
               h(
                 'div',
                 { style: { ...S.card } },
@@ -3264,7 +3264,7 @@ const h = React.createElement
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('印象', 'Impression')),
                 Object.keys(p.impressions ?? {}).length
                   ? Object.entries(p.impressions).map(([d, v]) => h('div', { key: d, style: S.kv }, h('span', null, d), h('span', null, Number(v.value).toFixed(2))))
-                  : h('div', { style: S.hint }, '还没有印象。'),
+                  : h('div', { style: S.hint }, L('还没有印象。', 'No impressions yet.')),
               ),
               h(
                 'div',
@@ -3272,7 +3272,7 @@ const h = React.createElement
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `共同经历（${(p.episodes ?? []).length}）`),
                 (p.episodes ?? []).length
                   ? (p.episodes ?? []).map((e) => h('div', { key: e.id, style: { fontSize: 12, lineHeight: 1.7 } }, `· ${String(e.at ?? '').slice(0, 10)} ${e.summary}`))
-                  : h('div', { style: S.hint }, '还没有经历。'),
+                  : h('div', { style: S.hint }, L('还没有经历。', 'No episodes yet.')),
               ),
               h(
                 'div',
@@ -3307,7 +3307,7 @@ const h = React.createElement
                     h(
                       'div',
                       { style: { ...S.row, justifyContent: 'space-between' } },
-                      h('div', { style: { fontSize: 12, fontWeight: 600 } }, `${p.name ?? p.id}${p.role === 'owner' ? '（你）' : ''}`),
+                      h('div', { style: { fontSize: 12, fontWeight: 600 } }, `${p.name ?? p.id}${p.role === 'owner' ? L('（你）', '(you)') : ''}`),
                       h('div', { style: S.hint }, `${p.facts ?? 0} 条事实 · 详情 →`),
                     ),
                   ),
@@ -3479,9 +3479,9 @@ const h = React.createElement
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
           h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
-          features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, '通知' + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
+          features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, L('通知', 'Notices') + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
-            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知'),
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('通知', 'Notices')),
             h('button', { style: S.ghost, onClick: enableSystemNotify }, sysNotify === 'granted' ? '系统通知已开启（去浏览器关闭）' : sysNotify === 'denied' ? '系统通知被拒绝' : '开启系统通知'),
             h('div', { style: { ...S.row, marginBottom: 4 } }, h('label', { style: { display: 'flex', gap: 4, alignItems: 'center' } }, h('input', { type: 'checkbox', checked: quietPrefs?.enabled === true, onChange: (e) => saveQuiet({ enabled: e.target.checked }) }), '免打扰'), h('input', { style: { ...S.input, width: 64 }, type: 'number', min: 0, max: 23, value: quietPrefs?.start ?? 23, onChange: (e) => saveQuiet({ start: Number(e.target.value) }) }), h('span', { style: S.hint }, '至'), h('input', { style: { ...S.input, width: 64 }, type: 'number', min: 0, max: 23, value: quietPrefs?.end ?? 7, onChange: (e) => saveQuiet({ end: Number(e.target.value) }) })), notices?.quiet ? h('div', { style: S.hint }, '夜间静默：只显示到期通知。') : null,
             (notices?.items ?? []).length ? (notices.items ?? []).map((x, i) => h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 0', color: x.urgent ? C.text : C.dim } }, h('span', { style: { flex: 1 } }, (x.urgent ? '⏰ ' : '') + x.kind + '：' + String(x.text).slice(0, 50)), h('button', { style: S.ghost, onClick: () => snoozeNoticeUi(x.key) }, '稍后'), h('button', { style: S.ghost, onClick: () => dismissNoticeUi(x.key) }, L('忽略', 'Ignore')))) : h('div', { style: S.hint }, '没有新通知。')) : null,
@@ -3645,7 +3645,7 @@ const h = React.createElement
             },
           },
           h('span', { 'aria-hidden': true }, '❀'),
-          h('span', null, cardName || (mode === 'room' ? '房间：' + (roomName || '') : '她'))
+          h('span', null, cardName || (mode === 'room' ? L('房间：', 'Room: ') + (roomName || '') : '她'))
         ),
         open
           ? portal(h(
@@ -3657,7 +3657,7 @@ const h = React.createElement
                 cardName ? `本窗口：${cardName}` : mode === 'room' ? `房间：${roomName || ''}` : '本窗口还没有绑定人物卡'
               ),
               h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
-              room ? h('button', { style: { ...S.ghost, marginTop: 6, width: '100%' }, onClick: () => setSettingsOpen(true) }, '房间设置') : null,
+              room ? h('button', { style: { ...S.ghost, marginTop: 6, width: '100%' }, onClick: () => setSettingsOpen(true) }, L('房间设置', 'Room settings')) : null,
               room && (room.participants ?? []).length > 1
                 ? h('div', { style: { marginTop: 4 } }, '同聊：' + (room.participants ?? []).map((id) => (cardsAll.find((c) => c.id === id)?.name ?? id)).join('、'))
                 : null,
@@ -3687,7 +3687,7 @@ const h = React.createElement
               h('div', { style: { marginTop: 4, opacity: 0.75 } }, '也可以对我说：查一下人物卡 / 建一张新卡。'),
             ))
           : null,
-        settingsOpen && room ? portal(h('div', { style: { position: 'fixed', inset: 0, zIndex: 10001, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '房间设置', style: { width: 360, maxHeight: '80vh', overflow: 'auto', background: C.bg, border: '1px solid ' + C.border, borderRadius: 10, padding: 14, fontSize: 12 } }, h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '房间设置（只在这个房间）'), h('div', { style: S.hint }, '房间：' + (room.name || '')), h('div', { style: { marginTop: 8, fontWeight: 600 } }, '参与者'), (room.participants ?? []).map((id) => h('div', { key: id, style: S.kv }, h('span', null, cardsAll.find((c) => c.id === id)?.name ?? id), h('button', { style: S.ghost, disabled: busy, onClick: () => saveMembers((room.participants ?? []).filter((x) => x !== id)) }, L('移除', 'Remove')))), h('div', { style: { ...S.row, marginTop: 4 } }, h('select', { style: { ...S.input, flex: 1 }, value: newMember, onChange: (e) => setNewMember(e.target.value) }, h('option', { value: '' }, '选择已绑定卡'), cardsAll.filter((c) => !(room.participants ?? []).includes(c.id)).map((c) => h('option', { key: c.id, value: c.id }, c.name))), h('button', { style: S.ghost, disabled: busy || !newMember, onClick: async () => { await saveMembers([...(room.participants ?? []), newMember]); setNewMember('') } }, L('加入', 'Add'))), h('div', { style: { marginTop: 10, fontWeight: 600 } }, '规则'), h('label', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 } }, h('input', { type: 'checkbox', checked: rf.auto, onChange: (e) => setRf((x) => ({ ...x, auto: e.target.checked })) }), '自动接力'), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, '轮次上限'), h('input', { style: { ...S.input, width: 80 }, type: 'number', value: rf.cap, onChange: (e) => setRf((x) => ({ ...x, cap: e.target.value })) })), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, '冷却 ms'), h('input', { style: { ...S.input, width: 100 }, type: 'number', value: rf.cooldownMs, onChange: (e) => setRf((x) => ({ ...x, cooldownMs: e.target.value })) })), h('div', { style: { marginTop: 4 } }, h('div', { style: S.hint }, '停用词（逗号分隔）'), h('input', { style: { ...S.input, width: '100%' }, value: rf.stopWords, onChange: (e) => setRf((x) => ({ ...x, stopWords: e.target.value })) })), h('div', { style: { ...S.row, marginTop: 10 } }, h('button', { style: S.dangerBtn, disabled: busy, onClick: clearRoomMessages }, L('清空消息', 'Clear messages')), h('button', { style: { ...S.ghost, marginLeft: 'auto' }, onClick: () => setSettingsOpen(false) }, L('取消', 'Cancel')), h('button', { style: S.primary, disabled: busy, onClick: saveRoomSettings }, busy ? L('保存中…', 'Saving…') : L('保存', 'Save')))))) : null,
+        settingsOpen && room ? portal(h('div', { style: { position: 'fixed', inset: 0, zIndex: 10001, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': L('房间设置', 'Room settings'), style: { width: 360, maxHeight: '80vh', overflow: 'auto', background: C.bg, border: '1px solid ' + C.border, borderRadius: 10, padding: 14, fontSize: 12 } }, h('div', { style: { fontWeight: 600, marginBottom: 8 } }, '房间设置（只在这个房间）'), h('div', { style: S.hint }, L('房间：', 'Room: ') + (room.name || '')), h('div', { style: { marginTop: 8, fontWeight: 600 } }, '参与者'), (room.participants ?? []).map((id) => h('div', { key: id, style: S.kv }, h('span', null, cardsAll.find((c) => c.id === id)?.name ?? id), h('button', { style: S.ghost, disabled: busy, onClick: () => saveMembers((room.participants ?? []).filter((x) => x !== id)) }, L('移除', 'Remove')))), h('div', { style: { ...S.row, marginTop: 4 } }, h('select', { style: { ...S.input, flex: 1 }, value: newMember, onChange: (e) => setNewMember(e.target.value) }, h('option', { value: '' }, '选择已绑定卡'), cardsAll.filter((c) => !(room.participants ?? []).includes(c.id)).map((c) => h('option', { key: c.id, value: c.id }, c.name))), h('button', { style: S.ghost, disabled: busy || !newMember, onClick: async () => { await saveMembers([...(room.participants ?? []), newMember]); setNewMember('') } }, L('加入', 'Add'))), h('div', { style: { marginTop: 10, fontWeight: 600 } }, '规则'), h('label', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 } }, h('input', { type: 'checkbox', checked: rf.auto, onChange: (e) => setRf((x) => ({ ...x, auto: e.target.checked })) }), '自动接力'), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, '轮次上限'), h('input', { style: { ...S.input, width: 80 }, type: 'number', value: rf.cap, onChange: (e) => setRf((x) => ({ ...x, cap: e.target.value })) })), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, '冷却 ms'), h('input', { style: { ...S.input, width: 100 }, type: 'number', value: rf.cooldownMs, onChange: (e) => setRf((x) => ({ ...x, cooldownMs: e.target.value })) })), h('div', { style: { marginTop: 4 } }, h('div', { style: S.hint }, '停用词（逗号分隔）'), h('input', { style: { ...S.input, width: '100%' }, value: rf.stopWords, onChange: (e) => setRf((x) => ({ ...x, stopWords: e.target.value })) })), h('div', { style: { ...S.row, marginTop: 10 } }, h('button', { style: S.dangerBtn, disabled: busy, onClick: clearRoomMessages }, L('清空消息', 'Clear messages')), h('button', { style: { ...S.ghost, marginLeft: 'auto' }, onClick: () => setSettingsOpen(false) }, L('取消', 'Cancel')), h('button', { style: S.primary, disabled: busy, onClick: saveRoomSettings }, busy ? L('保存中…', 'Saving…') : L('保存', 'Save')))))) : null,
       )
     }
 
