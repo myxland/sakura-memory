@@ -874,6 +874,7 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   if (norm.source === 'bilibili') {
     try { const c = await fetchBiliComments(finalUrl); if (c.ok && c.text) norm.text += '\n' + c.text } catch { /* ignore */ }
   }
+  if (String(norm.text ?? '').trim().length < 40) return { ok: false, error: 'empty_content', url: finalUrl }
   if ((norm.source === 'zhihu' || norm.source === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
   const ing = withCardDb(dataDir, (db) => ingestArticle(db, { source: norm.source, url: norm.url, title: norm.title, author: norm.author, text: norm.text, nowMs: Date.now() }))
   if (!ing) return { ok: false, error: 'db_unavailable' }

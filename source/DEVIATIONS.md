@@ -3431,3 +3431,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - learnChatEval rounds=1 真模型可用，纠正“无模型凭据”的错误说法。
 - 公开页注入测试 stored=0，未产候选。
 - docs/RELEASE-GATE-20261123.md；CI 822。
+
+## D-429 · v29：空正文拒绝（2026-11-23）
+
+- learnUrl 在正文 <40 字时返回 empty_content，不再把 403/空页入库。
+- 用于 NGA 403 页面不再产生 stored:0 的假成功。
+- CI 822。
