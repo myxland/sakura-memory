@@ -3424,3 +3424,10 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 已做 L() 文案保留但用户看不到英文入口。
 - CD-86/87/129/130 改为“i18n 暂停/屏蔽”验收；CD 128 全过。
 - CI 822。
+
+## D-428 · v29：9222 实机验证（2026-11-23）
+
+- release-gate：U1 smoke + 视觉像素对比通过。
+- learnChatEval rounds=1 真模型可用，纠正“无模型凭据”的错误说法。
+- 公开页注入测试 stored=0，未产候选。
+- docs/RELEASE-GATE-20261123.md；CI 822。
