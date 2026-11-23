@@ -3358,3 +3358,8 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 
 - 体检页增加“导出诊断包”，调用 diagPack 并显示落盘路径。
 - CI 822。
+
+## D-417 · v29：CI 重跑记录（2026-11-23）
+
+- D-416 首次 CI 出现 1 项失败（client-dataflow 偶发），立即重跑 99 文件 pass 822 / fail 0。
+- 未改代码；记录以防把偶发当稳定。
