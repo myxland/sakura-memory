@@ -3229,3 +3229,11 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 学习失败删文章可重试；SIM-12AG。
 - 来源多样性：learn_articles.source_key=host，web 不同站点算不同来源；SIM-12AH。
 - CI 99 文件 pass 812。
+
+## D-397 · v29-S0-6：核心冲突 + persona_audit（2026-11-23）
+
+- screenCoreConflict：显式身份否定/背叛/出卖，以及卡 banned 禁用词命中即拒。
+- extractCandidates 接受 core；learnUrl 从卡 parse 取 banned/identity/canon。
+- persona_audit 表记录 promote/rollback 前后学习档案。
+- SIM-12AI；S12 33 项；CI 812。
+- 限制：语义级“观点冲突”未做，只做显式/禁用词规则。

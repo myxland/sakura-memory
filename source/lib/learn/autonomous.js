@@ -5,7 +5,7 @@
 import { getMeta, setMeta } from '../db/db.js'
 import { sha256Hex } from '../util/hash.js'
 import { driftTrait } from '../persona/traits.js'
-import { screenText, screenCandidate } from './guard.js'
+import { screenText, screenCandidate, screenCoreConflict } from './guard.js'
 import { sourceOf } from './sources.js'
 
 export function ensureLearnTables(db) {
@@ -59,6 +59,14 @@ export function ensureLearnTables(db) {
       last_run_at TEXT,
       note TEXT
     );
+    CREATE TABLE IF NOT EXISTS persona_audit (
+      id TEXT PRIMARY KEY,
+      at TEXT NOT NULL,
+      action TEXT NOT NULL,
+      before_json TEXT NOT NULL DEFAULT '{}',
+      after_json TEXT NOT NULL DEFAULT '{}',
+      source TEXT
+    );
     CREATE TABLE IF NOT EXISTS learn_audit (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL,
@@ -110,7 +118,7 @@ export function ingestArticle(db, { source = 'web', url = '', title = '', author
 }
 
 /** 从外部内容抽候选；complete 由宿主 LLM 提供，测试可注入假实现。 */
-export async function extractCandidates({ title = '', text = '', source = '', complete } = {}) {
+export async function extractCandidates({ title = '', text = '', source = '', complete, core = null } = {}) {
   const clean = cleanExternalText(text)
   if (!clean) return { ok: false, reason: 'empty_text' }
   const screen = screenText(clean)
@@ -144,7 +152,7 @@ export async function extractCandidates({ title = '', text = '', source = '', co
     pattern: kind === 'style' ? String(x?.pattern ?? '').trim().slice(0, 40) : undefined,
     example: String(x?.example ?? x?.why ?? '').trim().slice(0, 200),
     confidence: Math.max(0, Math.min(1, Number(x?.confidence ?? 0.5))),
-  })).filter((x) => (x.topic && x.topic.length >= 2) || (x.pattern && x.pattern.length >= 2)).filter((x) => screenCandidate(x).ok)
+  })).filter((x) => (x.topic && x.topic.length >= 2) || (x.pattern && x.pattern.length >= 2)).filter((x) => screenCandidate(x).ok && screenCoreConflict(x, core ?? {}).ok)
   return { ok: true, interests: cap(parsed.interests, 'interest'), styles: cap(parsed.style, 'style') }
 }
 
@@ -182,11 +190,13 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
+  const before = readLearned(db)
   try {
     db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(topic) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
       .run(t, 0.3, JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'interest' AND topic = ? AND status = 'pending'").run(at, t)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources] }))
+    recordPersonaAudit(db, { action: 'promote_interest', before, after: readLearned(db), source: t, nowMs })
     return { ok: true, sources: sources.size }
   } catch (error) { return { ok: false, reason: error.message } }
 }
@@ -210,6 +220,11 @@ export function nudgeTraitsForLearning(db, { reason = '学到新兴趣', nowMs, 
   return { ok: true, applied }
 }
 
+export function recordPersonaAudit(db, { action, before = {}, after = {}, source = '', nowMs } = {}) {
+  ensureLearnTables(db)
+  try { db.prepare('INSERT INTO persona_audit(id, at, action, before_json, after_json, source) VALUES(?,?,?,?,?,?)').run(nid('pa', Date.now()), nowIso(nowMs), String(action), JSON.stringify(before), JSON.stringify(after), String(source).slice(0, 200)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function readLearned(db) {
   try {
     return {
@@ -228,11 +243,13 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
   if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
+  const before = readLearned(db)
   try {
     db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(pattern) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
       .run(ptn, 0.3, JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'style' AND pattern = ? AND status = 'pending'").run(at, ptn)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_style', JSON.stringify({ pattern: ptn, sources: [...sources] }))
+    recordPersonaAudit(db, { action: 'promote_style', before, after: readLearned(db), source: ptn, nowMs })
     // 上限 5：保留权重最高
     db.prepare('DELETE FROM learned_styles WHERE pattern NOT IN (SELECT pattern FROM learned_styles ORDER BY weight DESC, last_seen DESC LIMIT 5)').run()
     return { ok: true, sources: sources.size }
@@ -343,11 +360,13 @@ export function listAudit(db, { limit = 50 } = {}) {
 export function rollbackLearned(db, { kind, key, nowMs } = {}) {
   ensureLearnTables(db)
   const at = nowIso(nowMs)
+  const before = readLearned(db)
   try {
     if (kind === 'interest') db.prepare('DELETE FROM learned_interests WHERE topic = ?').run(String(key))
     else if (kind === 'style') db.prepare('DELETE FROM learned_styles WHERE pattern = ?').run(String(key))
     else return { ok: false, reason: 'bad_kind' }
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'rollback', JSON.stringify({ kind, key: String(key) }))
+    recordPersonaAudit(db, { action: 'rollback', before, after: readLearned(db), source: String(key), nowMs })
     return { ok: true }
   } catch (error) { return { ok: false, reason: error.message } }
 }

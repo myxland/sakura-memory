@@ -880,7 +880,9 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   }
   let usage = null
   const complete = createLlmComplete(ctx, { onUsage: (x) => { usage = x } })
-  const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete })
+  let core = null
+  try { const p = lib.parse(card.id); core = { banned: p?.banned ?? [], identity: p?.identity ?? '', canon: p?.canon ?? '' } } catch { core = null }
+  const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete, core })
   if (ex.ok && isKnowledgeSite(finalUrl)) ex.styles = []
   if (!ex.ok) {
     try { withCardDb(dataDir, (db) => { db.prepare('DELETE FROM learn_candidates WHERE article_id = ?').run(ing.id); db.prepare('DELETE FROM learn_articles WHERE id = ?').run(ing.id) }) } catch { /* ignore */ }

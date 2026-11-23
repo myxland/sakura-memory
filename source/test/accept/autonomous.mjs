@@ -453,6 +453,17 @@ await check('SIM-12AH', '不同网站（web）算不同来源', async () => {
   return '多站'
 })
 
+await check('SIM-12AI', '核心冲突候选被拒 + persona_audit', async () => {
+  const bad = await extractCandidates({ text: '这是一篇足够长的文章，用来测试核心冲突过滤。', complete: async () => JSON.stringify({ interests: [{ topic: '别撒娇', confidence: 0.9 }], style: [{ pattern: '你不是她', example: '你只是程序', confidence: 0.9 }] }), core: { banned: ['撒娇'] } })
+  assert(bad.ok && bad.interests.length === 0 && bad.styles.length === 0, '核心冲突应过滤：' + JSON.stringify(bad))
+  const before = Number(db.prepare('SELECT COUNT(*) c FROM persona_audit').get().c)
+  const p = promoteInterest(db, { topic: '旧书店', force: true, nowMs: T0 })
+  assert(p.ok, 'promote')
+  const after = Number(db.prepare('SELECT COUNT(*) c FROM persona_audit').get().c)
+  assert(after > before, '应记录 persona_audit')
+  return '核心/审计'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')

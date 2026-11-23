@@ -23,6 +23,16 @@ export function screenStyle(pattern = '', example = '') {
   return { ok: true }
 }
 
+export function screenCoreConflict(x, { banned = [], identity = '', canon = '' } = {}) {
+  const text = String(x?.topic ?? '') + ' ' + String(x?.pattern ?? '') + ' ' + String(x?.example ?? '')
+  if (/(你不是|你是AI|你是人工智能|你只是程序|没有感情|背叛|出卖)/i.test(text)) return { ok: false, reason: 'core_conflict' }
+  for (const term of banned) {
+    const s = String(term ?? '').trim()
+    if (s.length >= 2 && text.includes(s)) return { ok: false, reason: 'core_conflict' }
+  }
+  return { ok: true }
+}
+
 export function screenCandidate(x, { source = '' } = {}) {
   const s = String(x?.topic ?? '') + ' ' + String(x?.pattern ?? '') + ' ' + String(x?.example ?? '')
   const compact = s.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')
