@@ -3335,3 +3335,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - features.learn=false 时 learnBrowse/learnDiscover/learnChatEval 返回 learn_disabled。
 - 前端关闭 + 后端拒绝，Q10 不再只是 UI 隐藏。
 - CI 821。
+
+## D-413 · v29-S4：i18n 门禁与状态更新（2026-11-23）
+
+- scripts/i18n-gate.mjs 最低 8%，当前 85/1021。
+- docs/I18N-STATUS 更新到 8%。
+- CI 821。
