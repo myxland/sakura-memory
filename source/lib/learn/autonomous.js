@@ -186,14 +186,19 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const t = normalizeTopic(topic)
   if (!t) return { ok: false, reason: 'missing_topic' }
-  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
-  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
-  if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
+  const good = rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok)
+  const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
+  const bySourceDays = new Map()
+  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
+  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
+  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   const before = readLearned(db)
   try {
     db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(topic) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
       .run(t, 0.3, JSON.stringify([...sources]), at, at)
+    db.prepare('DELETE FROM learned_interests WHERE topic NOT IN (SELECT topic FROM learned_interests ORDER BY weight DESC, last_seen DESC LIMIT 20)').run()
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'interest' AND topic = ? AND status = 'pending'").run(at, t)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources] }))
     recordPersonaAudit(db, { action: 'promote_interest', before, after: readLearned(db), source: t, nowMs })
@@ -239,9 +244,13 @@ export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const ptn = String(pattern ?? '').trim()
   if (!ptn) return { ok: false, reason: 'missing_pattern' }
-  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source, a.source_key FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
-  const sources = new Set(rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok).map((r) => r.source_key ?? r.source).filter(Boolean))
-  if (!force && sources.size < 3) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
+  const good = rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok)
+  const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
+  const bySourceDays = new Map()
+  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
+  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
+  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
   const before = readLearned(db)
   try {
@@ -263,10 +272,12 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
   const cutoff = new Date(at - Math.max(1, Number(days) || 30) * 86400000).toISOString()
   let removed = 0
   try {
-    removed += db.prepare("DELETE FROM learned_interests WHERE last_seen < ?").run(cutoff).changes
-    removed += db.prepare("DELETE FROM learned_styles WHERE last_seen < ?").run(cutoff).changes
-    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, days }))
-    return { ok: true, removed }
+    const fadedInterests = db.prepare('UPDATE learned_interests SET weight = weight * 0.5 WHERE last_seen < ?').run(cutoff).changes
+    const fadedStyles = db.prepare('UPDATE learned_styles SET weight = weight * 0.5 WHERE last_seen < ?').run(cutoff).changes
+    removed += db.prepare('DELETE FROM learned_interests WHERE weight < 0.05').run().changes
+    removed += db.prepare('DELETE FROM learned_styles WHERE weight < 0.05').run().changes
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, fadedInterests, fadedStyles, days }))
+    return { ok: true, removed, faded: fadedInterests + fadedStyles }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
@@ -349,6 +360,17 @@ export function recordAudit(db, action, payload = {}, nowMs) {
   try {
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(nowMs), String(action), JSON.stringify(payload))
     return { ok: true }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function clearLearned(db) {
+  ensureLearnTables(db)
+  try {
+    const interests = db.prepare('DELETE FROM learned_interests').run().changes
+    const styles = db.prepare('DELETE FROM learned_styles').run().changes
+    const candidates = db.prepare('DELETE FROM learn_candidates').run().changes
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(), 'clear', JSON.stringify({ interests, styles, candidates }))
+    return { ok: true, interests, styles, candidates }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 

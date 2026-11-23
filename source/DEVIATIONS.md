@@ -3237,3 +3237,12 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - persona_audit 表记录 promote/rollback 前后学习档案。
 - SIM-12AI；S12 33 项；CI 812。
 - 限制：语义级“观点冲突”未做，只做显式/禁用词规则。
+
+## D-398 · v29-S1：学习完整性第一批（2026-11-23）
+
+- 兴趣上限 20；清空学习层 learnClear/UI。
+- 手动采纳 learnApprove/UI（force）。
+- 同一来源连续 3 天可升级（fetched_at 日期维度）。
+- 30 天衰减改为权重 *0.5，<0.05 才删；不再硬删。
+- persona_audit 记录 promote/rollback；核心冲突按显式否定/禁用词拒绝。
+- SIM-12AI/AJ/AK；CI 813。

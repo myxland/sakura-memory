@@ -11,7 +11,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, decayLearned, rollbackLearned, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, markLearnAutoRun, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -90,8 +90,9 @@ await check('SIM-12G', '30 天不用衰减，回滚生效', async () => {
   db.prepare("UPDATE learned_interests SET last_seen = '2026-01-01T00:00:00.000Z' WHERE topic = '旧书店'").run()
   db.prepare("UPDATE learned_styles SET last_seen = '2026-01-01T00:00:00.000Z' WHERE pattern = '短句'").run()
   const d = decayLearned(db, { nowMs: T0 })
-  assert(d.ok && d.removed >= 2, '衰减：' + JSON.stringify(d))
-  assert(!listLearned(db).interests.some((x) => x.topic === '旧书店'), '兴趣已衰减')
+  assert(d.ok && d.faded >= 2, '衰减：' + JSON.stringify(d))
+  const old = listLearned(db).interests.find((x) => x.topic === '旧书店')
+  assert(old && old.weight <= 0.15, '兴趣权重应衰减：' + JSON.stringify(old))
   const rb = rollbackLearned(db, { kind: 'style', key: '短句', nowMs: T0 })
   assert(rb.ok, '回滚')
   return '衰减/回滚'
@@ -464,6 +465,16 @@ await check('SIM-12AI', '核心冲突候选被拒 + persona_audit', async () => 
   return '核心/审计'
 })
 
+await check('SIM-12AK', '同一来源连续3天可升级', async () => {
+  for (let d = 0; d < 3; d += 1) {
+    const r = ingestArticle(db, { source: 'web', url: 'https://days.example/' + d, title: 'd' + d, text: '这是一篇足够长的连续三天文章，用来测试时间维度升级。', nowMs: T0 + d * 86400000 })
+    storeCandidates(db, { articleId: r.id, interests: [{ kind: 'interest', topic: '三天兴趣', example: 'x', confidence: 0.8 }], styles: [], nowMs: T0 + d * 86400000 })
+  }
+  const r = promoteInterest(db, { topic: '三天兴趣', nowMs: T0 + 2 * 86400000 })
+  assert(r.ok && r.sources === 1, '三天应升级：' + JSON.stringify(r))
+  return '三天'
+})
+
 await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const memories = Number(db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   eq(memories, 0, '不应写 memories')
@@ -474,6 +485,14 @@ await check('SIM-12D', '学习层不写记忆/核心', async () => {
   const cands = listCandidates(db, { status: 'promoted' })
   assert(cands.length >= 1, '候选已标记 promoted')
   return '核心隔离'
+})
+
+await check('SIM-12AJ', '兴趣上限20，清空学习层', async () => {
+  for (let i = 0; i < 25; i += 1) promoteInterest(db, { topic: '上限' + i, force: true, nowMs: T0 })
+  assert(listLearned(db).interests.length <= 20, '上限：' + listLearned(db).interests.length)
+  const c = clearLearned(db)
+  assert(c.ok && listLearned(db).interests.length === 0, '清空')
+  return '上限/清空'
 })
 
 try { mind.close?.() } catch { /* ignore */ }
