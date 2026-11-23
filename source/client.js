@@ -192,10 +192,10 @@ const h = React.createElement
       const [msg, setMsg] = React.useState('')
       const submitFact = async () => {
         try {
-          if (!factKey.trim()) throw new Error('先填键')
-          const r = await call('api/dsh-mind/persons', { op: 'fact', person: personRef, factKey: factKey.trim(), value: factValue, quote: '面板手动添加' })
+          if (!factKey.trim()) throw new Error(L('先填键', 'Fill key first'))
+          const r = await call('api/dsh-mind/persons', { op: 'fact', person: personRef, factKey: factKey.trim(), value: factValue, quote: L('面板手动添加', 'Add manually') })
           if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-          setMsg('事实已写入')
+          setMsg(L('事实已写入', 'Fact saved'))
           setFactKey('')
           setFactValue('')
           onSaved?.()
@@ -203,51 +203,51 @@ const h = React.createElement
       }
       const submitImpression = async () => {
         try {
-          const r = await call('api/dsh-mind/persons', { op: 'impression', person: personRef, dim, delta: Number(delta), evidenceRef: '面板手动调整' })
+          const r = await call('api/dsh-mind/persons', { op: 'impression', person: personRef, dim, delta: Number(delta), evidenceRef: L('面板手动调整', 'Adjust manually') })
           if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
           setMsg(`印象已更新：${DIM_LABEL[dim] ?? dim} → ${Number(r.value).toFixed(2)}`)
           onSaved?.()
         } catch (e) { setMsg(`失败：${e.message ?? e}`) }
       }
       return h('div', { style: { ...S.card, background: C.bg2 } },
-        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
+        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('编辑档案', 'Edit profile')),
         archMsg ? null : (archiveAllow ? null : h('div', { style: { ...S.hint, color: '#9a6700', marginBottom: 4 } }, '编辑档案已关闭：到「参数 → 编辑档案」把 0 改成 1 并保存。')),
         msg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, msg) : null,
         h('div', { style: S.row },
-          h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: factKey, onChange: (ev) => setFactKey(ev.target.value) }),
-          h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: factValue, onChange: (ev) => setFactValue(ev.target.value) }),
-          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitFact }, '加事实'),
+          h('input', { style: { ...S.input, flex: 1 }, placeholder: L('事实键（如 头发颜色）', 'Fact key (e.g. hair color)'), value: factKey, onChange: (ev) => setFactKey(ev.target.value) }),
+          h('input', { style: { ...S.input, flex: 1 }, placeholder: L('值', 'Value'), value: factValue, onChange: (ev) => setFactValue(ev.target.value) }),
+          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitFact }, L('加事实', 'Add fact')),
         ),
         h('div', { style: { ...S.row, marginTop: 6 } },
           h('select', { style: { ...S.input, width: 96 }, value: dim, onChange: (ev) => setDim(ev.target.value) },
             Object.keys(IMPRESSION_LABEL).map((k) => h('option', { key: k, value: k }, IMPRESSION_LABEL[k]))),
           h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: delta, onChange: (ev) => setDelta(ev.target.value) }),
-          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitImpression }, '记印象'),
+          h('button', { style: S.ghost, disabled: !archiveAllow, onClick: submitImpression }, L('记印象', 'Record impression')),
           h('div', { style: { ...S.row, marginTop: 6 } },
-            h('input', { style: { ...S.input, flex: 1 }, placeholder: '共同经历摘要', value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
+            h('input', { style: { ...S.input, flex: 1 }, placeholder: L('共同经历摘要', 'Shared memory summary'), value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
             h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
               try {
-                if (!archSummary.trim()) throw new Error('先写摘要')
+                if (!archSummary.trim()) throw new Error(L('先写摘要', 'Write summary first'))
                 const r = await call('api/dsh-mind/persons', { op: 'episode', person: p.id, summary: archSummary.trim() })
                 if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                setArchMsg('经历已写入')
+                setArchMsg(L('经历已写入', 'Episode saved'))
                 setArchSummary('')
                 onSaved?.()
               } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-            } }, '加经历'),
+            } }, L('加经历', 'Add episode')),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
-                h('option', { value: '' }, '选一条事实…'),
+                h('option', { value: '' }, L('选一条事实…', 'Select a fact…')),
                 (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: () => askConfirm('删除事实', '确定删除事实「' + archFactDel + '」？', async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('事实已删除')
+                  setArchMsg(L('事实已删除', 'Fact deleted'))
                   setArchFactDel('')
                   onSaved?.()
                 } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-              } ) }, '删事实'),
+              } ) }, L('删事实', 'Delete fact')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
@@ -255,36 +255,36 @@ const h = React.createElement
               h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archImpVal, onChange: (ev) => setArchImpVal(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
-                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: '面板手动校正' })
+                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: L('面板手动校正', 'Correct manually') })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
                   setArchMsg(`印象已设为 ${Number(r.value).toFixed(2)}`)
                   onSaved?.()
                 } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-              } }, '设为'),
+              } }, L('设为', 'Set to')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, flex: 1 }, value: archEpId, onChange: (ev) => { setArchEpId(ev.target.value); const ep = (p.episodes ?? []).find((x) => x.id === ev.target.value); setArchEpText(ep?.summary ?? '') } },
-                h('option', { value: '' }, '选一条共同经历…'),
+                h('option', { value: '' }, L('选一条共同经历…', 'Select an episode…')),
                 (p.episodes ?? []).map((ep) => h('option', { key: ep.id, value: ep.id }, String(ep.summary ?? '').slice(0, 30)))),
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '改后的经历', value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: L('改后的经历', 'Edited episode'), value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'episodeUpdate', person: p.id, episodeId: archEpId, summary: archEpText })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('经历已修改')
+                  setArchMsg(L('经历已修改', 'Episode updated'))
                   onSaved?.()
                 } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-              } }, '保存经历'),
+              } }, L('保存经历', 'Save episode')),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'episodeDelete', person: p.id, episodeId: archEpId })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('经历已删除')
+                  setArchMsg(L('经历已删除', 'Episode deleted'))
                   setArchEpId('')
                   setArchEpText('')
                   onSaved?.()
                 } catch (e) { setArchMsg(`失败：${e.message ?? e}`) }
-              } }, '删经历'),
+              } }, L('删经历', 'Delete episode')),
             ),
           ),
         ),
@@ -397,7 +397,7 @@ const h = React.createElement
       id: null,
       name: '',
       one_line: '',
-      address: '你',
+      address: L('你', 'You'),
       warmth: 50,
       rationality: 50,
       initiative: 50,
@@ -557,7 +557,7 @@ const h = React.createElement
         const searchRef = React.useRef(null)
         React.useEffect(() => { if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined; const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); setSearchOpen(true) } if (e.key === 'Escape') setSearchOpen(false) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [])
         const commandList = () => [
-          { label: '新建人物卡', run: () => openCreate() },
+          { label: L('新建人物卡', 'New persona card'), run: () => openCreate() },
           { label: '用向导新建', run: () => openWizard() },
           { label: '打开参数设置', run: () => setTab('params') },
           { label: '打开运行状态', run: () => { setAdvanced(true); setTab('status') } },
@@ -769,8 +769,8 @@ const h = React.createElement
       React.useEffect(() => {
         if (tab === 'params' && params === null) loadParams()
       }, [tab, params, loadParams])
-        const exportSettings = async () => { try { const r = await call('api/dsh-mind/params', { op: 'exportSettings' }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'dsh-mind-settings.json'; a.click(); URL.revokeObjectURL(url); setParamNotice(L('设置已导出', 'Settings exported')) } catch (e) { setParamNotice('导出失败：' + (e.message ?? e)) } }
-        const importSettings = async () => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const raw = window.prompt('粘贴设置 JSON'); if (!raw) return; const data = JSON.parse(raw); const r = await call('api/dsh-mind/params', { op: 'importSettings', data }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setParamNotice('已导入 ' + r.imported + ' 项'); await loadParams() } catch (e) { setParamNotice('导入失败：' + (e.message ?? e)) } }
+        const exportSettings = async () => { try { const r = await call('api/dsh-mind/params', { op: 'exportSettings' }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'dsh-mind-settings.json'; a.click(); URL.revokeObjectURL(url); setParamNotice(L('设置已导出', 'Settings exported')) } catch (e) { setParamNotice(L('导出失败：', 'Export failed: ') + (e.message ?? e)) } }
+        const importSettings = async () => { try { if (typeof window === 'undefined' || typeof window.prompt !== 'function') return; const raw = window.prompt('粘贴设置 JSON'); if (!raw) return; const data = JSON.parse(raw); const r = await call('api/dsh-mind/params', { op: 'importSettings', data }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setParamNotice('已导入 ' + r.imported + ' 项'); await loadParams() } catch (e) { setParamNotice(L('导入失败：', 'Import failed: ') + (e.message ?? e)) } }
         const saveParam = async (d, override) => {
           try {
             const raw = override ?? paramEdit[d.key] ?? String(d.value)
@@ -915,7 +915,7 @@ const h = React.createElement
           try {
             const r = await call('api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: id })
             if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-            setRoomNotice(`唤醒自检：${r.ready ? '就绪' : '未就绪'}（会话 ${r.sessionId ? '有' : '无'}，活体 ${r.liveAgent ? '在' : '不在'}）`)
+            setRoomNotice(`唤醒自检：${r.ready ? '就绪' : '未就绪'}（会话 ${r.sessionId ? '有' : L('无', 'None')}，活体 ${r.liveAgent ? '在' : '不在'}）`)
           } catch (e) { setRoomError(String(e.message ?? e)) }
         }, [])
         const saveRoomAliases = React.useCallback(async (id) => {
@@ -1067,7 +1067,7 @@ const h = React.createElement
                         h(
                           'div',
                           { key: m.id, style: { padding: '3px 0', fontSize: 12, lineHeight: 1.6, color: m.masked ? C.faint : C.text } },
-                          h('span', { style: { color: C.dim, marginRight: 6 } }, m.sender.kind === 'user' ? '你' : cardName(m.sender.id)),
+                          h('span', { style: { color: C.dim, marginRight: 6 } }, m.sender.kind === 'user' ? L('你', 'You') : cardName(m.sender.id)),
                           m.masked ? '***' : m.text,
                           m.masked ? h('span', { style: { ...S.hint, marginLeft: 6 } }, '（私密）') : null,
                         ),
@@ -1103,14 +1103,14 @@ const h = React.createElement
             if (!r.ok) throw new Error(r.error ?? L('读取失败', 'Read failed'))
             const c = r.card
     setRuleUndo(Array.isArray(c.rules) ? c.rules : [])
-            setWizard({ step: 1, data: { id: c.id, name: c.name ?? '', age: c.age ?? '', school: c.school ?? '', address: c.voice?.address ?? '你', oneLine: c.oneLine ?? '', rules: (c.rules ?? []).join('\n'), reactions: c.reactions?.length ? c.reactions : [{ scene: '被夸', reaction: '' }], dialogues: c.dialogues?.length ? c.dialogues : [{ user: '', reply: '' }], world: c.world ?? '', routine: (c.routine ?? []).map((x) => `${x.from}-${x.to} ${x.doing}`).join('\n') } })
+            setWizard({ step: 1, data: { id: c.id, name: c.name ?? '', age: c.age ?? '', school: c.school ?? '', address: c.voice?.address ?? L('你', 'You'), oneLine: c.oneLine ?? '', rules: (c.rules ?? []).join('\n'), reactions: c.reactions?.length ? c.reactions : [{ scene: '被夸', reaction: '' }], dialogues: c.dialogues?.length ? c.dialogues : [{ user: '', reply: '' }], world: c.world ?? '', routine: (c.routine ?? []).map((x) => `${x.from}-${x.to} ${x.doing}`).join('\n') } })
             return
           } catch (err) { setNotice('读取失败：' + (err.message ?? err)); return }
         }
         let draft = null
         try { draft = JSON.parse(localStorage.getItem('dsh-mind.wizard') ?? 'null') } catch { draft = null }
         try { const tp = await call('api/dsh-mind/cards', { op: 'templates' }); if (tp.ok) setWizardTemplates(tp.templates ?? []) } catch { /* ignore */ }
-  setWizard(draft && typeof draft.step === 'number' ? draft : { step: 0, data: { name: '', age: '', school: '', address: '你', oneLine: '', rules: '', traits: {}, reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '', scenes: {}, axes: {} } })
+  setWizard(draft && typeof draft.step === 'number' ? draft : { step: 0, data: { name: '', age: '', school: '', address: L('你', 'You'), oneLine: '', rules: '', traits: {}, reactions: [{ scene: '被夸', reaction: '' }], dialogues: [{ user: '', reply: '' }], world: '', routine: '', scenes: {}, axes: {} } })
       }
       const wizardSet = (k) => (ev) => setWizard((w) => {
         const next = { ...w, data: { ...w.data, [k]: ev.target.value } }
@@ -1164,7 +1164,7 @@ const h = React.createElement
             id: c.id,
             name: c.name ?? '',
             one_line: c.oneLine ?? '',
-            address: c.voice?.address ?? '你',
+            address: c.voice?.address ?? L('你', 'You'),
             warmth: c.traits?.warmth ?? 50,
             rationality: c.traits?.rationality ?? 50,
             initiative: c.traits?.initiative ?? 50,
@@ -1527,7 +1527,7 @@ const h = React.createElement
           h(
             'div',
             { style: { ...S.row, marginBottom: 12 } },
-            h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : '新建人物卡'),
+            h('div', { style: { ...S.title, fontSize: 12 } }, form.id ? '编辑人物卡' : L('新建人物卡', 'New persona card')),
             h('button', { style: S.ghost, onClick: () => setFormSimple((v) => !v) }, formSimple ? '简单模式' : '完整模式'),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
@@ -1564,7 +1564,7 @@ const h = React.createElement
             'div',
             { style: S.grid2 },
             h('div', { style: S.field }, h('span', { style: S.label }, L('名字', 'Name')), h('input', { style: S.input, value: form.name, onChange: set('name'), placeholder: '小澄' })),
-            h('div', { style: S.field }, h('span', { style: S.label }, L('她怎么称呼你', 'What she calls you')), h('input', { style: S.input, value: form.address, onChange: set('address'), placeholder: '你' })),
+            h('div', { style: S.field }, h('span', { style: S.label }, L('她怎么称呼你', 'What she calls you')), h('input', { style: S.input, value: form.address, onChange: set('address'), placeholder: L('你', 'You') })),
           ),
             ),
           h(
@@ -1604,7 +1604,7 @@ const h = React.createElement
             h('span', { style: S.label }, L('行为规则（一条一行，可加可删）', 'Rules (one per line)'), h(Info, { text: '她"怎么做"的具体规矩。AI 只给规则建议，采纳后才写入。' })),
             ...(String(form.rules ?? '').split('\n').map((rule, idx) => h('div', { key: idx, style: { ...S.row, marginBottom: 4 } },
               h('input', { style: { ...S.input, flex: 1 }, value: rule, onChange: (ev) => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr[idx] = ev.target.value; return { ...f, rules: arr.join('\n') } }) }),
-              h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, '删')))),
+              h('button', { style: S.ghost, onClick: () => setForm((f) => { const arr = String(f.rules ?? '').split('\n'); arr.splice(idx, 1); return { ...f, rules: arr.join('\n') } }) }, L('删', 'Del'))))),
             h('div', { style: { ...S.row, marginTop: 4 } },
               ruleUndo ? h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: (ruleUndo ?? []).join('\n') })) }, '撤销到打开时') : null,h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, rules: String(f.rules ?? '').trim() ? String(f.rules).replace(/\n+$/, '') + '\n' : '' })) }, L('加一条', 'Add one')),
               h('button', { style: S.ghost, onClick: runRulesAi }, 'AI 建议规则'), form.id ? h('button', { style: S.ghost, onClick: () => loadRules(form.id) }, '历史') : null),
@@ -1620,7 +1620,7 @@ const h = React.createElement
               (form.reactions ?? []).map((r, idx) => h('div', { key: idx, style: S.row },
                 h('input', { style: { ...S.input, width: 130 }, placeholder: '场景', value: r.scene, onChange: (ev) => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).map((x, j) => (j === idx ? { ...x, scene: ev.target.value } : x)) })) }),
                 h('input', { style: { ...S.input, flex: 1 }, placeholder: '反应', value: r.reaction, onChange: (ev) => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).map((x, j) => (j === idx ? { ...x, reaction: ev.target.value } : x)) })) }),
-                h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).filter((_, j) => j !== idx) })) }, '删'))),
+                h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, reactions: (f.reactions ?? []).filter((_, j) => j !== idx) })) }, L('删', 'Del')))),
               h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, reactions: [...(f.reactions ?? []), { scene: '', reaction: '' }] })) }, L('加一条', 'Add one')),
             ),
             h('div', { style: S.field },
@@ -1629,7 +1629,7 @@ const h = React.createElement
                 h('input', { style: { ...S.input, marginBottom: 2 }, placeholder: '用户说', value: d.user, onChange: (ev) => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).map((x, j) => (j === idx ? { ...x, user: ev.target.value } : x)) })) }),
                 h('div', { style: S.row },
                   h('input', { style: { ...S.input, flex: 1 }, placeholder: '她回', value: d.reply, onChange: (ev) => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).map((x, j) => (j === idx ? { ...x, reply: ev.target.value } : x)) })) }),
-                  h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).filter((_, j) => j !== idx) })) }, '删')))),
+                  h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, dialogues: (f.dialogues ?? []).filter((_, j) => j !== idx) })) }, L('删', 'Del'))))),
               h('button', { style: S.ghost, onClick: () => setForm((f) => ({ ...f, dialogues: [...(f.dialogues ?? []), { user: '', reply: '' }] })) }, '加一组'),
             ),
             h('div', { style: S.field },
@@ -1673,7 +1673,7 @@ const h = React.createElement
                 'div',
                 { key: i, style: { ...S.row, marginBottom: 4 } },
                 h('select', { style: { ...S.input, width: 86 }, value: r.subject_kind, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, subject_kind: ev.target.value } : x)) })) },
-                  h('option', { value: 'owner' }, '你'),
+                  h('option', { value: 'owner' }, L('你', 'You')),
                   h('option', { value: 'person' }, '一个人'),
                   h('option', { value: 'card' }, '一张卡'),
                 ),
@@ -1682,7 +1682,7 @@ const h = React.createElement
                   ['family', 'beloved', 'partner', 'friend', 'colleague', 'stranger', 'rival'].map((k) => h('option', { key: k, value: k }, RELATION_KIND_LABEL[k] ?? k)),
                 ),
                 h('input', { style: { ...S.input, width: 58 }, type: 'number', min: 0, max: 1, step: 0.05, value: r.strength, onChange: (ev) => setForm((f) => ({ ...f, relations: (f.relations ?? []).map((x, j) => (j === i ? { ...x, strength: ev.target.value } : x)) })) }),
-                h('button', { style: S.dangerBtn, onClick: () => setForm((f) => ({ ...f, relations: (f.relations ?? []).filter((_, j) => j !== i) })) }, '删'),
+                h('button', { style: S.dangerBtn, onClick: () => setForm((f) => ({ ...f, relations: (f.relations ?? []).filter((_, j) => j !== i) })) }, L('删', 'Del')),
               ),
             ),
             h('button', { style: S.linkBtn, onClick: () => setForm((f) => ({ ...f, relations: [...(f.relations ?? []), { subject_kind: 'owner', subject_ref: 'person_owner', kind: 'friend', strength: 0.5 }] })) }, '加一条关系'),
@@ -1897,7 +1897,7 @@ const h = React.createElement
               : h('div', null,
                   cardRulesEdit.map((rule, idx) => h('div', { key: idx, style: { ...S.row, marginBottom: 3 } },
                     h('input', { style: { ...S.input, flex: 1 }, value: rule, onChange: (ev) => setCardRulesEdit((xs) => (xs ?? []).map((x, j) => (j === idx ? ev.target.value : x))) }),
-                    h('button', { style: S.ghost, onClick: () => setCardRulesEdit((xs) => (xs ?? []).filter((_, j) => j !== idx)) }, '删'))),
+                    h('button', { style: S.ghost, onClick: () => setCardRulesEdit((xs) => (xs ?? []).filter((_, j) => j !== idx)) }, L('删', 'Del')))),
                   h('div', { style: { ...S.row, marginTop: 4 } },
                     h('button', { style: S.ghost, onClick: () => setCardRulesEdit((xs) => [...(xs ?? []), '']) }, L('加一条', 'Add one')),
                     h('button', { style: S.ghost, onClick: () => saveCardRules(c.id, cardRulesEdit ?? []) }, '保存规则'))),
@@ -1927,22 +1927,22 @@ const h = React.createElement
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '一起在做'),
                 acts.length ? acts.slice(0, 5).map((a) => h('div', { key: a.id, style: S.kv }, h('span', null, (a.status === 'done' ? '✓ ' : '') + a.title))) : h('div', { style: S.hint }, '还没有。'),
-                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '想一起看/听/读什么', value: actText, onChange: (e) => setActText(e.target.value) }), h('button', { style: S.ghost, onClick: addActUi }, '加'))),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '想一起看/听/读什么', value: actText, onChange: (e) => setActText(e.target.value) }), h('button', { style: S.ghost, onClick: addActUi }, L('加', 'Add')))),
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
                 bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text))) : h('div', { style: S.hint }, '还没有边界。'),
-                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, '加'))),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, L('加', 'Add')))),
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
                 chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),
-                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, '加'))),
+                h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '这段时间她在变成什么样', value: chapterText, onChange: (e) => setChapterText(e.target.value) }), h('button', { style: S.ghost, onClick: addChapterUi }, L('加', 'Add')))),
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的日记'),
                 journals.length ? journals.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.text).slice(0, 120))) : h('div', { style: S.hint }, '还没有日记。'),
                 h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => writeJournal(d.card.id) }, '写一篇'), h('button', { style: S.ghost, onClick: () => loadJournals(d.card.id) }, L('刷新', 'Refresh')))),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '本周摘要'), digestData ? h('div', { style: { fontSize: 12 } }, digestData.text) : h('div', { style: S.hint }, '还没生成。'), h('button', { style: S.ghost, onClick: () => loadDigest(d.card.id) }, '看摘要')),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共同回忆'), collectionsData.length ? collectionsData.slice(0, 3).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, x.person + '：' + ((x.memories ?? []).length + (x.episodes ?? []).length) + ' 条')) : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadCollections(d.card.id) }, '看回忆')),
-              features?.learn === false ? h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: S.hint }, '学习已关闭')) : h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('她的学习', 'Learning')), h('div', { style: S.hint }, learnData ? (L('兴趣', 'Interests') + ' ' + ((learnData.learned?.interests ?? []).length) + ' · 表达 ' + ((learnData.learned?.styles ?? []).length) + ' · 变更 ' + ((learnData.audit ?? []).length) + ' · 候选 ' + ((learnData.candidates ?? []).length) + ' · 素材 ' + (learnData.articles ?? 0) + ' · token ' + (learnData.tokens ?? 0) + (learnData.lastBrowse ? ' · 上次 ' + (learnData.lastBrowse.ms ?? 0) + 'ms' : '') + (learnData.lastScanMs ? ' · scan ' + new Date(learnData.lastScanMs).toLocaleTimeString() : '')) : L('还没加载。', 'Not loaded.')), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '给她一个网址，让她去看看', value: learnUrl, onChange: (e) => setLearnUrl(e.target.value) }), h('button', { style: S.ghost, disabled: learnBusy, onClick: () => browseLearn(d.card.id) }, learnBusy ? L('学习中…', 'Learning…') : L('出去逛逛', 'Browse')), h('button', { style: S.ghost, disabled: learnBusy || !learnUrl, onClick: () => addLearnQueue(d.card.id) }, L('加入队列', 'Queue'))), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '从哪个吧找（如 李毅吧）', value: learnForum, onChange: (e) => setLearnForum(e.target.value) }), h('button', { style: S.ghost, disabled: learnBusy || !learnForum, onClick: () => discoverLearn(d.card.id) }, L('自己找', 'Discover')), h('button', { style: S.ghost, disabled: learnBusy, onClick: () => discoverBili(d.card.id) }, L('B站找', 'Bilibili'))), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, L('队列', 'Queue') + ' ' + learnQueue.filter((x) => x.status === 'pending').length + L(' 条', ' pending') + (learnPaused ? ' · ' + L('已暂停', 'paused') : '')), h('button', { style: S.ghost, onClick: () => toggleLearnAuto(d.card.id) }, learnAuto ? L('自动学习：开', 'Auto: on') : L('自动学习：关', 'Auto: off')), h('select', { style: { ...S.input, width: 90 }, value: learnInterval, onChange: (e) => changeLearnInterval(d.card.id, Number(e.target.value)) }, [1, 5, 30].map((m) => h('option', { key: m, value: m }, m + ' 分钟'))), h('button', { style: S.ghost, onClick: () => toggleLearnPause(d.card.id) }, learnPaused ? L('恢复自主', 'Resume') : L('暂停自主', 'Pause')), h('button', { style: S.ghost, onClick: () => decayLearnKit(d.card.id) }, L('清理30天', 'Clean 30d')), h('button', { style: S.dangerBtn, onClick: () => clearLearn(d.card.id) }, L('清空学习', 'Clear learning')), h('button', { style: S.ghost, disabled: learnBusy || learnPaused, onClick: () => runLearnQueue(d.card.id) }, L('跑一条', 'Run one')), h('button', { style: S.ghost, disabled: learnBusy || learnPaused, onClick: () => runLearnAuto(d.card.id) }, L('立即自动', 'Auto now'))), (learnData?.learned?.interests ?? []).slice(0, 5).map((x) => h('div', { key: x.topic, style: { ...S.row, fontSize: 12, marginTop: 2 } }, h('span', null, '· ' + x.topic), h('button', { style: S.ghost, onClick: () => rollbackLearn(d.card.id, 'interest', x.topic) }, L('回滚', 'Rollback')))), (learnData?.learned?.styles ?? []).slice(0, 3).map((x) => h('div', { key: x.pattern, style: { ...S.row, fontSize: 12, marginTop: 2 } }, h('span', null, '· ' + x.pattern), h('button', { style: S.ghost, onClick: () => rollbackLearn(d.card.id, 'style', x.pattern) }, L('回滚', 'Rollback')))), (learnData?.candidates ?? []).slice(0, 3).map((x) => h('div', { key: x.id, style: { ...S.row, fontSize: 11, opacity: 0.8, marginTop: 2 } }, h('span', null, '候选：' + (x.topic ?? x.pattern ?? '') + ' · ' + x.status), h('button', { style: S.ghost, onClick: () => approveLearn(d.card.id, x.kind, x.topic ?? x.pattern) }, '采纳'))), (learnData?.audit ?? []).slice(0, 2).map((x) => h('div', { key: x.id, style: { ...S.row, fontSize: 11, opacity: 0.75, marginTop: 2 } }, h('span', null, '变更：' + x.action), h('button', { style: S.ghost, onClick: () => rollbackAudit(d.card.id, x.id) }, '回滚此变更')))),
+              features?.learn === false ? h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: S.hint }, '学习已关闭')) : h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('她的学习', 'Learning')), h('div', { style: S.hint }, learnData ? (L('兴趣', 'Interests') + ' ' + ((learnData.learned?.interests ?? []).length) + ' · 表达 ' + ((learnData.learned?.styles ?? []).length) + ' · 变更 ' + ((learnData.audit ?? []).length) + ' · 候选 ' + ((learnData.candidates ?? []).length) + ' · 素材 ' + (learnData.articles ?? 0) + ' · token ' + (learnData.tokens ?? 0) + (learnData.lastBrowse ? ' · 上次 ' + (learnData.lastBrowse.ms ?? 0) + 'ms' : '') + (learnData.lastScanMs ? ' · scan ' + new Date(learnData.lastScanMs).toLocaleTimeString() : '')) : L('还没加载。', 'Not loaded.')), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '给她一个网址，让她去看看', value: learnUrl, onChange: (e) => setLearnUrl(e.target.value) }), h('button', { style: S.ghost, disabled: learnBusy, onClick: () => browseLearn(d.card.id) }, learnBusy ? L('学习中…', 'Learning…') : L('出去逛逛', 'Browse')), h('button', { style: S.ghost, disabled: learnBusy || !learnUrl, onClick: () => addLearnQueue(d.card.id) }, L('加入队列', 'Queue'))), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '从哪个吧找（如 李毅吧）', value: learnForum, onChange: (e) => setLearnForum(e.target.value) }), h('button', { style: S.ghost, disabled: learnBusy || !learnForum, onClick: () => discoverLearn(d.card.id) }, L('自己找', 'Discover')), h('button', { style: S.ghost, disabled: learnBusy, onClick: () => discoverBili(d.card.id) }, L('B站找', 'Bilibili'))), h('div', { style: { ...S.row, marginTop: 4 } }, h('span', { style: S.hint }, L('队列', 'Queue') + ' ' + learnQueue.filter((x) => x.status === 'pending').length + L(' 条', ' pending') + (learnPaused ? ' · ' + L('已暂停', 'paused') : '')), h('button', { style: S.ghost, onClick: () => toggleLearnAuto(d.card.id) }, learnAuto ? L('自动学习：开', 'Auto: on') : L('自动学习：关', 'Auto: off')), h('select', { style: { ...S.input, width: 90 }, value: learnInterval, onChange: (e) => changeLearnInterval(d.card.id, Number(e.target.value)) }, [1, 5, 30].map((m) => h('option', { key: m, value: m }, m + L(' 分钟', ' min')))), h('button', { style: S.ghost, onClick: () => toggleLearnPause(d.card.id) }, learnPaused ? L('恢复自主', 'Resume') : L('暂停自主', 'Pause')), h('button', { style: S.ghost, onClick: () => decayLearnKit(d.card.id) }, L('清理30天', 'Clean 30d')), h('button', { style: S.dangerBtn, onClick: () => clearLearn(d.card.id) }, L('清空学习', 'Clear learning')), h('button', { style: S.ghost, disabled: learnBusy || learnPaused, onClick: () => runLearnQueue(d.card.id) }, L('跑一条', 'Run one')), h('button', { style: S.ghost, disabled: learnBusy || learnPaused, onClick: () => runLearnAuto(d.card.id) }, L('立即自动', 'Auto now'))), (learnData?.learned?.interests ?? []).slice(0, 5).map((x) => h('div', { key: x.topic, style: { ...S.row, fontSize: 12, marginTop: 2 } }, h('span', null, '· ' + x.topic), h('button', { style: S.ghost, onClick: () => rollbackLearn(d.card.id, 'interest', x.topic) }, L('回滚', 'Rollback')))), (learnData?.learned?.styles ?? []).slice(0, 3).map((x) => h('div', { key: x.pattern, style: { ...S.row, fontSize: 12, marginTop: 2 } }, h('span', null, '· ' + x.pattern), h('button', { style: S.ghost, onClick: () => rollbackLearn(d.card.id, 'style', x.pattern) }, L('回滚', 'Rollback')))), (learnData?.candidates ?? []).slice(0, 3).map((x) => h('div', { key: x.id, style: { ...S.row, fontSize: 11, opacity: 0.8, marginTop: 2 } }, h('span', null, '候选：' + (x.topic ?? x.pattern ?? '') + ' · ' + x.status), h('button', { style: S.ghost, onClick: () => approveLearn(d.card.id, x.kind, x.topic ?? x.pattern) }, '采纳'))), (learnData?.audit ?? []).slice(0, 2).map((x) => h('div', { key: x.id, style: { ...S.row, fontSize: 11, opacity: 0.75, marginTop: 2 } }, h('span', null, '变更：' + x.action), h('button', { style: S.ghost, onClick: () => rollbackAudit(d.card.id, x.id) }, '回滚此变更')))),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '考考她'), quizItems.length ? quizItems.slice(0, 4).map((q, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, q.question + (quizShow[i] ? ' → ' + q.answer : ''), h('button', { style: S.ghost, onClick: () => setQuizShow((x) => ({ ...x, [i]: !x[i] })) }, quizShow[i] ? '藏答案' : '看答案'))) : h('div', { style: S.hint }, '还没有可出的题。'), h('button', { style: S.ghost, onClick: () => loadQuiz(d.card.id) }, '出题')),
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系时间轴'),
@@ -1958,7 +1958,7 @@ const h = React.createElement
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '提醒'), reminderItems.length ? reminderItems.slice(0, 5).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, (x.due ? '⏰ ' : '') + x.text)) : h('div', { style: S.hint }, '没有提醒。'), h('button', { style: S.ghost, onClick: loadReminders }, '刷新提醒')),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '主动消息草稿'), draftItems.length ? draftItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 50) + (x.status === 'pending' ? '' : '（' + x.status + '）')), x.status === 'pending' ? h('span', null, h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'approve') }, '发送'), h('button', { style: S.ghost, onClick: () => decideDraftUi(x.id, 'discard') }, '丢弃')) : null)) : h('div', { style: S.hint }, '没有草稿。'), h('button', { style: S.ghost, onClick: loadDrafts }, '加载草稿')),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '投递队列'), h('div', { style: { ...S.row } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她要说的话', value: outboxText, onChange: (e) => setOutboxText(e.target.value) }), h('button', { style: S.ghost, onClick: addOutboxUi }, L('加入', 'Add'))), outboxItems.length ? outboxItems.slice(0, 4).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 40) + ' · ' + x.status))) : h('div', { style: S.hint }, '队列是空的。')),
-              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'), calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '今天/明天要做的事', value: calTitle, onChange: (e) => setCalTitle(e.target.value) }), h('button', { style: S.ghost, onClick: addCalUi }, '加'))),
+              h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '共享日历'), calendarItems.length ? calendarItems.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, (x.done ? '✓ ' : '') + x.date + ' ' + x.title), x.done ? null : h('button', { style: S.ghost, onClick: () => doneCal(x.id) }, '完成'))) : h('div', { style: S.hint }, '日历是空的。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '今天/明天要做的事', value: calTitle, onChange: (e) => setCalTitle(e.target.value) }), h('button', { style: S.ghost, onClick: addCalUi }, L('加', 'Add')))),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '时间胶囊'), capsItems.length ? capsItems.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, (x.opened ? '已打开：' : '未到时间：') + String(x.text).slice(0, 40))) : h('div', { style: S.hint }, '还没有胶囊。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '写给明天的话', value: capsText, onChange: (e) => setCapsText(e.target.value) }), h('button', { style: S.ghost, onClick: addCapsuleUi }, '封存'))),
               h('div', { style: { ...S.card, marginTop: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '快捷指令'), h('div', { style: { ...S.row } }, (cmdItems ?? []).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => { try { navigator.clipboard?.writeText(x.text) } catch { /* ignore */ } setNotice('已复制：' + x.text) } }, x.label))))
             ), h('div', { style: { display: growthView === 'maint' ? 'contents' : 'none' } },
@@ -2070,7 +2070,7 @@ const h = React.createElement
                   kv('能量', cardPresence.energy != null ? Number(cardPresence.energy).toFixed(2) : '—'),
                   kv('可开口', cardPresence.allowed === true ? '是' : cardPresence.allowed === false ? '否' : '—'),
                   kv('醒着时段', Array.isArray(cardPresence.window) ? cardPresence.window.join(' 至 ') : '—'),
-                  kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + ' 分钟' : '—'))
+                  kv('最小间隔', cardPresence.minGapMs != null ? Math.round(Number(cardPresence.minGapMs) / 60000) + L(' 分钟', ' min') : '—'))
               : h('div', { style: S.hint }, L('载入中…', 'Loading…')),
           )
           async function loadRelationHealth(id) { try { const r = await call('api/dsh-mind/cards', { op: 'relationHealth', id }); if (r.ok) setHealthRelItems(r.items ?? []) } catch { /* ignore */ } }
@@ -2114,7 +2114,7 @@ const h = React.createElement
           async function addOutboxUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'outboxAdd', text: outboxText, hour: new Date().getHours() }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setOutboxText(''); await loadOutbox(); setNotice('已加入投递队列（需宿主发送）') } catch (e2) { setNotice('入队失败：' + (e2.message ?? e2)) } }
           async function markOutbox(id, status) { try { await call('api/dsh-mind/diagnostics', { op: 'outboxStatus', id, status }); await loadOutbox() } catch { /* ignore */ } }
           async function loadDrafts() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'drafts' }); if (r.ok) setDraftItems(r.items ?? []) } catch { /* ignore */ } }
-          async function decideDraftUi(id, action) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'draftDecide', id, action }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadDrafts(); setNotice(action === 'approve' ? '已批准，等待发送（需宿主）' : '已丢弃') } catch (e2) { setNotice('操作失败：' + (e2.message ?? e2)) } }
+          async function decideDraftUi(id, action) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'draftDecide', id, action }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadDrafts(); setNotice(action === 'approve' ? '已批准，等待发送（需宿主）' : '已丢弃') } catch (e2) { setNotice(L('操作失败：', 'Operation failed: ') + (e2.message ?? e2)) } }
           async function loadReminders() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'reminders' }); if (r.ok) setReminderItems(r.items ?? []) } catch { /* ignore */ } }
           async function loadQuestion() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'dailyQuestion' }); if (r.ok) setDailyQ(r.question ?? '') } catch { /* ignore */ } }
           async function loadTimeline(id) { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'timelineFor', id, limit: 8 }), call('api/dsh-mind/cards', { op: 'onThisDay', id })]); if (a.ok) setTimelineItems(a.items ?? []); if (b.ok) setTodayItems(b.items ?? []) } catch { /* ignore */ } }
@@ -2122,9 +2122,9 @@ const h = React.createElement
           async function loadCollections(id) { try { const r = await call('api/dsh-mind/cards', { op: 'collections', id }); if (r.ok) setCollectionsData(r.items ?? []) } catch { /* ignore */ } }
           async function loadDigest(id) { try { const r = await call('api/dsh-mind/cards', { op: 'digest', id }); if (r.ok) setDigestData(r) } catch { /* ignore */ } }
           async function loadLearn(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnState', id }); if (r.ok) { setLearnData(r); setLearnPaused(Boolean(r.paused)); setLearnAuto(Boolean(r.auto)); setLearnInterval(Number(r.intervalMinutes) || 30) } const q = await call('api/dsh-mind/cards', { op: 'learnQueueList', id }); if (q.ok) setLearnQueue(q.queue ?? []) } catch { /* ignore */ } }
-          async function toggleLearnAuto(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnAuto', id, auto: !learnAuto }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setLearnAuto(Boolean(r.auto)); setNotice(r.auto ? '已开启自动学习（定时器每 30 分钟）' : '已关闭自动学习') } catch (e2) { setNotice('操作失败：' + (e2.message ?? e2)) } }
-          async function changeLearnInterval(id, minutes) { try { setLearnInterval(minutes); const r = await call('api/dsh-mind/cards', { op: 'learnAuto', id, auto: learnAuto, intervalMinutes: minutes }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setNotice('自动间隔：' + minutes + ' 分钟') } catch (e2) { setNotice('设置失败：' + (e2.message ?? e2)) } }
-          async function toggleLearnPause(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnPause', id, paused: !learnPaused }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setLearnPaused(Boolean(r.paused)); setNotice(r.paused ? '已暂停自主学习' : '已恢复自主学习') } catch (e2) { setNotice('操作失败：' + (e2.message ?? e2)) } }
+          async function toggleLearnAuto(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnAuto', id, auto: !learnAuto }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setLearnAuto(Boolean(r.auto)); setNotice(r.auto ? '已开启自动学习（定时器每 30 分钟）' : '已关闭自动学习') } catch (e2) { setNotice(L('操作失败：', 'Operation failed: ') + (e2.message ?? e2)) } }
+          async function changeLearnInterval(id, minutes) { try { setLearnInterval(minutes); const r = await call('api/dsh-mind/cards', { op: 'learnAuto', id, auto: learnAuto, intervalMinutes: minutes }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setNotice('自动间隔：' + minutes + L(' 分钟', ' min')) } catch (e2) { setNotice('设置失败：' + (e2.message ?? e2)) } }
+          async function toggleLearnPause(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnPause', id, paused: !learnPaused }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setLearnPaused(Boolean(r.paused)); setNotice(r.paused ? '已暂停自主学习' : '已恢复自主学习') } catch (e2) { setNotice(L('操作失败：', 'Operation failed: ') + (e2.message ?? e2)) } }
           async function discoverBili(id) { setLearnBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'learnDiscover', id, source: 'bilibili' }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadLearn(id); setNotice('B站找到 ' + (r.added ?? 0) + ' 条，已入队') } catch (e2) { setNotice('B站发现失败：' + (e2.message ?? e2)) } finally { setLearnBusy(false) } }
           async function discoverLearn(id) { setLearnBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'learnDiscover', id, forum: learnForum }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadLearn(id); setNotice('自己找到 ' + (r.added ?? 0) + ' 条，已入队') } catch (e2) { setNotice('发现失败：' + (e2.message ?? e2)) } finally { setLearnBusy(false) } }
           async function addLearnQueue(id) { try { const r = await call('api/dsh-mind/cards', { op: 'learnQueueAdd', id, url: learnUrl }); if (!r.ok) throw new Error(r.error ?? r.reason ?? L('失败', 'Failed')); setLearnUrl(''); await loadLearn(id); setNotice('已加入学习队列') } catch (e2) { setNotice('入队失败：' + (e2.message ?? e2)) } }
@@ -2399,7 +2399,7 @@ const h = React.createElement
             h(
               'select',
               { style: S.input, value: rqCardId, onChange: (e) => setRqCardId(e.target.value) },
-              h('option', { value: '' }, '默认记忆'),
+              h('option', { value: '' }, L('默认记忆', 'Default memory')),
               ...cards.map((c) => h('option', { key: c.id, value: c.id }, `人物卡：${c.name}`)),
             ),
           ),
@@ -2412,7 +2412,7 @@ const h = React.createElement
                 h(
                   'div',
                   { style: { ...S.card, background: C.bg2 } },
-                  kv('查询范围', rqResult.card ? `人物卡：${rqResult.card.name}` : '默认记忆'),
+                  kv('查询范围', rqResult.card ? `人物卡：${rqResult.card.name}` : L('默认记忆', 'Default memory')),
                   kv('门槛', rqResult.summary?.threshold ?? '—'),
                   kv('候选 / 合格', `${rqResult.summary?.candidates ?? 0} / ${rqResult.summary?.eligible ?? 0}`),
                   kv('名额', rqResult.summary?.quota ?? 0),
@@ -2521,7 +2521,7 @@ const h = React.createElement
             'div',
             { style: S.grid2 },
             h('div', { style: S.field }, h('span', { style: S.label }, '她的名字'), h('input', { style: S.input, value: obName, placeholder: '小澄', onChange: (e) => setObName(e.target.value) })),
-            h('div', { style: S.field }, h('span', { style: S.label }, L('她怎么称呼你', 'What she calls you')), h('input', { style: S.input, value: obAddr, placeholder: '你', onChange: (e) => setObAddr(e.target.value) })),
+            h('div', { style: S.field }, h('span', { style: S.label }, L('她怎么称呼你', 'What she calls you')), h('input', { style: S.input, value: obAddr, placeholder: L('你', 'You'), onChange: (e) => setObAddr(e.target.value) })),
           ),
           h('button', { style: { ...S.primary, opacity: obBusy ? 0.6 : 1 }, disabled: obBusy, onClick: submitOnboard }, obBusy ? L('保存中…', 'Saving…') : '保存名字与称呼'),
           obError ? h('div', { style: { ...S.error, marginTop: 10 } }, obError) : null,
@@ -2644,7 +2644,7 @@ const h = React.createElement
             h(
               'select',
               { style: S.input, value: impCardId, onChange: (e) => setImpCardId(e.target.value) },
-              h('option', { value: '' }, '默认记忆'),
+              h('option', { value: '' }, L('默认记忆', 'Default memory')),
               ...cards.map((c) => h('option', { key: c.id, value: c.id }, `人物卡：${c.name}`)),
             ),
           ),
@@ -2935,8 +2935,8 @@ const h = React.createElement
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('导出 / 导入', 'Export / Import')),
               h('textarea', { style: { ...S.input, minHeight: 60, width: '100%' }, placeholder: '导出包 JSON', value: bundleText, onChange: (e) => setBundleText(e.target.value) }),
               h('div', { style: { ...S.row, marginTop: 4 } },
-                h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'exportBundle' }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setBundleText(JSON.stringify(r.bundle)); setDiagNote('已导出到框内') } catch (e2) { setDiagNote('导出失败：' + (e2.message ?? e2)) } } }, '导出到框'),
-                h('button', { style: S.ghost, onClick: async () => { try { const b = JSON.parse(bundleText); const r = await call('api/dsh-mind/diagnostics', { op: 'importBundle', bundle: b }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setDiagNote('已导入：' + JSON.stringify(r.counts)) } catch (e2) { setDiagNote('导入失败：' + (e2.message ?? e2)) } } }, '从框导入'))),
+                h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'exportBundle' }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setBundleText(JSON.stringify(r.bundle)); setDiagNote('已导出到框内') } catch (e2) { setDiagNote(L('导出失败：', 'Export failed: ') + (e2.message ?? e2)) } } }, '导出到框'),
+                h('button', { style: S.ghost, onClick: async () => { try { const b = JSON.parse(bundleText); const r = await call('api/dsh-mind/diagnostics', { op: 'importBundle', bundle: b }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setDiagNote('已导入：' + JSON.stringify(r.counts)) } catch (e2) { setDiagNote(L('导入失败：', 'Import failed: ') + (e2.message ?? e2)) } } }, '从框导入'))),
             h(
               'div',
               { style: { ...S.row, marginTop: 10 } },
@@ -3070,7 +3070,7 @@ const h = React.createElement
             memories === null ? h('div', { style: S.hint }, L('载入中…', 'Loading…')) : (memories ?? []).length ? (memories ?? []).map((m) => h('div', { key: m.id, style: { fontSize: 12, lineHeight: 1.7 } }, '· ' + (m.gist ?? m.title ?? L('(无摘要)', '(no summary)')))) : h('div', { style: S.hint }, '还没有相关记忆。')),
           h('div', { key: 'lessons', style: S.card },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的领悟（课程）'),
-            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => { setArchLessonEditId(x.id); setArchLesson(String(x.text)) } }, '改'), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => askConfirm('删除课程', '确定删除这条课程？删了就没了。', async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) } } ) }, '删'))) : h('div', { style: S.hint }, '还没有课程。'),
+            (p.lessons ?? []).length ? (p.lessons ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.text).slice(0, 80)), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => { setArchLessonEditId(x.id); setArchLesson(String(x.text)) } }, L('改', 'Edit')), h('button', { style: S.ghost, disabled: !archiveAllow, onClick: () => askConfirm('删除课程', '确定删除这条课程？删了就没了。', async () => { try { const r = await call('api/dsh-mind/persons', { op: 'lessonDelete', person: p.id, lessonId: x.id }); if (!r.ok) throw new Error(r.error); onSaved?.() } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) } } ) }, L('删', 'Del')))) : h('div', { style: S.hint }, '还没有课程。'),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '用她的口吻写一条（2–4 句）', value: archLesson, onChange: (ev) => setArchLesson(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archLesson.trim(), onClick: async () => { try { const op = archLessonEditId ? 'lessonUpdate' : 'lessonAdd'; const payload = archLessonEditId ? { op, person: p.id, lessonId: archLessonEditId, text: archLesson.trim() } : { op, person: p.id, text: archLesson.trim() }; const r = await call('api/dsh-mind/persons', payload); if (!r.ok) throw new Error(r.error); setArchLesson(''); setArchLessonEditId(null); onSaved?.() } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) } } }, archLessonEditId ? '保存课程' : '加课程'),
@@ -3084,22 +3084,22 @@ const h = React.createElement
             ),
           ),
           h('div', { key: 'editor', style: { ...S.card, background: C.bg2 } },
-            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '编辑档案'),
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('编辑档案', 'Edit profile')),
             archMsg ? h('div', { style: { ...S.hint, color: C.accent, marginBottom: 4 } }, archMsg) : null,
             h('div', { style: S.row },
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '事实键（如 头发颜色）', value: archKey, onChange: (ev) => setArchKey(ev.target.value) }),
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '值', value: archValue, onChange: (ev) => setArchValue(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: L('事实键（如 头发颜色）', 'Fact key (e.g. hair color)'), value: archKey, onChange: (ev) => setArchKey(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: L('值', 'Value'), value: archValue, onChange: (ev) => setArchValue(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
-                  if (!archKey.trim()) throw new Error('先填键')
-                  const r = await call('api/dsh-mind/persons', { op: 'fact', person: p.id, factKey: archKey.trim(), value: archValue, quote: '面板手动添加' })
+                  if (!archKey.trim()) throw new Error(L('先填键', 'Fill key first'))
+                  const r = await call('api/dsh-mind/persons', { op: 'fact', person: p.id, factKey: archKey.trim(), value: archValue, quote: L('面板手动添加', 'Add manually') })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('事实已写入')
+                  setArchMsg(L('事实已写入', 'Fact saved'))
                   setArchKey('')
                   setArchValue('')
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '加事实'),
+              } }, L('加事实', 'Add fact')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, width: 96 }, value: archDim, onChange: (ev) => setArchDim(ev.target.value) },
@@ -3107,74 +3107,74 @@ const h = React.createElement
               h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archDelta, onChange: (ev) => setArchDelta(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
-                  const r = await call('api/dsh-mind/persons', { op: 'impression', person: p.id, dim: archDim, delta: Number(archDelta), evidenceRef: '面板手动调整' })
+                  const r = await call('api/dsh-mind/persons', { op: 'impression', person: p.id, dim: archDim, delta: Number(archDelta), evidenceRef: L('面板手动调整', 'Adjust manually') })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
                   setArchMsg('印象已更新：' + (IMPRESSION_LABEL[archDim] ?? archDim) + ' → ' + Number(r.value).toFixed(2))
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '记印象'),
+              } }, L('记印象', 'Record impression')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '共同经历摘要', value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: L('共同经历摘要', 'Shared memory summary'), value: archSummary, onChange: (ev) => setArchSummary(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
-                  if (!archSummary.trim()) throw new Error('先写摘要')
+                  if (!archSummary.trim()) throw new Error(L('先写摘要', 'Write summary first'))
                   const r = await call('api/dsh-mind/persons', { op: 'episode', person: p.id, summary: archSummary.trim() })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('经历已写入')
+                  setArchMsg(L('经历已写入', 'Episode saved'))
                   setArchSummary('')
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '加经历'),
+              } }, L('加经历', 'Add episode')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, flex: 1 }, value: archFactDel, onChange: (ev) => setArchFactDel(ev.target.value) },
-                h('option', { value: '' }, '选一条事实…'),
+                h('option', { value: '' }, L('选一条事实…', 'Select a fact…')),
                 (p.facts ?? []).map((f) => h('option', { key: f.id, value: f.fact_key }, f.fact_key))),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archFactDel, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'factDelete', person: p.id, factKey: archFactDel })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('事实已删除')
+                  setArchMsg(L('事实已删除', 'Fact deleted'))
                   setArchFactDel('')
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '删事实'),
+              } }, L('删事实', 'Delete fact')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('input', { style: { ...S.input, width: 72 }, type: 'number', step: 0.05, value: archImpVal, onChange: (ev) => setArchImpVal(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow, onClick: async () => {
                 try {
-                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: '面板手动校正' })
+                  const r = await call('api/dsh-mind/persons', { op: 'impressionSet', person: p.id, dim: archDim, value: Number(archImpVal), evidenceRef: L('面板手动校正', 'Correct manually') })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
                   setArchMsg('印象已设为 ' + Number(r.value).toFixed(2))
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '设为'),
+              } }, L('设为', 'Set to')),
             ),
             h('div', { style: { ...S.row, marginTop: 6 } },
               h('select', { style: { ...S.input, flex: 1 }, value: archEpId, onChange: (ev) => { setArchEpId(ev.target.value); const ep = (p.episodes ?? []).find((x) => x.id === ev.target.value); setArchEpText(ep?.summary ?? '') } },
-                h('option', { value: '' }, '选一条共同经历…'),
+                h('option', { value: '' }, L('选一条共同经历…', 'Select an episode…')),
                 (p.episodes ?? []).map((ep) => h('option', { key: ep.id, value: ep.id }, String(ep.summary ?? '').slice(0, 30)))),
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '改后的经历', value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: L('改后的经历', 'Edited episode'), value: archEpText, onChange: (ev) => setArchEpText(ev.target.value) }),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'episodeUpdate', person: p.id, episodeId: archEpId, summary: archEpText })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('经历已修改')
+                  setArchMsg(L('经历已修改', 'Episode updated'))
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '保存经历'),
+              } }, L('保存经历', 'Save episode')),
               h('button', { style: S.ghost, disabled: !archiveAllow || !archEpId, onClick: async () => {
                 try {
                   const r = await call('api/dsh-mind/persons', { op: 'episodeDelete', person: p.id, episodeId: archEpId })
                   if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed'))
-                  setArchMsg('经历已删除')
+                  setArchMsg(L('经历已删除', 'Episode deleted'))
                   setArchEpId('')
                   setArchEpText('')
                   onSaved?.()
                 } catch (e) { setArchMsg(L('失败：', 'Failed: ') + (e.message ?? e)) }
-              } }, '删经历'),
+              } }, L('删经历', 'Delete episode')),
             ),
           ),
         ]
@@ -3207,7 +3207,7 @@ const h = React.createElement
           hostPerson ? h('div', null, ...personArchiveBlocks(hostPerson, hostMemories, loadHostArchive),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她的看法'),
-              (hostBeliefs ?? []).length ? (hostBeliefs ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（${Number(x.confidence).toFixed(2)}）`), h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'beliefDelete', id: x.id }); if (!r.ok) throw new Error(r.error); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '删'))) : h('div', { style: S.hint }, '还没有看法。'),
+              (hostBeliefs ?? []).length ? (hostBeliefs ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（${Number(x.confidence).toFixed(2)}）`), h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'beliefDelete', id: x.id }); if (!r.ok) throw new Error(r.error); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, L('删', 'Del')))) : h('div', { style: S.hint }, '还没有看法。'),
               h('div', { style: { ...S.row, marginTop: 6 } },
                 h('input', { style: { ...S.input, flex: 1 }, placeholder: '加一条看法（可给依据）', value: newBelief, onChange: (e) => setNewBelief(e.target.value) }),
                 h('button', { style: S.ghost, disabled: !newBelief.trim(), onClick: async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'beliefAdd', text: newBelief.trim(), confidence: 0.7 }); if (!r.ok) throw new Error(r.error); setNewBelief(''); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加看法'),
@@ -3215,7 +3215,7 @@ const h = React.createElement
             ),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '经验（L3）'),
-              (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.trigger} → ${x.action} → ${x.outcome}`), h('button', { style: S.ghost, onClick: () => { setExpEditId(x.id); setExpDraft({ trigger: x.trigger ?? '', action: x.action ?? '', outcome: x.outcome ?? '', evidence: (x.evidence ?? []).join('\n'), counter: (x.counter ?? []).join('\n') }) } }, '改'))) : h('div', { style: S.hint }, '还没有经验。'),
+              (hostExperience.experiences ?? []).length ? (hostExperience.experiences ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.trigger} → ${x.action} → ${x.outcome}`), h('button', { style: S.ghost, onClick: () => { setExpEditId(x.id); setExpDraft({ trigger: x.trigger ?? '', action: x.action ?? '', outcome: x.outcome ?? '', evidence: (x.evidence ?? []).join('\n'), counter: (x.counter ?? []).join('\n') }) } }, L('改', 'Edit')))) : h('div', { style: S.hint }, '还没有经验。'),
             ),
             h('div', { style: S.card },
               h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '加经验（L3，门槛：2 证据 + 1 反证）'),
@@ -3231,7 +3231,7 @@ const h = React.createElement
               h('button', { style: S.ghost, disabled: !dispDraft.text.trim() || !dispDraft.because.trim() || !dispDraft.limit.trim(), onClick: async () => { try { const split = (s) => String(s).split(/\n|；/).map((x) => x.trim()).filter(Boolean); const r = await call('api/dsh-mind/diagnostics', dispEditId ? { op: 'dispositionUpdate', id: dispEditId, text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) } : { op: 'dispositionAdd', text: dispDraft.text.trim(), because: dispDraft.because.trim(), limit: dispDraft.limit.trim(), evidence: split(dispDraft.evidence) }); if (!r.ok) throw new Error(r.error); setDispDraft({ text: '', because: '', limit: '', evidence: '' }); setDispEditId(null); await loadHostArchive(); setTab('host') } catch (e) { setError(String(e.message ?? e)) } } }, '加路子'),
             ),
 
-              (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（不适用：${x.limit}）`), h('button', { style: S.ghost, onClick: () => { setDispEditId(x.id); setDispDraft({ text: x.text ?? '', because: x.because ?? '', limit: x.limit ?? '', evidence: (x.evidence ?? []).join('\n') }) } }, '改'))) : h('div', { style: S.hint }, '还没有路子。'),
+              (hostExperience.dispositions ?? []).length ? (hostExperience.dispositions ?? []).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, `${x.text}（不适用：${x.limit}）`), h('button', { style: S.ghost, onClick: () => { setDispEditId(x.id); setDispDraft({ text: x.text ?? '', because: x.because ?? '', limit: x.limit ?? '', evidence: (x.evidence ?? []).join('\n') }) } }, L('改', 'Edit')))) : h('div', { style: S.hint }, '还没有路子。'),
             ),
           ) : h('div', { style: S.hint }, L('载入中…', 'Loading…')),
         )
@@ -3376,7 +3376,7 @@ const h = React.createElement
                     f.message ? h('span', { style: { color: C.faint } }, ` — ${f.message}`) : null,
                   ),
                 )
-              : h('div', { style: { fontSize: 11, color: C.faint } }, '无'),
+              : h('div', { style: { fontSize: 11, color: C.faint } }, L('无', 'None')),
           ),
           h(
             'div',
@@ -3387,7 +3387,7 @@ const h = React.createElement
               '待删除',
               (status.pendingDeletes ?? []).length
                 ? `${(status.pendingDeletes ?? []).length} 张（待清理）`
-                : '无',
+                : L('无', 'None'),
               '被标记删除的卡记忆目录；句柄空闲时会立即清理，否则下次启动再清。',
             ),
           ),

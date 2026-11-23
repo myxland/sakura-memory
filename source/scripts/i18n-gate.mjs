@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/** i18n 覆盖门禁：默认最低 11%，可选 --min N。 */
+/** i18n 覆盖门禁：默认最低 14%，可选 --min N。 */
 import { spawnSync } from 'node:child_process'
 
 const i = process.argv.indexOf('--min')
-const min = i >= 0 ? Number(process.argv[i + 1]) || 11 : 11
+const min = i >= 0 ? Number(process.argv[i + 1]) || 14 : 14
 const r = spawnSync(process.execPath, ['scripts/i18n-coverage.mjs'], { encoding: 'utf8' })
 const out = (r.stdout || '') + (r.stderr || '')
 const m = out.match(/覆盖：\*\*?约?\s*(\d+)%/i) ?? out.match(/(\d+)%/)
