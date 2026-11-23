@@ -2378,7 +2378,19 @@ if (op === 'restoreBackup') {
   if (!gate.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: gate.retryAfterMs })
   return json(restoreBackup({ dir, destDir: dest, nowMs: Date.now() }))
 }
-if (op === 'search') return json(searchAll({ db: mind.db, cards: lib.list().map((c) => ({ ...c, oneLine: lib.brief(c.id).oneLine })), q: body?.q, limit: body?.limit }))
+if (op === 'search') {
+  const q = String(body?.q ?? '').trim()
+  const r = searchAll({ db: mind.db, cards: lib.list().map((c) => ({ ...c, oneLine: lib.brief(c.id).oneLine })), q, limit: body?.limit })
+  if (q && r.ok) {
+    const extra = []
+    for (const c of lib.list()) {
+      const rows = withCardDbReadOnly(lib.dataDirOf(c.id), (db) => { try { return db.prepare("SELECT id, gist, created_at FROM memories WHERE lifecycle != 'deleted' AND gist LIKE ? ORDER BY created_at DESC LIMIT 5").all('%' + q + '%') } catch { return [] } }) ?? []
+      for (const m of rows) extra.push({ id: m.id, gist: String(m.gist ?? '').slice(0, 120), at: m.created_at, cardId: c.id, cardName: c.name })
+    }
+    r.memories = [...(r.memories ?? []), ...extra]
+  }
+  return json(r)
+}
 if (op === 'diagPack') return json(buildDiagnosticsPack({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), nowMs: Date.now() }))
 if (op === 'dataCheck') return json(dataCheck({ dataDir: mind.dataDir, cards: lib.list().map((c) => ({ ...c, dataDir: lib.dataDirOf(c.id) })), expectedVersion: VERSIONS.DB_SCHEMA_VERSION }))
 if (op === 'budgetSample') { const inj = buildInjection(mind, { identity: config.identity, query: body?.query ?? '在吗' }); return json({ ok: true, dropped: inj.stateDropped ?? [], used: inj.used ?? null, budget: inj.budget ?? null }) }

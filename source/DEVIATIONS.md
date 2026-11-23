@@ -3271,3 +3271,9 @@ new MindCards(ctx)（真实 Context）→ ctx.mindRemote 为 object
 - 来源权重：tieba1/nga0.9/zhihu0.9/bilibili0.8/web0.7，参与学习权重。
 - 自动 B站空时回退贴吧（learn.forum）。
 - SIM-12AN/AO；S12 39 项；CI 819。
+
+## D-403 · v29-S2：搜索覆盖卡内记忆（2026-11-23）
+
+- op=search 遍历各卡库查 memories，返回 cardId/cardName；UI 结果标注 [卡名]。
+- 搜索不再只搜宿主库/卡名。
+- CI 820。
