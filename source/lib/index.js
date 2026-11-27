@@ -63,6 +63,7 @@ import { addPreference, listPreferences } from './self/preferences.js'
 import { addValue, listValues } from './self/values.js'
 import { checkConsistency } from './self/consistency.js'
 import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
+import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
 import { setPersonBelief, listPersonBeliefs } from './self/beliefs.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints } from './self/activity-focus.js'
@@ -2079,6 +2080,26 @@ if (op === 'consistencyCheck') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => checkConsistency(db, { nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'activityAutoCheckpoint') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const cardMind = mindFor(card)
+  const f = getFocus(cardMind.db)
+  const kind = String(body?.kind ?? f.current?.kind ?? '活动')
+  const ref = String(body?.ref ?? f.current?.ref ?? '')
+  let summary = ''
+  let source = 'fallback'
+  try {
+    const complete = createLlmComplete(ctx, { maxTokens: 220 })
+    const prompt = buildCheckpointPrompt({ kind, ref, note: body?.note, recent: listCheckpoints(cardMind.db, { limit: 3 }), name: card.name })
+    summary = String(await complete({ system: '你只输出一段第一人称检查点，不解释。', user: prompt })).trim()
+    if (summary) source = 'model'
+  } catch { summary = '' }
+  if (!summary) summary = fallbackCheckpoint({ kind, ref, note: body?.note })
+  const cp = checkpoint(cardMind.db, { kind, ref, note: summary, nowMs: Date.now() })
+  try { cardMind.memory.remember({ text: summary, gist: '活动检查点：' + kind, sensitivity: 'personal' }) } catch { /* ignore */ }
+  return json({ ok: true, summary, source, checkpoint: cp })
 }
 if (op === 'activityFocus') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
