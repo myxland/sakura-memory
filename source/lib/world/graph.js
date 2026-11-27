@@ -25,6 +25,7 @@ export function buildGraph(db, { cardId = '', relations = [], since = 0, types =
   for (const p of safeAll(db, 'SELECT id, name, role, status, profile_json, aliases_json FROM persons')) {
     if (String(p.status ?? 'active') === 'merged') continue
     addNode({ id: String(p.id), type: 'person', label: p.name ?? p.id, weight: 0.5, meta: { role: p.role, aliases: parse(p.aliases_json, []), profile: parse(p.profile_json, {}) } })
+    if (p.role === 'owner') addEdge({ from: cardId || 'card', to: String(p.id), type: 'owner', weight: 1, evidence: 'owner' })
   }
 
   for (const x of safeAll(db, "SELECT person_id, item, polarity, intensity, confidence, evidence_refs, created_at FROM person_preferences WHERE status = 'current'")) {
