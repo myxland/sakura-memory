@@ -50,7 +50,7 @@ import { ensureTokenTable, recordTokenUsage, tokenStats, checkMuted, cardTokenSu
 import { readRelations, writeRelations, resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, relationBrief } from './cards/relations.js'
 import { schemaVersion, getMeta, setMeta } from './db/db.js'
 import { getParams, describeParams, resetParams } from './params.js'
-import { promiseSummary, promiseLine } from './self/promises.js'
+import { promiseSummary, promiseLine, makePromise, listPromises, settlePromise } from './self/promises.js'
 import { importIdentity, listIdentityImports, getIdentityImport, approveIdentityImport, rejectIdentityImport, exportIdentity, handoverPage } from './persona/identity.js'
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
@@ -3042,13 +3042,24 @@ if (op === 'experienceDelete') {
                   if (!person) return json({ ok: false, error: 'person_not_found' })
                   return json({
                     ok: true,
-                    person: { ...person, lessons: listLessons(mind.db, person.id), preferences: listPreferences(mind.db, person.id), secrets: listSecrets(mind.db, { kek: mind.kek }).filter((x) => !x.withName || x.withName === person.name), beliefs: listPersonBeliefs(mind.db, person.id), proactive: personProactiveStatus(mind.db, person.id, { nowMs: Date.now() }), traits: listPersonTraits(mind.db, person.id), conflicts: listConflicts(mind.db, person.id), impressions: impressionOf(mind.db, person.id), impressionLog: (() => { try { return mind.db.prepare('SELECT dim, delta, evidence_ref, at FROM person_impression_log WHERE person_id = ? ORDER BY at DESC LIMIT 20').all(person.id) } catch { return [] } })(), episodes: episodesFor(mind.db, person.id) },
+                    person: { ...person, lessons: listLessons(mind.db, person.id), preferences: listPreferences(mind.db, person.id), secrets: listSecrets(mind.db, { kek: mind.kek }).filter((x) => !x.withName || x.withName === person.name), promises: listPromises(mind.db, { personId: person.id, limit: 20 }), beliefs: listPersonBeliefs(mind.db, person.id), proactive: personProactiveStatus(mind.db, person.id, { nowMs: Date.now() }), traits: listPersonTraits(mind.db, person.id), conflicts: listConflicts(mind.db, person.id), impressions: impressionOf(mind.db, person.id), impressionLog: (() => { try { return mind.db.prepare('SELECT dim, delta, evidence_ref, at FROM person_impression_log WHERE person_id = ? ORDER BY at DESC LIMIT 20').all(person.id) } catch { return [] } })(), episodes: episodesFor(mind.db, person.id) },
                   })
                 }
                 if (op === 'merge') {
   const r = mergePersons(mind.db, String(body?.from ?? ''), String(body?.to ?? ''))
   return json(r.ok ? { ok: true, from: r.from, to: r.to, aliases: r.aliases } : { ok: false, error: r.reason })
 }
+if (op === 'promiseAdd') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(makePromise({ db: mind.db, dataDir: lib.dataDirOf(lib.list()[0]?.id ?? ''), text: body?.text, dueAt: body?.dueAt, personId: r.id, nowMs: Date.now() }))
+}
+if (op === 'promiseList') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json({ ok: true, items: listPromises(mind.db, { personId: r.id, state: body?.state, limit: body?.limit }) })
+}
+if (op === 'promiseSettle') return json(settlePromise({ db: mind.db, dataDir: lib.dataDirOf(lib.list()[0]?.id ?? ''), id: body?.promiseId, state: body?.state, nowMs: Date.now() }))
 if (op === 'proactiveSet') {
   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
   if (!r.ok) return json({ ok: false, error: r.reason })

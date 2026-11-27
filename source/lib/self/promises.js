@@ -12,6 +12,13 @@ import { ulid } from '../util/ids.js'
 import { appendEvent } from './eventlog.js'
 import { layout } from '../sys/paths.js'
 
+export function ensurePromisePersonColumn(db) {
+  try {
+    const cols = db.prepare('PRAGMA table_info(promises)').all().map((c) => c.name)
+    if (!cols.includes('person_id')) db.exec('ALTER TABLE promises ADD COLUMN person_id TEXT')
+  } catch { /* ignore */ }
+}
+
 export const PROMISE_STATES = Object.freeze(['open', 'kept', 'broken', 'dropped'])
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
@@ -22,6 +29,7 @@ const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOStri
  * @returns {{ok:boolean, id?:string, reason?:string}}
  */
 export function makePromise(args = {}) {
+  ensurePromisePersonColumn(args.db)
   const text = String(args.text ?? '').trim()
   if (!text) return { ok: false, reason: 'empty_text' }
   if (!args.db) return { ok: false, reason: 'missing_db' }
@@ -40,6 +48,7 @@ export function makePromise(args = {}) {
          VALUES(?,?,?,?,?,?,?)`,
       )
       .run(id, text.slice(0, 500), dueAt, 'open', args.sourceId ?? null, nowIso(now), null)
+    try { if (args.personId) args.db.prepare('UPDATE promises SET person_id = ? WHERE id = ?').run(String(args.personId), id) } catch { /* ignore */ }
     if (args.dataDir) {
       appendEvent(layout(args.dataDir).events, {
         type: 'promise',
@@ -105,12 +114,15 @@ export function openPromises(db, { limit = 5 } = {}) {
 }
 
 /** 全部承诺（含已结算） */
-export function listPromises(db, { state = null, limit = 20 } = {}) {
+export function listPromises(db, { state = null, limit = 20, personId = null } = {}) {
+  ensurePromisePersonColumn(db)
   try {
     const n = Math.max(1, Math.min(100, Number(limit) || 20))
-    return state
-      ? db.prepare('SELECT id, text, due_at, state, created_at, settled_at FROM promises WHERE state = ? ORDER BY created_at DESC LIMIT ?').all(state, n)
-      : db.prepare('SELECT id, text, due_at, state, created_at, settled_at FROM promises ORDER BY created_at DESC LIMIT ?').all(n)
+    const where = []; const args = []
+    if (state) { where.push('state = ?'); args.push(state) }
+    if (personId) { where.push('person_id = ?'); args.push(String(personId)) }
+    const sql = 'SELECT id, text, due_at, state, person_id, created_at, settled_at FROM promises' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ?'
+    return db.prepare(sql).all(...args, n)
   } catch {
     return []
   }

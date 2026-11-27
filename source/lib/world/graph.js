@@ -1,5 +1,5 @@
 /** v35 统一图谱：人物、兴趣、地点/事件、价值观，以及它们之间的边。只读。 */
-const NODE_TYPES = new Set(['card', 'person', 'interest', 'event', 'value'])
+const NODE_TYPES = new Set(['card', 'person', 'interest', 'event', 'value', 'promise'])
 
 function safeAll(db, sql, ...args) {
   try { return db.prepare(sql).all(...args) } catch { return [] }
@@ -43,6 +43,13 @@ export function buildGraph(db, { cardId = '', relations = [], since = 0, types =
   for (const c of safeAll(db, 'SELECT id, person_id, note, status, created_at FROM person_conflicts')) {
     if (!c.person_id) continue
     addEdge({ from: cardId || 'card', to: String(c.person_id), type: c.status === 'repaired' ? 'repaired' : 'conflict', weight: 0.6, since: c.created_at, evidence: String(c.note ?? '').slice(0, 80) })
+  }
+
+  for (const pr of safeAll(db, "SELECT id, text, due_at, state, person_id, created_at FROM promises WHERE state = 'open'")) {
+    const id = 'promise:' + String(pr.id)
+    addNode({ id, type: 'promise', label: String(pr.text ?? '').slice(0, 40), weight: 0.6, meta: { dueAt: pr.due_at, state: pr.state } })
+    addEdge({ from: cardId || 'card', to: id, type: 'promised', weight: 0.6, since: pr.created_at, evidence: 'promise' })
+    if (pr.person_id) addEdge({ from: id, to: String(pr.person_id), type: 'to', weight: 0.6, since: pr.created_at, evidence: 'promise' })
   }
 
   for (const v of safeAll(db, 'SELECT id, value, weight FROM self_values WHERE active = 1')) {
