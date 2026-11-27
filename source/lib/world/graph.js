@@ -1,5 +1,5 @@
 /** v35 统一图谱：人物、兴趣、地点/事件、价值观，以及它们之间的边。只读。 */
-const NODE_TYPES = new Set(['card', 'person', 'interest', 'event', 'value', 'promise'])
+const NODE_TYPES = new Set(['card', 'person', 'interest', 'event', 'value', 'promise', 'place'])
 
 function safeAll(db, sql, ...args) {
   try { return db.prepare(sql).all(...args) } catch { return [] }
@@ -43,6 +43,12 @@ export function buildGraph(db, { cardId = '', relations = [], since = 0, types =
   for (const c of safeAll(db, 'SELECT id, person_id, note, status, created_at FROM person_conflicts')) {
     if (!c.person_id) continue
     addEdge({ from: cardId || 'card', to: String(c.person_id), type: c.status === 'repaired' ? 'repaired' : 'conflict', weight: 0.6, since: c.created_at, evidence: String(c.note ?? '').slice(0, 80) })
+  }
+
+  for (const pl of safeAll(db, 'SELECT id, person_id, name, polarity, intensity, last_seen FROM person_places')) {
+    const id = 'place:' + String(pl.id)
+    addNode({ id, type: 'place', label: String(pl.name ?? '').slice(0, 30), weight: Number(pl.intensity ?? 0.5), meta: { polarity: pl.polarity, seen: pl.last_seen } })
+    addEdge({ from: String(pl.person_id), to: id, type: pl.polarity === 'dislike' ? 'avoids' : 'frequents', weight: Number(pl.intensity ?? 0.5), since: pl.last_seen, evidence: 'place' })
   }
 
   for (const pr of safeAll(db, "SELECT id, text, due_at, state, person_id, created_at FROM promises WHERE state = 'open'")) {

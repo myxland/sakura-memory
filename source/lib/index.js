@@ -61,6 +61,7 @@ import { extractSelfIntroductions } from './self/person-extract.js'
 import { extractExplicitFacts } from './self/auto-facts.js'
 import { addPreference, listPreferences } from './self/preferences.js'
 import { addValue, listValues } from './self/values.js'
+import { addPlace, listPlaces } from './self/places.js'
 import { checkConsistency } from './self/consistency.js'
 import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
 import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
@@ -3042,12 +3043,22 @@ if (op === 'experienceDelete') {
                   if (!person) return json({ ok: false, error: 'person_not_found' })
                   return json({
                     ok: true,
-                    person: { ...person, lessons: listLessons(mind.db, person.id), preferences: listPreferences(mind.db, person.id), secrets: listSecrets(mind.db, { kek: mind.kek }).filter((x) => !x.withName || x.withName === person.name), promises: listPromises(mind.db, { personId: person.id, limit: 20 }), beliefs: listPersonBeliefs(mind.db, person.id), proactive: personProactiveStatus(mind.db, person.id, { nowMs: Date.now() }), traits: listPersonTraits(mind.db, person.id), conflicts: listConflicts(mind.db, person.id), impressions: impressionOf(mind.db, person.id), impressionLog: (() => { try { return mind.db.prepare('SELECT dim, delta, evidence_ref, at FROM person_impression_log WHERE person_id = ? ORDER BY at DESC LIMIT 20').all(person.id) } catch { return [] } })(), episodes: episodesFor(mind.db, person.id) },
+                    person: { ...person, lessons: listLessons(mind.db, person.id), preferences: listPreferences(mind.db, person.id), secrets: listSecrets(mind.db, { kek: mind.kek }).filter((x) => !x.withName || x.withName === person.name), places: listPlaces(mind.db, person.id), promises: listPromises(mind.db, { personId: person.id, limit: 20 }), beliefs: listPersonBeliefs(mind.db, person.id), proactive: personProactiveStatus(mind.db, person.id, { nowMs: Date.now() }), traits: listPersonTraits(mind.db, person.id), conflicts: listConflicts(mind.db, person.id), impressions: impressionOf(mind.db, person.id), impressionLog: (() => { try { return mind.db.prepare('SELECT dim, delta, evidence_ref, at FROM person_impression_log WHERE person_id = ? ORDER BY at DESC LIMIT 20').all(person.id) } catch { return [] } })(), episodes: episodesFor(mind.db, person.id) },
                   })
                 }
                 if (op === 'merge') {
   const r = mergePersons(mind.db, String(body?.from ?? ''), String(body?.to ?? ''))
   return json(r.ok ? { ok: true, from: r.from, to: r.to, aliases: r.aliases } : { ok: false, error: r.reason })
+}
+if (op === 'placeAdd') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(addPlace(mind.db, { personId: r.id, name: body?.name, kind: body?.kind, polarity: body?.polarity, intensity: body?.intensity, evidenceRefs: body?.evidenceRefs }))
+}
+if (op === 'placeList') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json({ ok: true, items: listPlaces(mind.db, r.id) })
 }
 if (op === 'promiseAdd') {
   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
