@@ -2022,7 +2022,22 @@ if (op === 'rulesHistory') {
                 const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db), sources: learningStats(db).sources, candidateStats: learningStats(db).candidateStats }))
                 return json({ ok: true, ...(data ?? { interests: [], candidates: [], sources: [], candidateStats: [] }) })
               }
-              if (op === 'memoryLayers') {
+              if (op === 'schedule') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+    const focus = getFocus(db)
+    let days = []
+    try { days = db.prepare("SELECT substr(at, 1, 10) AS date, COUNT(*) AS value FROM activity_checkpoints WHERE at >= ? GROUP BY substr(at, 1, 10) ORDER BY date").all(new Date(Date.now() - 60 * 86400000).toISOString()) } catch { days = [] }
+    return { focus, days }
+  }) ?? { focus: null, days: [] }
+  let energy = null
+  try { energy = mind.presence.status({}).data?.energy ?? null } catch { energy = null }
+  let nextProactive = null
+  try { nextProactive = shouldReachOut(mind.db, { nowMs: Date.now() }) } catch { nextProactive = null }
+  return json({ ok: true, routine: card.routine ?? [], ...data, energy, nextProactive })
+}
+if (op === 'memoryLayers') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryLayers(db, { limit: body?.limit, nowMs: Date.now() })) ?? { ok: false })
