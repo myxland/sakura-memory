@@ -122,6 +122,7 @@ import { planRelationAuto, applyRelationAuto, rollbackRelationAuto } from './car
 import { groupContext } from './world/group.js'
 import { buildGraph, egoGraph } from './world/graph.js'
 import { getRetentionPolicy, setRetentionPolicy, planRetention } from './self/retention.js'
+import { socialBatteryState, touchSocialBattery } from './self/social-battery.js'
 import { setChannelTarget, listChannelTargets } from './world/channel-target.js'
 import { runRedteam } from './learn/redteam.js'
 import { fetchBiliComments } from './learn/bili.js'
@@ -2051,8 +2052,8 @@ if (op === 'schedule') {
     const focus = getFocus(db)
     let days = []
     try { days = db.prepare("SELECT substr(at, 1, 10) AS date, COUNT(*) AS value FROM activity_checkpoints WHERE at >= ? GROUP BY substr(at, 1, 10) ORDER BY date").all(new Date(Date.now() - 60 * 86400000).toISOString()) } catch { days = [] }
-    return { focus, days }
-  }) ?? { focus: null, days: [] }
+    return { focus, days, socialBattery: socialBatteryState(db, { nowMs: Date.now() }) }
+  }) ?? { focus: null, days: [], socialBattery: null }
   let energy = null
   try { energy = mind.presence.status({}).data?.energy ?? null } catch { energy = null }
   let nextProactive = null
@@ -3739,7 +3740,7 @@ if (op === 'impression') {
     if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
                 if (t) for (const name of extractSelfIntroductions(t)) { try { resolvePerson(cardMind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
                 if (t) for (const f of extractExplicitFacts(t)) { try { cardMind.memory.remember(f) } catch { /* ignore */ } }
-                if (t) { try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(cardMind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ } }
+                if (t) { try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(cardMind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }); touchSocialBattery(cardMind.db, { delta: -0.02, nowMs: Date.now() }) } catch { /* ignore */ } }
                 if (t) noteHabits(cardMind.db, t, Date.now())
     try { consolidateNightly(cardMind.db, { nowMs: Date.now() }); consolidateWeekly(cardMind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
               } catch {
@@ -4038,7 +4039,7 @@ if (op === 'impression') {
             autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
     for (const name of extractSelfIntroductions(text2)) { try { resolvePerson(mind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
     for (const f of extractExplicitFacts(text2)) { try { mind.memory.remember(f) } catch { /* ignore */ } }
-    try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(mind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ }
+    try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(mind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }); touchSocialBattery(mind.db, { delta: -0.02, nowMs: Date.now() }) } catch { /* ignore */ }
           } catch {
             /* 自动漂移失败不影响会话 */
           }
