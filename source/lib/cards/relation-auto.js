@@ -12,7 +12,7 @@ export function planRelationAuto({ relations = [], counts = [], history = [], no
     const delta = Math.min(0.05, n * 0.005, remaining)
     if (delta <= 0) return r
     const ev = applyRelationEvent(r, { delta, evidence: 'auto:linked_memories=' + n, nowMs })
-    if (!ev.ok) return r
+    if (!ev.ok || Number(ev.changed ?? 0) <= 0) return r
     proposals.push({ subject_ref: r.subject_ref, label: r.label, from: Number(r.strength ?? 0), to: Number(ev.relation.strength ?? 0), delta: ev.changed, linked: n })
     return ev.relation
   })
