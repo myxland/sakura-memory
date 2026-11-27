@@ -625,6 +625,7 @@ function MindPanel() {
         const [innerData, setInnerData] = React.useState(null)
         const [scheduleData, setScheduleData] = React.useState(null)
         const [expressionData, setExpressionData] = React.useState(null)
+        const [privacySettings, setPrivacySettings] = React.useState(null)
         const [memLayers, setMemLayers] = React.useState(null)
         const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
@@ -1326,6 +1327,7 @@ function MindPanel() {
           if (days) setChartDays(String(days))
           setCardDetailData(r)
           setCardDetail(id)
+          try { const pr = await call('api/dsh-mind/diagnostics', { op: 'privacySettings' }); if (pr.ok) setPrivacySettings(pr.settings) } catch { /* ignore */ }
         } catch (e) {
           setError(String(e.message ?? e))
         }
@@ -2094,6 +2096,12 @@ function MindPanel() {
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '边界'),
                 bds.filter((x) => x.active).length ? bds.filter((x) => x.active).slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, x.text))) : h('div', { style: S.hint }, '还没有边界。'),
                 h('div', { style: { ...S.row, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '她不该做的事，比如别问体重', value: bdText, onChange: (e) => setBdText(e.target.value) }), h('button', { style: S.ghost, onClick: addBdUi }, L('加', 'Add')))),
+              h('div', { style: { ...S.card, marginTop: 6 } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'),
+                h('div', { style: S.hint }, '秘密访问：'),
+                h('select', { style: { ...S.input, width: '100%' }, value: privacySettings?.secretAccess ?? 'owner', onChange: async (e) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacySet', settings: { ...(privacySettings ?? {}), secretAccess: e.target.value } }); if (!r.ok) throw new Error(r.reason ?? '失败'); setPrivacySettings(r.settings) } catch (e2) { setRelNotice('隐私设置失败：' + (e2.message ?? e2)) } } }, h('option', { value: 'owner' }, '只有主人'), h('option', { value: 'ask' }, '先问'), h('option', { value: 'all' }, '可展示')),
+                h('label', { style: { ...S.hint, display: 'block', marginTop: 4 } }, h('input', { type: 'checkbox', checked: privacySettings?.redactSensitive !== false, onChange: async (e) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacySet', settings: { ...(privacySettings ?? {}), redactSensitive: e.target.checked } }); if (!r.ok) throw new Error(r.reason ?? '失败'); setPrivacySettings(r.settings) } catch (e2) { setRelNotice('隐私设置失败：' + (e2.message ?? e2)) } } }), ' 敏感内容默认脱敏'),
+                h('label', { style: { ...S.hint, display: 'block' } }, h('input', { type: 'checkbox', checked: privacySettings?.showBoundaries !== false, onChange: async (e) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'privacySet', settings: { ...(privacySettings ?? {}), showBoundaries: e.target.checked } }); if (!r.ok) throw new Error(r.reason ?? '失败'); setPrivacySettings(r.settings) } catch (e2) { setRelNotice('隐私设置失败：' + (e2.message ?? e2)) } } }), ' 显示边界提示')),
               h('div', { style: { ...S.card, marginTop: 6 } },
                 h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '她自己的章节'),
                 chapters.length ? chapters.slice(0, 3).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 3 } }, String(x.summary).slice(0, 90))) : h('div', { style: S.hint }, '还没有章节。'),

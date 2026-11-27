@@ -111,6 +111,7 @@ import { getQuietPrefs, setQuietPrefs } from './self/notice-prefs.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
+import { getPrivacySettings, setPrivacySettings } from './self/privacy-settings.js'
 import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
@@ -2518,6 +2519,8 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
+    if (op === 'privacySettings') return json({ ok: true, settings: getPrivacySettings(mind.db) })
+    if (op === 'privacySet') return json(setPrivacySettings(mind.db, body?.settings ?? {}))
 if (op === 'capsules') return json({ ok: true, items: listCapsules(mind.db), due: dueCapsules(mind.db, { nowMs: Date.now() }) })
 if (op === 'capsuleAdd') return json(addCapsule(mind.db, { text: body?.text, openAt: body?.openAt, nowMs: Date.now() }))
 if (op === 'capsuleOpen') return json(openCapsule(mind.db, { id: body?.id, nowMs: Date.now() }))
