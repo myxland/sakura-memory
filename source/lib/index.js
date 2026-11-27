@@ -69,6 +69,7 @@ import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/b
 import { voiceBrief } from './self/expression-style.js'
 import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief } from './self/attachment.js'
+import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
 import { setPersonTrait, listPersonTraits, addConflict, repairConflict, listConflicts } from './self/person-traits.js'
@@ -301,6 +302,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     if (needText) add('need', needText, 74)
     const attachText = attachmentBrief(mind.db)
     if (attachText) add('attachment', attachText, 76)
+    const monoText = monologueBrief(mind.db)
+    if (monoText) add('monologue', monoText, 78)
     try {
       const expText = experienceBrief(mind.db, { text: String(query ?? '') })
       if (expText) add('experience', expText, 65)
@@ -2589,6 +2592,8 @@ if (op === 'privacyReport') return json(privacyReport(mind.db))
     if (op === 'attachment') return json(attachmentState(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt }))
     if (op === 'attachmentSet') return json(setAttachmentStyle(mind.db, { style: body?.style, lastContactAt: body?.lastContactAt, nowMs: Date.now() }))
     if (op === 'attachmentRepair') return json(repairAttachment(mind.db, { nowMs: Date.now() }))
+    if (op === 'monologue') return json({ ok: true, items: listMonologue(mind.db, { limit: body?.limit }) })
+    if (op === 'monologueAdd') return json(addMonologue(mind.db, { text: body?.text, personId: body?.personId, spoken: body?.spoken, nowMs: Date.now() }))
     if (op === 'needTouch') return json(touchNeed(mind.db, { need: body?.need, delta: body?.delta, nowMs: Date.now() }))
     if (op === 'privacySettings') return json({ ok: true, settings: getPrivacySettings(mind.db) })
     if (op === 'privacySet') return json(setPrivacySettings(mind.db, body?.settings ?? {}))
@@ -2642,7 +2647,7 @@ if (op === 'inner') {
   try { conflicts = mind.db.prepare("SELECT c.id, c.person_id, c.note, c.status, c.created_at, p.name AS person_name FROM person_conflicts c LEFT JOIN persons p ON p.id = c.person_id ORDER BY c.created_at DESC LIMIT 20").all() } catch { conflicts = [] }
   let uncertainties = []
   try { uncertainties = mind.db.prepare('SELECT id, person_id, topic, belief, confidence FROM person_beliefs WHERE confidence < 0.5 ORDER BY updated_at DESC LIMIT 10').all() } catch { uncertainties = [] }
-  return json({ ok: true, values, goals, chapters, conflicts, uncertainties, needs: needsState(mind.db, { nowMs: Date.now() }), attachment: attachmentState(mind.db, { nowMs: Date.now() }) })
+  return json({ ok: true, values, goals, chapters, conflicts, uncertainties, needs: needsState(mind.db, { nowMs: Date.now() }), attachment: attachmentState(mind.db, { nowMs: Date.now() }), monologue: listMonologue(mind.db, { limit: 10 }) })
 }
 if (op === 'values') return json({ ok: true, values: listValues(mind.db) })
 if (op === 'valueAdd') return json(addValue(mind.db, { value: body?.value, weight: body?.weight, evidenceRefs: body?.evidenceRefs, nowMs: Date.now() }))

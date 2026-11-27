@@ -9,13 +9,32 @@ function ensureUnspoken(db) {
 
 const pick = (m) => ({ id: m.id, gist: m.gist, title: m.title, origin: m.origin, importance: m.importance, confidence: m.confidence, pinned: m.pinned, created_at: m.created_at, last_recalled_at: m.last_recalled_at, sensitivity: m.sensitivity })
 
+export function recallScore(m, { nowMs } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now()
+  const seen = Date.parse(m.last_recalled_at || m.created_at || '') || 0
+  const days = seen ? Math.max(0, (now - seen) / 86400000) : 365
+  const recency = Math.max(0, 1 - days / 180)
+  const importance = Math.max(0, Math.min(1, Number(m.importance ?? 0.5)))
+  const confidence = Math.max(0, Math.min(1, Number(m.confidence ?? 0.5)))
+  const pinned = Number(m.pinned) === 1 ? 1 : 0
+  return Number((importance * 0.4 + recency * 0.3 + pinned * 0.2 + confidence * 0.1).toFixed(4))
+}
+
+export function selectiveRecall(db, { limit = 8, nowMs } = {}) {
+  const n = Math.max(1, Math.min(30, Number(limit) || 8))
+  try {
+    const rows = db.prepare("SELECT * FROM memories WHERE lifecycle = 'active' LIMIT 200").all()
+    return rows.map((m) => ({ ...pick(m), score: recallScore(m, { nowMs }) })).sort((a, b) => b.score - a.score).slice(0, n)
+  } catch { return [] }
+}
+
 export function memoryLayers(db, { limit = 8, nowMs } = {}) {
   const n = Math.max(1, Math.min(30, Number(limit) || 8))
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   ensureUnspoken(db)
   let current = []; let important = []; let unspoken = []; let heat = []; let total = 0
   try {
-    current = db.prepare("SELECT * FROM memories WHERE lifecycle = 'active' ORDER BY COALESCE(last_recalled_at, created_at) DESC LIMIT ?").all(n).map(pick)
+    current = selectiveRecall(db, { limit: n, nowMs: now })
     important = db.prepare("SELECT * FROM memories WHERE lifecycle = 'active' AND (pinned = 1 OR importance >= 0.7) ORDER BY importance DESC, COALESCE(last_recalled_at, created_at) DESC LIMIT ?").all(n).map(pick)
     unspoken = db.prepare('SELECT u.memory_id, u.note, u.at, m.gist, m.title FROM memory_unspoken u LEFT JOIN memories m ON m.id = u.memory_id ORDER BY u.at DESC LIMIT ?').all(n)
     total = db.prepare("SELECT COUNT(*) AS c FROM memories WHERE lifecycle = 'active'").get()?.c ?? 0
