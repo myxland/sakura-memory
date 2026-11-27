@@ -66,6 +66,7 @@ import { checkConsistency } from './self/consistency.js'
 import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
 import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
 import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/beliefs.js'
+import { voiceBrief } from './self/expression-style.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
 import { setPersonTrait, listPersonTraits, addConflict, repairConflict, listConflicts } from './self/person-traits.js'
@@ -315,6 +316,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (ritualText) add('ritual', ritualText, 52)
       const exprText = expressionBrief({ query, mood: band, nowMs: Date.now() })
       if (exprText) add('expression', exprText, 33)
+      const voiceText = voiceBrief(identity?.voice)
+      if (voiceText) add('voice', voiceText, 31)
       const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
       if (rhythmText) add('rhythm', rhythmText, 35)
       const repText = repairBrief(mind.db)
@@ -1503,7 +1506,7 @@ if (op === 'learnChatEval') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const cardMind = mindFor(card)
-  const identity = { name: card.name, form: config.cards?.form ?? '你' }
+  const identity = { name: card.name, form: config.cards?.form ?? '你', voice: card.voice }
   const base = personaPrefix(cardMind, identity)
   const learned = body?.learned === true ? learnBrief(cardMind.db) : ''
   const system = [base, learned].filter(Boolean).join('\n\n')
