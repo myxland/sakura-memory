@@ -426,7 +426,96 @@ const h = React.createElement
       }
     }
 
-    function MindPanel() {
+    const CHART_COLORS = ['#4f8cff', '#27c499', '#f5a524', '#ef5b7a', '#9b7bff', '#6b7280']
+const chartEmpty = (text = '还没有数据。') => h('div', { style: S.hint }, text)
+const chartNum = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '0')
+
+function Sparkline({ values = [], width = 120, height = 28, color = C.accent }) {
+  const list = (values ?? []).map(Number).filter(Number.isFinite)
+  if (list.length < 2) return chartEmpty('数据不足。')
+  const min = Math.min(...list); const max = Math.max(...list)
+  const span = max - min || 1
+  const pts = list.map((v, i) => [i / (list.length - 1) * width, height - 2 - (v - min) / span * (height - 4)])
+  return h('svg', { width, height, viewBox: '0 0 ' + width + ' ' + height }, h('polyline', { points: pts.map((x) => x.join(',')).join(' '), fill: 'none', stroke: color, strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+}
+
+function LineChart({ values = [], labels = [], width = 320, height = 120, color = C.accent, unit = '' }) {
+  const list = (values ?? []).map(Number).filter(Number.isFinite)
+  if (list.length < 2) return chartEmpty('还没有足够的趋势数据。')
+  const pad = 18
+  const min = Math.min(...list, 0); const max = Math.max(...list, 1)
+  const span = max - min || 1
+  const x = (i) => pad + (i / (list.length - 1)) * (width - pad * 2)
+  const y = (v) => height - pad - ((v - min) / span) * (height - pad * 2)
+  const pts = list.map((v, i) => x(i) + ',' + y(v)).join(' ')
+  return h('div', null,
+    h('svg', { width: '100%', viewBox: '0 0 ' + width + ' ' + height, style: { maxWidth: width } },
+      [0, 0.5, 1].map((r) => h('line', { key: 'g' + r, x1: pad, x2: width - pad, y1: y(min + span * r), y2: y(min + span * r), stroke: C.line, strokeWidth: 0.6 })),
+      h('polyline', { points: pts, fill: 'none', stroke: color, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      list.map((v, i) => h('circle', { key: i, cx: x(i), cy: y(v), r: 2.2, fill: color }, h('title', null, (labels[i] ?? i) + '：' + chartNum(v, 2) + unit))),
+      h('text', { x: pad, y: height - 4, fontSize: 9, fill: C.dim }, labels[0] ?? ''),
+      h('text', { x: width - pad, y: height - 4, fontSize: 9, fill: C.dim, textAnchor: 'end' }, labels[labels.length - 1] ?? '')),
+    h('div', { style: { ...S.hint, fontSize: 10 } }, '口径：按记录时间点 · ' + chartNum(min, 2) + '–' + chartNum(max, 2) + unit))
+}
+
+function BarChart({ items = [], width = 320, row = 24, unit = '' }) {
+  const list = (items ?? []).filter((x) => x && Number.isFinite(Number(x.value))).slice(0, 12)
+  if (!list.length) return chartEmpty('还没有可排名的数据。')
+  const max = Math.max(...list.map((x) => Math.abs(Number(x.value))), 1)
+  const labelW = 78; const barW = width - labelW - 44
+  const height = list.length * row + 8
+  return h('svg', { width: '100%', viewBox: '0 0 ' + width + ' ' + height, style: { maxWidth: width } },
+    list.map((x, i) => {
+      const v = Number(x.value); const w = Math.max(1, Math.abs(v) / max * barW); const yy = i * row + 4
+      return h('g', { key: x.id ?? i },
+        h('text', { x: 0, y: yy + 13, fontSize: 10, fill: C.fg }, String(x.label ?? '').slice(0, 10)),
+        h('rect', { x: labelW, y: yy + 4, width: barW, height: 11, rx: 3, fill: C.bg2 }),
+        h('rect', { x: labelW, y: yy + 4, width: w, height: 11, rx: 3, fill: x.color ?? CHART_COLORS[i % CHART_COLORS.length] }, h('title', null, x.label + '：' + chartNum(v, 2) + unit)),
+        h('text', { x: width - 2, y: yy + 13, fontSize: 10, fill: C.dim, textAnchor: 'end' }, chartNum(v, 2) + unit))
+    }))
+}
+
+function DonutChart({ items = [], size = 150, unit = '' }) {
+  const list = (items ?? []).filter((x) => Number(x.value) > 0).slice(0, 5)
+  if (!list.length) return chartEmpty('还没有占比数据。')
+  const total = list.reduce((n, x) => n + Number(x.value), 0) || 1
+  const r = size / 2 - 8; const cx = size / 2; const cy = size / 2
+  const arc = (from, to) => {
+    const a0 = (from / total) * Math.PI * 2 - Math.PI / 2; const a1 = (to / total) * Math.PI * 2 - Math.PI / 2
+    const x0 = cx + r * Math.cos(a0); const y0 = cy + r * Math.sin(a0); const x1 = cx + r * Math.cos(a1); const y1 = cy + r * Math.sin(a1)
+    const large = to - from > total / 2 ? 1 : 0
+    return 'M ' + cx + ' ' + cy + ' L ' + x0 + ' ' + y0 + ' A ' + r + ' ' + r + ' 0 ' + large + ' 1 ' + x1 + ' ' + y1 + ' Z'
+  }
+  let acc = 0
+  return h('div', { style: { ...S.row, alignItems: 'center', gap: 8 } },
+    h('svg', { width: size, height: size },
+      list.map((x, i) => { const from = acc; acc += Number(x.value); return h('path', { key: x.id ?? i, d: arc(from, acc), fill: x.color ?? CHART_COLORS[i % CHART_COLORS.length] }, h('title', null, x.label + '：' + chartNum(Number(x.value) / total * 100, 0) + '%')) })),
+    h('div', null, list.map((x, i) => h('div', { key: x.id ?? i, style: { fontSize: 10, color: C.dim } }, h('span', { style: { display: 'inline-block', width: 8, height: 8, background: x.color ?? CHART_COLORS[i % CHART_COLORS.length], marginRight: 4 } }), x.label + ' ' + chartNum(Number(x.value) / total * 100, 0) + '%')), h('div', { style: { ...S.hint, fontSize: 9 } }, '口径：按' + (unit || '条目数') + '占比')))
+}
+
+function Heatmap({ days = [], size = 12, gap = 3 }) {
+  const list = (days ?? []).slice(-60)
+  if (!list.length) return chartEmpty('还没有日历数据。')
+  const max = Math.max(...list.map((x) => Number(x.value) || 0), 1)
+  return h('div', null,
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap, width: '100%' } }, list.map((x) => h('div', { key: x.date, title: x.date + '：' + x.value, style: { width: size, height: size, borderRadius: 2, background: Number(x.value) ? 'rgba(79,140,255,' + (0.15 + 0.85 * Number(x.value) / max) + ')' : C.bg2 } }))),
+    h('div', { style: { ...S.hint, fontSize: 10 } }, '口径：最近 ' + list.length + ' 天，颜色越深次数越多'))
+}
+
+function RadarChart({ dims = [], size = 160 }) {
+  const list = (dims ?? []).filter((x) => Number.isFinite(Number(x.value))).slice(0, 6)
+  if (list.length < 3) return chartEmpty('至少 3 个维度才能画雷达图。')
+  const cx = size / 2; const cy = size / 2; const r = size / 2 - 16
+  const point = (i, v) => { const a = (i / list.length) * Math.PI * 2 - Math.PI / 2; const rr = r * Math.max(0, Math.min(1, Number(v))); return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] }
+  const poly = list.map((x, i) => point(i, x.value).join(',')).join(' ')
+  return h('svg', { width: '100%', viewBox: '0 0 ' + size + ' ' + size, style: { maxWidth: size } },
+    [0.33, 0.66, 1].map((k) => h('polygon', { key: k, points: list.map((_, i) => point(i, k).join(',')).join(' '), fill: 'none', stroke: C.line, strokeWidth: 0.6 })),
+    list.map((x, i) => h('line', { key: 'a' + i, x1: cx, y1: cy, x2: point(i, 1)[0], y2: point(i, 1)[1], stroke: C.line, strokeWidth: 0.5 })),
+    h('polygon', { points: poly, fill: 'rgba(79,140,255,0.18)', stroke: CHART_COLORS[0], strokeWidth: 1.5 }),
+    list.map((x, i) => { const p = point(i, 1.08); return h('text', { key: 'l' + i, x: p[0], y: p[1], fontSize: 8, fill: C.dim, textAnchor: 'middle' }, String(x.label ?? '').slice(0, 5)) }))
+}
+
+function MindPanel() {
     React.useEffect(() => {
       if (typeof document === 'undefined') return undefined
       if (document.getElementById('dsh-mind-responsive')) return undefined
@@ -2054,6 +2143,9 @@ const h = React.createElement
           ) : null
           const relPanel = h('div', null,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系网'), relGraph ? relSvg : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRelationGraph(c.id) }, '看关系网'), h('button', { style: S.ghost, onClick: () => autoRelation(c.id, false) }, '试算关系'), h('button', { style: S.ghost, onClick: () => autoRelation(c.id, true) }, '按互动调整'), h('button', { style: S.ghost, onClick: () => toggleRelationAuto(c.id) }, relAutoOn ? '每日调整：开' : '每日调整：关')),
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('关系强度', 'Relation strength')),
+              relList.length ? BarChart({ items: relList.slice(0, 8).map((r) => ({ id: r.subject_ref, label: r.label ?? r.subject_ref, value: Number(r.strength ?? 0.5) })), unit: '' }) : chartEmpty('还没有关系。'),
+              relList.length ? DonutChart({ items: Object.entries(relList.reduce((m, r) => { const k = RELATION_KIND_LABEL[r.kind] ?? r.kind ?? '朋友'; m[k] = (m[k] ?? 0) + 1; return m }, {})).map(([label, value]) => ({ label, value })), unit: '人数' }) : null),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('关系时间轴', 'Relationship timeline')),
               timelineItems.length ? timelineItems.slice(0, 20).map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.at).slice(0, 10) + ' ' + String(x.text).slice(0, 50))) : h('div', { style: S.hint }, '还没加载。'),
               h('button', { style: S.ghost, onClick: () => loadTimeline(c.id) }, '看时间轴')),
