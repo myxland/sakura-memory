@@ -65,7 +65,7 @@ import { addPlace, listPlaces } from './self/places.js'
 import { checkConsistency } from './self/consistency.js'
 import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
 import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
-import { setPersonBelief, listPersonBeliefs } from './self/beliefs.js'
+import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/beliefs.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
 import { setPersonTrait, listPersonTraits, addConflict, repairConflict, listConflicts } from './self/person-traits.js'
@@ -285,6 +285,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     }
     const beliefText = beliefsBrief(mind.db)
     if (beliefText) add('belief', beliefText, 70)
+    const personBeliefText = personBeliefsBrief(mind.db)
+    if (personBeliefText) add('person_belief', personBeliefText, 72)
     try {
       const expText = experienceBrief(mind.db, { text: String(query ?? '') })
       if (expText) add('experience', expText, 65)

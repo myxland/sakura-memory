@@ -39,3 +39,11 @@ export function listPersonBeliefs(db, personId, { limit = 20 } = {}) {
   ensureBeliefTable(db)
   try { return db.prepare('SELECT * FROM person_beliefs WHERE person_id = ? ORDER BY confidence DESC, updated_at DESC LIMIT ?').all(String(personId), Math.max(1, Math.min(100, Number(limit) || 20))) } catch { return [] }
 }
+
+export function personBeliefsBrief(db, { limit = 2, minConfidence = 0.5 } = {}) {
+  try {
+    const rows = db.prepare("SELECT b.topic, b.belief, b.confidence, p.name AS person_name FROM person_beliefs b LEFT JOIN persons p ON p.id = b.person_id WHERE b.confidence >= ? ORDER BY b.confidence DESC, b.updated_at DESC LIMIT ?").all(Number(minConfidence) || 0.5, Math.max(1, Math.min(5, Number(limit) || 2)))
+    if (!rows.length) return ''
+    return '【她猜别人怎么想】' + rows.map((x) => (x.person_name ? x.person_name + '：' : '') + String(x.topic) + '——' + String(x.belief).slice(0, 40) + '（' + Number(x.confidence).toFixed(2) + '，未确认）').join('；')
+  } catch { return '' }
+}

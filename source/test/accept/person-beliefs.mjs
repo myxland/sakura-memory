@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { resolvePerson } from '../../lib/self/persons.js'
-import { setPersonBelief, listPersonBeliefs } from '../../lib/self/beliefs.js'
+import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from '../../lib/self/beliefs.js'
 
 let pass = 0
 let fail = 0
@@ -23,6 +23,8 @@ check('BELIEF-1 写入/更新/只属该人', () => {
     const list = listPersonBeliefs(m.db, a.id)
     assert(list.length === 1 && list[0].belief === '他其实想休息', JSON.stringify(list))
     assert(listPersonBeliefs(m.db, b.id).length === 0, 'not b')
+    const brief = personBeliefsBrief(m.db)
+    assert(brief.includes('李明') && brief.includes('未确认'), brief)
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
