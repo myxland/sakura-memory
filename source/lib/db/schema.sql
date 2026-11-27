@@ -207,6 +207,7 @@ CREATE TABLE IF NOT EXISTS traits (
   arc_lo            REAL,
   arc_hi            REAL,
   core              INTEGER NOT NULL DEFAULT 0,
+  admission_json    TEXT,
   updated_at        TEXT NOT NULL
 );
 

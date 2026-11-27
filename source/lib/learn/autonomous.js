@@ -77,6 +77,13 @@ export function ensureLearnTables(db) {
       after_json TEXT NOT NULL DEFAULT '{}',
       source TEXT
     );
+    CREATE TABLE IF NOT EXISTS learn_history (
+      id TEXT PRIMARY KEY,
+      at TEXT NOT NULL,
+      interests INTEGER NOT NULL DEFAULT 0,
+      styles INTEGER NOT NULL DEFAULT 0,
+      stances INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS learn_audit (
       id TEXT PRIMARY KEY,
       at TEXT NOT NULL,
@@ -184,10 +191,12 @@ export function storeCandidates(db, { articleId, interests = [], styles = [], st
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
-export function listCandidates(db, { status = 'pending', limit = 50 } = {}) {
+export function listCandidates(db, { status = 'pending', kind = null, limit = 50, offset = 0 } = {}) {
   ensureLearnTables(db)
   try {
-    return db.prepare('SELECT * FROM learn_candidates WHERE status = ? ORDER BY created_at DESC LIMIT ?').all(String(status), Math.max(1, Math.min(200, Number(limit) || 50)))
+    const lim = Math.max(1, Math.min(200, Number(limit) || 50)); const off = Math.max(0, Number(offset) || 0)
+    if (kind) return db.prepare('SELECT * FROM learn_candidates WHERE status = ? AND kind = ? ORDER BY created_at DESC LIMIT ? OFFSET ?').all(String(status), String(kind), lim, off)
+    return db.prepare('SELECT * FROM learn_candidates WHERE status = ? ORDER BY created_at DESC LIMIT ? OFFSET ?').all(String(status), lim, off)
   } catch { return [] }
 }
 
@@ -246,9 +255,21 @@ export function snapshotLearned(db) {
   } catch { return { interests: [], styles: [], stances: [] } }
 }
 
+export function recordLearnHistory(db, nowMs) {
+  try {
+    const c = (sql) => Number(db.prepare(sql).get()?.c ?? 0)
+    db.prepare('INSERT INTO learn_history(id, at, interests, styles, stances) VALUES(?,?,?,?,?)').run(nid('lh', Date.now()), nowIso(nowMs), c('SELECT COUNT(*) c FROM learned_interests'), c('SELECT COUNT(*) c FROM learned_styles'), c('SELECT COUNT(*) c FROM learned_stances'))
+    return { ok: true }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function listLearnHistory(db, limit = 30) {
+  try { return db.prepare('SELECT * FROM learn_history ORDER BY at DESC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 30))) } catch { return [] }
+}
+
 export function recordPersonaAudit(db, { action, before = {}, after = {}, source = '', nowMs } = {}) {
   ensureLearnTables(db)
-  try { db.prepare('INSERT INTO persona_audit(id, at, action, before_json, after_json, source) VALUES(?,?,?,?,?,?)').run(nid('pa', Date.now()), nowIso(nowMs), String(action), JSON.stringify(before), JSON.stringify(after), String(source).slice(0, 200)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+  try { db.prepare('INSERT INTO persona_audit(id, at, action, before_json, after_json, source) VALUES(?,?,?,?,?,?)').run(nid('pa', Date.now()), nowIso(nowMs), String(action), JSON.stringify(before), JSON.stringify(after), String(source).slice(0, 200)); recordLearnHistory(db); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
 export function readLearned(db) {
@@ -320,7 +341,7 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
     removed += db.prepare('DELETE FROM learned_interests WHERE weight < 0.05').run().changes
     removed += db.prepare('DELETE FROM learned_styles WHERE weight < 0.05').run().changes
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, fadedInterests, fadedStyles, days }))
-    return { ok: true, removed, faded: fadedInterests + fadedStyles }
+    recordLearnHistory(db); return { ok: true, removed, faded: fadedInterests + fadedStyles }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
@@ -347,6 +368,14 @@ export function setLearnForum(db, forum) {
 
 export function learnForum(db) {
   try { return String(getMeta(db, 'learn.forum', '')) } catch { return '' }
+}
+
+export function setLearnSourceAllow(db, list) {
+  try { setMeta(db, 'learn.source_allow', JSON.stringify((Array.isArray(list) ? list : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 50))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function learnSourceAllow(db) {
+  try { const v = JSON.parse(getMeta(db, 'learn.source_allow', '[]')); return Array.isArray(v) ? v : [] } catch { return [] }
 }
 
 export function markLearnScan(db, nowMs) {
@@ -424,6 +453,29 @@ export function recordAudit(db, action, payload = {}, nowMs) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
+export function exportLearned(db) {
+  ensureLearnTables(db)
+  return { ok: true, version: 1, exportedAt: nowIso(), learned: listLearned(db) }
+}
+
+export function importLearned(db, data, { merge = true, nowMs } = {}) {
+  ensureLearnTables(db)
+  if (!data || typeof data !== 'object' || !data.learned) return { ok: false, reason: 'bad_payload' }
+  const at = nowIso(nowMs)
+  const learned = data.learned
+  try {
+    if (!merge) db.exec('DELETE FROM learned_interests; DELETE FROM learned_styles; DELETE FROM learned_stances')
+    const i = db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(topic) DO UPDATE SET weight = MAX(weight, excluded.weight), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
+    for (const x of learned.interests ?? []) if (x?.topic) i.run(String(x.topic).slice(0, 40), Number(x.weight) || 0, JSON.stringify(x.sources ?? []), x.first_seen ?? at, x.last_seen ?? at)
+    const s = db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(pattern) DO UPDATE SET weight = MAX(weight, excluded.weight), sources_json = excluded.sources_json, last_seen = excluded.last_seen')
+    for (const x of learned.styles ?? []) if (x?.pattern) s.run(String(x.pattern).slice(0, 40), Number(x.weight) || 0, JSON.stringify(x.sources ?? []), x.first_seen ?? at, x.last_seen ?? at)
+    const st = db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MAX(weight, excluded.weight), last_seen = excluded.last_seen')
+    for (const x of learned.stances ?? []) if (x?.topic && x?.view) st.run(String(x.topic).slice(0, 40), String(x.view).slice(0, 200), Number(x.weight) || 0, JSON.stringify(x.sources ?? []), x.first_seen ?? at, x.last_seen ?? at)
+    recordAudit(db, 'import', { merge: Boolean(merge) }, nowMs)
+    recordLearnHistory(db); return { ok: true, learned: listLearned(db) }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function clearLearned(db) {
   ensureLearnTables(db)
   try {
@@ -431,7 +483,7 @@ export function clearLearned(db) {
     const styles = db.prepare('DELETE FROM learned_styles').run().changes
     const candidates = db.prepare('DELETE FROM learn_candidates').run().changes
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(), 'clear', JSON.stringify({ interests, styles, candidates }))
-    return { ok: true, interests, styles, candidates }
+    recordLearnHistory(db); return { ok: true, interests, styles, candidates }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 

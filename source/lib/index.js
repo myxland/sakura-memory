@@ -55,8 +55,17 @@ import { importIdentity, listIdentityImports, getIdentityImport, approveIdentity
 import { startStateServer } from './expose/state.js'
 import { readEvents, eventCapacity } from './self/eventlog.js'
 import { ingest as ingestLearning, listInterests, listCandidates, confirmInterest, promoteCandidate } from './learn/ingest.js'
-import { listPersons, getPerson, addFact, resolvePerson, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode, addLesson, listLessons, updateLesson, deleteLesson } from './self/persons.js'
+import { listPersons, getPerson, addFact, resolvePerson, setPersonAliases, setPersonProfile, mergePersons, applyImpression, impressionOf, addEpisode, episodesFor, deletePerson, memoriesOf, deleteFact, setImpression, updateEpisode, deleteEpisode, addLesson, listLessons, updateLesson, deleteLesson } from './self/persons.js'
 import { applyDrift, traitHistory, revertTo, recordHabit, listHabits, autoDriftOnInput } from './persona/drift.js'
+import { extractSelfIntroductions } from './self/person-extract.js'
+import { extractExplicitFacts } from './self/auto-facts.js'
+import { addPreference, listPreferences } from './self/preferences.js'
+import { addValue, listValues } from './self/values.js'
+import { checkConsistency } from './self/consistency.js'
+import { setPersonBelief, listPersonBeliefs } from './self/beliefs.js'
+import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
+import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints } from './self/activity-focus.js'
+import { setPersonTrait, listPersonTraits, addConflict, repairConflict, listConflicts } from './self/person-traits.js'
 import { setCore } from './persona/traits.js'
 import { basePersonaText } from './persona/base-prompt.js'
 import { factLine } from './self/source.js'
@@ -102,13 +111,17 @@ import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } fr
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, nudgeTraitsForLearning, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
+import { planRelationAuto, applyRelationAuto, rollbackRelationAuto } from './cards/relation-auto.js'
+import { groupContext } from './world/group.js'
+import { buildGraph, egoGraph } from './world/graph.js'
+import { setChannelTarget, listChannelTargets } from './world/channel-target.js'
 import { runRedteam } from './learn/redteam.js'
 import { fetchBiliComments } from './learn/bili.js'
-import { discoverTieba, discoverBilibili } from './learn/discovery.js'
+import { discoverTieba, discoverBilibili, SOURCE_WEIGHT } from './learn/discovery.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -261,7 +274,7 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const secretText = secretBrief(mind.db, {})
+    const secretText = secretBrief(mind.db, { kek: mind.kek })
       if (secretText) add('secret', secretText, 90)
       const capDue = dueCapsules(mind.db, { nowMs: Date.now() })
       if (capDue.length) add('capsule', '【时间胶囊】有一封到时间了，可以打开：' + String(capDue[0].text).slice(0, 40), 43)
@@ -421,7 +434,7 @@ export function toolSpecs(args) {
       },
       output: out,
       execute: envelope((input) =>
-        mind.memory.remember({
+        mind.memory.rememberAsync({
           text: input.text,
           gist: input.gist,
           quote: input.quote,
@@ -429,6 +442,7 @@ export function toolSpecs(args) {
           factKey: input.fact_key,
           value: input.value,
           person: input.person,
+          timeoutMs: 150,
         }),
       ),
       presentCall: (input) => ({ card: 'generic', title: '记住一件事', kind: 'other', rawInput: { text: input.text } }),
@@ -870,6 +884,8 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   if (!html) return { ok: false, error: 'fetch_failed' }
   if (/(请求存在异常|40362|安全验证|访问被拒绝|当前请求存在异常)/i.test(String(html))) return { ok: false, error: 'source_blocked' }
   if ((sourceOf(finalUrl) === 'zhihu' || sourceOf(finalUrl) === 'nga') && /(请先登录|登录后查看|登录知乎|登录\s*NGA|sign\s*in)/i.test(String(html))) return { ok: false, error: 'login_required' }
+  const allow = withCardDbReadOnly(dataDir, (db) => { try { return learnSourceAllow(db) } catch { return [] } }) ?? []
+  if (allow.length) { let host = ''; try { host = new URL(finalUrl).hostname.toLowerCase() } catch { host = '' }; const srcKey = sourceOf(finalUrl); if (!allow.some((x) => x === host || x === srcKey)) return { ok: false, error: 'source_not_allowed', host, source: srcKey } }
   const src = source && source !== 'web' ? source : sourceOf(finalUrl)
   const norm = normalizeArticle({ url: finalUrl, html, source: src, title: '' })
   if (norm.source === 'bilibili') {
@@ -919,6 +935,7 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
       if (!state?.auto) continue
       const now = Date.now()
       if (state.last && now - state.last < state.interval) continue
+      if (withCardDbReadOnly(dataDir, (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) continue
     }
     let q = withCardDb(dataDir, (db) => nextQueue(db))
     if (!q && !manual) {
@@ -938,7 +955,10 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
     }
     if (!q) { if (!manual) withCardDb(dataDir, (db) => markLearnAutoRun(db, Date.now())); continue }
     let r
-    try { r = await runner({ lib, card, url: q.url, ctx, config, source: q.source }) } catch (error) { r = { ok: false, error: String(error.message ?? error) } }
+    try {
+      withCardDb(dataDir, (db) => { try { beginActivity(db, { kind: 'learn', ref: q.url, note: '学习：' + String(q.url).slice(0, 80), force: true, nowMs: Date.now() }) } catch { /* ignore */ } })
+      r = await runner({ lib, card, url: q.url, ctx, config, source: q.source })
+    } catch (error) { r = { ok: false, error: String(error.message ?? error) } } finally { withCardDb(dataDir, (db) => { try { endActivity(db, { note: '学习结束', nowMs: Date.now() }) } catch { /* ignore */ } }) }
     const attempts = Number(q.attempts ?? 0)
     const failStatus = r?.error === 'learn_paused' ? 'pending' : (attempts < 1 ? 'pending' : 'failed')
     withCardDb(dataDir, (db) => markQueue(db, { id: q.id, status: r?.ok ? 'done' : failStatus, note: r?.error ?? '' }))
@@ -1325,6 +1345,15 @@ if (op === 'relationGraph') {
     return json({ ok: true, ...relationGraph({ relations: rels, persons }) })
   } catch (error) { return json({ ok: false, error: error.message }) }
 }
+if (op === 'memoryPin') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const mid = String(body?.memoryId ?? '')
+  if (!mid) return json({ ok: false, error: 'missing_memory' })
+  const pin = body?.pinned !== false
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => { try { db.prepare('UPDATE memories SET pinned = ? WHERE id = ?').run(pin ? 1 : 0, mid); return { ok: true, pinned: pin } } catch (error) { return { ok: false, error: String(error.message ?? error) } } })
+  return json(r ?? { ok: false })
+}
 if (op === 'memoryMute') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -1466,12 +1495,46 @@ if (op === 'learnBrowse') {
   if (getFeatures(mind.db).learn === false) return json({ error: 'learn_disabled' })
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
-  try { return json(await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source })) } catch (error) { return json({ ok: false, error: 'learn_failed: ' + String(error?.message ?? error).slice(0, 300) }) }
+  try {
+    const r = await learnUrl({ lib, card, url: String(body?.url ?? ''), ctx, config, source: body?.source })
+    if (!r.ok) { try { withCardDb(lib.dataDirOf(card.id), (db) => recordAudit(db, 'browse_failed', { url: String(body?.url ?? '').slice(0, 500), error: String(r.error ?? 'unknown').slice(0, 200) })) } catch { /* ignore */ } }
+    return json(r)
+  } catch (error) { return json({ ok: false, error: 'learn_failed: ' + String(error?.message ?? error).slice(0, 300) }) }
 }
 if (op === 'learnDecay') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const r = withCardDb(lib.dataDirOf(card.id), (db) => decayLearned(db, { nowMs: Date.now(), days: Number(body?.days) || 30 }))
+  return json(r ?? { ok: false })
+}
+if (op === 'learnSourceAllow') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => setLearnSourceAllow(db, body?.allow ?? [])) ?? { ok: false })
+}
+if (op === 'learnExport') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => exportLearned(db)) ?? { ok: false })
+}
+if (op === 'learnImport') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => importLearned(db, body?.data, { merge: body?.merge !== false, nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'learnApproveAll') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => {
+    const items = listLearnCandidates(db, { limit: 200 }).filter((x) => x.status === 'pending')
+    let ok = 0
+    for (const x of items) {
+      const key = x.topic ?? x.pattern ?? ''
+      const p = x.kind === 'style' ? promoteStyle(db, { pattern: key, force: true, nowMs: Date.now() }) : x.kind === 'stance' ? promoteStance(db, { topic: key, view: x.example ?? key, force: true, nowMs: Date.now() }) : promoteInterest(db, { topic: key, force: true, nowMs: Date.now() })
+      if (p?.ok) ok += 1
+    }
+    return { ok: true, total: items.length, approved: ok }
+  })
   return json(r ?? { ok: false })
 }
 if (op === 'learnApprove') {
@@ -1505,9 +1568,12 @@ if (op === 'learnState') {
     const b = db.prepare("SELECT payload_json FROM learn_audit WHERE action = 'browse' ORDER BY at DESC LIMIT 1").get()
     let lastBrowse = null
     try { lastBrowse = b ? JSON.parse(b.payload_json) : null } catch { /* ignore */ }
+    const fb = db.prepare("SELECT payload_json, at FROM learn_audit WHERE action = 'browse_failed' ORDER BY at DESC LIMIT 1").get()
+    let lastFailure = null
+    try { lastFailure = fb ? { ...JSON.parse(fb.payload_json), at: fb.at } : null } catch { /* ignore */ }
     const articles = db.prepare('SELECT COUNT(*) AS c FROM learn_articles').get()?.c ?? 0
     const pendingQueue = db.prepare("SELECT COUNT(*) AS c FROM learn_queue WHERE status = 'pending'").get()?.c ?? 0
-    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 20 }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, lastScanMs: learnLastScanMs(db), articles, pendingQueue, tokens: st?.today?.total ?? 0, lastBrowse } })
+    return { learned: listLearned(db), candidates: listLearnCandidates(db, { limit: 50, offset: Number(body?.offset) || 0, kind: body?.kind || null }), audit: listAudit(db, { limit: 20 }), paused: isLearnPaused(db), auto: isLearnAuto(db), intervalMinutes: learnIntervalMs(db) / 60000, lastScanMs: learnLastScanMs(db), articles, pendingQueue, tokens: st?.today?.total ?? 0, lastBrowse, lastFailure, sourceWeights: SOURCE_WEIGHT, sourceAllow: learnSourceAllow(db), history: listLearnHistory(db, 30) } })
   return json({ ok: true, ...(data ?? { learned: { interests: [], styles: [] }, candidates: [] }) })
 }
 if (op === 'digest') {
@@ -1955,7 +2021,38 @@ if (op === 'rulesHistory') {
                 const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db), sources: learningStats(db).sources, candidateStats: learningStats(db).candidateStats }))
                 return json({ ok: true, ...(data ?? { interests: [], candidates: [], sources: [], candidateStats: [] }) })
               }
-              if (op === 'memories') {
+              if (op === 'graph') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const rel = readRelations(lib.cardsDir, card.id)
+  const g = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => buildGraph(db, { cardId: card.id, relations: rel.relations, since: body?.since ? Date.parse(body.since) : 0, types: body?.types }))
+  if (!g) return json({ ok: false, error: 'graph_failed' })
+  return json(body?.ego === true ? { ...egoGraph(g, { depth: body?.depth }), ok: true } : g)
+}
+if (op === 'consistencyCheck') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => checkConsistency(db, { nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'activityFocus') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ ok: true, ...getFocus(db), busy: isBusy(db, { nowMs: Date.now() }), checkpoints: listCheckpoints(db, { limit: 10 }) })) ?? { ok: false })
+}
+if (op === 'activityBegin' || op === 'activityEnd' || op === 'activityEnqueue' || op === 'activityNext' || op === 'activityCheckpoint') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => {
+    if (op === 'activityBegin') return beginActivity(db, { kind: body?.kind, ref: body?.ref, note: body?.note, force: body?.force === true, nowMs: Date.now() })
+    if (op === 'activityEnd') return endActivity(db, { note: body?.note, nowMs: Date.now() })
+    if (op === 'activityEnqueue') return enqueueActivity(db, { kind: body?.kind, ref: body?.ref, note: body?.note, nowMs: Date.now() })
+    if (op === 'activityNext') return takeNextActivity(db, { nowMs: Date.now() })
+    return checkpoint(db, { kind: body?.kind, ref: body?.ref, note: body?.note, commitments: body?.commitments, unfinished: body?.unfinished, privacy: body?.privacy, nowMs: Date.now() })
+  })
+  if (r?.ok && (op === 'activityCheckpoint' || op === 'activityBegin') && body?.note) { try { mindFor(card).memory.remember({ text: String(body.note), gist: '活动检查点', sensitivity: 'personal' }) } catch { /* ignore */ } }
+  return json(r ?? { ok: false })
+}
+if (op === 'memories') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })
                 const q = String(body?.q ?? '').trim()
@@ -1966,7 +2063,7 @@ if (op === 'rulesHistory') {
                   const where = "lifecycle != 'deleted'" + (like ? ' AND (gist LIKE ? OR title LIKE ? OR quote LIKE ?)' : '')
                   const args = like ? [like, like, like] : []
                   const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
-                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
+                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, pinned, quote, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
                   return { total, page, size, items }
                 })
                 if (!out) return json({ ok: true, total: 0, page, size, items: [] })
@@ -1974,7 +2071,30 @@ if (op === 'rulesHistory') {
               }
               if (op === 'versions') { const card = lib.list().find((c) => c.id === String(body?.id ?? '')); if (!card) return json({ ok: false, error: 'card_not_found' }); return json({ ok: true, items: lib.listVersions(card.id) }) }
               if (op === 'rollback') { const card = lib.list().find((c) => c.id === String(body?.id ?? '')); if (!card) return json({ ok: false, error: 'card_not_found' }); const r = lib.rollbackVersion(card.id, body?.file); return json(r) }
-              if (op === 'detail') {
+              if (op === 'traitAdmissions') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+    const traits = getTraits(db)
+    return { ok: true, traits: Object.fromEntries(Object.entries(traits).map(([dim, t]) => [dim, { value: t.value, injectionEnabled: t.injectionEnabled, admission: t.admission ?? null, verdict: canInject(traits, dim) }])) }
+  }) ?? { ok: false })
+}
+if (op === 'traitAdmission') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => { initTraits(db); return setTraitAdmission(db, String(body?.dim ?? ''), body?.admission) }) ?? { ok: false })
+}
+if (op === 'mood') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(readMood(lib.dataDirOf(card.id)))
+}
+if (op === 'moodSet') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(writeMood(lib.dataDirOf(card.id), { values: body?.values ?? {}, trivia: body?.trivia ?? [] }))
+}
+if (op === 'detail') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
                 if (!card) return json({ ok: false, error: 'card_not_found' })
                 try {
@@ -2000,7 +2120,10 @@ if (op === 'rulesHistory') {
                 const token = withCardDbReadOnly(dataDir, (db) => tokenStats(db, { days: body?.days ?? 30, tz: config.tz })) ?? tokenStats(null, {})
                 const budget = Number(card.tokenBudgetPerDay ?? 0) || 0
                 let relations = []
-                try { relations = readRelations(lib.cardsDir, card.id).relations } catch { relations = [] }
+                let relationHistory = []
+                let relationMeta = []
+                try { const rr = readRelations(lib.cardsDir, card.id); relations = rr.relations; relationHistory = rr.history ?? [] } catch { relations = []; relationHistory = [] }
+                try { const imps = withCardDbReadOnly(dataDir, (db) => { try { return db.prepare('SELECT person_id, dim, value FROM person_impressions').all() } catch { return [] } }) ?? []; const map = new Map(); for (const x of imps) { if (!map.has(x.person_id)) map.set(x.person_id, {}); map.get(x.person_id)[x.dim] = Number(x.value) } relationMeta = relations.map((r) => ({ subject_ref: r.subject_ref, impressions: map.get(String(r.subject_ref)) ?? {} })) } catch { relationMeta = [] }
                 return json({
                   ok: true,
                   card: {
@@ -2021,6 +2144,8 @@ if (op === 'rulesHistory') {
                   db: dbInfo,
                   token: { stats: token, budget, muted: budget > 0 && token.today.total >= budget },
                   relations,
+                  relationHistory,
+                  relationMeta,
                 })
                 } catch (error) {
                   return json({ ok: false, error: 'detail_failed: ' + String(error.message ?? error) })
@@ -2039,7 +2164,31 @@ if (op === 'rulesHistory') {
                 writeRelations(lib.cardsDir, id, list)
                 return json({ ok: true, relations: list, brief: relationBrief(list) })
               }
-              if (op === 'relationEvent') {
+              if (op === 'relationAuto') {
+  const id = String(body?.id ?? '')
+  const autoKey = 'relation.auto.' + id
+  const lastKey = 'relation.auto.last.' + id
+  if (body?.auto !== undefined) setMeta(mind.db, autoKey, body.auto ? '1' : '0')
+  const rel = readRelations(lib.cardsDir, id)
+  const counts = withCardDbReadOnly(lib.dataDirOf(id), (db) => { try { return db.prepare('SELECT person_id, COUNT(*) AS c FROM person_memories GROUP BY person_id').all() } catch { return [] } }) ?? []
+  const { next, proposals } = planRelationAuto({ relations: rel.relations, counts, history: rel.history ?? [], nowMs: Date.now() })
+  const apply = body?.apply === true
+  if (apply && proposals.length) {
+    const out = applyRelationAuto({ relations: next, history: rel.history ?? [], proposals, nowMs: Date.now() })
+    writeRelations(lib.cardsDir, id, out.relations, out.history)
+    setMeta(mind.db, lastKey, String(Date.now()))
+  }
+  return json({ ok: true, applied: apply, auto: getMeta(mind.db, autoKey, '0') === '1', last: Number(getMeta(mind.db, lastKey, '0')) || 0, proposals })
+}
+if (op === 'relationRollback') {
+  const id = String(body?.id ?? '')
+  const rel = readRelations(lib.cardsDir, id)
+  const r = rollbackRelationAuto({ relations: rel.relations, history: rel.history ?? [], subjectRef: body?.subject_ref, nowMs: Date.now() })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  writeRelations(lib.cardsDir, id, r.relations, r.history)
+  return json({ ok: true, reverted: r.reverted })
+}
+if (op === 'relationEvent') {
                 const id = String(body?.id ?? '')
                 const rel = readRelations(lib.cardsDir, id)
                 const ref = String(body?.subject_ref ?? '')
@@ -2133,6 +2282,10 @@ if (op === 'rulesHistory') {
               try {
                 const text = String(body?.text ?? '').trim()
                 if (!text) return json({ ok: false, error: { reason_code: 'missing_text', message: '请说一句要她记住的话' } })
+                if (body?.sync !== true && !body?.person) {
+                  const r = await mind.memory.rememberAsync({ text, sensitivity: ['normal', 'personal', 'sensitive', 'restricted'].includes(body?.sensitivity) ? body.sensitivity : 'normal' }, { timeoutMs: Number(body?.timeoutMs) || 1500 })
+                  return json({ ...r, ...(r.data ?? {}) })
+                }
                 const r = mind.memory.remember({
                   text,
                   gist: body?.gist ? String(body.gist) : undefined,
@@ -2361,8 +2514,10 @@ if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, n
 if (op === 'mediaAttach') return json(attachMedia(mind.db, { memoryId: body?.memoryId, kind: body?.kind, ref: body?.ref, desc: body?.desc, nowMs: Date.now() }))
 if (op === 'mediaList') return json({ ok: true, items: listMedia(mind.db) })
 if (op === 'mediaFor') return json({ ok: true, items: mediaFor(mind.db, body?.memoryId) })
-if (op === 'secrets') return json({ ok: true, secrets: listSecrets(mind.db) })
-if (op === 'secretAdd') return json(addSecret(mind.db, { text: body?.text, withName: body?.withName, nowMs: Date.now() }))
+if (op === 'values') return json({ ok: true, values: listValues(mind.db) })
+if (op === 'valueAdd') return json(addValue(mind.db, { value: body?.value, weight: body?.weight, evidenceRefs: body?.evidenceRefs, nowMs: Date.now() }))
+if (op === 'secrets') return json({ ok: true, secrets: listSecrets(mind.db, { kek: mind.kek }) })
+if (op === 'secretAdd') return json(addSecret(mind.db, { text: body?.text, withName: body?.withName, nowMs: Date.now(), kek: mind.kek }))
 if (op === 'rituals') return json({ ok: true, rituals: listRituals(mind.db) })
 if (op === 'ritualAdd') return json(addRitual(mind.db, { text: body?.text, kind: body?.kind, date: body?.date, nowMs: Date.now() }))
 if (op === 'studyNotes') return json({ ok: true, notes: listStudy(mind.db) })
@@ -2577,9 +2732,16 @@ if (op === 'experienceDelete') {
                   if (Array.isArray(wanted) && wanted.length > 0 && allowed.length === 0) return json({ ok: false, error: 'no_bound_cards' })
                   return json({ ok: r.ok, room: r.room })
                 }
+                if (op === 'groupContext') {
+                  const room = getRoom(dir, String(body?.id ?? ''))
+                  if (!room) return json({ ok: false, error: 'room_not_found' })
+                  const cardId = String(body?.cardId ?? '')
+                  const rel = cardId ? readRelations(lib.cardsDir, cardId) : { relations: [] }
+                  return json(groupContext({ room, card: { id: cardId }, relations: rel.relations }))
+                }
                 if (op === 'get') {
                   const room = getRoom(dir, String(body?.id ?? ''))
-                  return json(room ? { ok: true, room: viewForUser(room) } : { ok: false, error: 'room_not_found' })
+                  return json({ ok: true, room: room ? viewForUser(room) : null })
                 }
                 if (op === 'bySession') {
                   const room = roomOfSession(dir, String(body?.sessionId ?? ''))
@@ -2774,10 +2936,102 @@ if (op === 'experienceDelete') {
                   if (!person) return json({ ok: false, error: 'person_not_found' })
                   return json({
                     ok: true,
-                    person: { ...person, lessons: listLessons(mind.db, person.id), impressions: impressionOf(mind.db, person.id), episodes: episodesFor(mind.db, person.id) },
+                    person: { ...person, lessons: listLessons(mind.db, person.id), preferences: listPreferences(mind.db, person.id), secrets: listSecrets(mind.db, { kek: mind.kek }).filter((x) => !x.withName || x.withName === person.name), beliefs: listPersonBeliefs(mind.db, person.id), proactive: personProactiveStatus(mind.db, person.id, { nowMs: Date.now() }), traits: listPersonTraits(mind.db, person.id), conflicts: listConflicts(mind.db, person.id), impressions: impressionOf(mind.db, person.id), impressionLog: (() => { try { return mind.db.prepare('SELECT dim, delta, evidence_ref, at FROM person_impression_log WHERE person_id = ? ORDER BY at DESC LIMIT 20').all(person.id) } catch { return [] } })(), episodes: episodesFor(mind.db, person.id) },
                   })
                 }
-                if (op === 'impression') {
+                if (op === 'merge') {
+  const r = mergePersons(mind.db, String(body?.from ?? ''), String(body?.to ?? ''))
+  return json(r.ok ? { ok: true, from: r.from, to: r.to, aliases: r.aliases } : { ok: false, error: r.reason })
+}
+if (op === 'proactiveSet') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(setPersonProactive(mind.db, r.id, { enabled: body?.enabled === true, minGapMs: body?.minGapMs, maxPerDay: body?.maxPerDay, targetKind: body?.targetKind, targetRef: body?.targetRef }))
+}
+if (op === 'channelTargetSet') return json(setChannelTarget(mind.db, body?.target ?? {}))
+if (op === 'channelTargetList') return json({ ok: true, items: listChannelTargets(mind.db) })
+if (op === 'proactiveSend') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  const st = personProactiveStatus(mind.db, r.id, { nowMs: Date.now(), lastContactAt: body?.lastContactAt })
+  if (!st.should) return json({ ok: false, error: st.reason ?? 'not_due' })
+  const target = st.target ?? { kind: 'none' }
+  let sessionId = body?.sessionId ? String(body.sessionId) : null
+  if (target.kind === 'card') { const c = lib.list().find((x) => x.id === String(target.ref)); sessionId = c?.sessionId ?? null; if (c && withCardDbReadOnly(lib.dataDirOf(c.id), (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) return json({ ok: false, error: 'busy' }) }
+  if (!sessionId) return json({ ok: false, error: 'target_session_missing' })
+  const controller = ctx.get('sessionController')
+  if (!controller || typeof controller.resolveAgent !== 'function') return json({ ok: false, error: 'host_unavailable' })
+  const resolved = await controller.resolveAgent(sessionId).catch((e) => ({ error: e.message }))
+  if (resolved?.error) return json({ ok: false, error: 'resolve_failed', detail: resolved.error })
+  const agent = resolved?.agent ?? resolved
+  if (!agent || typeof agent.followup !== 'function') return json({ ok: false, error: 'followup_unavailable' })
+  const text = String(body?.text ?? '在吗？').slice(0, 500)
+  try { agent.followup({ id: 'msg_proactive_' + Date.now(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'proactive' } }) } catch (error) { return json({ ok: false, error: 'followup_failed', detail: String(error.message ?? error) }) }
+  notePersonContact(mind.db, r.id, { nowMs: Date.now() })
+  return json({ ok: true, delivered: 1, target, sessionId })
+}
+if (op === 'proactivePerson') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(personProactiveStatus(mind.db, r.id, { nowMs: Date.now(), lastContactAt: body?.lastContactAt }))
+}
+if (op === 'contactNote') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(notePersonContact(mind.db, r.id, { nowMs: Date.now() }))
+}
+if (op === 'beliefSet') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(setPersonBelief(mind.db, { personId: r.id, topic: body?.topic, belief: body?.belief, confidence: body?.confidence, evidenceRefs: body?.evidenceRefs }))
+}
+if (op === 'beliefList') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json({ ok: true, items: listPersonBeliefs(mind.db, r.id) })
+}
+if (op === 'traitSet') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(setPersonTrait(mind.db, { personId: r.id, kind: body?.kind, key: body?.key, value: body?.value, confidence: body?.confidence, evidenceRefs: body?.evidenceRefs }))
+}
+if (op === 'traitList') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json({ ok: true, items: listPersonTraits(mind.db, r.id, { kind: body?.kind }) })
+}
+if (op === 'conflictAdd') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(addConflict(mind.db, { personId: r.id, note: body?.note }))
+}
+if (op === 'conflictRepair') return json(repairConflict(mind.db, { id: body?.id }))
+if (op === 'preferenceAdd') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json(addPreference(mind.db, { personId: r.id, item: body?.item, polarity: body?.polarity, intensity: body?.intensity, confidence: body?.confidence, evidenceRefs: body?.evidenceRefs }))
+}
+if (op === 'preferenceList') {
+  const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
+  if (!r.ok) return json({ ok: false, error: r.reason })
+  return json({ ok: true, items: listPreferences(mind.db, r.id, { limit: body?.limit }) })
+}
+if (op === 'profileGet') {
+  const p = getPerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { kek: mind.kek })
+  if (!p) return json({ ok: false, error: 'person_not_found' })
+  let profile = {}
+  try { profile = JSON.parse(p.profile_json || '{}') } catch { profile = {} }
+  return json({ ok: true, profile })
+}
+if (op === 'profileSet') {
+  const r = setPersonProfile(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), body?.profile ?? {}, { merge: body?.merge !== false })
+  return json(r.ok ? { ok: true, id: r.id, profile: r.profile } : { ok: false, error: r.reason })
+}
+if (op === 'aliasSet') {
+  const r = setPersonAliases(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), body?.aliases ?? [])
+  return json(r.ok ? { ok: true, id: r.id, aliases: r.aliases } : { ok: false, error: r.reason })
+}
+if (op === 'impression') {
                   if (!(Number(getParams({ root: libRoot }).archive?.allowEdit ?? 0) >= 0.5)) return json({ ok: false, error: 'edit_disabled' })
                   const r = resolvePerson(mind.db, String(body?.person ?? body?.id ?? body?.name ?? ''), { create: false })
                   if (!r.ok) return json({ ok: false, error: r.reason })
@@ -3392,6 +3646,9 @@ if (op === 'experienceDelete') {
                 const t = textOfUserMessage(payload?.message)
                 if (t) lastUserText = t
     if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+                if (t) for (const name of extractSelfIntroductions(t)) { try { resolvePerson(cardMind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
+                if (t) for (const f of extractExplicitFacts(t)) { try { cardMind.memory.remember(f) } catch { /* ignore */ } }
+                if (t) { try { beginActivity(cardMind.db, { kind: 'chat', ref: payload?.session?.id ?? payload?.sessionId ?? '', note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ } }
                 if (t) noteHabits(cardMind.db, t, Date.now())
     try { consolidateNightly(cardMind.db, { nowMs: Date.now() }); consolidateWeekly(cardMind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
               } catch {
@@ -3688,6 +3945,9 @@ if (op === 'experienceDelete') {
         if (text2) {
           try {
             autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
+    for (const name of extractSelfIntroductions(text2)) { try { resolvePerson(mind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
+    for (const f of extractExplicitFacts(text2)) { try { mind.memory.remember(f) } catch { /* ignore */ } }
+    try { beginActivity(mind.db, { kind: 'chat', ref: payload?.session?.id ?? payload?.sessionId ?? '', note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ }
           } catch {
             /* 自动漂移失败不影响会话 */
           }
@@ -3782,8 +4042,31 @@ if (op === 'experienceDelete') {
     learnTimer.unref?.()
     mounted.learnTimer = learnEveryMs
   }
+  let relationTimer = null
+  if (!presetCardId && cardLib) {
+    relationTimer = setInterval(() => {
+      try {
+        for (const card of cardLib.list()) {
+          if (getMeta(mind.db, 'relation.auto.' + card.id, '0') !== '1') continue
+          if (withCardDbReadOnly(cardLib.dataDirOf(card.id), (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) continue
+          const last = Number(getMeta(mind.db, 'relation.auto.last.' + card.id, '0')) || 0
+          const now = Date.now()
+          if (last && now - last < 24 * 3600 * 1000) continue
+          const rel = readRelations(cardLib.cardsDir, card.id)
+          const counts = withCardDbReadOnly(cardLib.dataDirOf(card.id), (db) => { try { return db.prepare('SELECT person_id, COUNT(*) AS c FROM person_memories GROUP BY person_id').all() } catch { return [] } }) ?? []
+          const { next, proposals } = planRelationAuto({ relations: rel.relations, counts, history: rel.history ?? [], nowMs: now })
+          if (!proposals.length) continue
+          const out = applyRelationAuto({ relations: next, history: rel.history ?? [], proposals, nowMs: now })
+          writeRelations(cardLib.cardsDir, card.id, out.relations, out.history)
+          setMeta(mind.db, 'relation.auto.last.' + card.id, String(now))
+        }
+      } catch { /* ignore */ }
+    }, 6 * 3600 * 1000)
+    relationTimer.unref?.()
+  }
   const dispose = () => {
     if (learnTimer) { clearInterval(learnTimer); learnTimer = null }
+    if (relationTimer) { clearInterval(relationTimer); relationTimer = null }
     if (closed) return
     closed = true
     try {

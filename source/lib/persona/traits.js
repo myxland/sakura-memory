@@ -100,6 +100,7 @@ export function getTraits(db) {
       core: r.core === 1,
       baselineHuman: r.baseline_human == null ? null : Number(r.baseline_human),
       baselineModel: r.baseline_model == null ? null : Number(r.baseline_model),
+      admission: (() => { try { return r.admission_json ? JSON.parse(r.admission_json) : null } catch { return null } })(),
       arc: [Number(r.arc_lo), Number(r.arc_hi)],
     }
   }
@@ -107,12 +108,50 @@ export function getTraits(db) {
 }
 
 /** 该维是否允许注入（§6.2 八项 + §6.3 三开关） */
+export const ADMISSION_KEYS = Object.freeze(['behavior', 'observation', 'unit', 'humanBaseline', 'modelBaseline', 'mapping', 'driftBudget', 'rules'])
+export const RULE_KEYS = Object.freeze(['name', 'when', 'input', 'logic', 'output', 'conflict', 'test'])
+
+/** 八项准入的机器检查；不完整就返回缺项，绝不默认放行。 */
+export function validateAdmission(a) {
+  const missing = []
+  const src = a && typeof a === 'object' ? a : {}
+  for (const k of ['behavior', 'observation', 'unit', 'mapping']) {
+    if (typeof src[k] !== 'string' || !src[k].trim()) missing.push(k)
+  }
+  for (const k of ['humanBaseline', 'modelBaseline']) {
+    const b = src[k]
+    if (!b || typeof b !== 'object' || !Number.isFinite(Number(b.value)) || !Array.isArray(b.ci) || b.ci.length !== 2 || !b.ci.every((x) => Number.isFinite(Number(x)))) missing.push(k)
+  }
+  const db = src.driftBudget
+  if (!db || typeof db !== 'object' || !Number.isFinite(Number(db.single)) || !Number.isFinite(Number(db.monthly))) missing.push('driftBudget')
+  const rules = Array.isArray(src.rules) ? src.rules : []
+  if (rules.length < 3) missing.push('rules')
+  else if (rules.some((r) => !r || typeof r !== 'object' || RULE_KEYS.some((k) => typeof r[k] !== 'string' || !r[k].trim()))) missing.push('rules')
+  return { ok: missing.length === 0, missing }
+}
+
 export function canInject(traits, dim) {
   const t = traits[dim]
   if (!t) return { ok: false, reason: 'unknown_dim' }
   if (!t.injectionEnabled) return { ok: false, reason: 'injection_disabled' }
   if (t.baselineHuman == null) return { ok: false, reason: 'missing_baseline' }
+  if (t.baselineModel == null) return { ok: false, reason: 'missing_model_baseline' }
+  const v = validateAdmission(t.admission)
+  if (!v.ok) return { ok: false, reason: 'incomplete_admission', missing: v.missing }
   return { ok: true, reason: 'ok' }
+}
+
+export function setTraitAdmission(db, dim, admission) {
+  if (!TRAIT_DIMS.includes(dim)) return { ok: false, code: 'VALIDATION_ERROR', reason: '未知维度' }
+  const v = validateAdmission(admission)
+  if (!v.ok) return { ok: false, code: 'POLICY_DENIED', reason: '准入不完整', missing: v.missing }
+  const hb = Number(admission.humanBaseline.value)
+  const mb = Number(admission.modelBaseline.value)
+  const arc = Array.isArray(admission.arc) && admission.arc.length === 2 ? admission.arc.map(Number) : null
+  const enable = admission.injectionEnabled === true ? 1 : admission.injectionEnabled === false ? 0 : null
+  db.prepare("UPDATE traits SET admission_json = ?, baseline_human = ?, baseline_model = ?, arc_lo = COALESCE(?, arc_lo), arc_hi = COALESCE(?, arc_hi), injection_enabled = COALESCE(?, injection_enabled), updated_at = ? WHERE dim = ?")
+    .run(JSON.stringify(admission), hb, mb, arc?.[0] ?? null, arc?.[1] ?? null, enable, new Date().toISOString(), dim)
+  return { ok: true }
 }
 
 /** 30 天内该维的累计漂移量（绝对值之和） */
@@ -180,13 +219,16 @@ export function setCore(db, dim, core) {
 /** 开启/关闭某维的注入（必须显式，且有基线） */
 export function setInjection(db, dim, enabled, opts = {}) {
   if (!TRAIT_DIMS.includes(dim)) return { ok: false, code: 'VALIDATION_ERROR', reason: '未知维度' }
-  if (enabled && !opts.baselineHuman) {
-    return { ok: false, code: 'POLICY_DENIED', reason: '无人类基线不得注入（§6.2）' }
+  if (enabled) {
+    const v = validateAdmission(opts.admission)
+    if (!opts.baselineHuman) return { ok: false, code: 'POLICY_DENIED', reason: '无人类基线不得注入（§6.2）' }
+    if (!v.ok) return { ok: false, code: 'POLICY_DENIED', reason: '准入八项不完整', missing: v.missing }
   }
   withTx(db, () => {
-    db.prepare('UPDATE traits SET injection_enabled = ?, baseline_human = COALESCE(?, baseline_human) WHERE dim = ?').run(
+    db.prepare('UPDATE traits SET injection_enabled = ?, baseline_human = COALESCE(?, baseline_human), admission_json = COALESCE(?, admission_json) WHERE dim = ?').run(
       enabled ? 1 : 0,
       opts.baselineHuman ?? null,
+      opts.admission ? JSON.stringify(opts.admission) : null,
       dim,
     )
   })

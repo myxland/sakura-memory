@@ -12,7 +12,7 @@ import { createLlmComplete } from '../../lib/learn/llm.js'
 import { withCardDb, recordTokenUsage } from '../../lib/cards/tokens.js'
 import { screenText, screenCandidate } from '../../lib/learn/guard.js'
 import { isPublicHttpUrl, fetchPublicText } from '../../lib/learn/safe-fetch.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, rollbackToAudit, clearLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, setLearnForum, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, decayLearned, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, nudgeTraitsForLearning, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, setLearnForum, markLearnAutoRun, learnLastScanMs, listCandidates, listLearned, learnBrief } from '../../lib/learn/autonomous.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -562,6 +562,16 @@ await check('SIM-12AO', '按审计点回滚学习层', async () => {
   const r = rollbackToAudit(db, a.id, T0)
   assert(r.ok && listLearned(db).interests.length === beforeCount, '应恢复到变更前：' + JSON.stringify({ beforeCount, after: listLearned(db).interests.length }))
   return '审计回滚'
+})
+
+await check('SIM-12AR', '学习档案导出/导入', async () => {
+  promoteInterest(db, { topic: '导出兴趣', force: true, nowMs: T0 })
+  const ex = exportLearned(db)
+  assert(ex.ok && ex.learned.interests.some((x) => x.topic === '导出兴趣'), '导出')
+  clearLearned(db)
+  const im = importLearned(db, ex, { merge: true, nowMs: T0 })
+  assert(im.ok && im.learned.interests.some((x) => x.topic === '导出兴趣'), '导入：' + JSON.stringify(im))
+  return '导出/导入'
 })
 
 try { mind.close?.() } catch { /* ignore */ }

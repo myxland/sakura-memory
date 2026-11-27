@@ -26,20 +26,20 @@ export function relationsPath(cardsDir, cardId) {
 /** 读 sidecar（不存在 → 空表） */
 export function readRelations(cardsDir, cardId) {
   const f = relationsPath(cardsDir, cardId)
-  if (!statSafe(f)) return { version: 1, relations: [] }
+  if (!statSafe(f)) return { version: 1, relations: [], history: [] }
   try {
     const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
-    return { version: 1, relations: Array.isArray(raw.relations) ? raw.relations : [] }
+    return { version: 1, relations: Array.isArray(raw.relations) ? raw.relations : [], history: Array.isArray(raw.history) ? raw.history : [] }
   } catch {
     return { version: 1, relations: [] }
   }
 }
 
 /** 写 sidecar（原子） */
-export function writeRelations(cardsDir, cardId, relations) {
+export function writeRelations(cardsDir, cardId, relations, history = []) {
   const f = relationsPath(cardsDir, cardId)
   fs.mkdirSync(path.dirname(f), { recursive: true })
-  writeJsonAtomic(f, { version: 1, relations: Array.isArray(relations) ? relations : [] })
+  writeJsonAtomic(f, { version: 1, relations: Array.isArray(relations) ? relations : [], history: Array.isArray(history) ? history.slice(-200) : [] })
   return { ok: true, file: f }
 }
 

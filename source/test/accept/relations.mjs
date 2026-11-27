@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, regressToBaseline, relationBrief } from '../../lib/cards/relations.js'
+import { resolveSubject, makeRelation, applyRelationEvent, maybeFlipKind, regressToBaseline, relationBrief, readRelations, writeRelations } from '../../lib/cards/relations.js'
 import { openAndMigrate } from '../../lib/db/db.js'
 import { ensureOwner, resolvePerson } from '../../lib/self/persons.js'
 
@@ -127,6 +127,16 @@ await check('RL-6', '注入行：≤200 字，待链接的不出现', async () =
   assert([...brief].length <= 200, '长度 ≤200')
   e.cleanup()
   return brief
+})
+
+await check('REL-HIST', '关系变化历史落 sidecar', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relhist-'))
+  const rel = makeRelation({ kind: 'friend', strength: 0.5 }, { subject_kind: 'owner', subject_ref: 'owner', status: 'linked', label: '你' })
+  writeRelations(dir, 'c1', [rel], [{ at: T0, subject_ref: 'owner', label: '你', from: 0.5, to: 0.55 }])
+  const r = readRelations(dir, 'c1')
+  assert(r.history.length === 1 && r.history[0].to === 0.55, JSON.stringify(r.history))
+  fs.rmSync(dir, { recursive: true, force: true })
+  return '历史'
 })
 
 const failed = rows.filter((r) => r.status === 'fail')

@@ -18,8 +18,9 @@ import { acquire } from './sys/lock.js'
 import { openAndMigrate, closeDatabase, getMeta, setMeta, withTx } from './db/db.js'
 import { getKek, getDigestKey, keysStatus } from './crypto/keys.js'
 import { createSemanticStore } from './sem/store.js'
+import { writePayload, readPayload, deletePayload } from './crypto/payload.js'
 import { renderMemorySection } from './sem/recall.js'
-import { enqueue as queueEnqueue, commit as queueCommit, fail as queueFail, queueCounts, scanAfterRestart as scanQueueAfterRestart } from './sem/queue.js'
+import { enqueue as queueEnqueue, commit as queueCommit, fail as queueFail, duePending, queueCounts, scanAfterRestart as scanQueueAfterRestart } from './sem/queue.js'
 import { query as semQuery, correct as semCorrect, forget as semForget, restore as semRestore, consolidate as semConsolidate, maintain as semMaintain, reauthorize as semReauthorize, withdraw as semWithdraw } from './sem/lifecycle.js'
 import { capture } from './self/capture.js'
 import { catchUp, summarize, verifyProjection } from './self/projection.js'
@@ -183,6 +184,57 @@ export function createMind(opts = {}) {
   let embeddingError = null
 
   const store = createSemanticStore({ dataDir: dataDir.root, db, kek, digestKey, tz, getEmbedder: () => embedder })
+
+  // B+：先落加密载荷 + 持久队列，短等写入；成功才回“记住了”，超时回“正在记”。
+  let encodeTimer = null
+  const encodeResults = new Map()
+  async function runEncodeJob(row) {
+    let ref = null
+    let jobOpts = {}
+    try { const j = JSON.parse(row.payload_json); ref = j?.ref ?? null; jobOpts = j?.opts ?? {} } catch { ref = null }
+    if (!ref) { queueFail(db, row.id, { reason: 'missing_payload_ref', nowMs: Date.now() }); return { ok: false, reason: 'missing_payload_ref' } }
+    const p = readPayload({ dataDir: dataDir.root, ref, kek, digestKey })
+    if (!p.ok) { queueFail(db, row.id, { reason: p.reason ?? 'payload_unreadable', nowMs: Date.now() }); return { ok: false, reason: p.reason ?? 'payload_unreadable' } }
+    const r = store.encode({ ...jobOpts, text: p.text, sensitivity: jobOpts.sensitivity ?? 'personal', explicit: true, nowMs: Date.now() })
+    if (!r.ok) { queueFail(db, row.id, { reason: r.reason ?? 'encode_failed', nowMs: Date.now() }); return { ok: false, reason: r.reason ?? 'encode_failed', data: r } }
+    encodeResults.set(row.id, r.data ?? r)
+    queueCommit(db, row.id, { nowMs: Date.now() })
+    try { deletePayload(dataDir.root, ref) } catch { /* ignore */ }
+    return { ok: true, data: r }
+  }
+  async function drainEncodeJobs({ limit = 10, nowMs = Date.now() } = {}) {
+    const rows = duePending(db, { nowMs, limit }).filter((x) => x.kind === 'encode')
+    const out = []
+    for (const row of rows) out.push({ id: row.id, ...(await runEncodeJob(row)) })
+    return { ok: true, ran: out.length, results: out }
+  }
+  function encodeJobState(id) {
+    try { return db.prepare('SELECT id, state, attempts, last_error FROM candidate_queue WHERE id = ?').get(String(id)) ?? null } catch { return null }
+  }
+  async function rememberAsync(args = {}, { timeoutMs = 150 } = {}) {
+    if (opts.readOnly) return { ok: false, reason: 'READONLY' }
+    if (!args.text || !String(args.text).trim()) return { ok: false, reason: 'MISSING_FIELD' }
+    const w = writePayload({ dataDir: dataDir.root, text: String(args.text), sensitivity: args.sensitivity ?? 'personal', kek, digestKey })
+    if (!w.ok) return { ok: false, reason: 'PAYLOAD_WRITE_FAILED', error: w.error }
+    const q = queueEnqueue(db, { turnId: args.idempotencyKey ?? ('enc_' + Date.now()), kind: 'encode', payload: { ref: w.payload_ref, opts: { gist: args.gist, quote: args.quote, factKey: args.factKey, value: args.value, person: args.person, salience: args.salience, sensitivity: args.sensitivity ?? 'personal' } }, nowMs: Date.now() })
+    if (!q.ok) { try { deletePayload(dataDir.root, w.payload_ref) } catch { /* ignore */ } return { ok: false, reason: q.reason } }
+    if ((Number(timeoutMs) || 150) >= 100) setTimeout(() => { drainEncodeJobs({ limit: 10 }).catch(() => {}) }, 0).unref?.()
+    const deadline = Date.now() + Math.max(10, Number(timeoutMs) || 150)
+    while (Date.now() < deadline) {
+      const st = encodeJobState(q.id)
+      if (st?.state === 'committed') { const data = encodeResults.get(q.id) ?? null; const excerpt = String(args.text ?? '').trim().slice(0, 40); const at = new Date().toISOString(); const receipt = data ? { sentence: `我记住了：${excerpt}（${at.slice(0, 16).replace('T', ' ')}）`, excerpt, at, first: false, id: data.id } : { sentence: '我记住了。', state: 'persisted' }; if (data && !data.receipt) data.receipt = receipt; return { ok: true, state: 'persisted', jobId: q.id, data, receipt } }
+      if (st?.state === 'failed' || st?.state === 'rejected') return { ok: false, state: 'failed', jobId: q.id, reason: st.last_error ?? st.state }
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    return { ok: true, state: 'recording', jobId: q.id, receipt: { sentence: '正在记……', state: 'recording' } }
+  }
+  function startEncodeTimer() {
+    if (opts.readOnly || encodeTimer) return
+    encodeTimer = setInterval(() => { drainEncodeJobs({ limit: 10 }).catch(() => {}) }, 1000)
+    encodeTimer.unref?.()
+  }
+  startEncodeTimer()
+
   const canWrite = lock.mode === 'write'
   // 首次运行初始化 19 维特质（幂等；只读模式不动）
   if (canWrite && opts.initTraits !== false) {
@@ -236,6 +288,10 @@ export function createMind(opts = {}) {
       }
       return ok({ accepted: true, id: res.id, merged: Boolean(res.merged), superseded: res.superseded ?? null, commit_seq: res.commitSeq, receipt }, ctx.traceId)
     },
+
+    /** B+：入加密载荷 + 持久队列；短等写入，成功回 persisted，超时回 recording。 */
+    rememberAsync(args = {}, opts2 = {}) { return rememberAsync(args, { timeoutMs: opts2.timeoutMs ?? args.timeoutMs }) },
+    drainEncodeJobs(args = {}) { return drainEncodeJobs(args) },
 
     /**
      * §8 导入（A / B1 / B2）。只写起点材料与待审候选，不写配置、不带成长结果。
@@ -1136,6 +1192,7 @@ export function createMind(opts = {}) {
   }
 
   function close() {
+    if (encodeTimer) { clearInterval(encodeTimer); encodeTimer = null }
     try {
       lock.release?.()
     } catch {

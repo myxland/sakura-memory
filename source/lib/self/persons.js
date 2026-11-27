@@ -183,13 +183,78 @@ export function listPersons(db) {
 }
 
 /** 单个人物 + 事实 */
+export function setPersonAliases(db, ref, aliases, { nowMs } = {}) {
+  const r = resolvePerson(db, ref, { create: false })
+  if (!r.ok) return { ok: false, reason: r.reason }
+  const list = [...new Set((Array.isArray(aliases) ? aliases : []).map((x) => String(x).trim()).filter((x) => x && x.length <= 40))].slice(0, 20)
+  try {
+    db.prepare('UPDATE persons SET aliases_json = ?, last_seen = ? WHERE id = ?').run(JSON.stringify(list), nowIso(nowMs), r.id)
+    return { ok: true, id: r.id, aliases: list }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function mergePersons(db, fromRef, toRef, { nowMs } = {}) {
+  const a = resolvePerson(db, fromRef, { create: false })
+  const b = resolvePerson(db, toRef, { create: false })
+  if (!a.ok || !b.ok) return { ok: false, reason: 'person_not_found' }
+  if (a.id === b.id) return { ok: false, reason: 'same_person' }
+  const now = nowIso(nowMs)
+  try {
+    db.exec('CREATE TABLE IF NOT EXISTS person_merges(id TEXT PRIMARY KEY, from_id TEXT NOT NULL, to_id TEXT NOT NULL, at TEXT NOT NULL)')
+    db.exec('BEGIN IMMEDIATE')
+    const from = db.prepare('SELECT * FROM persons WHERE id = ?').get(a.id)
+    const to = db.prepare('SELECT * FROM persons WHERE id = ?').get(b.id)
+    const fromAliases = (() => { try { return JSON.parse(from.aliases_json || '[]') } catch { return [] } })()
+    const toAliases = (() => { try { return JSON.parse(to.aliases_json || '[]') } catch { return [] } })()
+    const aliases = [...new Set([...toAliases, from.name, ...fromAliases].filter((x) => x && x !== to.name))].slice(0, 20)
+    db.prepare('UPDATE persons SET aliases_json = ?, last_seen = ? WHERE id = ?').run(JSON.stringify(aliases), now, b.id)
+    // 事实：同键冲突时旧源转 superseded，不破坏目标 current
+    const facts = db.prepare("SELECT id, fact_key FROM person_facts WHERE person_id = ? AND status = 'current'").all(a.id)
+    for (const f of facts) {
+      const clash = db.prepare("SELECT id FROM person_facts WHERE person_id = ? AND fact_key = ? AND status = 'current'").get(b.id, f.fact_key)
+      if (clash) db.prepare("UPDATE person_facts SET status = 'superseded', last_seen = ? WHERE id = ?").run(now, f.id)
+      else db.prepare('UPDATE person_facts SET person_id = ?, last_seen = ? WHERE id = ?').run(b.id, now, f.id)
+    }
+    // 其他附属表
+    for (const table of ['person_episodes', 'person_memories', 'person_lessons', 'person_impression_log']) {
+      try { db.prepare('UPDATE ' + table + ' SET person_id = ? WHERE person_id = ?').run(b.id, a.id) } catch { /* ignore */ }
+    }
+    const imps = db.prepare('SELECT dim, value, evidence_refs FROM person_impressions WHERE person_id = ?').all(a.id)
+    for (const x of imps) {
+      const cur = db.prepare('SELECT value FROM person_impressions WHERE person_id = ? AND dim = ?').get(b.id, x.dim)
+      if (cur) db.prepare('UPDATE person_impressions SET value = MAX(value, ?), updated_at = ? WHERE person_id = ? AND dim = ?').run(Number(x.value) || 0, now, b.id, x.dim)
+      else db.prepare('INSERT INTO person_impressions(person_id, dim, value, evidence_refs, updated_at) VALUES(?,?,?,?,?)').run(b.id, x.dim, Number(x.value) || 0, x.evidence_refs ?? '[]', now)
+      db.prepare('DELETE FROM person_impressions WHERE person_id = ? AND dim = ?').run(a.id, x.dim)
+    }
+    db.prepare("UPDATE persons SET status = 'merged', aliases_json = '[]', profile_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify({ merged_into: b.id }), now, a.id)
+    try { db.prepare('INSERT INTO person_merges(id, from_id, to_id, at) VALUES(?,?,?,?)').run('pm_' + a.id, a.id, b.id, now) } catch { /* ignore */ }
+    db.exec('COMMIT')
+    return { ok: true, from: a.id, to: b.id, aliases }
+  } catch (error) { try { db.exec('ROLLBACK') } catch { /* ignore */ } return { ok: false, reason: error.message } }
+}
+
+export function setPersonProfile(db, ref, profile, { merge = true, nowMs } = {}) {
+  const r = resolvePerson(db, ref, { create: false })
+  if (!r.ok) return { ok: false, reason: r.reason }
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return { ok: false, reason: 'bad_profile' }
+  try {
+    const cur = db.prepare('SELECT profile_json FROM persons WHERE id = ?').get(r.id)
+    let prev = {}
+    try { prev = JSON.parse(cur?.profile_json || '{}') } catch { prev = {} }
+    const next = merge ? { ...prev, ...profile } : profile
+    db.prepare('UPDATE persons SET profile_json = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), nowIso(nowMs), r.id)
+    return { ok: true, id: r.id, profile: next }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function getPerson(db, ref, { kek = null } = {}) {
   const r = resolvePerson(db, ref, { create: false })
   if (!r.ok) return null
   try {
     const person = db.prepare('SELECT * FROM persons WHERE id = ?').get(r.id)
     const facts = db.prepare("SELECT id, fact_key, value, status, quote, sensitivity, first_seen, last_seen FROM person_facts WHERE person_id = ? AND status = 'current' ORDER BY fact_key").all(r.id).map((f) => ({ ...f, value: f.value == null ? null : decField(f.value, kek), quote: f.quote == null ? null : decField(f.quote, kek) }))
-    return { ...person, facts }
+    const factHistory = db.prepare("SELECT id, fact_key, value, status, quote, first_seen, last_seen FROM person_facts WHERE person_id = ? AND status != 'current' ORDER BY last_seen DESC LIMIT 20").all(r.id).map((f) => ({ ...f, value: f.value == null ? null : decField(f.value, kek), quote: f.quote == null ? null : decField(f.quote, kek) }))
+    return { ...person, facts, factHistory }
   } catch {
     return null
   }
