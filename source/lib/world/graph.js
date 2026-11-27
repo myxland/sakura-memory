@@ -33,6 +33,12 @@ export function buildGraph(db, { cardId = '', relations = [], since = 0, types =
     addEdge({ from: String(x.person_id), to: id, type: x.polarity === 'dislike' ? 'dislike' : x.polarity === 'neutral' ? 'neutral' : 'like', weight: Number(x.intensity ?? 0.5), since: x.created_at, evidence: x.evidence_refs ?? '[]' })
   }
 
+  for (const li of safeAll(db, 'SELECT topic, weight, first_seen, last_seen FROM learned_interests')) {
+    const id = 'interest:' + String(li.topic)
+    addNode({ id, type: 'interest', label: String(li.topic ?? '').slice(0, 40), weight: Number(li.weight ?? 0.5), meta: { learned: true, firstSeen: li.first_seen } })
+    addEdge({ from: cardId || 'card', to: id, type: 'learned_about', weight: Number(li.weight ?? 0.5), since: li.first_seen, evidence: 'learned_interest' })
+  }
+
   for (const e of safeAll(db, 'SELECT id, person_id, at, summary, event_refs FROM person_episodes')) {
     const id = 'event:' + String(e.id)
     addNode({ id, type: 'event', label: String(e.summary ?? '').slice(0, 60), weight: 0.5, meta: { at: e.at } })
