@@ -69,6 +69,7 @@ import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/b
 import { voiceBrief } from './self/expression-style.js'
 import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief } from './self/attachment.js'
+import { deliverToSession } from './self/proactive-delivery.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -3115,14 +3116,9 @@ if (op === 'proactiveSend') {
   let sessionId = body?.sessionId ? String(body.sessionId) : (getMeta(mind.db, 'session.last', '') || null)
   if (target.kind === 'card') { const c = lib.list().find((x) => x.id === String(target.ref)); sessionId = c?.sessionId ?? null; if (c && withCardDbReadOnly(lib.dataDirOf(c.id), (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) return json({ ok: false, error: 'busy' }) }
   if (!sessionId) return json({ ok: false, error: 'target_session_missing' })
-  const controller = ctx.get('sessionController')
-  if (!controller || typeof controller.resolveAgent !== 'function') return json({ ok: false, error: 'host_unavailable' })
-  const resolved = await controller.resolveAgent(sessionId).catch((e) => ({ error: e.message }))
-  if (resolved?.error) return json({ ok: false, error: 'resolve_failed', detail: resolved.error })
-  const agent = resolved?.agent ?? resolved
-  if (!agent || typeof agent.followup !== 'function') return json({ ok: false, error: 'followup_unavailable' })
   const text = String(body?.text ?? '在吗？').slice(0, 500)
-  try { agent.followup({ id: 'msg_proactive_' + Date.now(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'proactive' } }) } catch (error) { return json({ ok: false, error: 'followup_failed', detail: String(error.message ?? error) }) }
+  const sent = await deliverToSession({ controller: ctx.get('sessionController'), sessionId, text, nowMs: Date.now() })
+  if (!sent.ok) return json({ ok: false, error: sent.error, detail: sent.detail })
   notePersonContact(mind.db, r.id, { nowMs: Date.now() })
   return json({ ok: true, delivered: 1, target, sessionId })
 }
