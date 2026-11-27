@@ -29,3 +29,10 @@ export function setPrivacySettings(db, patch = {}) {
 
 export function privacyAllowsSecrets(settings = {}) { const s = settings && typeof settings === 'object' ? settings : {}; return s.secretAccess === 'owner' || s.secretAccess === 'all' }
 export function privacyAllowsBoundaries(settings = {}) { return (settings && typeof settings === 'object' ? settings : {}).showBoundaries !== false }
+
+export function redactMemoryItem(m, settings = {}) {
+  const s = settings && typeof settings === 'object' ? settings : {}
+  if (s.redactSensitive === false) return m
+  if (!['sensitive', 'restricted'].includes(String(m?.sensitivity))) return m
+  return { ...m, gist: '[已脱敏]', quote: null, title: m?.title ? '[已脱敏]' : null }
+}

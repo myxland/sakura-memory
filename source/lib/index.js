@@ -118,7 +118,7 @@ import { getQuietPrefs, setQuietPrefs } from './self/notice-prefs.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
-import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries } from './self/privacy-settings.js'
+import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries, redactMemoryItem } from './self/privacy-settings.js'
 import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
@@ -2178,8 +2178,8 @@ if (op === 'memories') {
                   const args = like ? [like, like, like] : []
                   const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
                   const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, pinned, quote, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
-                  const redact = getPrivacySettings(mind.db).redactSensitive !== false
-                  const safeItems = redact ? items.map((m) => ['sensitive', 'restricted'].includes(String(m.sensitivity)) ? { ...m, gist: '[已脱敏]', quote: null, title: m.title ? '[已脱敏]' : null } : m) : items
+                  const privacyView = getPrivacySettings(mind.db)
+                  const safeItems = items.map((m) => redactMemoryItem(m, privacyView))
                   return { total, page, size, items: safeItems }
                 })
                 if (!out) return json({ ok: true, total: 0, page, size, items: [] })
