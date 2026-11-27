@@ -2022,7 +2022,26 @@ if (op === 'rulesHistory') {
                 const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db), sources: learningStats(db).sources, candidateStats: learningStats(db).candidateStats }))
                 return json({ ok: true, ...(data ?? { interests: [], candidates: [], sources: [], candidateStats: [] }) })
               }
-              if (op === 'schedule') {
+              if (op === 'expression') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const stats = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+    let quotes = []
+    try { quotes = db.prepare("SELECT quote FROM memories WHERE lifecycle = 'active' AND quote IS NOT NULL AND quote != '' ORDER BY created_at DESC LIMIT 200").all().map((x) => String(x.quote)) } catch { quotes = [] }
+    const buckets = { '≤10': 0, '11–20': 0, '21–40': 0, '>40': 0 }
+    const punct = { '，': 0, '。': 0, '！': 0, '？': 0, '…': 0, '~': 0 }
+    let emoji = 0
+    for (const q of quotes) {
+      const n = q.length
+      if (n <= 10) buckets['≤10'] += 1; else if (n <= 20) buckets['11–20'] += 1; else if (n <= 40) buckets['21–40'] += 1; else buckets['>40'] += 1
+      for (const k of Object.keys(punct)) if (q.includes(k)) punct[k] += 1
+      if (/[🌀-🫿]/u.test(q)) emoji += 1
+    }
+    return { total: quotes.length, buckets, punct, emoji }
+  }) ?? { total: 0 }
+  return json({ ok: true, voice: card.voice ?? {}, examples: card.voice?.examples ?? '', dialogues: card.dialogues ?? [], stats })
+}
+if (op === 'schedule') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
