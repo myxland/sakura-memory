@@ -2514,6 +2514,17 @@ if (op === 'openLoopClose') return json(closeOpenLoop(mind.db, { id: body?.id, n
 if (op === 'mediaAttach') return json(attachMedia(mind.db, { memoryId: body?.memoryId, kind: body?.kind, ref: body?.ref, desc: body?.desc, nowMs: Date.now() }))
 if (op === 'mediaList') return json({ ok: true, items: listMedia(mind.db) })
 if (op === 'mediaFor') return json({ ok: true, items: mediaFor(mind.db, body?.memoryId) })
+if (op === 'inner') {
+  const values = listValues(mind.db, { limit: 10 })
+  const goals = listGoals(mind.db).slice(0, 10)
+  let chapters = []
+  try { chapters = listChapters(mind.db, { limit: 5 }) } catch { chapters = [] }
+  let conflicts = []
+  try { conflicts = mind.db.prepare("SELECT c.id, c.person_id, c.note, c.status, c.created_at, p.name AS person_name FROM person_conflicts c LEFT JOIN persons p ON p.id = c.person_id ORDER BY c.created_at DESC LIMIT 20").all() } catch { conflicts = [] }
+  let uncertainties = []
+  try { uncertainties = mind.db.prepare('SELECT id, person_id, topic, belief, confidence FROM person_beliefs WHERE confidence < 0.5 ORDER BY updated_at DESC LIMIT 10').all() } catch { uncertainties = [] }
+  return json({ ok: true, values, goals, chapters, conflicts, uncertainties })
+}
 if (op === 'values') return json({ ok: true, values: listValues(mind.db) })
 if (op === 'valueAdd') return json(addValue(mind.db, { value: body?.value, weight: body?.weight, evidenceRefs: body?.evidenceRefs, nowMs: Date.now() }))
 if (op === 'secrets') return json({ ok: true, secrets: listSecrets(mind.db, { kek: mind.kek }) })

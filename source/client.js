@@ -622,6 +622,7 @@ function MindPanel() {
         const [chartDays, setChartDays] = React.useState('14')
         const [cardTab, setCardTab] = React.useState('info')
         const [cardGraph, setCardGraph] = React.useState(null)
+        const [innerData, setInnerData] = React.useState(null)
         const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
         const [outingForum, setOutingForum] = React.useState('大肥鱼吧')
@@ -1897,8 +1898,9 @@ function MindPanel() {
             })
             .join(' ')
           const openMemoryTab = (id) => { let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
+          async function loadInner(id) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'inner' }); if (r.ok) setInnerData(r) } catch { /* ignore */ } }
           async function loadCardGraph(id) { try { const r = await call('api/dsh-mind/cards', { op: 'graph', id, ego: true, depth: 2 }); if (r.ok) setCardGraph(r) } catch { /* ignore */ } }
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'interest') loadCardGraph(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'interest') loadCardGraph(c.id); if (key === 'inner') loadInner(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
           const openMoreTab = (key) => {
             setMoreTab(key)
             setCardTab('more')
@@ -2143,6 +2145,16 @@ function MindPanel() {
             (relGraph.edges ?? []).map((e, i) => { const a = relPos[e.from]; const b = relPos[e.to]; if (!a || !b) return null; return h('line', { key: 'e' + i, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: C.border, strokeWidth: 1 + Number(e.strength ?? 0) * 3 }) }),
             (relGraph.nodes ?? []).map((n) => { const p = relPos[n.id]; return h('g', { key: n.id }, h('circle', { cx: p.x, cy: p.y, r: n.id === 'self' ? 18 : 12, fill: n.id === 'self' ? C.accent : C.bg3 }), h('text', { x: p.x, y: p.y + 3, textAnchor: 'middle', fontSize: 9, fill: n.id === 'self' ? '#fff' : C.text }, String(n.label ?? '').slice(0, 6))) })
           ) : null
+          const innerPanel = (() => {
+            const v = innerData?.values ?? []; const gs = innerData?.goals ?? []; const cs = innerData?.conflicts ?? []; const ch = innerData?.chapters ?? []; const un = innerData?.uncertainties ?? []
+            return h('div', null,
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('她看重的', 'Values')), v.length ? BarChart({ items: v.map((x) => ({ id: x.id, label: x.value, value: Number(x.weight ?? 0.5) })) }) : chartEmpty('还没有价值观。')),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('目标进度', 'Goals')), gs.length ? gs.map((x) => h('div', { key: x.id, style: { marginBottom: 4 } }, h('div', { style: { fontSize: 11 } }, (x.done ? '✓ ' : '') + String(x.text).slice(0, 40)), h('div', { style: { height: 6, background: C.bg2, borderRadius: 3 } }, h('div', { style: { width: (x.done ? 100 : 35) + '%', height: 6, background: x.done ? '#27c499' : C.accent, borderRadius: 3 } })))) : chartEmpty('还没有目标。')),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('冲突', 'Conflicts')), cs.length ? cs.slice(0, 8).map((x) => h('div', { key: x.id, style: { fontSize: 11, marginBottom: 2 } }, String(x.created_at).slice(0, 10) + ' · ' + (x.person_name ?? '') + '：' + String(x.note).slice(0, 40) + (x.status === 'open' ? ' · 未修复' : ' · 已修复'))) : h('div', { style: S.hint }, '没有冲突。')),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('她怎么讲自己', 'Self narrative')), ch.length ? ch.map((x) => h('div', { key: x.id, style: { fontSize: 11, marginBottom: 3 } }, String(x.title ?? '') + '：' + String(x.summary ?? '').slice(0, 80))) : h('div', { style: S.hint }, '还没有章节。')),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('不确定的事', 'Uncertain')), un.length ? un.map((x) => h('div', { key: x.id, style: { fontSize: 11, marginBottom: 2 } }, x.topic + '：' + x.belief + '（' + Number(x.confidence ?? 0).toFixed(2) + '）')) : h('div', { style: S.hint }, '没有明显不确定。')),
+              h('button', { style: S.ghost, onClick: () => loadInner(c.id) }, '刷新内心'))
+          })()
           const interestPanel = (() => {
             const nodes = cardGraph?.nodes ?? []
             const edges = cardGraph?.edges ?? []
@@ -2421,14 +2433,14 @@ function MindPanel() {
             ),
             h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : L('（未绑定）', '(unbound)')}`),
             h('div', { style: { ...S.row, marginBottom: 8, flexWrap: 'wrap' } }, h('button', { style: S.ghost, onClick: () => { setCardTab('memory'); openMemoryTab(c.id) } }, L('记忆', 'Memory')), h('button', { style: S.ghost, onClick: () => { setCardTab('relations'); setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons() } }, L('关系', 'Relations')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('成长', 'Growth')), h('button', { style: S.ghost, onClick: () => openMoreTab('persona') }, L('人格', 'Persona')), h('button', { style: S.ghost, onClick: () => setCardTab('album') }, L('相册', 'Album')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('日记', 'Diary')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('我是谁', 'Self'))),
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('more', L('更多', 'More'))),
+            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('inner', L('内心', 'Inner')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
               h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
               h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing'))),
-            cardTab === 'album' ? albumPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'more' ? h('div', null,
+            cardTab === 'album' ? albumPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'inner' ? innerPanel : cardTab === 'more' ? h('div', null,
               moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel,
               h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, L('回滚', 'Rollback')))) : h('div', { style: S.hint }, '还没有保存过旧版本。'))
             ) : h('div', null, infoTab, tokenTab, presencePanel),
