@@ -272,7 +272,7 @@ export function viewForUser(room) {
  * @param {{agents:{get:(id:string)=>any}|null, follow?:Function}} deps
  * @returns {{ok:boolean, delivered:string[], queued:string[], reason?:string}}
  */
-export function relayMessage(dataDir, roomId, message, { agents = null, nowMs } = {}) {
+export function relayMessage(dataDir, roomId, message, { agents = null, contextFor = null, nowMs } = {}) {
   const doc = load(dataDir)
   const room = doc.rooms[String(roomId)]
   if (!room) return { ok: false, delivered: [], queued: [], reason: 'room_not_found' }
@@ -283,18 +283,20 @@ export function relayMessage(dataDir, roomId, message, { agents = null, nowMs } 
   const delivered = []
   const queued = []
   for (const cardId of targets) {
+    const preface = typeof contextFor === 'function' ? String(contextFor(cardId) ?? '').trim() : ''
+    const text = preface ? '【在场】' + preface + '\n' + message.text : message.text
     const agent = agents && typeof agents.get === 'function' ? agents.get(cardId) : null
     if (!agent) {
-      room.pending.push({ cardId, message_id: message.id, text: message.text, at: nowIso(nowMs) })
+      room.pending.push({ cardId, message_id: message.id, text, at: nowIso(nowMs) })
       queued.push(cardId)
       continue
     }
     try {
-      if (typeof agent.followup === 'function') agent.followup({ text: message.text })
-      else if (typeof agent.send === 'function') agent.send(message.text)
+      if (typeof agent.followup === 'function') agent.followup({ text })
+      else if (typeof agent.send === 'function') agent.send(text)
       delivered.push(cardId)
     } catch {
-      room.pending.push({ cardId, message_id: message.id, text: message.text, at: nowIso(nowMs) })
+      room.pending.push({ cardId, message_id: message.id, text, at: nowIso(nowMs) })
       queued.push(cardId)
     }
   }

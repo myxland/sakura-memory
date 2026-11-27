@@ -259,6 +259,13 @@ function noteHabits(db, text, nowMs) {
   }
 }
 
+function roomContextFor(cardsDir, room, cardId) {
+  try {
+    const rel = readRelations(cardsDir, cardId)
+    return groupContext({ room, card: { id: cardId }, relations: rel.relations }).text
+  } catch { return '' }
+}
+
 async function summarizeSwitch(ctx, card, cardMind, prev) {
   try {
     const complete = createLlmComplete(ctx, { maxTokens: 220 })
@@ -2925,7 +2932,7 @@ if (op === 'experienceDelete') {
                   const mapped = {
                     get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent,
                   }
-                  const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : mapped })
+                  const r = relayMessage(dir, room.id, msg, { agents: body?.useAgents === false ? null : mapped, contextFor: (cid) => roomContextFor(lib.cardsDir, room, cid) })
                   return json(r)
                 }
                 if (op === 'autoRelay') {
@@ -3683,7 +3690,7 @@ if (op === 'impression') {
                     const rawAgents = ctx.get('agents') ?? null
                     const cardList = lib.list()
                     const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
-                    relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
+                    relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped, contextFor: (cid) => roomContextFor(cardLib.cardsDir, room, cid) })
                   } catch {
                     /* 投递失败不影响会话 */
                   }
@@ -4095,7 +4102,7 @@ if (op === 'impression') {
                   const rawAgents = ctx.get('agents') ?? null
                   const cardList = cardLib.list()
                   const mapped = { get: (id) => resolveAgentTarget(id, { cards: cardList, agents: rawAgents }).agent }
-                  relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped })
+                  relayMessage(mind.dataDir, room.id, msg.message, { agents: mapped, contextFor: (cid) => roomContextFor(cardLib.cardsDir, room, cid) })
                 }
               }
             }
