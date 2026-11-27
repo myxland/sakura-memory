@@ -626,6 +626,7 @@ function MindPanel() {
         const [scheduleData, setScheduleData] = React.useState(null)
         const [expressionData, setExpressionData] = React.useState(null)
         const [privacySettings, setPrivacySettings] = React.useState(null)
+        const [retentionPlan, setRetentionPlan] = React.useState(null)
         const [memLayers, setMemLayers] = React.useState(null)
         const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
@@ -1904,6 +1905,7 @@ function MindPanel() {
             .join(' ')
           const openMemoryTab = (id) => { loadMemLayers(id); let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
           async function loadMemLayers(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryLayers', id }); if (r.ok) setMemLayers(r) } catch { /* ignore */ } }
+          async function loadRetention(id) { try { const r = await call('api/dsh-mind/cards', { op: 'retentionPlan', id }); if (r.ok) setRetentionPlan(r) } catch { /* ignore */ } }
           async function loadExpression(id) { try { const r = await call('api/dsh-mind/cards', { op: 'expression', id }); if (r.ok) setExpressionData(r) } catch { /* ignore */ } }
           async function loadSchedule(id) { try { const r = await call('api/dsh-mind/cards', { op: 'schedule', id }); if (r.ok) setScheduleData(r) } catch { /* ignore */ } }
           async function loadInner(id) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'inner' }); if (r.ok) setInnerData(r) } catch { /* ignore */ } }
@@ -1913,6 +1915,7 @@ function MindPanel() {
             setMoreTab(key)
             setCardTab('more')
             if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
+            if (key === 'settings') { loadRetention(c.id) }
             if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() }
             if (key === 'learn') { loadCardLearn(c.id); loadTeaching(c.id) }
             if (key === 'outing' && !outingData) loadOuting(c.id)
@@ -2077,6 +2080,17 @@ function MindPanel() {
           }
                       const loadProbeHist = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'probeHistory', id }); if (r.ok) setProbeHist(r.history ?? []) } catch { /* ignore */ } }
           async function runProbe(id) { try { const r = await call('api/dsh-mind/cards', { op: 'probe', id }); if (!r.ok) throw new Error(r.error ?? '探针失败'); setProbeResult(r) } catch (e2) { setRelNotice('探针失败：' + (e2.message ?? e2)) } }
+          const retentionBox = retentionPlan ? h('div', null,
+            h('div', { style: S.hint }, '冷记忆 ' + retentionPlan.coldCount + ' / 保留 ' + retentionPlan.keepCount + ' / 总计 ' + retentionPlan.total),
+            h('div', { style: S.hint }, '事实不候选：' + (retentionPlan.policy?.neverDeleteFacts ? '是' : '否')),
+            h('div', { style: { ...S.row, marginTop: 4 } },
+              h('input', { style: { ...S.input, width: 80 }, type: 'number', value: retentionPlan.policy?.coldAfterDays ?? 90, onChange: async (e) => { try { const r = await call('api/dsh-mind/cards', { op: 'retentionSet', id: c.id, policy: { coldAfterDays: Number(e.target.value) } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadRetention(c.id) } catch (e2) { setRelNotice('保留设置失败：' + (e2.message ?? e2)) } } }),
+              h('span', { style: S.hint }, '天后算冷记忆'),
+              h('button', { style: S.ghost, onClick: () => loadRetention(c.id) }, '重新计算'))) : h('div', { style: S.hint }, '加载中…')
+          const settingsTab = h('div', null,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'), h('div', { style: S.hint }, '秘密访问：' + (privacySettings?.secretAccess ?? 'owner') + ' · 敏感脱敏：' + (privacySettings?.redactSensitive !== false ? '开' : '关'))),
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))
           const growthTab = h('div', null,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '这里是什么'), h('div', { style: S.hint }, '这个页面是她这段时间的变化。用下面的三个页签分开看，不用一屏翻到底。')),
             h('div', { style: { ...S.tabs, marginBottom: 8 } },
@@ -2474,9 +2488,9 @@ function MindPanel() {
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
               h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
-              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing'))),
+              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing')), h('button', { style: S.tab(moreTab === 'settings'), onClick: () => openMoreTab('settings') }, L('设置', 'Settings'))),
             cardTab === 'album' ? albumPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'inner' ? innerPanel : cardTab === 'schedule' ? schedulePanel : cardTab === 'expression' ? expressionPanel : cardTab === 'more' ? h('div', null,
-              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : outingPanel,
+              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : moreTab === 'settings' ? settingsTab : outingPanel,
               h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, L('回滚', 'Rollback')))) : h('div', { style: S.hint }, '还没有保存过旧版本。'))
             ) : h('div', null, infoTab, tokenTab, presencePanel),
           )

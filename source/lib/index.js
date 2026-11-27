@@ -121,6 +121,7 @@ import { runChatEval } from './learn/chat-eval.js'
 import { planRelationAuto, applyRelationAuto, rollbackRelationAuto } from './cards/relation-auto.js'
 import { groupContext } from './world/group.js'
 import { buildGraph, egoGraph } from './world/graph.js'
+import { getRetentionPolicy, setRetentionPolicy, planRetention } from './self/retention.js'
 import { setChannelTarget, listChannelTargets } from './world/channel-target.js'
 import { runRedteam } from './learn/redteam.js'
 import { fetchBiliComments } from './learn/bili.js'
@@ -2057,6 +2058,16 @@ if (op === 'schedule') {
   let nextProactive = null
   try { nextProactive = shouldReachOut(mind.db, { nowMs: Date.now() }) } catch { nextProactive = null }
   return json({ ok: true, routine: card.routine ?? [], ...data, energy, nextProactive })
+}
+if (op === 'retentionPlan') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => planRetention(db, { nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'retentionSet') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => setRetentionPolicy(db, body?.policy ?? {})) ?? { ok: false })
 }
 if (op === 'memoryLayers') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
