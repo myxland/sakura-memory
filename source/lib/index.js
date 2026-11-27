@@ -112,7 +112,7 @@ import { getQuietPrefs, setQuietPrefs } from './self/notice-prefs.js'
 import { listEvents, addEvent, completeEvent, upcomingEvents, calendarBrief } from './self/calendar.js'
 import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsule.js'
 import { privacyReport } from './self/privacy.js'
-import { getPrivacySettings, setPrivacySettings } from './self/privacy-settings.js'
+import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries } from './self/privacy-settings.js'
 import { findConflicts } from './sem/conflicts.js'
 import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
@@ -279,7 +279,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     } catch {
       /* ignore */
     }
-    const secretText = secretBrief(mind.db, { kek: mind.kek })
+    const privacy = getPrivacySettings(mind.db)
+      const secretText = privacyAllowsSecrets(privacy) ? secretBrief(mind.db, { kek: mind.kek }) : ''
       if (secretText) add('secret', secretText, 90)
       const capDue = dueCapsules(mind.db, { nowMs: Date.now() })
       if (capDue.length) add('capsule', '【时间胶囊】有一封到时间了，可以打开：' + String(capDue[0].text).slice(0, 40), 43)
@@ -303,7 +304,7 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (studyText) add('study', studyText, 57)
       const safeText = safetyBrief(mind.db, { nowMs: Date.now() })
       if (safeText) add('safety', safeText, 100)
-      const bdText = boundaryBrief(mind.db)
+      const bdText = privacyAllowsBoundaries(privacy) ? boundaryBrief(mind.db) : ''
       if (bdText) add('boundary', bdText, 92)
       const actText = activityBrief(mind.db)
       if (actText) add('activity', actText, 58)
@@ -2143,7 +2144,9 @@ if (op === 'memories') {
                   const args = like ? [like, like, like] : []
                   const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
                   const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, pinned, quote, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
-                  return { total, page, size, items }
+                  const redact = getPrivacySettings(mind.db).redactSensitive !== false
+                  const safeItems = redact ? items.map((m) => ['sensitive', 'restricted'].includes(String(m.sensitivity)) ? { ...m, gist: '[已脱敏]', quote: null, title: m.title ? '[已脱敏]' : null } : m) : items
+                  return { total, page, size, items: safeItems }
                 })
                 if (!out) return json({ ok: true, total: 0, page, size, items: [] })
                 return json({ ok: true, ...out })

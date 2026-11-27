@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { getPrivacySettings, setPrivacySettings } from '../../lib/self/privacy-settings.js'
+import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries } from '../../lib/self/privacy-settings.js'
 
 let pass = 0
 let fail = 0
@@ -21,6 +21,9 @@ check('PRIV-1 默认值/更新/非法值', () => {
     assert(r.ok && r.settings.secretAccess === 'ask' && r.settings.redactSensitive === false, JSON.stringify(r))
     const bad = setPrivacySettings(m.db, { secretAccess: 'hack' })
     assert(bad.settings.secretAccess === 'ask', JSON.stringify(bad))
+    assert(privacyAllowsSecrets({ secretAccess: 'owner' }) === true, 'owner')
+    assert(privacyAllowsSecrets({ secretAccess: 'ask' }) === false, 'ask')
+    assert(privacyAllowsBoundaries({ showBoundaries: false }) === false, 'boundary off')
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

@@ -26,3 +26,6 @@ export function setPrivacySettings(db, patch = {}) {
   }
   try { setMeta(db, KEY, JSON.stringify(next)); return { ok: true, settings: next } } catch (error) { return { ok: false, reason: error.message } }
 }
+
+export function privacyAllowsSecrets(settings = {}) { const s = settings && typeof settings === 'object' ? settings : {}; return s.secretAccess === 'owner' || s.secretAccess === 'all' }
+export function privacyAllowsBoundaries(settings = {}) { return (settings && typeof settings === 'object' ? settings : {}).showBoundaries !== false }
