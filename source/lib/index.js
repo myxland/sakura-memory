@@ -67,6 +67,7 @@ import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers
 import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
 import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/beliefs.js'
 import { voiceBrief } from './self/expression-style.js'
+import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
 import { setPersonTrait, listPersonTraits, addConflict, repairConflict, listConflicts } from './self/person-traits.js'
@@ -295,6 +296,8 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
     if (beliefText) add('belief', beliefText, 70)
     const personBeliefText = personBeliefsBrief(mind.db)
     if (personBeliefText) add('person_belief', personBeliefText, 72)
+    const needText = needsBrief(mind.db)
+    if (needText) add('need', needText, 74)
     try {
       const expText = experienceBrief(mind.db, { text: String(query ?? '') })
       if (expText) add('experience', expText, 65)
@@ -2579,6 +2582,8 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
+    if (op === 'needs') return json(needsState(mind.db, { nowMs: Date.now() }))
+    if (op === 'needTouch') return json(touchNeed(mind.db, { need: body?.need, delta: body?.delta, nowMs: Date.now() }))
     if (op === 'privacySettings') return json({ ok: true, settings: getPrivacySettings(mind.db) })
     if (op === 'privacySet') return json(setPrivacySettings(mind.db, body?.settings ?? {}))
 if (op === 'capsules') return json({ ok: true, items: listCapsules(mind.db), due: dueCapsules(mind.db, { nowMs: Date.now() }) })
@@ -2631,7 +2636,7 @@ if (op === 'inner') {
   try { conflicts = mind.db.prepare("SELECT c.id, c.person_id, c.note, c.status, c.created_at, p.name AS person_name FROM person_conflicts c LEFT JOIN persons p ON p.id = c.person_id ORDER BY c.created_at DESC LIMIT 20").all() } catch { conflicts = [] }
   let uncertainties = []
   try { uncertainties = mind.db.prepare('SELECT id, person_id, topic, belief, confidence FROM person_beliefs WHERE confidence < 0.5 ORDER BY updated_at DESC LIMIT 10').all() } catch { uncertainties = [] }
-  return json({ ok: true, values, goals, chapters, conflicts, uncertainties })
+  return json({ ok: true, values, goals, chapters, conflicts, uncertainties, needs: needsState(mind.db, { nowMs: Date.now() }) })
 }
 if (op === 'values') return json({ ok: true, values: listValues(mind.db) })
 if (op === 'valueAdd') return json(addValue(mind.db, { value: body?.value, weight: body?.weight, evidenceRefs: body?.evidenceRefs, nowMs: Date.now() }))
