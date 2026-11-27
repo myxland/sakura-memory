@@ -101,3 +101,13 @@ export function takeNextActivity(db, { nowMs } = {}) {
   save(db, { current: next, queue: rest, nowMs })
   return { ok: true, next }
 }
+
+export function updateLatestCheckpoint(db, { kind, note } = {}) {
+  ensureTables(db)
+  try {
+    const row = db.prepare('SELECT id FROM activity_checkpoints WHERE kind = ? ORDER BY at DESC LIMIT 1').get(String(kind ?? ''))
+    if (!row) return { ok: false, reason: 'not_found' }
+    db.prepare('UPDATE activity_checkpoints SET note = ? WHERE id = ?').run(String(note ?? '').slice(0, 800), row.id)
+    return { ok: true, id: row.id }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
