@@ -62,6 +62,7 @@ import { extractExplicitFacts } from './self/auto-facts.js'
 import { addPreference, listPreferences } from './self/preferences.js'
 import { addValue, listValues } from './self/values.js'
 import { checkConsistency } from './self/consistency.js'
+import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
 import { setPersonBelief, listPersonBeliefs } from './self/beliefs.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints } from './self/activity-focus.js'
@@ -2021,7 +2022,17 @@ if (op === 'rulesHistory') {
                 const data = withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ interests: listInterests(db), candidates: listCandidates(db), sources: learningStats(db).sources, candidateStats: learningStats(db).candidateStats }))
                 return json({ ok: true, ...(data ?? { interests: [], candidates: [], sources: [], candidateStats: [] }) })
               }
-              if (op === 'graph') {
+              if (op === 'memoryLayers') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => memoryLayers(db, { limit: body?.limit, nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'memoryUnspoken') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => body?.remove === true ? unmarkUnspoken(db, { memoryId: body?.memoryId }) : markUnspoken(db, { memoryId: body?.memoryId, note: body?.note, nowMs: Date.now() })) ?? { ok: false })
+}
+if (op === 'graph') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const rel = readRelations(lib.cardsDir, card.id)

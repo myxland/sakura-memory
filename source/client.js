@@ -623,6 +623,7 @@ function MindPanel() {
         const [cardTab, setCardTab] = React.useState('info')
         const [cardGraph, setCardGraph] = React.useState(null)
         const [innerData, setInnerData] = React.useState(null)
+        const [memLayers, setMemLayers] = React.useState(null)
         const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
         const [outingForum, setOutingForum] = React.useState('大肥鱼吧')
@@ -1897,7 +1898,8 @@ function MindPanel() {
               return `${px.toFixed(1)},${py.toFixed(1)}`
             })
             .join(' ')
-          const openMemoryTab = (id) => { let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
+          const openMemoryTab = (id) => { loadMemLayers(id); let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
+          async function loadMemLayers(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryLayers', id }); if (r.ok) setMemLayers(r) } catch { /* ignore */ } }
           async function loadInner(id) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'inner' }); if (r.ok) setInnerData(r) } catch { /* ignore */ } }
           async function loadCardGraph(id) { try { const r = await call('api/dsh-mind/cards', { op: 'graph', id, ego: true, depth: 2 }); if (r.ok) setCardGraph(r) } catch { /* ignore */ } }
           const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'interest') loadCardGraph(c.id); if (key === 'inner') loadInner(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
@@ -2382,6 +2384,7 @@ function MindPanel() {
           const memoryTab = h(
             'div',
             null,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('记忆分层', 'Memory layers')), memLayers ? h('div', null, h('div', { style: S.hint }, '当前想起：' + (memLayers.current ?? []).slice(0, 3).map((x) => String(x.gist ?? '').slice(0, 12)).join('、')), h('div', { style: S.hint }, '重要：' + (memLayers.important ?? []).length + ' 条'), h('div', { style: S.hint }, '记得但没说：' + (memLayers.unspoken ?? []).length + ' 条'), h('div', { style: { marginTop: 4 } }, Heatmap({ days: memLayers.heatmap ?? [] })), (memLayers.current ?? []).slice(0, 3).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.gist ?? '').slice(0, 24)), h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryUnspoken', id: c.id, memoryId: x.id, note: '手动标记' }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemLayers(c.id) } catch (e2) { setRelNotice('标记失败：' + (e2.message ?? e2)) } } }, '标为没说')))) : h('div', { style: S.hint }, '加载中…'), h('button', { style: S.ghost, onClick: () => loadMemLayers(c.id) }, '刷新分层')),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, L('记忆书', 'Memory book'))),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => loadConflicts(c.id) }, '查冲突'), conflicts.length ? h('span', { style: S.hint }, '发现 ' + conflicts.length + ' 组矛盾') : null),
             conflicts.length ? h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆冲突'), conflicts.map((x, i) => h('div', { key: i, style: { fontSize: 12, marginBottom: 3 } }, String(x.factKey) + '：' + (x.values ?? []).join(' / ')))) : null,
