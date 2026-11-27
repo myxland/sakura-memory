@@ -3036,7 +3036,7 @@ if (op === 'proactiveSend') {
   const st = personProactiveStatus(mind.db, r.id, { nowMs: Date.now(), lastContactAt: body?.lastContactAt })
   if (!st.should) return json({ ok: false, error: st.reason ?? 'not_due' })
   const target = st.target ?? { kind: 'none' }
-  let sessionId = body?.sessionId ? String(body.sessionId) : null
+  let sessionId = body?.sessionId ? String(body.sessionId) : (getMeta(mind.db, 'session.last', '') || null)
   if (target.kind === 'card') { const c = lib.list().find((x) => x.id === String(target.ref)); sessionId = c?.sessionId ?? null; if (c && withCardDbReadOnly(lib.dataDirOf(c.id), (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) return json({ ok: false, error: 'busy' }) }
   if (!sessionId) return json({ ok: false, error: 'target_session_missing' })
   const controller = ctx.get('sessionController')
@@ -3728,7 +3728,7 @@ if (op === 'impression') {
     if (t) autoDriftOnInput(cardMind.db, { text: t, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
                 if (t) for (const name of extractSelfIntroductions(t)) { try { resolvePerson(cardMind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
                 if (t) for (const f of extractExplicitFacts(t)) { try { cardMind.memory.remember(f) } catch { /* ignore */ } }
-                if (t) { try { beginActivity(cardMind.db, { kind: 'chat', ref: payload?.session?.id ?? payload?.sessionId ?? '', note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ } }
+                if (t) { try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(cardMind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ } }
                 if (t) noteHabits(cardMind.db, t, Date.now())
     try { consolidateNightly(cardMind.db, { nowMs: Date.now() }); consolidateWeekly(cardMind.db, { nowMs: Date.now() }) } catch { /* ignore */ }
               } catch {
@@ -4027,7 +4027,7 @@ if (op === 'impression') {
             autoDriftOnInput(mind.db, { text: text2, nowMs: Date.now(), sessionId: payload?.session?.id ?? payload?.sessionId })
     for (const name of extractSelfIntroductions(text2)) { try { resolvePerson(mind.db, name, { create: true, nowMs: Date.now() }) } catch { /* ignore */ } }
     for (const f of extractExplicitFacts(text2)) { try { mind.memory.remember(f) } catch { /* ignore */ } }
-    try { beginActivity(mind.db, { kind: 'chat', ref: payload?.session?.id ?? payload?.sessionId ?? '', note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ }
+    try { const sid = payload?.session?.id ?? payload?.sessionId ?? ''; if (sid) setMeta(mind.db, 'session.last', String(sid)); beginActivity(mind.db, { kind: 'chat', ref: sid, note: '用户来找我', force: true, nowMs: Date.now() }) } catch { /* ignore */ }
           } catch {
             /* 自动漂移失败不影响会话 */
           }
