@@ -28,7 +28,10 @@ export async function runHeartBench({ items = [], complete, judge = null, person
   const results = []
   for (const item of chosen) {
     let response = ''
-    try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。', user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。', user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+      if (response.trim()) break
+    }
     results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500) })
   }
   return { ok: true, count: results.length, ...summarizeHeart(results), items: results }

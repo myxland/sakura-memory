@@ -78,5 +78,13 @@ await check('ROUND-1 一轮组合', async () => {
   assert(r.ok && r.heart.count === 1 && r.hive.total === 1, JSON.stringify(r))
 })
 
+await check('ROUND-2 空回复重试', async () => {
+  const item = parseHeartBenchLine(hb)
+  let calls = 0
+  const complete = async () => { calls += 1; return calls === 1 ? '' : '听起来很累，我在' }
+  const r = await runRound({ heartItems: [item], hiveItems: [], complete, judge: async () => true, heartLimit: 1 })
+  assert(calls === 2 && r.heart.items[0].response.includes('我在'), JSON.stringify({ calls, r }))
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
