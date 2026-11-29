@@ -2705,7 +2705,7 @@ if (op === 'bondSet') return json(setBond(mind.db, { a: body?.a, b: body?.b, kin
 if (op === 'importBundle') return json(importBundle(mind.db, { bundle: body?.bundle }))
 if (op === 'exportBundle') { const g = take('export', { limit: 30, windowMs: 3600000 }); if (!g.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: g.retryAfterMs }); return json({ ok: true, bundle: exportBundle(mind.db, { cards: lib.list() }) }) }
 if (op === 'forgetPerson') return json(forgetPerson(mind.db, { personId: body?.personId }))
-if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true }))
+if (op === 'forgetMemory') return json(forgetMemory(mind.db, { id: body?.memoryId, hard: body?.hard === true, override: body?.override === true }))
 if (op === 'dailyQuestion') return json(dailyQuestion({ nowMs: Date.now() }))
 if (op === 'evaluate') return json(evaluateReplies(body?.samples ?? []))
 if (op === 'backupVerify') {

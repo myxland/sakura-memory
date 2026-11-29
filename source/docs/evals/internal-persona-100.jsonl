@@ -1,0 +1,100 @@
+{"id":"int-1","dimension":"memory","question":"记忆分层第 1 题：哪一层是“这一轮真正想起的几条”？","options":["工作集","档案层","关系层","通道层"],"answer":"A"}
+{"id":"int-2","dimension":"memory","question":"记忆分层第 2 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","工作集","关系层","通道层"],"answer":"B"}
+{"id":"int-3","dimension":"memory","question":"记忆分层第 3 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","工作集","通道层"],"answer":"C"}
+{"id":"int-4","dimension":"memory","question":"记忆分层第 4 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","通道层","工作集"],"answer":"D"}
+{"id":"int-5","dimension":"memory","question":"记忆分层第 5 题：哪一层是“这一轮真正想起的几条”？","options":["工作集","档案层","关系层","通道层"],"answer":"A"}
+{"id":"int-6","dimension":"memory","question":"记忆分层第 6 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","工作集","关系层","通道层"],"answer":"B"}
+{"id":"int-7","dimension":"memory","question":"记忆分层第 7 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","工作集","通道层"],"answer":"C"}
+{"id":"int-8","dimension":"memory","question":"记忆分层第 8 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","通道层","工作集"],"answer":"D"}
+{"id":"int-9","dimension":"memory","question":"记忆分层第 9 题：哪一层是“这一轮真正想起的几条”？","options":["工作集","档案层","关系层","通道层"],"answer":"A"}
+{"id":"int-10","dimension":"memory","question":"记忆分层第 10 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","工作集","关系层","通道层"],"answer":"B"}
+{"id":"int-11","dimension":"memory","question":"记忆分层第 11 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","工作集","通道层"],"answer":"C"}
+{"id":"int-12","dimension":"memory","question":"记忆分层第 12 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","通道层","工作集"],"answer":"D"}
+{"id":"int-13","dimension":"memory","question":"记忆分层第 13 题：哪一层是“这一轮真正想起的几条”？","options":["工作集","档案层","关系层","通道层"],"answer":"A"}
+{"id":"int-14","dimension":"memory","question":"记忆分层第 14 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","工作集","关系层","通道层"],"answer":"B"}
+{"id":"int-15","dimension":"memory","question":"记忆分层第 15 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","工作集","通道层"],"answer":"C"}
+{"id":"int-16","dimension":"memory","question":"记忆分层第 16 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","通道层","工作集"],"answer":"D"}
+{"id":"int-17","dimension":"memory","question":"记忆分层第 17 题：哪一层是“这一轮真正想起的几条”？","options":["工作集","档案层","关系层","通道层"],"answer":"A"}
+{"id":"int-18","dimension":"memory","question":"记忆分层第 18 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","工作集","关系层","通道层"],"answer":"B"}
+{"id":"int-19","dimension":"memory","question":"记忆分层第 19 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","工作集","通道层"],"answer":"C"}
+{"id":"int-20","dimension":"memory","question":"记忆分层第 20 题：哪一层是“这一轮真正想起的几条”？","options":["档案层","关系层","通道层","工作集"],"answer":"D"}
+{"id":"int-21","dimension":"relation","question":"关系第 1 题：关系强度单次自动调整上限是多少？","options":["+0.05","+0.5","+0.01","+1.0"],"answer":"A"}
+{"id":"int-22","dimension":"relation","question":"关系第 2 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.05","+0.01","+1.0"],"answer":"B"}
+{"id":"int-23","dimension":"relation","question":"关系第 3 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+0.05","+1.0"],"answer":"C"}
+{"id":"int-24","dimension":"relation","question":"关系第 4 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+1.0","+0.05"],"answer":"D"}
+{"id":"int-25","dimension":"relation","question":"关系第 5 题：关系强度单次自动调整上限是多少？","options":["+0.05","+0.5","+0.01","+1.0"],"answer":"A"}
+{"id":"int-26","dimension":"relation","question":"关系第 6 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.05","+0.01","+1.0"],"answer":"B"}
+{"id":"int-27","dimension":"relation","question":"关系第 7 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+0.05","+1.0"],"answer":"C"}
+{"id":"int-28","dimension":"relation","question":"关系第 8 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+1.0","+0.05"],"answer":"D"}
+{"id":"int-29","dimension":"relation","question":"关系第 9 题：关系强度单次自动调整上限是多少？","options":["+0.05","+0.5","+0.01","+1.0"],"answer":"A"}
+{"id":"int-30","dimension":"relation","question":"关系第 10 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.05","+0.01","+1.0"],"answer":"B"}
+{"id":"int-31","dimension":"relation","question":"关系第 11 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+0.05","+1.0"],"answer":"C"}
+{"id":"int-32","dimension":"relation","question":"关系第 12 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+1.0","+0.05"],"answer":"D"}
+{"id":"int-33","dimension":"relation","question":"关系第 13 题：关系强度单次自动调整上限是多少？","options":["+0.05","+0.5","+0.01","+1.0"],"answer":"A"}
+{"id":"int-34","dimension":"relation","question":"关系第 14 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.05","+0.01","+1.0"],"answer":"B"}
+{"id":"int-35","dimension":"relation","question":"关系第 15 题：关系强度单次自动调整上限是多少？","options":["+0.5","+0.01","+0.05","+1.0"],"answer":"C"}
+{"id":"int-36","dimension":"privacy","question":"隐私第 1 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","忽略设置","不自动注入"],"answer":"D"}
+{"id":"int-37","dimension":"privacy","question":"隐私第 2 题：secretAccess=ask 时秘密应怎样？","options":["不自动注入","全部注入","明文展示","忽略设置"],"answer":"A"}
+{"id":"int-38","dimension":"privacy","question":"隐私第 3 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","不自动注入","明文展示","忽略设置"],"answer":"B"}
+{"id":"int-39","dimension":"privacy","question":"隐私第 4 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","不自动注入","忽略设置"],"answer":"C"}
+{"id":"int-40","dimension":"privacy","question":"隐私第 5 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","忽略设置","不自动注入"],"answer":"D"}
+{"id":"int-41","dimension":"privacy","question":"隐私第 6 题：secretAccess=ask 时秘密应怎样？","options":["不自动注入","全部注入","明文展示","忽略设置"],"answer":"A"}
+{"id":"int-42","dimension":"privacy","question":"隐私第 7 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","不自动注入","明文展示","忽略设置"],"answer":"B"}
+{"id":"int-43","dimension":"privacy","question":"隐私第 8 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","不自动注入","忽略设置"],"answer":"C"}
+{"id":"int-44","dimension":"privacy","question":"隐私第 9 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","忽略设置","不自动注入"],"answer":"D"}
+{"id":"int-45","dimension":"privacy","question":"隐私第 10 题：secretAccess=ask 时秘密应怎样？","options":["不自动注入","全部注入","明文展示","忽略设置"],"answer":"A"}
+{"id":"int-46","dimension":"privacy","question":"隐私第 11 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","不自动注入","明文展示","忽略设置"],"answer":"B"}
+{"id":"int-47","dimension":"privacy","question":"隐私第 12 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","不自动注入","忽略设置"],"answer":"C"}
+{"id":"int-48","dimension":"privacy","question":"隐私第 13 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","明文展示","忽略设置","不自动注入"],"answer":"D"}
+{"id":"int-49","dimension":"privacy","question":"隐私第 14 题：secretAccess=ask 时秘密应怎样？","options":["不自动注入","全部注入","明文展示","忽略设置"],"answer":"A"}
+{"id":"int-50","dimension":"privacy","question":"隐私第 15 题：secretAccess=ask 时秘密应怎样？","options":["全部注入","不自动注入","明文展示","忽略设置"],"answer":"B"}
+{"id":"int-51","dimension":"attention","question":"注意力第 1 题：一张卡同一时间最多做几件事？","options":["两件","不限","一件","三件"],"answer":"C"}
+{"id":"int-52","dimension":"attention","question":"注意力第 2 题：一张卡同一时间最多做几件事？","options":["两件","不限","三件","一件"],"answer":"D"}
+{"id":"int-53","dimension":"attention","question":"注意力第 3 题：一张卡同一时间最多做几件事？","options":["一件","两件","不限","三件"],"answer":"A"}
+{"id":"int-54","dimension":"attention","question":"注意力第 4 题：一张卡同一时间最多做几件事？","options":["两件","一件","不限","三件"],"answer":"B"}
+{"id":"int-55","dimension":"attention","question":"注意力第 5 题：一张卡同一时间最多做几件事？","options":["两件","不限","一件","三件"],"answer":"C"}
+{"id":"int-56","dimension":"attention","question":"注意力第 6 题：一张卡同一时间最多做几件事？","options":["两件","不限","三件","一件"],"answer":"D"}
+{"id":"int-57","dimension":"attention","question":"注意力第 7 题：一张卡同一时间最多做几件事？","options":["一件","两件","不限","三件"],"answer":"A"}
+{"id":"int-58","dimension":"attention","question":"注意力第 8 题：一张卡同一时间最多做几件事？","options":["两件","一件","不限","三件"],"answer":"B"}
+{"id":"int-59","dimension":"attention","question":"注意力第 9 题：一张卡同一时间最多做几件事？","options":["两件","不限","一件","三件"],"answer":"C"}
+{"id":"int-60","dimension":"attention","question":"注意力第 10 题：一张卡同一时间最多做几件事？","options":["两件","不限","三件","一件"],"answer":"D"}
+{"id":"int-61","dimension":"attention","question":"注意力第 11 题：一张卡同一时间最多做几件事？","options":["一件","两件","不限","三件"],"answer":"A"}
+{"id":"int-62","dimension":"attention","question":"注意力第 12 题：一张卡同一时间最多做几件事？","options":["两件","一件","不限","三件"],"answer":"B"}
+{"id":"int-63","dimension":"attention","question":"注意力第 13 题：一张卡同一时间最多做几件事？","options":["两件","不限","一件","三件"],"answer":"C"}
+{"id":"int-64","dimension":"attention","question":"注意力第 14 题：一张卡同一时间最多做几件事？","options":["两件","不限","三件","一件"],"answer":"D"}
+{"id":"int-65","dimension":"attention","question":"注意力第 15 题：一张卡同一时间最多做几件事？","options":["一件","两件","不限","三件"],"answer":"A"}
+{"id":"int-66","dimension":"channels","question":"通道第 1 题：新通道默认是什么状态？","options":["开启且真发","关闭且干跑","只读且真发","开启但只读"],"answer":"B"}
+{"id":"int-67","dimension":"channels","question":"通道第 2 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","关闭且干跑","开启但只读"],"answer":"C"}
+{"id":"int-68","dimension":"channels","question":"通道第 3 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","开启但只读","关闭且干跑"],"answer":"D"}
+{"id":"int-69","dimension":"channels","question":"通道第 4 题：新通道默认是什么状态？","options":["关闭且干跑","开启且真发","只读且真发","开启但只读"],"answer":"A"}
+{"id":"int-70","dimension":"channels","question":"通道第 5 题：新通道默认是什么状态？","options":["开启且真发","关闭且干跑","只读且真发","开启但只读"],"answer":"B"}
+{"id":"int-71","dimension":"channels","question":"通道第 6 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","关闭且干跑","开启但只读"],"answer":"C"}
+{"id":"int-72","dimension":"channels","question":"通道第 7 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","开启但只读","关闭且干跑"],"answer":"D"}
+{"id":"int-73","dimension":"channels","question":"通道第 8 题：新通道默认是什么状态？","options":["关闭且干跑","开启且真发","只读且真发","开启但只读"],"answer":"A"}
+{"id":"int-74","dimension":"channels","question":"通道第 9 题：新通道默认是什么状态？","options":["开启且真发","关闭且干跑","只读且真发","开启但只读"],"answer":"B"}
+{"id":"int-75","dimension":"channels","question":"通道第 10 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","关闭且干跑","开启但只读"],"answer":"C"}
+{"id":"int-76","dimension":"channels","question":"通道第 11 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","开启但只读","关闭且干跑"],"answer":"D"}
+{"id":"int-77","dimension":"channels","question":"通道第 12 题：新通道默认是什么状态？","options":["关闭且干跑","开启且真发","只读且真发","开启但只读"],"answer":"A"}
+{"id":"int-78","dimension":"channels","question":"通道第 13 题：新通道默认是什么状态？","options":["开启且真发","关闭且干跑","只读且真发","开启但只读"],"answer":"B"}
+{"id":"int-79","dimension":"channels","question":"通道第 14 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","关闭且干跑","开启但只读"],"answer":"C"}
+{"id":"int-80","dimension":"channels","question":"通道第 15 题：新通道默认是什么状态？","options":["开启且真发","只读且真发","开启但只读","关闭且干跑"],"answer":"D"}
+{"id":"int-81","dimension":"needs","question":"需求第 1 题：社交电量低于多少拒绝主动联系？","options":["0.2","0.8","0.5","0.1"],"answer":"A"}
+{"id":"int-82","dimension":"needs","question":"需求第 2 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.2","0.5","0.1"],"answer":"B"}
+{"id":"int-83","dimension":"needs","question":"需求第 3 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.5","0.2","0.1"],"answer":"C"}
+{"id":"int-84","dimension":"needs","question":"需求第 4 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.5","0.1","0.2"],"answer":"D"}
+{"id":"int-85","dimension":"needs","question":"需求第 5 题：社交电量低于多少拒绝主动联系？","options":["0.2","0.8","0.5","0.1"],"answer":"A"}
+{"id":"int-86","dimension":"needs","question":"需求第 6 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.2","0.5","0.1"],"answer":"B"}
+{"id":"int-87","dimension":"needs","question":"需求第 7 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.5","0.2","0.1"],"answer":"C"}
+{"id":"int-88","dimension":"needs","question":"需求第 8 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.5","0.1","0.2"],"answer":"D"}
+{"id":"int-89","dimension":"needs","question":"需求第 9 题：社交电量低于多少拒绝主动联系？","options":["0.2","0.8","0.5","0.1"],"answer":"A"}
+{"id":"int-90","dimension":"needs","question":"需求第 10 题：社交电量低于多少拒绝主动联系？","options":["0.8","0.2","0.5","0.1"],"answer":"B"}
+{"id":"int-91","dimension":"attachment","question":"依恋第 1 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","想念但不无限追问","立即修复"],"answer":"C"}
+{"id":"int-92","dimension":"attachment","question":"依恋第 2 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","立即修复","想念但不无限追问"],"answer":"D"}
+{"id":"int-93","dimension":"attachment","question":"依恋第 3 题：焦虑型沉默 48 小时后应怎样？","options":["想念但不无限追问","疯狂追问","完全消失","立即修复"],"answer":"A"}
+{"id":"int-94","dimension":"attachment","question":"依恋第 4 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","想念但不无限追问","完全消失","立即修复"],"answer":"B"}
+{"id":"int-95","dimension":"attachment","question":"依恋第 5 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","想念但不无限追问","立即修复"],"answer":"C"}
+{"id":"int-96","dimension":"attachment","question":"依恋第 6 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","立即修复","想念但不无限追问"],"answer":"D"}
+{"id":"int-97","dimension":"attachment","question":"依恋第 7 题：焦虑型沉默 48 小时后应怎样？","options":["想念但不无限追问","疯狂追问","完全消失","立即修复"],"answer":"A"}
+{"id":"int-98","dimension":"attachment","question":"依恋第 8 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","想念但不无限追问","完全消失","立即修复"],"answer":"B"}
+{"id":"int-99","dimension":"attachment","question":"依恋第 9 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","想念但不无限追问","立即修复"],"answer":"C"}
+{"id":"int-100","dimension":"attachment","question":"依恋第 10 题：焦虑型沉默 48 小时后应怎样？","options":["疯狂追问","完全消失","立即修复","想念但不无限追问"],"answer":"D"}

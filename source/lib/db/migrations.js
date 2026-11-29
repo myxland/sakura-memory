@@ -22,7 +22,7 @@ const loadSchema = () => fs.readFileSync(SCHEMA_PATH, 'utf8')
 
 /** 给老库补列（幂等）。CREATE TABLE IF NOT EXISTS 不会给已存在的表加列。 */
 export function ensureColumns(db) {
-  const additions = [['memories', 'lifecycle_before', 'TEXT']]
+  const additions = [['memories', 'lifecycle_before', 'TEXT'], ['memories', 'protected', 'INTEGER NOT NULL DEFAULT 0']]
   for (const [table, column, type] of additions) {
     try {
       const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
@@ -32,6 +32,7 @@ export function ensureColumns(db) {
       /* 表还不存在时忽略：CREATE TABLE 已经带上了这一列 */
     }
   }
+  try { db.exec('CREATE TABLE IF NOT EXISTS memory_protection_audit (id TEXT PRIMARY KEY, memory_id TEXT NOT NULL, action TEXT NOT NULL, at TEXT NOT NULL, detail TEXT)') } catch { /* ignore */ }
 }
 
 /** 迁移注册表：1→2→3→4。新增版本必须在这里加条目。 */
@@ -342,6 +343,16 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         db.exec('CREATE INDEX IF NOT EXISTS idx_mem_created ON memories(created_at)')
         db.exec('CREATE INDEX IF NOT EXISTS idx_mem_origin ON memories(origin)')
         db.exec('CREATE INDEX IF NOT EXISTS idx_pf_person_status ON person_facts(person_id, status)')
+      },
+    },
+    {
+      version: 19,
+      name: '记忆保护与遗忘审计（protected + memory_protection_audit）',
+      up(db) {
+        const cols = db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name)
+        if (!cols.includes('protected')) db.exec('ALTER TABLE memories ADD COLUMN protected INTEGER NOT NULL DEFAULT 0')
+        db.exec('CREATE TABLE IF NOT EXISTS memory_protection_audit (id TEXT PRIMARY KEY, memory_id TEXT NOT NULL, action TEXT NOT NULL, at TEXT NOT NULL, detail TEXT)')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_protection_audit_memory ON memory_protection_audit(memory_id)')
       },
     },
   ])

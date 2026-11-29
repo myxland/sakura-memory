@@ -105,3 +105,22 @@ node scripts/eval-persona.mjs --questions roleval.jsonl --predictions answers.js
 - 只评分有 answer 的题
 - 无 answer 的 test 集不能本地算准确率
 - 报告要带模型名、日期、数据版本
+
+## 内部 100 题（流程 fixture）
+
+文件：
+
+```
+t docs/evals/internal-persona-100.jsonl
+```
+
+用途：
+
+- 验证导入/评分/分维度报告链路
+- 验证 100 题端到端耗时
+
+注意：
+
+- 这不是公开角色评测，不能拿来宣称“像人”
+- 题目覆盖系统行为，不是人类基准
+- 真实角色分数仍以 RoleEval/CharacterEval 等有 gold 的数据为准

@@ -48,10 +48,14 @@ export function forgetPerson(db, { personId } = {}) {
   }
 }
 
-export function forgetMemory(db, { id, hard = false } = {}) {
+export function forgetMemory(db, { id, hard = false, override = false } = {}) {
   const mid = String(id ?? '')
   if (!mid) return { ok: false, reason: 'missing_id' }
   try {
+    let prot = 0
+    try { prot = Number(db.prepare('SELECT protected FROM memories WHERE id = ?').get(mid)?.protected ?? 0) } catch { prot = 0 }
+    if (prot === 1 && override !== true) return { ok: false, reason: 'protected', needsOverride: true }
+    try { db.prepare('INSERT INTO memory_protection_audit(id, memory_id, action, at, detail) VALUES(?,?,?,?,?)').run('mpa_' + mid + '_' + Date.now(), mid, hard ? 'hard_delete' : 'forget', new Date().toISOString(), override ? 'override' : '') } catch { /* ignore */ }
     if (hard) {
       db.prepare('DELETE FROM memory_links WHERE parent_id = ? OR child_id = ?').run(mid, mid)
       const r = db.prepare('DELETE FROM memories WHERE id = ?').run(mid)

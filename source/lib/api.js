@@ -18,6 +18,8 @@ import { acquire } from './sys/lock.js'
 import { openAndMigrate, closeDatabase, getMeta, setMeta, withTx } from './db/db.js'
 import { getKek, getDigestKey, keysStatus } from './crypto/keys.js'
 import { createSemanticStore } from './sem/store.js'
+import { checkWriteGate } from './memory/level-gate.js'
+import { protectIfImportant } from './memory/protection.js'
 import { writePayload, readPayload, deletePayload } from './crypto/payload.js'
 import { renderMemorySection } from './sem/recall.js'
 import { enqueue as queueEnqueue, commit as queueCommit, fail as queueFail, duePending, queueCounts, scanAfterRestart as scanQueueAfterRestart } from './sem/queue.js'
@@ -198,6 +200,7 @@ export function createMind(opts = {}) {
     const r = store.encode({ ...jobOpts, text: p.text, sensitivity: jobOpts.sensitivity ?? 'personal', explicit: true, nowMs: Date.now() })
     if (!r.ok) { queueFail(db, row.id, { reason: r.reason ?? 'encode_failed', nowMs: Date.now() }); return { ok: false, reason: r.reason ?? 'encode_failed', data: r } }
     encodeResults.set(row.id, r.data ?? r)
+    try { protectIfImportant(db, r.data?.id ?? r.id, { importance: jobOpts.importance, nowMs: Date.now() }) } catch { /* ignore */ }
     queueCommit(db, row.id, { nowMs: Date.now() })
     try { deletePayload(dataDir.root, ref) } catch { /* ignore */ }
     return { ok: true, data: r }
@@ -213,16 +216,18 @@ export function createMind(opts = {}) {
   }
   async function rememberAsync(args = {}, { timeoutMs = 150 } = {}) {
     if (opts.readOnly) return { ok: false, reason: 'READONLY' }
+    const gate = checkWriteGate({ level: args.memoryLevel ?? args.level ?? 'contextual', reviews: args.reviews ?? process.env.DSH_MIND_REVIEWS })
+    if (!gate.ok) return { ok: false, state: 'rejected', reason: 'REVIEW_REQUIRED', missing: gate.missing }
     if (!args.text || !String(args.text).trim()) return { ok: false, reason: 'MISSING_FIELD' }
     const w = writePayload({ dataDir: dataDir.root, text: String(args.text), sensitivity: args.sensitivity ?? 'personal', kek, digestKey })
     if (!w.ok) return { ok: false, reason: 'PAYLOAD_WRITE_FAILED', error: w.error }
-    const q = queueEnqueue(db, { turnId: args.idempotencyKey ?? ('enc_' + Date.now()), kind: 'encode', payload: { ref: w.payload_ref, opts: { gist: args.gist, quote: args.quote, factKey: args.factKey, value: args.value, person: args.person, salience: args.salience, sensitivity: args.sensitivity ?? 'personal' } }, nowMs: Date.now() })
+    const q = queueEnqueue(db, { turnId: args.idempotencyKey ?? ('enc_' + Date.now()), kind: 'encode', payload: { ref: w.payload_ref, opts: { gist: args.gist, quote: args.quote, factKey: args.factKey, value: args.value, person: args.person, salience: args.salience, importance: args.importance, memoryLevel: args.memoryLevel ?? args.level ?? 'contextual', sensitivity: args.sensitivity ?? 'personal' } }, nowMs: Date.now() })
     if (!q.ok) { try { deletePayload(dataDir.root, w.payload_ref) } catch { /* ignore */ } return { ok: false, reason: q.reason } }
     if ((Number(timeoutMs) || 150) >= 100) setTimeout(() => { drainEncodeJobs({ limit: 10 }).catch(() => {}) }, 0).unref?.()
     const deadline = Date.now() + Math.max(10, Number(timeoutMs) || 150)
     while (Date.now() < deadline) {
       const st = encodeJobState(q.id)
-      if (st?.state === 'committed') { const data = encodeResults.get(q.id) ?? null; const excerpt = String(args.text ?? '').trim().slice(0, 40); const at = new Date().toISOString(); const receipt = data ? { sentence: `我记住了：${excerpt}（${at.slice(0, 16).replace('T', ' ')}）`, excerpt, at, first: false, id: data.id } : { sentence: '我记住了。', state: 'persisted' }; if (data && !data.receipt) data.receipt = receipt; return { ok: true, state: 'persisted', jobId: q.id, data, receipt } }
+      if (st?.state === 'committed') { const data = encodeResults.get(q.id) ?? null; const excerpt = String(args.text ?? '').trim().slice(0, 40); const at = new Date().toISOString(); const receipt = data ? { sentence: `我记住了：${excerpt}（${at.slice(0, 16).replace('T', ' ')}）`, excerpt, at, first: false, id: data.id } : { sentence: '我记住了。', state: 'persisted' }; if (data && !data.receipt) data.receipt = receipt; return { ok: true, state: 'persisted', committed: true, jobId: q.id, data, receipt } }
       if (st?.state === 'failed' || st?.state === 'rejected') return { ok: false, state: 'failed', jobId: q.id, reason: st.last_error ?? st.state }
       await new Promise((r) => setTimeout(r, 10))
     }
@@ -262,12 +267,15 @@ export function createMind(opts = {}) {
     /** 记住：L-Sem 写入（经 G-Write） */
     remember(args = {}, ctx = {}) {
       requireWrite('memory.remember')
+      const gate = checkWriteGate({ level: args.memoryLevel ?? args.level ?? 'contextual', reviews: args.reviews ?? process.env.DSH_MIND_REVIEWS })
+      if (!gate.ok) throw new MindError('POLICY_DENIED', null, { message: '记忆层需要复核：' + gate.missing.join(','), details: gate })
       if (!args.text) throw new MindError('VALIDATION_ERROR', 'MISSING_FIELD', { message: '缺少 text' })
       const res = store.encode({ ...args, explicit: args.explicit ?? true, nowMs: args.nowMs ?? clock() })
       if (!res.ok) {
         throw new MindError(res.reason ?? 'VALIDATION_ERROR', null, { message: res.error, details: res })
       }
       if (res.quarantined) return ok({ accepted: false, quarantined: true, id: res.id, reason: res.reason }, ctx.traceId)
+      try { protectIfImportant(db, res.id, { importance: args.importance, nowMs: args.nowMs ?? clock() }) } catch { /* ignore */ }
       try {
         catchUp(db, dataDir.events)
       } catch {
@@ -286,7 +294,7 @@ export function createMind(opts = {}) {
           receipt = null
         }
       }
-      return ok({ accepted: true, id: res.id, merged: Boolean(res.merged), superseded: res.superseded ?? null, commit_seq: res.commitSeq, receipt }, ctx.traceId)
+      return ok({ accepted: true, state: 'committed', committed: true, id: res.id, merged: Boolean(res.merged), superseded: res.superseded ?? null, commit_seq: res.commitSeq, receipt }, ctx.traceId)
     },
 
     /** B+：入加密载荷 + 持久队列；短等写入，成功回 persisted，超时回 recording。 */
