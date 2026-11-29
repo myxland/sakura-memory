@@ -63,7 +63,7 @@ import { addPreference, listPreferences } from './self/preferences.js'
 import { addValue, listValues } from './self/values.js'
 import { addPlace, listPlaces } from './self/places.js'
 import { checkConsistency } from './self/consistency.js'
-import { memoryLayers, markUnspoken, unmarkUnspoken } from './self/memory-layers.js'
+import { memoryLayers, markUnspoken, unmarkUnspoken, recallBrief, unspokenBrief } from './self/memory-layers.js'
 import { buildCheckpointPrompt, fallbackCheckpoint } from './self/checkpoint-summary.js'
 import { setPersonBelief, listPersonBeliefs, personBeliefsBrief } from './self/beliefs.js'
 import { voiceBrief } from './self/expression-style.js'
@@ -331,6 +331,11 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (exprText) add('expression', exprText, 33)
       const voiceText = voiceBrief(identity?.voice)
       if (voiceText) add('voice', voiceText, 31)
+      const memoryText = recallBrief(mind.db, { limit: 3 })
+      if (memoryText) add('recall', memoryText, 50)
+      const unspokenText = unspokenBrief(mind.db)
+      if (unspokenText) add('unspoken', unspokenText, 51)
+      try { const b = socialBatteryState(mind.db, { nowMs: Date.now() }); if (Number(b.value) < 0.3) add('battery', '【社交电量】低，先短句、少主动；累了就直说。', 80) } catch { /* ignore */ }
       const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
       if (rhythmText) add('rhythm', rhythmText, 35)
       const repText = repairBrief(mind.db)
@@ -3141,6 +3146,7 @@ if (op === 'proactiveSend') {
   if (!r.ok) return json({ ok: false, error: r.reason })
   const st = personProactiveStatus(mind.db, r.id, { nowMs: Date.now(), lastContactAt: body?.lastContactAt })
   if (!st.should) return json({ ok: false, error: st.reason ?? 'not_due' })
+  try { const sb = socialBatteryState(mind.db, { nowMs: Date.now() }); if (Number(sb.value) < 0.2) return json({ ok: false, error: 'social_battery_low' }) } catch { /* ignore */ }
   const target = st.target ?? { kind: 'none' }
   let sessionId = body?.sessionId ? String(body.sessionId) : (getMeta(mind.db, 'session.last', '') || null)
   if (target.kind === 'card') { const c = lib.list().find((x) => x.id === String(target.ref)); sessionId = c?.sessionId ?? null; if (c && withCardDbReadOnly(lib.dataDirOf(c.id), (db) => { try { return isBusy(db, { nowMs: Date.now() }) } catch { return false } })) return json({ ok: false, error: 'busy' }) }

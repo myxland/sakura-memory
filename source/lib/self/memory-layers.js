@@ -55,3 +55,17 @@ export function unmarkUnspoken(db, { memoryId } = {}) {
   ensureUnspoken(db)
   try { db.prepare('DELETE FROM memory_unspoken WHERE memory_id = ?').run(String(memoryId)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
+
+export function recallBrief(db, { limit = 3 } = {}) {
+  const list = selectiveRecall(db, { limit })
+  if (!list.length) return ''
+  return '【最近想起】' + list.map((x) => String(x.gist ?? '').slice(0, 40)).filter(Boolean).join('；')
+}
+
+export function unspokenBrief(db) {
+  try {
+    ensureUnspoken(db)
+    const n = Number(db.prepare('SELECT COUNT(*) AS c FROM memory_unspoken').get()?.c ?? 0)
+    return n > 0 ? '【记得但没说】她有 ' + n + ' 件事记得，但选择不主动说；不要替她翻旧账。' : ''
+  } catch { return '' }
+}

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { memoryLayers, markUnspoken, selectiveRecall, recallScore } from '../../lib/self/memory-layers.js'
+import { memoryLayers, markUnspoken, selectiveRecall, recallScore, recallBrief, unspokenBrief } from '../../lib/self/memory-layers.js'
 
 let pass = 0
 let fail = 0
@@ -26,6 +26,8 @@ check('LAYER-1 分层与未说标记', () => {
     assert(markUnspoken(m.db, { memoryId: id, note: '不想说出口' }).ok, 'mark')
     const after = memoryLayers(m.db, { limit: 5 })
     assert(after.unspoken.some((x) => x.memory_id === id), JSON.stringify(after.unspoken))
+    assert(recallBrief(m.db).includes('最近想起'), recallBrief(m.db))
+    assert(unspokenBrief(m.db).includes('记得但没说'), unspokenBrief(m.db))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
