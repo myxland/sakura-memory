@@ -1906,7 +1906,7 @@ function MindPanel() {
             .join(' ')
           const openMemoryTab = (id) => { loadMemLayers(id); let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
           async function loadMemLayers(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryLayers', id }); if (r.ok) setMemLayers(r) } catch { /* ignore */ } }
-          async function loadChannels() { try { const r = await call('api/dsh-mind/channels', { op: 'list' }); if (r.ok) setChannelData(r) } catch { /* ignore */ } }
+          async function loadChannels() { try { const [l, h, o] = await Promise.all([call('api/dsh-mind/channels', { op: 'list' }), call('api/dsh-mind/channels', { op: 'health' }), call('api/dsh-mind/channels', { op: 'outbox', limit: 5 })]); if (l.ok) setChannelData({ ...l, health: h.adapters ?? [], outbox: o.items ?? [] }) } catch { /* ignore */ } }
           async function loadRetention(id) { try { const r = await call('api/dsh-mind/cards', { op: 'retentionPlan', id }); if (r.ok) setRetentionPlan(r) } catch { /* ignore */ } }
           async function loadExpression(id) { try { const r = await call('api/dsh-mind/cards', { op: 'expression', id }); if (r.ok) setExpressionData(r) } catch { /* ignore */ } }
           async function loadSchedule(id) { try { const r = await call('api/dsh-mind/cards', { op: 'schedule', id }); if (r.ok) setScheduleData(r) } catch { /* ignore */ } }
@@ -2098,8 +2098,12 @@ function MindPanel() {
               return h('div', { key: id, style: { ...S.kv, alignItems: 'center' } },
                 h('label', { style: { fontSize: 11 } }, h('input', { type: 'checkbox', checked: c.enabled === true, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, enabled: e.target.checked } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }), ' ' + id),
                 h('span', { style: { ...S.hint, marginLeft: 6 } }, c.dryRun !== false ? '干跑' : '真发'),
-                h('span', { style: { ...S.hint, marginLeft: 6 } }, adapter?.capabilities?.send ? '可发' : '只读'))
+                h('span', { style: { ...S.hint, marginLeft: 6 } }, adapter?.capabilities?.send ? '可发' : '只读'),
+                h('input', { style: { ...S.input, width: 46 }, type: 'number', min: 0, title: '每日上限', value: c.dailyCap ?? 20, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, dailyCap: Number(e.target.value) } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }),
+                h('input', { style: { ...S.input, width: 90 }, placeholder: '白名单，逗号', value: (c.allowlist ?? []).join(','), onBlur: async (e) => { try { const list = String(e.target.value).split(/[,，\s]+/).filter(Boolean); const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }))
             }),
+            h('div', { style: { ...S.hint, marginTop: 4 } }, '健康：' + (channelData.health ?? []).map((x) => x.id + (x.health?.ok ? '✓' : '×')).join(' ')),
+            h('div', { style: { ...S.hint } }, '发件箱：' + ((channelData.outbox ?? []).length ? channelData.outbox.map((x) => x.channel + ':' + x.status).join('、') : '空')),
             h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道')) : null
           const settingsTab = h('div', null,
             channelBox,
