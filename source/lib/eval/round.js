@@ -1,6 +1,7 @@
 /** v40 一轮评测：HeartBench 情境 + Hive 人格配对。 */
 import { buildHeartPrompt, scoreHeartItem, summarizeHeart } from './heartbench.js'
 import { runHive } from './hive-persona.js'
+import { routeReply } from './router.js'
 
 /** 用同一个 complete 做 rubric judge：只问 yes/no，减少自由发挥。 */
 export function makeRubricJudge(complete) {
@@ -22,7 +23,11 @@ export function makeRubricJudge(complete) {
 }
 
 export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '' } = {}) {
-  const styleRule = stylePolicy === 'validate_first' ? '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。' : ''
+  const styleRule = stylePolicy === 'validate_first'
+    ? '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。'
+    : stylePolicy === 'emotion_naming'
+      ? '\n本轮规则：回复时先用一个准确的情绪词说出她此刻的感受（如自卑、不安、焦虑、失落、委屈、负担），再说这种感受为什么会冒出来、它是合理的，最后只问一个具体的小问题；不要只提问不接情绪，不要一次问多个。'
+      : ''
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5)))
   const j = judge ?? makeRubricJudge(complete)
@@ -30,16 +35,23 @@ export async function runHeartBench({ items = [], complete, judge = null, person
   for (const item of chosen) {
     let response = ''
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。' + styleRule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+      const policy = typeof stylePolicy === 'function' ? stylePolicy(item) : stylePolicy
+      const rule = policy === 'validate_first'
+        ? '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。'
+        : policy === 'emotion_naming'
+          ? '\n本轮规则：回复时先用一个准确的情绪词说出她此刻的感受（如自卑、不安、焦虑、失落、委屈、负担），再说这种感受为什么会冒出来、它是合理的，最后只问一个具体的小问题；不要只提问不接情绪，不要一次问多个。'
+          : ''
+      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。' + rule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
       if (response.trim()) break
     }
-    results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500) })
+    results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500), stylePolicy: typeof stylePolicy === 'function' ? stylePolicy(item) : stylePolicy })
   }
   return { ok: true, count: results.length, ...summarizeHeart(results), items: results }
 }
 
-export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '' } = {}) {
-  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy })
+export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '', router = false } = {}) {
+  const policy = router ? (item) => routeReply(item.dialogue?.filter((d) => d.role === 'A').map((d) => d.content).join(' ') ?? '').policy : stylePolicy
+  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy: policy })
   const hive = await runHive({ items: hiveItems.slice(0, Math.max(1, Math.min(30, Number(hiveLimit) || 3))), complete, rounds: 3 })
   return {
     ok: heart.ok && hive.ok,

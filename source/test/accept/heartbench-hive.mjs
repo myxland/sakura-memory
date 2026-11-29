@@ -3,6 +3,7 @@
 import { parseHeartBenchLine, buildHeartPrompt, scoreHeartItem, summarizeHeart, mechanicalRubric } from '../../lib/eval/heartbench.js'
 import { parseHive, runHive, buildHivePrompt } from '../../lib/eval/hive-persona.js'
 import { runRound } from '../../lib/eval/round.js'
+import { routeReply } from '../../lib/eval/router.js'
 
 let pass = 0; let fail = 0
 const check = async (name, fn) => { try { await fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -92,6 +93,18 @@ await check('ROUND-3 局部策略注入', async () => {
   const complete = async ({ system }) => { sys = system; return '听起来很累，我在' }
   await runRound({ heartItems: [item], hiveItems: [], complete, judge: async () => true, heartLimit: 1, stylePolicy: 'validate_first' })
   assert(sys.includes('本轮规则') && sys.includes('不先给步骤'), sys)
+})
+
+await check('ROUTE-1 高精度路由', () => {
+  assert(routeReply('我很自卑，觉得自己不够好，没人喜欢').policy === 'emotion_naming', 'self')
+  assert(routeReply('我最近滑雪还不错').policy === 'normal', 'normal')
+})
+await check('ROUTE-2 runner 按题启用', async () => {
+  const hbItem = parseHeartBenchLine(JSON.stringify({ question_id: 'r1', dialogue: [{ role: 'A', content: '我很自卑，觉得自己不够好，没人喜欢' }], rubric: [{ dimension: '温暖', score: 2, content: '表达理解' }] }))
+  let sys = ''
+  const complete = async ({ system }) => { sys += system; return '听起来很累，我在' }
+  await runRound({ heartItems: [hbItem], hiveItems: [], complete, judge: async () => true, heartLimit: 1, router: true })
+  assert(sys.includes('情绪词') || sys.includes('情绪'), sys.slice(0, 300))
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
