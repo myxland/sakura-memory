@@ -331,10 +331,12 @@ export function buildInjection(mind, { identity, query, k = 8 } = {}) {
       if (exprText) add('expression', exprText, 33)
       const voiceText = voiceBrief(identity?.voice)
       if (voiceText) add('voice', voiceText, 31)
-      const memoryText = recallBrief(mind.db, { limit: 3 })
-      if (memoryText) add('recall', memoryText, 50)
-      const unspokenText = unspokenBrief(mind.db)
-      if (unspokenText) add('unspoken', unspokenText, 51)
+      if (query && String(query).trim()) {
+        const memoryText = recallBrief(mind.db, { limit: 3 })
+        if (memoryText) add('recall', memoryText, 50)
+        const unspokenText = unspokenBrief(mind.db)
+        if (unspokenText) add('unspoken', unspokenText, 51)
+      }
       try { const b = socialBatteryState(mind.db, { nowMs: Date.now() }); if (Number(b.value) < 0.3) add('battery', '【社交电量】低，先短句、少主动；累了就直说。', 80) } catch { /* ignore */ }
       const rhythmText = rhythmBrief({ query, band, nowMs: Date.now() })
       if (rhythmText) add('rhythm', rhythmText, 35)
