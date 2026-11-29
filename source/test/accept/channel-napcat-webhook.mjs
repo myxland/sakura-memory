@@ -9,6 +9,7 @@ import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
 import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
+import { autoReplyInbox } from '../../lib/channels/auto-reply.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -48,6 +49,20 @@ check('NC-3 出站失败重试/退避', () => {
     assert(r2.status === 'retry' && r2.attempts === 2, JSON.stringify(r2))
     const r3 = markOutbox(m.db, { id: q.id, status: 'failed', error: 'http_500' })
     assert(r3.status === 'failed' && r3.attempts === 3, JSON.stringify(r3))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+await check('NC-4 自动回复骨架干跑', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [] } } })
+    const ev = normalizeOneBot({ message_type: 'private', user_id: 42, raw_message: '在吗', sender: { nickname: 'A' } })
+    acceptInbound(m.db, ev, { nowMs: Date.now() })
+    const reg = { send: async () => ({ ok: true, message_id: 1 }) }
+    const r = await autoReplyInbox({ db: m.db, registry: reg, generate: async () => '在的', nowMs: Date.now() })
+    assert(r.ok && r.ran === 1 && r.results[0].dryRun === true, JSON.stringify(r))
+    assert(listInbox(m.db, { status: 'dry_run' }).length === 1, 'inbox dry_run')
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

@@ -116,6 +116,37 @@ RH-73 覆盖：
 
 RH-73 现在通过。
 
+## 自动回复骨架
+
+`lib/channels/auto-reply.js`：
+
+- `replyToInbox`：单条入站回复，走 policy/outbox
+- `autoReplyInbox`：只处理 `status=new`
+- 生成器可注入
+- 生成空字符串不标记已回，留人工
+- 默认 dryRun
+
+路由：
+
+```json
+{"op":"autoReply","limit":3}
+```
+
+前置条件：
+
+```js
+channels.qq.autoReply === true
+```
+
+默认 false；UI 已有开关。
+
+## 边界
+
+- 不使用真实 QQ 时只测骨架
+- 自动回复仍受 allowlist/日额/静默/相似度限制
+- 真实模型生成失败不会自动重试
+- 自动回复内容会进 outbox，默认 dry_run
+
 ## UI
 
 设置 → 外部通道：
@@ -125,3 +156,4 @@ RH-73 现在通过。
 - 可用环境变量 `DSH_MIND_NAPCAT_TOKEN` 覆盖
 - 新增“重试到期”按钮
 - 刷新通道后显示发件箱/收件箱
+- QQ 增加“自动回复”开关（默认关）

@@ -80,6 +80,7 @@ import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.js'
 import { verifyWebhookToken } from './channels/webhook.js'
+import { autoReplyInbox } from './channels/auto-reply.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -2909,6 +2910,18 @@ if (op === 'experienceDelete') {
         const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
         markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
         return json({ ...sent, id: item.id })
+      }
+      if (op === 'autoReply') {
+        const cfg = getChannelConfig(mind.db)
+        const cc = cfg.channels?.qq
+        if (!cc || cc.autoReply !== true) return json({ ok: false, error: 'auto_reply_disabled' })
+        if (typeof createLlmComplete !== 'function') return json({ ok: false, error: 'llm_unavailable' })
+        const complete = createLlmComplete(ctx, { maxTokens: 200 })
+        const r = await autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: body?.limit, generate: async (item) => {
+          const text = await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: String(item.text ?? '').slice(0, 1200) })
+          return String(text ?? '').trim().slice(0, 500)
+        } })
+        return json(r)
       }
       if (op === 'retryDue') {
         const items = dueOutbox(mind.db, { nowMs: Date.now(), limit: body?.limit })
