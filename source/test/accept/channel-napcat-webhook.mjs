@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+/** v41 NapCat webhook 鉴权/入站（无网络）。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { setChannelConfig, getChannelConfig } from '../../lib/channels/policy.js'
+import { verifyWebhookToken } from '../../lib/channels/webhook.js'
+import { normalizeOneBot } from '../../lib/channels/qq.js'
+import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
+
+let pass = 0; let fail = 0
+const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
+const assert = (c, m) => { if (!c) throw new Error(m) }
+
+check('NC-1 token 未配置拒绝', () => {
+  const db = { prepare: () => ({ get: () => null }) }
+  const r = verifyWebhookToken({ db, channel: 'qq', headers: {} })
+  assert(!r.ok && r.reason === 'webhook_token_not_configured', JSON.stringify(r))
+})
+check('NC-2 token 校验 + OneBot 归一', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { channels: { qq: { enabled: true, dryRun: true, webhookToken: 'secret', allowlist: ['private:42'] } } })
+    assert(getChannelConfig(m.db).channels.qq.enabled, 'config')
+    assert(verifyWebhookToken({ db: m.db, headers: { 'x-dsh-token': 'secret' } }).ok, 'ok')
+    assert(!verifyWebhookToken({ db: m.db, headers: { 'x-dsh-token': 'bad' } }).ok, 'bad')
+    const ev = normalizeOneBot({ message_type: 'private', user_id: 42, raw_message: '在吗', sender: { nickname: 'A' } })
+    assert(ev.channel === 'qq' && ev.conversationId === 'private:42' && ev.text === '在吗', JSON.stringify(ev))
+    const a = acceptInbound(m.db, ev, { nowMs: Date.now() })
+    const b = acceptInbound(m.db, ev, { nowMs: Date.now() })
+    assert(a.ok && b.duplicate === true, JSON.stringify({ a, b }))
+    assert(listInbox(m.db, { channel: 'qq' }).length === 1, 'inbox')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
+process.exit(fail ? 1 : 0)

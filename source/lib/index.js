@@ -79,6 +79,7 @@ import { createTiebaAdapter, createNgaAdapter } from './channels/read-only.js'
 import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox } from './channels/inbox.js'
+import { verifyWebhookToken } from './channels/webhook.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -2940,6 +2941,21 @@ if (op === 'experienceDelete') {
       return json({ ok: false, error: 'unknown_op' })
     },
   },
+  {
+path: '/api/dsh-mind/napcat',
+            fetch: async (req) => {
+              const raw = await req.json().catch(() => ({}))
+              const headers = Object.fromEntries(req.headers.entries())
+              const auth = verifyWebhookToken({ db: mind.db, channel: 'qq', headers })
+              if (!auth.ok) return json({ ok: false, error: auth.reason })
+              const event = normalizeOneBot(raw)
+              const cfg = getChannelConfig(mind.db)
+              const cc = cfg.channels?.qq
+              if (!cc || cc.enabled !== true) return json({ ok: false, error: 'channel_disabled' })
+              if (Array.isArray(cc.allowlist) && cc.allowlist.length && !cc.allowlist.includes(event.conversationId)) return json({ ok: false, error: 'not_allowlisted' })
+              return json(acceptInbound(mind.db, event, { nowMs: Date.now() }))
+            },
+          },
   {
 path: '/api/dsh-mind/rooms',
             fetch: async (req) => {

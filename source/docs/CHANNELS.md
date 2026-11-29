@@ -130,3 +130,53 @@ policy → outbox → adapter
 - 绕验证码
 - 刷屏
 - 未授权读取隐私
+
+## NapCat / OneBot 入站
+
+路由：
+
+```
+POST /api/dsh-mind/napcat
+```
+
+鉴权 token 来源（按顺序）：
+
+1. `DSH_MIND_NAPCAT_TOKEN`
+2. `channels.qq.webhookToken`
+
+请求头：
+
+```
+X-Dsh-Token: <token>
+```
+
+或：
+
+```
+Authorization: Bearer <token>
+```
+
+没有配置 token 时直接拒绝，不接收匿名入站。
+
+申请：
+
+- 通道必须 `enabled=true`
+- allowlist 非空时，会话号必须在 allowlist 中
+- 入站只写 inbox，不自动外发
+
+示例：
+
+```bash
+curl -X POST http://127.0.0.1:54202/api/dsh-mind/napcat \
+  -H "content-type: application/json" \
+  -H "X-Dsh-Token: $DSH_MIND_NAPCAT_TOKEN" \
+  -d '{"message_type":"private","user_id":42,"raw_message":"在吗","sender":{"nickname":"A"}}'
+```
+
+NapCat 侧把上报地址指到：
+
+```
+http://127.0.0.1:<dsh-web-port>/api/dsh-mind/napcat
+```
+
+真实 NapCat 实例、QQ 号、登录态仍需外部提供；CI 只测协议与鉴权。

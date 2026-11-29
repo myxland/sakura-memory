@@ -392,7 +392,7 @@ await check('W14', 'HTTP 路由：cards(list/create) 与 params 可用', async (
     keystore: path.join(env.root, 'k14'),
     cards: { profilePatch: path.join(env.root, 'patch-14.yml') },
   })
-  eq(out.mounted.cards.routes, 15, `应注册 15 条路由，实际 ${out.mounted.cards.routes}`)
+  eq(out.mounted.cards.routes, 16, `应注册 16 条路由，实际 ${out.mounted.cards.routes}`)
   assert(fake.routes.has('/api/dsh-mind/cards'), '应有 cards 路由')
   assert(fake.routes.has('/api/dsh-mind/params'), '应有 params 路由')
   const req = (obj) => ({ json: async () => obj })
@@ -410,7 +410,7 @@ await check('W14', 'HTTP 路由：cards(list/create) 与 params 可用', async (
   eq(params.presence.wakeWindow[0], 720, '默认时段起点 12:00')
   fake.disposeAll()
   out.mind?.close?.()
-  return `15 条路由；list 3→4；params 含版本与阈值`
+  return `16 条路由；list 3→4；params 含版本与阈值`
 })
 
 await check('W15', '字段契约：客户端读取的字段在 Host 响应里都齐全', async () => {
@@ -1082,9 +1082,9 @@ await check('W18', '单例边界：全局实例注册路由/命令，卡模式�
     keystore: path.join(env.root, 'k18'),
     cards: { profilePatch: path.join(env.root, 'patch-18.yml') },
   })
-  eq(g.routes.size, 15, '全局实例应注册 15 条路由')
+  eq(g.routes.size, 16, '全局实例应注册 16 条路由')
   eq(g.commands.size, 1, '全局实例应注册 1 个命令')
-  eq(gOut.mounted.cards.routes, 15, 'mounted.routes')
+  eq(gOut.mounted.cards.routes, 16, 'mounted.routes')
   eq(gOut.mounted.cards.command, true, 'mounted.command')
   // 卡模式实例（preset 里那一行）
   const a = makeCtx()
@@ -1135,9 +1135,9 @@ await check('W19', 'connection/commands 晚就绪时仍能注册（走 ctx.injec
     cards: { profilePatch: path.join(env.root, 'patch-19.yml') },
   })
   assert(injected.length >= 2, `应通过 inject 等两个服务，实际 ${JSON.stringify(injected)}`)
-  eq(routes.size, 15, '应注册 15 条路由')
+  eq(routes.size, 16, '应注册 16 条路由')
   eq(commands.size, 1, '应注册 1 个命令')
-  eq(out.mounted.cards.routes, 15, 'mounted.routes 应为 8')
+  eq(out.mounted.cards.routes, 16, 'mounted.routes 应为 16')
   eq(out.mounted.cards.command, true, 'mounted.command 应为 true')
   out.mind?.close?.()
   return `依赖 ${injected.join(' / ')}；路由 7、命令 1`
