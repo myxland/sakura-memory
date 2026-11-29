@@ -70,14 +70,15 @@ import { voiceBrief } from './self/expression-style.js'
 import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief } from './self/attachment.js'
 import { deliverToSession } from './self/proactive-delivery.js'
-import { ChannelRegistry } from './channels/registry.js'
+import { ChannelRegistry, normalizeInbound } from './channels/registry.js'
 import { getChannelConfig, setChannelConfig, checkOutbound } from './channels/policy.js'
 import { enqueueOutbox, markOutbox, listOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
 import { createBiliAdapter } from './channels/bili.js'
-import { createQqAdapter } from './channels/qq.js'
+import { createQqAdapter, normalizeOneBot } from './channels/qq.js'
 import { createTiebaAdapter, createNgaAdapter } from './channels/read-only.js'
 import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
+import { acceptInbound, listInbox, markInbox } from './channels/inbox.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -2894,6 +2895,17 @@ if (op === 'experienceDelete') {
         markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
         return json({ ...sent, id: item.id })
       }
+      if (op === 'inbound') {
+        const raw = body?.event ?? body ?? {}
+        const event = raw?.message_type ? normalizeOneBot(raw) : normalizeInbound(raw)
+        const cfg = getChannelConfig(mind.db)
+        const cc = cfg.channels?.[event.channel]
+        if (!cc || cc.enabled !== true) return json({ ok: false, error: 'channel_disabled' })
+        if (Array.isArray(cc.allowlist) && cc.allowlist.length && !cc.allowlist.includes(event.conversationId)) return json({ ok: false, error: 'not_allowlisted' })
+        return json(acceptInbound(mind.db, event, { nowMs: Date.now() }))
+      }
+      if (op === 'inbox') return json({ ok: true, items: listInbox(mind.db, { channel: body?.channel, status: body?.status, limit: body?.limit }) })
+      if (op === 'inboxMark') return json(markInbox(mind.db, { id: body?.id, status: body?.status, nowMs: Date.now() }))
       if (op === 'read') {
         const r = await channelRegistry.read(String(body?.channel ?? ''), body?.request ?? body ?? {})
         return json(r)
