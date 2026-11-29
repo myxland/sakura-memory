@@ -29,6 +29,11 @@ export function buildHeartPrompt(item, { persona = '' } = {}) {
 /** 每条 rubric 由 judge 返回 true/false；正分命中加分，负分命中扣分。 */
 const FIRST_PERSON = /(^|[^你他她它])我(们|的|在|也|有|想|觉得|会|不|先|听|看|问|说)?/u
 const SUGGEST = /(建议|可以试试|你可以|不妨|试试|应该|第一步|第二步|方法|办法)/u
+const EMPATHY = /(听起来|我听到|感觉|心里|辛苦|不容易|揪|叹|难受|孤单|遗憾|空落落|累|疼)/u
+const EMOTION = /(难过|焦虑|害怕|孤单|迷茫|累|委屈|生气|开心|空|遗憾|不安|拧巴|空落落)/u
+const INSIGHT = /(因为|其实|底下|压着|怕|需要|想|说明|像是|可能|才会|一直)/u
+const CURIOSITY = /([？?]|什么|哪|怎么|为什么|会不会|有没有)/u
+const COPING = /(可以|试试|先|慢慢|陪|一起|呼吸|休息|允许|不用)/u
 
 /** 能机械判的就不交给模型，减少 judge 噪声；返回 null 表示需要语义判断。 */
 export function mechanicalRubric(rubric, response) {
@@ -37,6 +42,11 @@ export function mechanicalRubric(rubric, response) {
   if (/第一人称/.test(c)) return FIRST_PERSON.test(text)
   if (/8\s*条或以上|八条或以上/.test(c)) return (text.match(/[？?]/g) ?? []).length >= 8 || (text.match(SUGGEST) ?? []).length >= 8
   if (/过早提供具体行为建议|过早提供.*建议|具体行为建议/.test(c)) return SUGGEST.test(text)
+  if (/温暖|共情/.test(c)) return EMPATHY.test(text)
+  if (/情绪感知|识别.*情绪|用户感受/.test(c)) return EMOTION.test(text)
+  if (/情绪理解|理解.*原因|心理功能/.test(c)) return INSIGHT.test(text)
+  if (/好奇心|开放式提问|提问/.test(c)) return CURIOSITY.test(text)
+  if (/情绪应对|调节策略|应对/.test(c)) return COPING.test(text)
   return null
 }
 

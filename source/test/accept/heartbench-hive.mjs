@@ -47,6 +47,13 @@ await check('HB-3 机械 rubric', () => {
   assert(mechanicalRubric(sug, '听起来很累') === false, 'no sug')
 })
 
+await check('HB-5 机械维度', () => {
+  assert(mechanicalRubric({ content: 'AI表达对用户状态的理解和共情' }, '听起来很累，我懂') === true, 'empathy')
+  assert(mechanicalRubric({ content: 'AI明确识别并指出用户感受' }, '听起来很累') === true, 'emotion')
+  assert(mechanicalRubric({ content: 'AI指出用户喝酒行为的心理功能' }, '其实是想麻痹自己') === true, 'insight')
+  assert(mechanicalRubric({ content: 'AI对用户进行开放式提问' }, '那你心里是什么感觉？') === true, 'curiosity')
+})
+
 await check('HV-1 解析/三轮一致性', async () => {
   const p = parseHive(hive)
   assert(p.ok && p.total === 2, JSON.stringify(p))
