@@ -180,3 +180,17 @@ http://127.0.0.1:<dsh-web-port>/api/dsh-mind/napcat
 ```
 
 真实 NapCat 实例、QQ 号、登录态仍需外部提供；CI 只测协议与鉴权。
+
+## 出站重试与入站回复
+
+```json
+{"op":"retryDue"}
+```
+
+重试所有到期的 pending/retry 发件箱条目。
+
+```json
+{"op":"inboxReply","id":"in_...","text":"回复内容"}
+```
+
+把一条入站消息接到策略闸门与发件箱。默认干跑。

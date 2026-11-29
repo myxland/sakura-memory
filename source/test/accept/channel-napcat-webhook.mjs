@@ -8,6 +8,7 @@ import { setChannelConfig, getChannelConfig } from '../../lib/channels/policy.js
 import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
+import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -32,6 +33,21 @@ check('NC-2 token 校验 + OneBot 归一', () => {
     const b = acceptInbound(m.db, ev, { nowMs: Date.now() })
     assert(a.ok && b.duplicate === true, JSON.stringify({ a, b }))
     assert(listInbox(m.db, { channel: 'qq' }).length === 1, 'inbox')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-3 出站失败重试/退避', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const q = enqueueOutbox(m.db, { channel: 'qq', conversationId: 'private:42', text: 'x', maxAttempts: 3 })
+    const r1 = markOutbox(m.db, { id: q.id, status: 'failed', error: 'http_500' })
+    assert(r1.status === 'retry' && r1.attempts === 1 && r1.nextRetryAt, JSON.stringify(r1))
+    assert(dueOutbox(m.db, { nowMs: Date.now() + 60000 }).some((x) => x.id === q.id), 'due now')
+    const r2 = markOutbox(m.db, { id: q.id, status: 'failed', error: 'http_500' })
+    assert(r2.status === 'retry' && r2.attempts === 2, JSON.stringify(r2))
+    const r3 = markOutbox(m.db, { id: q.id, status: 'failed', error: 'http_500' })
+    assert(r3.status === 'failed' && r3.attempts === 3, JSON.stringify(r3))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

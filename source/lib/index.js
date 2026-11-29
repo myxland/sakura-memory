@@ -72,13 +72,13 @@ import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief 
 import { deliverToSession } from './self/proactive-delivery.js'
 import { ChannelRegistry, normalizeInbound } from './channels/registry.js'
 import { getChannelConfig, setChannelConfig, checkOutbound } from './channels/policy.js'
-import { enqueueOutbox, markOutbox, listOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
+import { enqueueOutbox, markOutbox, listOutbox, dueOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
 import { createBiliAdapter } from './channels/bili.js'
 import { createQqAdapter, normalizeOneBot } from './channels/qq.js'
 import { createTiebaAdapter, createNgaAdapter } from './channels/read-only.js'
 import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
-import { acceptInbound, listInbox, markInbox } from './channels/inbox.js'
+import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.js'
 import { verifyWebhookToken } from './channels/webhook.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
@@ -2909,6 +2909,35 @@ if (op === 'experienceDelete') {
         const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
         markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
         return json({ ...sent, id: item.id })
+      }
+      if (op === 'retryDue') {
+        const items = dueOutbox(mind.db, { nowMs: Date.now(), limit: body?.limit })
+        const out = []
+        for (const item of items) {
+          const gate = checkOutbound({ db: mind.db, channel: item.channel, conversationId: item.conversation_id, text: item.text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: item.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: item.channel }) })
+          if (!gate.ok) { out.push({ id: item.id, ok: false, error: gate.reason }); continue }
+          if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); out.push({ id: item.id, ok: true, dryRun: true }); continue }
+          const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
+          const mark = markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+          out.push({ id: item.id, ...sent, status: mark.status, attempts: mark.attempts })
+        }
+        return json({ ok: true, ran: out.length, results: out })
+      }
+      if (op === 'inboxReply') {
+        const inbox = getInbox(mind.db, body?.id)
+        if (!inbox) return json({ ok: false, error: 'inbox_not_found' })
+        if (inbox.status === 'replied') return json({ ok: true, duplicate: true, id: inbox.id })
+        const text = String(body?.text ?? '').trim()
+        if (!text) return json({ ok: false, error: 'missing_text' })
+        const gate = checkOutbound({ db: mind.db, channel: inbox.channel, conversationId: inbox.conversation_id, text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: inbox.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: inbox.channel }) })
+        if (!gate.ok) return json({ ok: false, error: gate.reason })
+        const q = enqueueOutbox(mind.db, { channel: inbox.channel, conversationId: inbox.conversation_id, text, idempotencyKey: 'reply:' + inbox.id, nowMs: Date.now() })
+        if (!q.ok) return json({ ok: false, error: q.reason })
+        if (gate.dryRun) { markOutbox(mind.db, { id: q.id, status: 'dry_run' }); markInbox(mind.db, { id: inbox.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: q.id }) }
+        const sent = await channelRegistry.send(inbox.channel, { conversationId: inbox.conversation_id, text })
+        const mark = markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        markInbox(mind.db, { id: inbox.id, status: sent.ok ? 'replied' : 'reply_failed' })
+        return json({ ...sent, id: q.id, attempts: mark.attempts })
       }
       if (op === 'inbound') {
         const raw = body?.event ?? body ?? {}

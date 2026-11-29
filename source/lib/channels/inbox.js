@@ -41,6 +41,11 @@ export function listInbox(db, { channel = null, status = null, limit = 20 } = {}
   try { return db.prepare('SELECT * FROM channels_inbox' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY at DESC LIMIT ?').all(...args, Math.max(1, Math.min(100, Number(limit) || 20))) } catch { return [] }
 }
 
+export function getInbox(db, id) {
+  ensure(db)
+  try { return db.prepare('SELECT * FROM channels_inbox WHERE id = ?').get(String(id)) ?? null } catch { return null }
+}
+
 export function markInbox(db, { id, status, nowMs } = {}) {
   ensure(db)
   try { db.prepare('UPDATE channels_inbox SET status = ? WHERE id = ?').run(String(status), String(id)); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
