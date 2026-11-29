@@ -92,3 +92,26 @@ NC-3 覆盖：
 - 第二次失败 → retry
 - 第三次失败 → failed
 - 到期判定
+
+RH-73 覆盖：
+
+- 入站写入 inbox
+- inboxReply 走策略闸门
+- 默认干跑写入 outbox
+- inbox 状态变 dry_run
+
+## 路由包装修复
+
+发现 `lib/index.js` 的统一包装只调用 `route.fetch`，而 channels 路由使用 `handler`。
+
+结果：
+
+- 真实 HTTP 下 `/api/dsh-mind/channels` 报 `route.fetch is not a function`
+- RH-73 第一次失败
+
+修复：
+
+- 包装器同时支持 `fetch` 与 `handler`
+- handler 分支读取 body 后调用
+
+RH-73 现在通过。
