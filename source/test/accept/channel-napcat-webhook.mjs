@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { setChannelConfig, getChannelConfig } from '../../lib/channels/policy.js'
+import { setChannelConfig, getChannelConfig, redactChannelConfig } from '../../lib/channels/policy.js'
 import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
@@ -63,6 +63,19 @@ await check('NC-4 自动回复骨架干跑', async () => {
     const r = await autoReplyInbox({ db: m.db, registry: reg, generate: async () => '在的', nowMs: Date.now() })
     assert(r.ok && r.ran === 1 && r.results[0].dryRun === true, JSON.stringify(r))
     assert(listInbox(m.db, { status: 'dry_run' }).length === 1, 'inbox dry_run')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-5 token 脱敏 + 深度合并不丢', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { channels: { qq: { enabled: true, webhookToken: 'secret' } } })
+    const r = redactChannelConfig(getChannelConfig(m.db))
+    assert(r.channels.qq.webhookTokenSet === true && !('webhookToken' in r.channels.qq), JSON.stringify(r.channels.qq))
+    setChannelConfig(m.db, { channels: { qq: { ...r.channels.qq, dailyCap: 5 } } })
+    assert(getChannelConfig(m.db).channels.qq.webhookToken === 'secret', 'token lost')
+    assert(getChannelConfig(m.db).channels.qq.dailyCap === 5, 'cap')
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

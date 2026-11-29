@@ -19,8 +19,22 @@ export function getChannelConfig(db) {
 
 export function setChannelConfig(db, patch = {}) {
   const cur = getChannelConfig(db)
-  const next = { ...cur, ...patch, channels: { ...cur.channels, ...(patch.channels ?? {}) } }
+  const channels = { ...cur.channels }
+  for (const [id, value] of Object.entries(patch.channels ?? {})) {
+    if (value && typeof value === 'object') channels[id] = { ...(channels[id] ?? {}), ...value }
+  }
+  const next = { ...cur, ...patch, channels }
   try { setMeta(db, KEY, JSON.stringify(next)); return { ok: true, config: next } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+/** 返回给前端/HTTP 的脱敏配置：不暴露 token 明文，只告诉是否已设置。 */
+export function redactChannelConfig(config) {
+  const channels = {}
+  for (const [id, c] of Object.entries(config?.channels ?? {})) {
+    const { webhookToken, ...rest } = c ?? {}
+    channels[id] = { ...rest, webhookTokenSet: Boolean(webhookToken) }
+  }
+  return { ...config, channels }
 }
 
 function minutes(hhmm) { const [h, m] = String(hhmm ?? '').split(':').map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null }

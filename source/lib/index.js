@@ -71,7 +71,7 @@ import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief } from './self/attachment.js'
 import { deliverToSession } from './self/proactive-delivery.js'
 import { ChannelRegistry, normalizeInbound } from './channels/registry.js'
-import { getChannelConfig, setChannelConfig, checkOutbound } from './channels/policy.js'
+import { getChannelConfig, setChannelConfig, redactChannelConfig, checkOutbound } from './channels/policy.js'
 import { enqueueOutbox, markOutbox, listOutbox, dueOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
 import { createBiliAdapter } from './channels/bili.js'
 import { createQqAdapter, normalizeOneBot } from './channels/qq.js'
@@ -2896,10 +2896,10 @@ if (op === 'experienceDelete') {
             path: '/api/dsh-mind/channels',
     handler: async ({ body }) => {
       const op = String(body?.op ?? 'list')
-      if (op === 'list') return json({ ok: true, config: getChannelConfig(mind.db), adapters: channelRegistry.list() })
+      if (op === 'list') return json({ ok: true, config: redactChannelConfig(getChannelConfig(mind.db)), adapters: channelRegistry.list() })
       if (op === 'health') return json({ ok: true, adapters: channelRegistry.list().map((a) => ({ id: a.id, health: a.health })) })
-      if (op === 'config') return json({ ok: true, config: getChannelConfig(mind.db) })
-      if (op === 'setConfig') return json(setChannelConfig(mind.db, body?.config ?? {}))
+      if (op === 'config') return json({ ok: true, config: redactChannelConfig(getChannelConfig(mind.db)) })
+      if (op === 'setConfig') { const r = setChannelConfig(mind.db, body?.config ?? {}); return json(r.ok ? { ...r, config: redactChannelConfig(r.config) } : r) }
       if (op === 'outbox') return json({ ok: true, items: listOutbox(mind.db, { channel: body?.channel, limit: body?.limit }) })
       if (op === 'retry') {
         const item = listOutbox(mind.db, { limit: 100 }).find((x) => x.id === String(body?.id ?? ''))
