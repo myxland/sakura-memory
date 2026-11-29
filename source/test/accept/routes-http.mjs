@@ -1272,7 +1272,7 @@ await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', as
 })
 
 await check('RH-73', '真实 HTTP：入站 → inboxReply 干跑', async () => {
-  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, allowlist: [] } } } })
+  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } } })
   assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
   const inbound = await post('/api/dsh-mind/channels', { op: 'inbound', event: { message_type: 'private', user_id: 42, raw_message: '在吗', sender: { nickname: 'A' } } })
   assert(inbound.json.ok && inbound.json.id, '入站：' + JSON.stringify(inbound.json))
