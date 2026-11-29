@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** v38 角色评测 harness：mock 模型，不联网。 */
-import { parseChoice, runEval, reportMarkdown, normalizeQuestion } from '../../lib/eval/persona-eval.js'
+import { parseChoice, runEval, reportMarkdown, normalizeQuestion, scorePredictions } from '../../lib/eval/persona-eval.js'
 
 let pass = 0; let fail = 0
 const check = async (name, fn) => { try { await fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -30,6 +30,12 @@ await check('EVAL-3 空题/异常输出', async () => {
   assert(r.ok && r.total === 0 && r.accuracy === 0, JSON.stringify(r))
   const q = normalizeQuestion({ question: 'x', options: { A: 'a', B: 'b' }, answer: 'a' })
   assert(q.options.length === 2 && q.answer === 'A', JSON.stringify(q))
+})
+
+await check('EVAL-4 离线预测评分', async () => {
+  const qs = [{ id: 'a', dimension: 'x', question: 'q', options: ['1', '2'], answer: 'B' }, { id: 'b', dimension: 'x', question: 'q', options: ['1', '2'], answer: 'A' }]
+  const r = scorePredictions({ questions: qs, predictions: { a: 'B', b: 'B' } })
+  assert(r.total === 2 && r.correct === 1 && r.accuracy === 0.5, JSON.stringify(r))
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

@@ -79,3 +79,29 @@ source/docs/evals/persona-sample.jsonl
 - 不能把 sample 5 题当完整评测
 - 真实评测需要模型 API/宿主和数据集
 - 评测结果要带模型名、日期、数据集版本
+
+## 离线评分 CLI
+
+把 RoleEval dev CSV 转 JSONL：
+
+```bash
+node scripts/import-roleeval.mjs --in celebrities_dev.csv --out roleval.jsonl --dimension knowledge --limit 200
+```
+
+模型答案写成 JSONL：
+
+```json
+{"id":"1","choice":"A"}
+```
+
+离线评分：
+
+```bash
+node scripts/eval-persona.mjs --questions roleval.jsonl --predictions answers.jsonl --out report.md
+```
+
+注意：
+
+- 只评分有 answer 的题
+- 无 answer 的 test 集不能本地算准确率
+- 报告要带模型名、日期、数据版本

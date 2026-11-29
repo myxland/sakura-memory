@@ -52,3 +52,17 @@ export function reportMarkdown(result) {
   for (const [k, v] of Object.entries(result.byDimension ?? {})) lines.push(`| ${k} | ${v.correct}/${v.total} | ${(v.accuracy * 100).toFixed(1)}% |`)
   return lines.join('\n') + '\n'
 }
+
+export function scorePredictions({ questions = [], predictions = {} } = {}) {
+  const items = questions.map((raw, i) => {
+    const q = normalizeQuestion(raw, i)
+    const picked = String(predictions[q.id] ?? '').toUpperCase()
+    return { id: q.id, dimension: q.dimension, answer: q.answer, picked, correct: picked === q.answer }
+  })
+  const total = items.length
+  const correct = items.filter((x) => x.correct).length
+  const byDimension = {}
+  for (const x of items) { if (!byDimension[x.dimension]) byDimension[x.dimension] = { total: 0, correct: 0 }; byDimension[x.dimension].total += 1; if (x.correct) byDimension[x.dimension].correct += 1 }
+  for (const k of Object.keys(byDimension)) byDimension[k].accuracy = Number((byDimension[k].correct / byDimension[k].total).toFixed(4))
+  return { ok: true, total, correct, accuracy: total ? Number((correct / total).toFixed(4)) : 0, byDimension, items }
+}
