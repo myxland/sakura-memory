@@ -2616,7 +2616,7 @@ if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.t
 if (op === 'privacyReport') return json(privacyReport(mind.db))
     if (op === 'evalRound') {
   const complete = createLlmComplete(ctx, { maxTokens: 500 })
-  const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit })
+  const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit, stylePolicy: String(body?.stylePolicy ?? '') })
   return json(r)
 }
 if (op === 'evalPersona') {

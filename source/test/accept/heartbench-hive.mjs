@@ -86,5 +86,13 @@ await check('ROUND-2 空回复重试', async () => {
   assert(calls === 2 && r.heart.items[0].response.includes('我在'), JSON.stringify({ calls, r }))
 })
 
+await check('ROUND-3 局部策略注入', async () => {
+  const item = parseHeartBenchLine(hb)
+  let sys = ''
+  const complete = async ({ system }) => { sys = system; return '听起来很累，我在' }
+  await runRound({ heartItems: [item], hiveItems: [], complete, judge: async () => true, heartLimit: 1, stylePolicy: 'validate_first' })
+  assert(sys.includes('本轮规则') && sys.includes('不先给步骤'), sys)
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

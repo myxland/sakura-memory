@@ -21,7 +21,8 @@ export function makeRubricJudge(complete) {
   }
 }
 
-export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5 } = {}) {
+export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '' } = {}) {
+  const styleRule = stylePolicy === 'validate_first' ? '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。' : ''
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5)))
   const j = judge ?? makeRubricJudge(complete)
@@ -29,7 +30,7 @@ export async function runHeartBench({ items = [], complete, judge = null, person
   for (const item of chosen) {
     let response = ''
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。', user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。' + styleRule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
       if (response.trim()) break
     }
     results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500) })
@@ -37,8 +38,8 @@ export async function runHeartBench({ items = [], complete, judge = null, person
   return { ok: true, count: results.length, ...summarizeHeart(results), items: results }
 }
 
-export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3 } = {}) {
-  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit })
+export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '' } = {}) {
+  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy })
   const hive = await runHive({ items: hiveItems.slice(0, Math.max(1, Math.min(30, Number(hiveLimit) || 3))), complete, rounds: 3 })
   return {
     ok: heart.ok && hive.ok,
