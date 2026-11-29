@@ -73,6 +73,7 @@ import { deliverToSession } from './self/proactive-delivery.js'
 import { ChannelRegistry } from './channels/registry.js'
 import { getChannelConfig, setChannelConfig, checkOutbound } from './channels/policy.js'
 import { enqueueOutbox, markOutbox, listOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
+import { createBiliAdapter } from './channels/bili.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -1186,6 +1187,7 @@ export async function apply(ctx, config = {}) {
       const libRoot = config.cards?.root ?? (presetCardId ? cardRootEarly : mind.dataDir)
       const lib = createCardLibrary({ root: libRoot })
   const channelRegistry = new ChannelRegistry()
+  channelRegistry.register(createBiliAdapter())
       cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
       const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
@@ -2873,6 +2875,10 @@ if (op === 'experienceDelete') {
       if (op === 'config') return json({ ok: true, config: getChannelConfig(mind.db) })
       if (op === 'setConfig') return json(setChannelConfig(mind.db, body?.config ?? {}))
       if (op === 'outbox') return json({ ok: true, items: listOutbox(mind.db, { channel: body?.channel, limit: body?.limit }) })
+      if (op === 'read') {
+        const r = await channelRegistry.read(String(body?.channel ?? ''), body?.request ?? body ?? {})
+        return json(r)
+      }
       if (op === 'send') {
         const channel = String(body?.channel ?? '')
         const text = String(body?.text ?? '')

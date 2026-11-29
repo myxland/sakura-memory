@@ -11,6 +11,13 @@ export class ChannelRegistry {
   get(id) { return this.map.get(String(id)) ?? null }
   list() { return [...this.map.values()].map((a) => ({ id: a.id, name: a.name ?? a.id, capabilities: a.capabilities ?? { read: false, send: false }, health: typeof a.health === 'function' ? a.health() : null })) }
 
+  async read(id, req = {}) {
+    const a = this.get(id)
+    if (!a) return { ok: false, error: 'channel_not_found' }
+    if (!a.capabilities?.read || typeof a.read !== 'function') return { ok: false, error: 'read_not_supported' }
+    try { return { ok: true, result: await a.read(req) } } catch (error) { return { ok: false, error: 'read_failed', detail: String(error.message ?? error) } }
+  }
+
   async send(id, message) {
     const a = this.get(id)
     if (!a) return { ok: false, error: 'channel_not_found' }

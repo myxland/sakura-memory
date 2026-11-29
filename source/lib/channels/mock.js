@@ -8,6 +8,7 @@ export function createMockAdapter({ id = 'mock', name = id, capabilities = { rea
     sent,
     health() { return { ok: true, id } },
     async send(message) { sent.push(message); return { id: 'mock_' + sent.length } },
+    async read(req) { return { ok: true, req } },
     reset() { sent.length = 0 },
   }
 }
