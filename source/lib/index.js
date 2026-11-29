@@ -70,6 +70,9 @@ import { voiceBrief } from './self/expression-style.js'
 import { needsState, touchNeed, needsBrief } from './self/needs.js'
 import { attachmentState, setAttachmentStyle, repairAttachment, attachmentBrief } from './self/attachment.js'
 import { deliverToSession } from './self/proactive-delivery.js'
+import { ChannelRegistry } from './channels/registry.js'
+import { getChannelConfig, setChannelConfig, checkOutbound } from './channels/policy.js'
+import { enqueueOutbox, markOutbox, listOutbox, sentToday, recentSentTexts } from './channels/outbox.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -1175,6 +1178,7 @@ export async function apply(ctx, config = {}) {
     try {
       const libRoot = config.cards?.root ?? (presetCardId ? cardRootEarly : mind.dataDir)
       const lib = createCardLibrary({ root: libRoot })
+  const channelRegistry = new ChannelRegistry()
       cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
       const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
@@ -2854,7 +2858,32 @@ if (op === 'experienceDelete') {
             },
           },
           {
-            path: '/api/dsh-mind/rooms',
+            path: '/api/dsh-mind/channels',
+    handler: async ({ body }) => {
+      const op = String(body?.op ?? 'list')
+      if (op === 'list') return json({ ok: true, config: getChannelConfig(mind.db), adapters: channelRegistry.list() })
+      if (op === 'health') return json({ ok: true, adapters: channelRegistry.list().map((a) => ({ id: a.id, health: a.health })) })
+      if (op === 'config') return json({ ok: true, config: getChannelConfig(mind.db) })
+      if (op === 'setConfig') return json(setChannelConfig(mind.db, body?.config ?? {}))
+      if (op === 'outbox') return json({ ok: true, items: listOutbox(mind.db, { channel: body?.channel, limit: body?.limit }) })
+      if (op === 'send') {
+        const channel = String(body?.channel ?? '')
+        const text = String(body?.text ?? '')
+        const conversationId = String(body?.conversationId ?? '')
+        const gate = checkOutbound({ db: mind.db, channel, conversationId, text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel }) })
+        if (!gate.ok) return json({ ok: false, error: gate.reason })
+        const q = enqueueOutbox(mind.db, { channel, conversationId, text, idempotencyKey: body?.idempotencyKey, nowMs: Date.now() })
+        if (!q.ok) return json({ ok: false, error: q.reason })
+        if (gate.dryRun) { markOutbox(mind.db, { id: q.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: q.id }) }
+        const sent = await channelRegistry.send(channel, { conversationId, text })
+        markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        return json({ ...sent, id: q.id })
+      }
+      return json({ ok: false, error: 'unknown_op' })
+    },
+  },
+  {
+path: '/api/dsh-mind/rooms',
             fetch: async (req) => {
               const body = await req.json().catch(() => ({}))
               try {
