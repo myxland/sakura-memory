@@ -57,7 +57,9 @@ function startServer(routeMap) {
         headers: { 'content-type': 'application/json' },
         body: body.length > 0 ? body : undefined,
       })
-      const out = await handler.fetch(request)
+      const out = typeof handler.fetch === 'function'
+        ? await handler.fetch(request)
+        : await handler.handler({ body: body.length > 0 ? JSON.parse(body.toString('utf8')) : {} })
       res.statusCode = out.status ?? 200
       out.headers.forEach((v, k) => res.setHeader(k, v))
       res.end(await out.text())
@@ -1267,6 +1269,18 @@ await check('RH-6', '真实 HTTP：未知 op 与未知路径都明确报错', as
   const missing = await fetch(base + '/api/dsh-mind/none', { method: 'POST', body: '{}' })
   eq(missing.status, 404, '未知路径应 404')
   return `unknown op → ok=false；未知路径 → 404`
+})
+
+await check('RH-73', '真实 HTTP：入站 → inboxReply 干跑', async () => {
+  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, allowlist: [] } } } })
+  assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
+  const inbound = await post('/api/dsh-mind/channels', { op: 'inbound', event: { message_type: 'private', user_id: 42, raw_message: '在吗', sender: { nickname: 'A' } } })
+  assert(inbound.json.ok && inbound.json.id, '入站：' + JSON.stringify(inbound.json))
+  const reply = await post('/api/dsh-mind/channels', { op: 'inboxReply', id: inbound.json.id, text: '在的' })
+  assert(reply.json.ok && reply.json.dryRun === true, '回复：' + JSON.stringify(reply.json))
+  const outbox = await post('/api/dsh-mind/channels', { op: 'outbox', channel: 'qq' })
+  assert(outbox.json.items.some((x) => x.id === reply.json.id && x.status === 'dry_run'), '发件箱：' + JSON.stringify(outbox.json))
+  return 'inbox → outbox 干跑'
 })
 
 // 清理

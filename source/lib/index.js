@@ -3616,7 +3616,9 @@ if (op === 'impression') {
           try {
             // 统一包一层：任何返回 ok:false 的路由响应都记进「最近失败」台账（面板可见）
             const fetchWithLog = async (req) => {
-              const res = await route.fetch(req)
+              const res = typeof route.fetch === 'function'
+                ? await route.fetch(req)
+                : await route.handler({ body: await req.json().catch(() => ({})) })
               try {
                 const body = await res.clone().json()
                 if (body && body.ok === false) {
