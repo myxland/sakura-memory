@@ -4,7 +4,7 @@
  */
 import { getMeta, setMeta } from '../db/db.js'
 import { sha256Hex } from '../util/hash.js'
-import { driftTrait } from '../persona/traits.js'
+import { driftTrait, getTraits } from '../persona/traits.js'
 import { screenText, screenCandidate, screenCoreConflict } from './guard.js'
 import { sourceOf } from './sources.js'
 import { sourceWeight } from './discovery.js'
@@ -225,7 +225,22 @@ export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
+export function snapshotTraits(db) {
+  try { return Object.fromEntries(Object.entries(getTraits(db)).map(([k, v]) => [k, Number(v.value)])) } catch { return {} }
+}
+
+function restoreTraits(db, snap, nowMs) {
+  if (!snap || typeof snap !== 'object') return 0
+  let n = 0
+  for (const [dim, value] of Object.entries(snap)) {
+    if (!Number.isFinite(Number(value))) continue
+    try { n += db.prepare('UPDATE traits SET value = ?, updated_at = ? WHERE dim = ?').run(Number(value), nowIso(nowMs), dim).changes } catch { /* ignore */ }
+  }
+  return n
+}
+
 export function nudgeTraitsForLearning(db, { reason = '学到新兴趣', nowMs, delta = 0.1 } = {}) {
+  const traitsBefore = snapshotTraits(db)
   const step = Math.max(-0.2, Math.min(0.2, Number(delta) || 0.1))
   const applied = []
   const rows = db.prepare('SELECT dim, evolution_enabled FROM traits').all()
@@ -240,6 +255,7 @@ export function nudgeTraitsForLearning(db, { reason = '学到新兴趣', nowMs, 
   }
   try {
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), nowIso(nowMs), 'trait_nudge', JSON.stringify({ applied }))
+    recordPersonaAudit(db, { action: 'trait_nudge', before: { ...readLearned(db), traits: traitsBefore }, after: { ...readLearned(db), traits: snapshotTraits(db) }, source: String(reason).slice(0, 100), nowMs })
   } catch { /* ignore */ }
   return { ok: true, applied }
 }
@@ -322,10 +338,12 @@ export function promoteStance(db, { topic, view, force = false, nowMs } = {}) {
   const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
   if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
   const at = nowIso(nowMs)
+  const before = { ...readLearned(db), traits: snapshotTraits(db) }
   try {
     db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen').run(t, v, 0.2 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'stance' AND topic = ? AND status = 'pending'").run(at, t)
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_stance', JSON.stringify({ topic: t, view: v, sources: [...sources] }))
+    recordPersonaAudit(db, { action: 'promote_stance', before, after: { ...readLearned(db), traits: snapshotTraits(db) }, source: t, nowMs })
     return { ok: true, sources: sources.size }
   } catch (error) { return { ok: false, reason: error.message } }
 }
@@ -334,6 +352,7 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
   ensureLearnTables(db)
   const at = Number.isFinite(nowMs) ? nowMs : Date.now()
   const cutoff = new Date(at - Math.max(1, Number(days) || 30) * 86400000).toISOString()
+  const before = { ...readLearned(db), traits: snapshotTraits(db) }
   let removed = 0
   try {
     const fadedInterests = db.prepare('UPDATE learned_interests SET weight = weight * 0.5 WHERE last_seen < ?').run(cutoff).changes
@@ -341,6 +360,7 @@ export function decayLearned(db, { nowMs, days = 30 } = {}) {
     removed += db.prepare('DELETE FROM learned_interests WHERE weight < 0.05').run().changes
     removed += db.prepare('DELETE FROM learned_styles WHERE weight < 0.05').run().changes
     db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), new Date(at).toISOString(), 'decay', JSON.stringify({ removed, fadedInterests, fadedStyles, days }))
+    recordPersonaAudit(db, { action: 'decay', before, after: { ...readLearned(db), traits: snapshotTraits(db) }, source: 'days=' + days, nowMs: at })
     recordLearnHistory(db); return { ok: true, removed, faded: fadedInterests + fadedStyles }
   } catch (error) { return { ok: false, reason: error.message } }
 }
@@ -502,9 +522,15 @@ export function rollbackToAudit(db, id, nowMs) {
     for (const x of before.styles ?? []) s.run(x.pattern, x.weight ?? 0, x.sources_json ?? '[]', x.first_seen ?? at, x.last_seen ?? at)
     const st = db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?)')
     for (const x of before.stances ?? []) st.run(x.topic, x.view, x.weight ?? 0, x.sources_json ?? '[]', x.first_seen ?? at, x.last_seen ?? at)
+    restoreTraits(db, before.traits, nowMs)
     recordAudit(db, 'rollback_audit', { audit: String(id) }, nowMs)
-    return { ok: true, restored: (before.interests ?? []).length + (before.styles ?? []).length + (before.stances ?? []).length }
+    return { ok: true, restored: (before.interests ?? []).length + (before.styles ?? []).length + (before.stances ?? []).length, traits: before.traits ? Object.keys(before.traits).length : 0 }
   } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function listPersonaAudit(db, { limit = 30 } = {}) {
+  ensureLearnTables(db)
+  try { return db.prepare('SELECT id, at, action, source, before_json, after_json FROM persona_audit ORDER BY at DESC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 30))) } catch { return [] }
 }
 
 export function listAudit(db, { limit = 50 } = {}) {
@@ -517,6 +543,7 @@ export function rollbackLearned(db, { kind, key, nowMs } = {}) {
   const at = nowIso(nowMs)
   const before = readLearned(db)
   try {
+    if (kind === 'audit') return rollbackToAudit(db, String(key), nowMs)
     if (kind === 'interest') db.prepare('DELETE FROM learned_interests WHERE topic = ?').run(String(key))
     else if (kind === 'style') db.prepare('DELETE FROM learned_styles WHERE pattern = ?').run(String(key))
     else return { ok: false, reason: 'bad_kind' }
