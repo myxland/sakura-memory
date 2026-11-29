@@ -2908,7 +2908,7 @@ if (op === 'experienceDelete') {
         if (!gate.ok) return json({ ok: false, error: gate.reason })
         if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: item.id }) }
         const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
-        markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent })
         return json({ ...sent, id: item.id })
       }
       if (op === 'autoReply') {
@@ -2931,7 +2931,7 @@ if (op === 'experienceDelete') {
           if (!gate.ok) { out.push({ id: item.id, ok: false, error: gate.reason }); continue }
           if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); out.push({ id: item.id, ok: true, dryRun: true }); continue }
           const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
-          const mark = markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+          const mark = markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent })
           out.push({ id: item.id, ...sent, status: mark.status, attempts: mark.attempts })
         }
         return json({ ok: true, ran: out.length, results: out })
@@ -2948,7 +2948,7 @@ if (op === 'experienceDelete') {
         if (!q.ok) return json({ ok: false, error: q.reason })
         if (gate.dryRun) { markOutbox(mind.db, { id: q.id, status: 'dry_run' }); markInbox(mind.db, { id: inbox.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: q.id }) }
         const sent = await channelRegistry.send(inbox.channel, { conversationId: inbox.conversation_id, text })
-        const mark = markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        const mark = markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent })
         markInbox(mind.db, { id: inbox.id, status: sent.ok ? 'replied' : 'reply_failed' })
         return json({ ...sent, id: q.id, attempts: mark.attempts })
       }
@@ -2977,7 +2977,7 @@ if (op === 'experienceDelete') {
         if (!q.ok) return json({ ok: false, error: q.reason })
         if (gate.dryRun) { markOutbox(mind.db, { id: q.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: q.id }) }
         const sent = await channelRegistry.send(channel, { conversationId, text })
-        markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        markOutbox(mind.db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent })
         return json({ ...sent, id: q.id })
       }
       return json({ ok: false, error: 'unknown_op' })
@@ -3264,7 +3264,7 @@ if (op === 'proactiveSend') {
   if (!sessionId) return json({ ok: false, error: 'target_session_missing' })
   const text = String(body?.text ?? '在吗？').slice(0, 500)
   const sent = await deliverToSession({ controller: ctx.get('sessionController'), sessionId, text, nowMs: Date.now() })
-  if (!sent.ok) return json({ ok: false, error: sent.error, detail: sent.detail })
+  if (!sent.ok) return json({ ok: false, error: sent.error, detail: sent, detail: sent.detail })
   notePersonContact(mind.db, r.id, { nowMs: Date.now() })
   return json({ ok: true, delivered: 1, target, sessionId })
 }

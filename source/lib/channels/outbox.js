@@ -14,11 +14,12 @@ function ensure(db) {
     next_retry_at TEXT,
     idempotency_key TEXT,
     error TEXT,
+    last_result_json TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`)
   try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_channels_outbox_idem ON channels_outbox(idempotency_key) WHERE idempotency_key IS NOT NULL') } catch { /* ignore */ }
-  for (const [col, type] of [['max_attempts', 'INTEGER NOT NULL DEFAULT 3'], ['next_retry_at', 'TEXT']]) {
+  for (const [col, type] of [['max_attempts', 'INTEGER NOT NULL DEFAULT 3'], ['next_retry_at', 'TEXT'], ['last_result_json', 'TEXT']]) {
     try { const cols = db.prepare('PRAGMA table_info(channels_outbox)').all().map((c) => c.name); if (!cols.includes(col)) db.exec(`ALTER TABLE channels_outbox ADD COLUMN ${col} ${type}`) } catch { /* ignore */ }
   }
 }
@@ -36,7 +37,7 @@ export function enqueueOutbox(db, { channel, conversationId = '', text = '', ide
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
-export function markOutbox(db, { id, status, error = null, nowMs } = {}) {
+export function markOutbox(db, { id, status, error = null, detail = null, nowMs } = {}) {
   ensure(db)
   try {
     const cur = db.prepare('SELECT attempts, max_attempts FROM channels_outbox WHERE id = ?').get(String(id))
@@ -45,7 +46,9 @@ export function markOutbox(db, { id, status, error = null, nowMs } = {}) {
     const max = Number(cur.max_attempts ?? 3)
     const failed = String(status) === 'failed' && attempts < max
     const next = failed ? new Date(Number.isFinite(nowMs) ? nowMs : Date.now() + Math.min(3600000, 30000 * 2 ** (attempts - 1))).toISOString() : null
-    db.prepare('UPDATE channels_outbox SET status = ?, attempts = ?, error = ?, next_retry_at = ?, updated_at = ? WHERE id = ?').run(failed ? 'retry' : String(status), attempts, error ? String(error).slice(0, 200) : null, next, nowIso(nowMs), String(id))
+    let detailJson = null
+    try { detailJson = detail == null ? null : JSON.stringify(detail).slice(0, 2000) } catch { detailJson = null }
+    db.prepare('UPDATE channels_outbox SET status = ?, attempts = ?, error = ?, last_result_json = ?, next_retry_at = ?, updated_at = ? WHERE id = ?').run(failed ? 'retry' : String(status), attempts, error ? String(error).slice(0, 200) : null, detailJson, next, nowIso(nowMs), String(id))
     return { ok: true, status: failed ? 'retry' : String(status), attempts, nextRetryAt: next }
   } catch (e) { return { ok: false, reason: e.message } }
 }

@@ -147,6 +147,25 @@ channels.qq.autoReply === true
 - 真实模型生成失败不会自动重试
 - 自动回复内容会进 outbox，默认 dry_run
 
+## 失败回执
+
+`channels_outbox` 新增：
+
+- `last_result_json`
+
+真实发送失败时保存：
+
+- 适配器返回
+- HTTP 状态
+- 错误文本
+
+用于排查 NapCat 返回 500 / 403 / 超时。
+
+测试：
+
+- NC-6 失败回执保存
+- NC-7 入站重放去重（同一 message_id 5 次只留 1 条）
+
 ## UI
 
 设置 → 外部通道：

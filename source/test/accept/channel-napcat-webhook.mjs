@@ -79,5 +79,26 @@ check('NC-5 token 脱敏 + 深度合并不丢', () => {
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
+check('NC-6 失败回执保存', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const q = enqueueOutbox(m.db, { channel: 'qq', conversationId: 'private:42', text: 'x' })
+    markOutbox(m.db, { id: q.id, status: 'failed', error: 'http_500', detail: { ok: false, error: 'http_500', status: 500 } })
+    const row = m.db.prepare('SELECT last_result_json FROM channels_outbox WHERE id = ?').get(q.id)
+    assert(row && JSON.parse(row.last_result_json).status === 500, String(row?.last_result_json))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-7 入站重放去重', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const ev = normalizeOneBot({ message_type: 'private', user_id: 42, message_id: 9001, raw_message: '在吗', sender: { nickname: 'A' } })
+    for (let i = 0; i < 5; i += 1) acceptInbound(m.db, ev, { nowMs: Date.now() })
+    assert(listInbox(m.db, { channel: 'qq' }).length === 1, 'replay')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
