@@ -165,6 +165,8 @@ channels.qq.autoReply === true
 
 - NC-6 失败回执保存
 - NC-7 入站重放去重（同一 message_id 5 次只留 1 条）
+- NC-8 100 次重放压力（只留 1 条）
+- RH-74 真实 HTTP autoReply 干跑
 
 ## UI
 

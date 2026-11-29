@@ -100,5 +100,15 @@ check('NC-7 入站重放去重', () => {
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
+check('NC-8 100 次重放压力', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const ev = normalizeOneBot({ message_type: 'private', user_id: 42, message_id: 9002, raw_message: '压力', sender: { nickname: 'A' } })
+    for (let i = 0; i < 100; i += 1) acceptInbound(m.db, ev, { nowMs: Date.now() })
+    assert(listInbox(m.db, { channel: 'qq' }).length === 1, 'pressure')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

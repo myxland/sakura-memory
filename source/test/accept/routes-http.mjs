@@ -95,7 +95,7 @@ const fakeCtx = {
   const baseGet = fakeCtx.get
   fakeCtx.get = (n) => n === 'llm'
     ? {
-        listProviders: async () => ['fake-provider'],
+        listProviders: () => [{ id: 'fake-provider' }],
         listModels: async () => [{ provider: 'fake-provider', id: 'fake-model', name: 'Fake' }],
         stream: async function* () {
           yield { type: 'text-delta', index: 0, text: '[{"field":"oneLine","before":"温柔","after":"话少，只说自己确定的事","reason":"形容词改行为"}]' }
@@ -1281,6 +1281,17 @@ await check('RH-73', '真实 HTTP：入站 → inboxReply 干跑', async () => {
   const outbox = await post('/api/dsh-mind/channels', { op: 'outbox', channel: 'qq' })
   assert(outbox.json.items.some((x) => x.id === reply.json.id && x.status === 'dry_run'), '发件箱：' + JSON.stringify(outbox.json))
   return 'inbox → outbox 干跑'
+})
+
+await check('RH-74', '真实 HTTP：autoReply 干跑', async () => {
+  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } } })
+  assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
+  const inbound = await post('/api/dsh-mind/channels', { op: 'inbound', event: { message_type: 'private', user_id: 43, message_id: 9901, raw_message: '在吗', sender: { nickname: 'B' } } })
+  assert(inbound.json.ok, '入站：' + JSON.stringify(inbound.json))
+  const auto = await post('/api/dsh-mind/channels', { op: 'autoReply', limit: 1 })
+  assert(auto.json.ok && auto.json.ran >= 1, '自动回复：' + JSON.stringify(auto.json))
+  assert(auto.json.results.some((x) => x.dryRun === true || x.ok === true), '结果：' + JSON.stringify(auto.json))
+  return 'autoReply dryRun'
 })
 
 // 清理
