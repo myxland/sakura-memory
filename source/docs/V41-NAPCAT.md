@@ -115,3 +115,13 @@ RH-73 覆盖：
 - handler 分支读取 body 后调用
 
 RH-73 现在通过。
+
+## UI
+
+设置 → 外部通道：
+
+- QQ 增加 `NapCat token` 输入框
+- 输入框是 password 类型
+- 可用环境变量 `DSH_MIND_NAPCAT_TOKEN` 覆盖
+- 新增“重试到期”按钮
+- 刷新通道后显示发件箱/收件箱

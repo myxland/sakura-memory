@@ -2102,6 +2102,9 @@ function MindPanel() {
                 h('input', { style: { ...S.input, width: 46 }, type: 'number', min: 0, title: '每日上限', value: c.dailyCap ?? 20, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, dailyCap: Number(e.target.value) } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }),
                 h('input', { style: { ...S.input, width: 90 }, placeholder: '白名单，逗号', value: (c.allowlist ?? []).join(','), onBlur: async (e) => { try { const list = String(e.target.value).split(/[,，\s]+/).filter(Boolean); const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }))
             }),
+            h('div', { style: { ...S.row, gap: 4, marginTop: 4 } },
+              h('span', { style: { ...S.hint, width: 90 } }, 'NapCat token'),
+              h('input', { style: { ...S.input, width: 180 }, type: 'password', placeholder: '也可用 DSH_MIND_NAPCAT_TOKEN', value: channelData.config?.channels?.qq?.webhookToken ?? '', onBlur: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { qq: { ...(channelData.config?.channels?.qq ?? {}), webhookToken: String(e.target.value) } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('token 保存失败：' + (e2.message ?? e2)) } } })),
             h('div', { style: { ...S.hint, marginTop: 4 } }, '静默时段（每通道，HH:MM-HH:MM）'),
             ['bili', 'qq', 'wechat', 'tieba', 'nga', 'douyin'].map((id) => {
               const c = channelData.config?.channels?.[id] ?? {}
@@ -2114,7 +2117,8 @@ function MindPanel() {
             (channelData.outbox ?? []).length ? channelData.outbox.map((x) => h('div', { key: x.id, style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 10 } }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 18)), (x.status === 'failed' || x.status === 'dry_run') ? h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retry', id: x.id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试') : null)) : h('div', { style: S.hint }, '空'),
             h('div', { style: { ...S.hint } }, '收件箱：'),
             (channelData.inbox ?? []).length ? channelData.inbox.map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim } }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 24))) : h('div', { style: S.hint }, '空'),
-            h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道')) : null
+            h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道'),
+            h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retryDue' }); setRelNotice('重试到期：' + (r.ran ?? 0) + ' 条') } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试到期')) : null
           const settingsTab = h('div', null,
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
