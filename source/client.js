@@ -627,6 +627,7 @@ function MindPanel() {
         const [expressionData, setExpressionData] = React.useState(null)
         const [privacySettings, setPrivacySettings] = React.useState(null)
         const [retentionPlan, setRetentionPlan] = React.useState(null)
+        const [channelData, setChannelData] = React.useState(null)
         const [memLayers, setMemLayers] = React.useState(null)
         const [moreTab, setMoreTab] = React.useState('persona')
         const [outingData, setOutingData] = React.useState(null)
@@ -1905,6 +1906,7 @@ function MindPanel() {
             .join(' ')
           const openMemoryTab = (id) => { loadMemLayers(id); let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
           async function loadMemLayers(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryLayers', id }); if (r.ok) setMemLayers(r) } catch { /* ignore */ } }
+          async function loadChannels() { try { const r = await call('api/dsh-mind/channels', { op: 'list' }); if (r.ok) setChannelData(r) } catch { /* ignore */ } }
           async function loadRetention(id) { try { const r = await call('api/dsh-mind/cards', { op: 'retentionPlan', id }); if (r.ok) setRetentionPlan(r) } catch { /* ignore */ } }
           async function loadExpression(id) { try { const r = await call('api/dsh-mind/cards', { op: 'expression', id }); if (r.ok) setExpressionData(r) } catch { /* ignore */ } }
           async function loadSchedule(id) { try { const r = await call('api/dsh-mind/cards', { op: 'schedule', id }); if (r.ok) setScheduleData(r) } catch { /* ignore */ } }
@@ -1915,7 +1917,7 @@ function MindPanel() {
             setMoreTab(key)
             setCardTab('more')
             if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
-            if (key === 'settings') { loadRetention(c.id) }
+            if (key === 'settings') { loadRetention(c.id); loadChannels() }
             if (key === 'growth') { loadLife(); loadJournals(c.id); loadTimeline(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadCalendar(); loadCapsules(); loadCommands() }
             if (key === 'learn') { loadCardLearn(c.id); loadTeaching(c.id) }
             if (key === 'outing' && !outingData) loadOuting(c.id)
@@ -2087,7 +2089,20 @@ function MindPanel() {
               h('input', { style: { ...S.input, width: 80 }, type: 'number', value: retentionPlan.policy?.coldAfterDays ?? 90, onChange: async (e) => { try { const r = await call('api/dsh-mind/cards', { op: 'retentionSet', id: c.id, policy: { coldAfterDays: Number(e.target.value) } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadRetention(c.id) } catch (e2) { setRelNotice('保留设置失败：' + (e2.message ?? e2)) } } }),
               h('span', { style: S.hint }, '天后算冷记忆'),
               h('button', { style: S.ghost, onClick: () => loadRetention(c.id) }, '重新计算'))) : h('div', { style: S.hint }, '加载中…')
+          const channelBox = channelData ? h('div', { style: { ...S.card, marginBottom: 6 } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '外部通道'),
+            h('div', { style: S.hint }, '默认全关；开启后仍默认干跑。'),
+            ['bili', 'qq', 'wechat', 'tieba', 'nga', 'douyin'].map((id) => {
+              const c = channelData.config?.channels?.[id] ?? {}
+              const adapter = (channelData.adapters ?? []).find((a) => a.id === id)
+              return h('div', { key: id, style: { ...S.kv, alignItems: 'center' } },
+                h('label', { style: { fontSize: 11 } }, h('input', { type: 'checkbox', checked: c.enabled === true, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, enabled: e.target.checked } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }), ' ' + id),
+                h('span', { style: { ...S.hint, marginLeft: 6 } }, c.dryRun !== false ? '干跑' : '真发'),
+                h('span', { style: { ...S.hint, marginLeft: 6 } }, adapter?.capabilities?.send ? '可发' : '只读'))
+            }),
+            h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道')) : null
           const settingsTab = h('div', null,
+            channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'), h('div', { style: S.hint }, '秘密访问：' + (privacySettings?.secretAccess ?? 'owner') + ' · 敏感脱敏：' + (privacySettings?.redactSensitive !== false ? '开' : '关'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))

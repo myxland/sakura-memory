@@ -76,6 +76,8 @@ import { enqueueOutbox, markOutbox, listOutbox, sentToday, recentSentTexts } fro
 import { createBiliAdapter } from './channels/bili.js'
 import { createQqAdapter } from './channels/qq.js'
 import { createTiebaAdapter, createNgaAdapter } from './channels/read-only.js'
+import { createWechatAdapter } from './channels/wechat.js'
+import { createDouyinAdapter } from './channels/douyin.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -1193,6 +1195,8 @@ export async function apply(ctx, config = {}) {
   channelRegistry.register(createQqAdapter({ baseUrl: process.env.DSH_MIND_NAPCAT_URL ?? '' }))
   channelRegistry.register(createTiebaAdapter())
   channelRegistry.register(createNgaAdapter())
+  channelRegistry.register(createWechatAdapter())
+  channelRegistry.register(createDouyinAdapter())
       cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
       const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
