@@ -9,11 +9,14 @@ export function makeRubricJudge(complete) {
       '你是严格的评分员。只判断下面这条评分细则是否被角色回复满足。',
       '细则：' + String(rubric.content ?? ''),
       '角色回复：' + String(response ?? '').slice(0, 1500),
-      '只回答 yes 或 no。',
+      '只输出 JSON：{"hit":true/false,"quote":"回复中命中的原句；不命中就空字符串"}。',
     ].join('\n')
     try {
-      const text = String(await complete({ system: '你只回答 yes 或 no。', user: prompt }) ?? '').toLowerCase()
-      return /\byes\b|^是/.test(text)
+      const text = String(await complete({ system: '你只输出 JSON，不要解释。', user: prompt }) ?? '')
+      const m = text.match(/\{[\s\S]*\}/)
+      if (!m) return false
+      const j = JSON.parse(m[0])
+      return { hit: Boolean(j.hit), quote: String(j.quote ?? '') }
     } catch { return false }
   }
 }

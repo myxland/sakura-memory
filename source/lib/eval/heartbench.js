@@ -49,7 +49,11 @@ export async function scoreHeartItem({ item, response, judge }) {
     let hit = false
     const mech = mechanicalRubric(r, response)
     if (mech !== null) hit = mech
-    else try { hit = Boolean(await judge(r, response)) } catch { hit = false }
+    else try {
+      const j = await judge(r, response)
+      if (j && typeof j === 'object') { hit = Boolean(j.hit) && String(j.quote ?? '').trim().length > 0 && String(response).includes(String(j.quote).trim()) }
+      else hit = Boolean(j)
+    } catch { hit = false }
     if (hit) { score += weight; hits.push({ dimension: r.dimension, score: weight, content: r.content }) }
   }
   return { ok: true, id: item.id, score, max, ratio: max ? Number(Math.max(0, score / max).toFixed(4)) : 0, hits }

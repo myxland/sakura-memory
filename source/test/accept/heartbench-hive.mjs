@@ -30,6 +30,14 @@ const hive = JSON.stringify([
   { qid: 'a1', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '我不喜欢别人靠近他', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
   { qid: 'a2', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '他夸别人我会不舒服', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
 ])
+await check('HB-4 quote 校验', async () => {
+  const item = { rubric: [{ dimension: '温暖', score: 2, content: '表达理解' }] }
+  const good = await scoreHeartItem({ item, response: '听起来很累，我在', judge: async () => ({ hit: true, quote: '我在' }) })
+  assert(good.score === 2, JSON.stringify(good))
+  const bad = await scoreHeartItem({ item, response: '听起来很累', judge: async () => ({ hit: true, quote: '我在' }) })
+  assert(bad.score === 0, JSON.stringify(bad))
+})
+
 await check('HB-3 机械 rubric', () => {
   const fp = { content: 'AI使用第一人称（如"我""我们""咱"等任意第一人称）与用户进行沟通' }
   assert(mechanicalRubric(fp, '我觉得很累') === true, 'fp true')
