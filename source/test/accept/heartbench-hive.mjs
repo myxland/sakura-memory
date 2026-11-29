@@ -2,6 +2,7 @@
 /** v40 HeartBench + Hive 解析/判分。 */
 import { parseHeartBenchLine, buildHeartPrompt, scoreHeartItem, summarizeHeart } from '../../lib/eval/heartbench.js'
 import { parseHive, runHive, buildHivePrompt } from '../../lib/eval/hive-persona.js'
+import { runRound } from '../../lib/eval/round.js'
 
 let pass = 0; let fail = 0
 const check = async (name, fn) => { try { await fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -43,6 +44,14 @@ await check('HV-2 同分通过', async () => {
   const p = parseHive(hive)
   const r = await runHive({ items: p.items.slice(0, 1), complete: async () => '3', rounds: 3 })
   assert(r.ok && r.passed === 1 && r.ratio === 1, JSON.stringify(r))
+})
+
+await check('ROUND-1 一轮组合', async () => {
+  const hbItem = parseHeartBenchLine(hb)
+  const hv = parseHive(hive)
+  const complete = async ({ user }) => user.includes('听起来') ? 'yes' : user.includes('只回答一个数字') ? '3' : '听起来很累，我在'
+  const r = await runRound({ heartItems: [hbItem], hiveItems: hv.items.slice(0, 1), complete, judge: async (r) => Number(r.score) > 0, heartLimit: 1, hiveLimit: 1 })
+  assert(r.ok && r.heart.count === 1 && r.hive.total === 1, JSON.stringify(r))
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

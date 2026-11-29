@@ -80,6 +80,7 @@ import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox } from './channels/inbox.js'
 import { runEval } from './eval/persona-eval.js'
+import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -2613,7 +2614,12 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'evalPersona') {
+    if (op === 'evalRound') {
+  const complete = createLlmComplete(ctx, { maxTokens: 500 })
+  const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit })
+  return json(r)
+}
+if (op === 'evalPersona') {
   const qs = Array.isArray(body?.questions) ? body.questions : []
   if (!qs.length) return json({ ok: false, error: 'no_questions' })
   const complete = createLlmComplete(ctx, { maxTokens: 20 })
