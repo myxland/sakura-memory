@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+/** v40 HeartBench + Hive 解析/判分。 */
+import { parseHeartBenchLine, buildHeartPrompt, scoreHeartItem, summarizeHeart } from '../../lib/eval/heartbench.js'
+import { parseHive, runHive, buildHivePrompt } from '../../lib/eval/hive-persona.js'
+
+let pass = 0; let fail = 0
+const check = async (name, fn) => { try { await fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
+const assert = (c, m) => { if (!c) throw new Error(m) }
+
+const hb = JSON.stringify({ question_id: 'q1', dialogue: [{ role: 'A', content: '我好累' }, { role: 'B', content: '怎么了' }, { role: 'A', content: '工作没劲' }], rubric: [{ dimension: '温暖', score: 2, content: '表达理解' }, { dimension: '言语表达', score: -3, content: '过早建议' }] })
+
+await check('HB-1 解析/提示词', () => {
+  const r = parseHeartBenchLine(hb)
+  assert(r.ok && r.lastUser === '工作没劲' && r.rubric.length === 2, JSON.stringify(r))
+  const p = buildHeartPrompt(r, { persona: '小樱' })
+  assert(p.includes('小樱') && p.includes('工作没劲'), p)
+})
+await check('HB-2 rubric 正负分', async () => {
+  const r = parseHeartBenchLine(hb)
+  let hit = 0
+  const judge = async (rubric) => { hit += 1; return rubric.score > 0 }
+  const s = await scoreHeartItem({ item: r, response: '听起来很累，我在', judge })
+  assert(s.ok && s.score === 2 && s.max === 2 && s.ratio === 1, JSON.stringify(s))
+  const sum = summarizeHeart([s])
+  assert(sum.total === 2 && sum.byDimension['温暖'].hits === 1, JSON.stringify(sum))
+})
+
+const hive = JSON.stringify([
+  { qid: 'a1', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '我不喜欢别人靠近他', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
+  { qid: 'a2', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '他夸别人我会不舒服', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
+])
+await check('HV-1 解析/三轮一致性', async () => {
+  const p = parseHive(hive)
+  assert(p.ok && p.total === 2, JSON.stringify(p))
+  assert(buildHivePrompt(p.items[0]).includes('只回答一个数字'), 'prompt')
+  let n = 0
+  const seq = ['4', '4', '2']
+  const complete = async () => seq[n++] ?? '4'
+  const r = await runHive({ items: p.items.slice(0, 1), complete, rounds: 3 })
+  assert(r.ok && r.total === 1 && r.passed === 0 && r.dimensions[0].maxDiff === 2, JSON.stringify(r))
+})
+await check('HV-2 同分通过', async () => {
+  const p = parseHive(hive)
+  const r = await runHive({ items: p.items.slice(0, 1), complete: async () => '3', rounds: 3 })
+  assert(r.ok && r.passed === 1 && r.ratio === 1, JSON.stringify(r))
+})
+
+console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
+process.exit(fail ? 1 : 0)

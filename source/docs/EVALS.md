@@ -124,3 +124,12 @@ t docs/evals/internal-persona-100.jsonl
 - 这不是公开角色评测，不能拿来宣称“像人”
 - 题目覆盖系统行为，不是人类基准
 - 真实角色分数仍以 RoleEval/CharacterEval 等有 gold 的数据为准
+
+## HeartBench / Hive
+
+- HeartBench：情境 + rubric，适合测温暖/情绪/主动/幽默/关系
+- Hive：1-5 自评三轮配对，适合测人格一致性
+- 代码：`lib/eval/heartbench.js`、`lib/eval/hive-persona.js`
+- 50 轮协议：`docs/evals/HEARTBENCH-HIVE-PROTOCOL.md`
+
+HeartBench 判分需要 judge（模型或人工）；Hive 判分是机械的配对差。
