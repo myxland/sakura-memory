@@ -2102,8 +2102,16 @@ function MindPanel() {
                 h('input', { style: { ...S.input, width: 46 }, type: 'number', min: 0, title: '每日上限', value: c.dailyCap ?? 20, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, dailyCap: Number(e.target.value) } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }),
                 h('input', { style: { ...S.input, width: 90 }, placeholder: '白名单，逗号', value: (c.allowlist ?? []).join(','), onBlur: async (e) => { try { const list = String(e.target.value).split(/[,，\s]+/).filter(Boolean); const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }))
             }),
+            h('div', { style: { ...S.hint, marginTop: 4 } }, '静默时段（每通道，HH:MM-HH:MM）'),
+            ['bili', 'qq', 'wechat', 'tieba', 'nga', 'douyin'].map((id) => {
+              const c = channelData.config?.channels?.[id] ?? {}
+              return h('div', { key: 'q' + id, style: { ...S.row, gap: 4, marginTop: 2 } },
+                h('span', { style: { fontSize: 11, width: 52 } }, id),
+                h('input', { style: { ...S.input, width: 110 }, value: (c.quiet?.start ?? '') + '-' + (c.quiet?.end ?? ''), onBlur: async (e) => { try { const parts = String(e.target.value).split('-'); if (parts.length !== 2) return; const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, quiet: { start: parts[0].trim(), end: parts[1].trim() } } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('静默设置失败：' + (e2.message ?? e2)) } } }))
+            }),
             h('div', { style: { ...S.hint, marginTop: 4 } }, '健康：' + (channelData.health ?? []).map((x) => x.id + (x.health?.ok ? '✓' : '×')).join(' ')),
-            h('div', { style: { ...S.hint } }, '发件箱：' + ((channelData.outbox ?? []).length ? channelData.outbox.map((x) => x.channel + ':' + x.status).join('、') : '空')),
+            h('div', { style: { ...S.hint } }, '发件箱：'),
+            (channelData.outbox ?? []).length ? channelData.outbox.map((x) => h('div', { key: x.id, style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 10 } }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 18)), (x.status === 'failed' || x.status === 'dry_run') ? h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retry', id: x.id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试') : null)) : h('div', { style: S.hint }, '空'),
             h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道')) : null
           const settingsTab = h('div', null,
             channelBox,

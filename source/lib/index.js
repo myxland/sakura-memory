@@ -2884,6 +2884,16 @@ if (op === 'experienceDelete') {
       if (op === 'config') return json({ ok: true, config: getChannelConfig(mind.db) })
       if (op === 'setConfig') return json(setChannelConfig(mind.db, body?.config ?? {}))
       if (op === 'outbox') return json({ ok: true, items: listOutbox(mind.db, { channel: body?.channel, limit: body?.limit }) })
+      if (op === 'retry') {
+        const item = listOutbox(mind.db, { limit: 100 }).find((x) => x.id === String(body?.id ?? ''))
+        if (!item) return json({ ok: false, error: 'outbox_not_found' })
+        const gate = checkOutbound({ db: mind.db, channel: item.channel, conversationId: item.conversation_id, text: item.text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: item.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: item.channel }) })
+        if (!gate.ok) return json({ ok: false, error: gate.reason })
+        if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); return json({ ok: true, dryRun: true, id: item.id }) }
+        const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
+        markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error })
+        return json({ ...sent, id: item.id })
+      }
       if (op === 'read') {
         const r = await channelRegistry.read(String(body?.channel ?? ''), body?.request ?? body ?? {})
         return json(r)
