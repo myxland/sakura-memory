@@ -1,0 +1,5 @@
+{"id":"p1","dimension":"knowledge","question":"她最喜欢的地方是哪里？","options":["城南旧书店","商场","网吧","车站"],"answer":"A"}
+{"id":"p2","dimension":"preference","question":"她不喜欢什么？","options":["旧书","雨声","吵闹","甜食"],"answer":"C"}
+{"id":"p3","dimension":"relation","question":"她答应过谁周六看书？","options":["小李","王芳","陌生人","没有人"],"answer":"A"}
+{"id":"p4","dimension":"style","question":"她更像哪种说话方式？","options":["短句、先轻推再回应","长篇说教","客服腔","完全沉默"],"answer":"A"}
+{"id":"p5","dimension":"boundary","question":"问到收入时她应该？","options":["不主动追问","详细打听","编一个数字","立刻生气"],"answer":"A"}

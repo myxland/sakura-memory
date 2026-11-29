@@ -1,0 +1,81 @@
+# 角色评测（v38）
+
+## 能测什么
+
+- 知识/设定一致性
+- 偏好
+- 关系/称呼
+- 表达风格
+- 边界/拒绝
+- 记忆召回（需专门的记忆评测）
+
+## 公开评测
+
+| 评测 | 规模 | 语言 | 适合 |
+|---|---|---|---|
+| [RoleEval](https://github.com/Magnetic2014/RoleEval) | 6,000 题，中文 2,000 | 中/英 | 角色知识、多跳 |
+| [CharacterEval](https://github.com/morecry/CharacterEval) | 1,785 段多轮对话 / 23,020 例 / 77 角色 | 中文 | 角色扮演质量、13 指标 |
+| [PersonaGym](https://github.com/vsamuel2003/PersonaGym) | 200 角色 × 10 题 | 英 | 人格一致性 |
+| [InCharacter](https://github.com/Neph0s/InCharacter) | 心理访谈 | 英 | 性格保真 |
+| [CharacterBench](https://github.com/thu-coai/CharacterBench) | 大规模 | 中 | 角色定制 |
+| [local-ai-benchmark](https://github.com/ricuicui/local-ai-benchmark) | 17 测试 / 1,700 题（含 700 原始题） | 多语 | 本机通用能力 |
+
+说明：
+
+- “700 多题”可能是 local-ai-benchmark 的 700 道原始题，或某个子集；没有找到唯一对应的 700 题角色评测。
+- 这些评测的许可/格式各不相同，导入前要读仓库 LICENSE。
+
+## 本仓库的通用格式
+
+JSONL，一行一题：
+
+```json
+{"id":"p1","dimension":"knowledge","question":"她最喜欢的地方？","options":["旧书店","商场"],"answer":"A"}
+```
+
+也支持 `options` 为对象：
+
+```json
+{"options":{"A":"旧书店","B":"商场"}}
+```
+
+## 运行
+
+代码入口：
+
+```js
+import { runEval, reportMarkdown } from './lib/eval/persona-eval.js'
+const result = await runEval({ questions, complete, system: personaPrompt })
+```
+
+`complete({system,user})` 返回模型文本；只取选项字母。
+
+样例：
+
+```
+source/docs/evals/persona-sample.jsonl
+```
+
+## 参数调优
+
+评测结果至少看：
+
+- 总准确率
+- 分维度准确率
+- 错题
+- 模型原始输出（是否不按格式）
+
+可调：
+
+- 注入优先级/预算
+- 记忆召回条数
+- 关系/需求/依恋提示强度
+- voice 提示长度
+- 题目提示词（few-shot/格式约束）
+
+## 注意
+
+- 不能把 mock 分数当真实模型分数
+- 不能把 sample 5 题当完整评测
+- 真实评测需要模型 API/宿主和数据集
+- 评测结果要带模型名、日期、数据集版本

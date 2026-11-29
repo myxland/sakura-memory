@@ -79,6 +79,7 @@ import { createTiebaAdapter, createNgaAdapter } from './channels/read-only.js'
 import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox } from './channels/inbox.js'
+import { runEval } from './eval/persona-eval.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -2612,7 +2613,14 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'needs') return json(needsState(mind.db, { nowMs: Date.now() }))
+    if (op === 'evalPersona') {
+  const qs = Array.isArray(body?.questions) ? body.questions : []
+  if (!qs.length) return json({ ok: false, error: 'no_questions' })
+  const complete = createLlmComplete(ctx, { maxTokens: 20 })
+  const r = await runEval({ questions: qs, complete, system: String(body?.system ?? '你只回答选项字母。'), nowMs: Date.now() })
+  return json(r)
+}
+if (op === 'needs') return json(needsState(mind.db, { nowMs: Date.now() }))
     if (op === 'attachment') return json(attachmentState(mind.db, { nowMs: Date.now(), lastContactAt: body?.lastContactAt }))
     if (op === 'attachmentSet') return json(setAttachmentStyle(mind.db, { style: body?.style, lastContactAt: body?.lastContactAt, nowMs: Date.now() }))
     if (op === 'attachmentRepair') return json(repairAttachment(mind.db, { nowMs: Date.now() }))
