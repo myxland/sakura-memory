@@ -140,6 +140,17 @@ channels.qq.autoReply === true
 
 默认 false；UI 已有开关。
 
+## 入站自动触发
+
+NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
+
+- `channels.qq.autoReply === true`
+- 通道 enabled
+- allowlist 通过
+- 入站不是 duplicate
+
+回复仍走 policy/outbox，默认 dry_run；生成失败不影响入站落盘。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -167,6 +178,7 @@ channels.qq.autoReply === true
 - NC-7 入站重放去重（同一 message_id 5 次只留 1 条）
 - NC-8 100 次重放压力（只留 1 条）
 - RH-74 真实 HTTP autoReply 干跑
+- RH-75 webhook 入站自动触发 autoReply（干跑）
 
 ## UI
 

@@ -52,9 +52,11 @@ function startServer(routeMap) {
       const chunks = []
       for await (const c of req) chunks.push(c)
       const body = Buffer.concat(chunks)
+      const headers = { 'content-type': 'application/json' }
+      for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers[k] = v
       const request = new Request('http://127.0.0.1' + url.pathname, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers,
         body: body.length > 0 ? body : undefined,
       })
       const out = typeof handler.fetch === 'function'
@@ -110,12 +112,12 @@ const applied = await plugin.apply(fakeCtx, {
 
 const { server, port } = await startServer(routes)
 const base = `http://127.0.0.1:${port}`
-const post = async (p, body) => {
+const post = async (p, body, extraHeaders = {}) => {
 
 
   const res = await fetch(base + p, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...extraHeaders },
     body: JSON.stringify(body ?? {}),
   })
   return { status: res.status, json: await res.json() }
@@ -1292,6 +1294,17 @@ await check('RH-74', '真实 HTTP：autoReply 干跑', async () => {
   assert(auto.json.ok && auto.json.ran >= 1, '自动回复：' + JSON.stringify(auto.json))
   assert(auto.json.results.some((x) => x.dryRun === true || x.ok === true), '结果：' + JSON.stringify(auto.json))
   return 'autoReply dryRun'
+})
+
+await check('RH-75', '真实 HTTP：NapCat webhook 自动回复', async () => {
+  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, webhookToken: 'secret2', allowlist: [], quiet: { start: '00:00', end: '00:00' } } } } })
+  assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
+  const hook = await post('/api/dsh-mind/napcat', { message_type: 'private', user_id: 44, message_id: 9902, raw_message: '在吗', sender: { nickname: 'C' } }, { 'x-dsh-token': 'secret2' })
+  assert(hook.json.ok, 'hook：' + JSON.stringify(hook.json))
+  await new Promise((r) => setTimeout(r, 800))
+  const inbox = await post('/api/dsh-mind/channels', { op: 'inbox', channel: 'qq' })
+  assert(inbox.json.items.some((x) => x.conversation_id === 'private:44' && (x.status === 'dry_run' || x.status === 'replied')), 'inbox：' + JSON.stringify(inbox.json))
+  return 'webhook → autoReply'
 })
 
 // 清理

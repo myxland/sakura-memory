@@ -2995,7 +2995,14 @@ path: '/api/dsh-mind/napcat',
               const cc = cfg.channels?.qq
               if (!cc || cc.enabled !== true) return json({ ok: false, error: 'channel_disabled' })
               if (Array.isArray(cc.allowlist) && cc.allowlist.length && !cc.allowlist.includes(event.conversationId)) return json({ ok: false, error: 'not_allowlisted' })
-              return json(acceptInbound(mind.db, event, { nowMs: Date.now() }))
+              const accepted = acceptInbound(mind.db, event, { nowMs: Date.now() })
+              if (cc.autoReply === true && accepted.ok && accepted.duplicate !== true) {
+                try {
+                  const complete = createLlmComplete(ctx, { maxTokens: 200 })
+                  autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: 1, generate: async (item) => String(await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: String(item.text ?? '').slice(0, 1200) }) ?? '').trim().slice(0, 500) }).catch(() => {})
+                } catch { /* 自动回复失败不影响入站落盘 */ }
+              }
+              return json(accepted)
             },
           },
   {
