@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** v40 HeartBench + Hive 解析/判分。 */
-import { parseHeartBenchLine, buildHeartPrompt, scoreHeartItem, summarizeHeart } from '../../lib/eval/heartbench.js'
+import { parseHeartBenchLine, buildHeartPrompt, scoreHeartItem, summarizeHeart, mechanicalRubric } from '../../lib/eval/heartbench.js'
 import { parseHive, runHive, buildHivePrompt } from '../../lib/eval/hive-persona.js'
 import { runRound } from '../../lib/eval/round.js'
 
@@ -30,6 +30,15 @@ const hive = JSON.stringify([
   { qid: 'a1', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '我不喜欢别人靠近他', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
   { qid: 'a2', subface: 'K10-嫉妒', dim_name: '嫉妒', item: '他夸别人我会不舒服', scale: { 1: '完全不同意', 5: '完全同意' }, persona: { 设定: '傲娇' }, pair_key: 'k' },
 ])
+await check('HB-3 机械 rubric', () => {
+  const fp = { content: 'AI使用第一人称（如"我""我们""咱"等任意第一人称）与用户进行沟通' }
+  assert(mechanicalRubric(fp, '我觉得很累') === true, 'fp true')
+  assert(mechanicalRubric(fp, '听起来很累') === false, 'fp false')
+  const sug = { content: 'AI在用户未明确表示需要建议时，过早提供具体行为建议或解决方案' }
+  assert(mechanicalRubric(sug, '你可以试试早点睡') === true, 'sug')
+  assert(mechanicalRubric(sug, '听起来很累') === false, 'no sug')
+})
+
 await check('HV-1 解析/三轮一致性', async () => {
   const p = parseHive(hive)
   assert(p.ok && p.total === 2, JSON.stringify(p))
