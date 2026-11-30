@@ -13,6 +13,7 @@ import { autoReplyInbox, conversationHistory, replyToInbox } from '../../lib/cha
 import { drainDue, startChannelDrainTimer } from '../../lib/channels/drain.js'
 import { sanitizeReply } from '../../lib/channels/sanitize.js'
 import { detectFabrication } from '../../lib/channels/fabrication.js'
+import { assessReply } from '../../lib/channels/quality.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -279,6 +280,21 @@ check('NC-22 编造风险拦截', async () => {
     const r = await replyToInbox({ db: m.db, registry: { send: async () => ({ ok: true }) }, inboxId: inb.id, text: '你好（皱眉）', nowMs: Date.now() })
     assert(r.ok === false && r.reason === 'fabrication_risk', JSON.stringify(r))
     assert(getInbox(m.db, inb.id).status === 'fabrication_blocked', 'status')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-23 质量检查/质量闸门', async () => {
+  assert(assessReply('').ok === false, 'empty')
+  assert(assessReply('你好？你还好吗？还有呢？').issues.includes('too_many_questions'), 'questions')
+  assert(assessReply('作为一个AI，我理解').issues.includes('assistant_voice'), 'voice')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, qualityGate: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    const inb = acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 101, message_id: 701, raw_message: 'hi', sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    const r = await replyToInbox({ db: m.db, registry: { send: async () => ({ ok: true }) }, inboxId: inb.id, text: '作为一个AI，我理解', nowMs: Date.now() })
+    assert(r.ok === false && r.reason === 'quality_blocked', JSON.stringify(r))
+    assert(getInbox(m.db, inb.id).status === 'quality_blocked', 'status')
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

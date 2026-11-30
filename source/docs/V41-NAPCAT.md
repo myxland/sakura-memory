@@ -266,6 +266,32 @@ channels.qq.blockFabrication = true
 
 UI：设置 → 外部通道 → QQ 增加“编造风险拦截”开关。
 
+## 质量检查
+
+`lib/channels/quality.js`
+
+检查：
+
+- 太短
+- 太长
+- 舞台动作
+- 问句超过 2 个
+- 助手腔（“作为一个 AI”）
+
+自动回复结果带 `quality`。
+
+可选闸门：
+
+```js
+channels.qq.qualityGate = true
+```
+
+命中时：
+
+- 不发送
+- inbox 标记 `quality_blocked`
+- 返回 `quality_blocked` + issues
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -309,6 +335,7 @@ UI：设置 → 外部通道 → QQ 增加“编造风险拦截”开关。
 - NC-20 外发清洗舞台动作（去掉开头括号/星号动作）
 - NC-21 编造/舞台动作检测
 - NC-22 编造风险拦截（blockFabrication=true）
+- NC-23 质量检查/质量闸门
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

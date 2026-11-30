@@ -4,6 +4,7 @@ import { checkOutbound, getChannelConfig } from './policy.js'
 import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
 import { sanitizeReply } from './sanitize.js'
 import { detectFabrication } from './fabrication.js'
+import { assessReply } from './quality.js'
 
 export function conversationHistory(db, { channel, conversationId, limit = 6, maxChars = 1200 } = {}) {
   try {
@@ -30,7 +31,12 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   const body = sanitizeReply(text)
   if (!body) return { ok: false, reason: 'missing_text' }
   const fabrication = detectFabrication(body)
+  const quality = assessReply(body)
   const cfg = getChannelConfig(db)
+  if (!quality.ok && cfg.channels?.[inbox.channel]?.qualityGate === true) {
+    markInbox(db, { id: inbox.id, status: 'quality_blocked', nowMs: Number.isFinite(nowMs) ? nowMs : Date.now() })
+    return { ok: false, reason: 'quality_blocked', issues: quality.issues, quality }
+  }
   if (fabrication.risk && cfg.channels?.[inbox.channel]?.blockFabrication === true) {
     markInbox(db, { id: inbox.id, status: 'fabrication_blocked', nowMs: Number.isFinite(nowMs) ? nowMs : Date.now() })
     return { ok: false, reason: 'fabrication_risk', fabrication }
@@ -43,12 +49,12 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   if (gate.dryRun) {
     markOutbox(db, { id: q.id, status: 'dry_run', nowMs: now })
     markInbox(db, { id: inbox.id, status: 'dry_run', nowMs: now })
-    return { ok: true, dryRun: true, id: q.id, inboxId: inbox.id, fabrication }
+    return { ok: true, dryRun: true, id: q.id, inboxId: inbox.id, fabrication, quality }
   }
   const sent = await registry.send(inbox.channel, { conversationId: inbox.conversation_id, text: body })
   const mark = markOutbox(db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, nowMs: now })
   markInbox(db, { id: inbox.id, status: sent.ok ? 'replied' : 'reply_failed', nowMs: now })
-  return { ...sent, id: q.id, inboxId: inbox.id, attempts: mark.attempts, fabrication }
+  return { ...sent, id: q.id, inboxId: inbox.id, attempts: mark.attempts, fabrication, quality }
 }
 
 /** 只处理 status=new 的入站；生成失败不标记已回，留给人工。 */

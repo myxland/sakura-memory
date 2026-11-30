@@ -6,7 +6,7 @@ export const CHANNEL_IDS = Object.freeze(['bili', 'qq', 'wechat', 'tieba', 'nga'
 
 const base = () => ({
   enabled: false,
-  channels: Object.fromEntries(CHANNEL_IDS.map((id) => [id, { enabled: false, dryRun: true, autoReply: false, maxReplyChars: 500, contextChars: 1200, autoDrain: false, blockFabrication: false, allowlist: [], dailyCap: 20, quiet: { start: '23:30', end: '08:00' } }])),
+  channels: Object.fromEntries(CHANNEL_IDS.map((id) => [id, { enabled: false, dryRun: true, autoReply: false, maxReplyChars: 500, contextChars: 1200, autoDrain: false, blockFabrication: false, qualityGate: false, allowlist: [], dailyCap: 20, quiet: { start: '23:30', end: '08:00' } }])),
 })
 
 export function getChannelConfig(db) {
