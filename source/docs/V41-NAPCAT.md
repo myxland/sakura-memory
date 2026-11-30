@@ -179,6 +179,19 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 
 这样第二条自动回复能看到第一条，不会每句都从零开始。
 
+## 掉线降级
+
+QQ 适配器记录：
+
+- `lastError`
+- `lastErrorAt`
+- `lastOkAt`
+- `degraded`
+
+失败后 60 秒内 `health().ok=false`；成功发送后恢复。
+
+`read({kind:'status'})` 返回同一份健康状态。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -212,6 +225,8 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - NC-13 上下文预算（超出预算只保留最近几条）
 - NC-14 跨重启历史（关闭后重开仍能读到）
 - NC-15 真实失败回执整链路（发送失败 → inbox reply_failed → outbox retry + last_result_json）
+- QQH-1 QQ 适配器失败降级 / 成功恢复
+- QQH-2 status 返回健康
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

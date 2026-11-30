@@ -16,21 +16,31 @@ export function normalizeOneBot(event = {}) {
 
 /** @param {{sendFn?:Function, fetchImpl?:Function, baseUrl?:string, token?:string}} opts */
 export function createQqAdapter({ sendFn = null, fetchImpl = globalThis.fetch, baseUrl = '', token = '' } = {}) {
+  let lastError = null
+  let lastErrorAt = 0
+  let lastOkAt = 0
+  const markOk = () => { lastOkAt = Date.now(); lastError = null }
+  const markFail = (error) => { lastErrorAt = Date.now(); lastError = String(error?.message ?? error) }
   const call = async (action, params) => {
-    if (typeof sendFn === 'function') return sendFn(action, params)
-    if (!baseUrl) throw new Error('napcat_not_configured')
-    const r = await fetchImpl(baseUrl.replace(/\/$/, '') + '/' + action, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(params ?? {}) })
-    if (!r.ok) throw new Error('napcat_http_' + r.status)
-    return r.json()
+    try {
+      if (typeof sendFn === 'function') { const out = await sendFn(action, params); markOk(); return out }
+      if (!baseUrl) throw new Error('napcat_not_configured')
+      const r = await fetchImpl(baseUrl.replace(/\/$/, '') + '/' + action, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(params ?? {}) })
+      if (!r.ok) throw new Error('napcat_http_' + r.status)
+      const out = await r.json(); markOk(); return out
+    } catch (error) { markFail(error); throw error }
   }
   return {
     id: 'qq',
     name: 'QQ / NapCat',
     capabilities: { read: true, send: true },
-    health() { return { ok: true, id: 'qq', configured: Boolean(baseUrl || sendFn), mode: 'onebot11' } },
+    health() {
+      const stale = lastError && Date.now() - lastErrorAt > 60000
+      return { ok: !lastError || stale, id: 'qq', configured: Boolean(baseUrl || sendFn), mode: 'onebot11', lastError, lastErrorAt: lastErrorAt || null, lastOkAt: lastOkAt || null, degraded: Boolean(lastError && !stale) }
+    },
     normalize: normalizeOneBot,
     async read({ kind = 'status' } = {}) {
-      if (kind === 'status') return { ok: true, configured: Boolean(baseUrl || sendFn) }
+      if (kind === 'status') return { ...this.health(), configured: Boolean(baseUrl || sendFn) }
       return { ok: false, reason: 'unsupported_kind' }
     },
     async send({ conversationId = '', text = '' } = {}) {
