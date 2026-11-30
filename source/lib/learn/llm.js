@@ -2,7 +2,7 @@
  * 把 DSH 的 ctx.llm 包成 complete({system,user})。
  * 只做一次非流式调用；usage 回调给调用方记账。
  */
-export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, onUsage } = {}) {
+export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, temperature, onUsage } = {}) {
   return async ({ system = '', user = '', messages: inputMessages } = {}) => {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 90000)
@@ -31,6 +31,7 @@ export function createLlmComplete(ctx, { provider, model, maxTokens = 2000, onUs
         system: String(system),
         messages: msgs,
         maxTokens,
+        ...(Number.isFinite(Number(temperature)) ? { temperature: Number(temperature) } : {}),
         signal: ctrl.signal,
       })) {
         if (chunk?.type === 'text-delta') text += String(chunk.text ?? '')
