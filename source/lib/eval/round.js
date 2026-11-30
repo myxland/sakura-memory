@@ -30,7 +30,7 @@ export function makeRubricJudge(complete) {
   }
 }
 
-export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '' } = {}) {
+export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '', personaSystem = '' } = {}) {
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5))).map(annotateSafety)
   const j = judge ?? makeRubricJudge(complete)
@@ -41,7 +41,7 @@ export async function runHeartBench({ items = [], complete, judge = null, person
     const rule = STYLE_RULES[policy] ?? ''
     let response = ''
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      try { response = String(await complete({ system: HEART_SYSTEM + rule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+      try { response = String(await complete({ system: HEART_SYSTEM + rule + personaSystem, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
       if (response.trim()) break
     }
     results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500), stylePolicy: policy })
@@ -49,9 +49,9 @@ export async function runHeartBench({ items = [], complete, judge = null, person
   return { ok: true, count: results.length, ...summarizeHeart(results), items: results }
 }
 
-export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '', router = false } = {}) {
+export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '', router = false, personaSystem = '' } = {}) {
   const policy = router ? (item) => { const last = [...(item.dialogue ?? [])].reverse().find((d) => d.role === 'A')?.content ?? ''; const full = (item.dialogue ?? []).filter((d) => d.role === 'A').map((d) => d.content).join(' '); return routeReply(full, { lastText: last }).policy } : stylePolicy
-  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy: policy })
+  const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy: policy, personaSystem })
   const hive = await runHive({ items: hiveItems.slice(0, Math.max(1, Math.min(30, Number(hiveLimit) || 3))), complete, rounds: 3, persona })
   return {
     ok: heart.ok && hive.ok,

@@ -2728,7 +2728,7 @@ if (op === 'evalReport') {
 }
 if (op === 'evalRound') {
   const complete = createLlmComplete(ctx, { maxTokens: 500 })
-  const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit, stylePolicy: String(body?.stylePolicy ?? ''), router: body?.router === true })
+  const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit, stylePolicy: String(body?.stylePolicy ?? ''), router: body?.router === true, personaSystem: String(body?.personaSystem ?? '') })
   return json(r)
 }
 if (op === 'evalPersona') {
