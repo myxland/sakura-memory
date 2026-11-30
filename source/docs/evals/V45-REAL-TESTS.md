@@ -60,3 +60,22 @@
 - `v45-hive108-fixed.json`
 - `v45-heart20.json`
 - `v45-rolevall25.json`
+
+## Hive system prompt A/B
+
+- 简单 prompt：8/12
+- 强一致性 prompt（正反镜像）：3/12
+- 结论：强 prompt 反而更差，已回退到简单 prompt
+- 说明：单次 108 有方差，3/12 与 8/12 的差异不能全归因 prompt
+
+## RoleEval 25 第二次
+
+- 2/25 = 8%
+- 8/25 仍是空回答
+- 已加“空回答重试一次”
+- 需重启后重跑才能判断真实准确率
+
+## 当前结论
+
+- Hive 最佳已验证：8/12（简单 prompt + persona 修复）
+- RoleEval 当前 8% 不作为最终分数
