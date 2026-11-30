@@ -19,6 +19,7 @@ import { openAndMigrate, closeDatabase, getMeta, setMeta, withTx } from './db/db
 import { getKek, getDigestKey, keysStatus } from './crypto/keys.js'
 import { createSemanticStore } from './sem/store.js'
 import { checkWriteGate } from './memory/level-gate.js'
+import { importDialogue as importDialogueText } from './import/dialogue.js'
 import { protectIfImportant } from './memory/protection.js'
 import { requireEvidence } from './memory/evidence.js'
 import { writePayload, readPayload, deletePayload } from './crypto/payload.js'
@@ -265,6 +266,9 @@ export function createMind(opts = {}) {
 
   // ── 14 方法 ────────────────────────────────────────────────
   const memory = {
+    importDialogue(args = {}) {
+      return importDialogueText({ memory: { remember: (a) => this.remember(a, {}) } }, args)
+    },
     /** 记住：L-Sem 写入（经 G-Write） */
     remember(args = {}, ctx = {}) {
       requireWrite('memory.remember')
