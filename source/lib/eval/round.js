@@ -2,6 +2,7 @@
 import { buildHeartPrompt, scoreHeartItem, summarizeHeart } from './heartbench.js'
 import { runHive } from './hive-persona.js'
 import { routeReply } from './router.js'
+import { annotateSafety } from './rubric-safety.js'
 export const HEART_SYSTEM = '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。'
 export const STYLE_RULES = {
   validate_first: '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。',
@@ -31,7 +32,7 @@ export function makeRubricJudge(complete) {
 
 export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '' } = {}) {
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
-  const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5)))
+  const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5))).map(annotateSafety)
   const j = judge ?? makeRubricJudge(complete)
   const results = []
   for (const item of chosen) {
