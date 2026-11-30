@@ -200,6 +200,19 @@ QQ 适配器记录：
 
 避免 NapCat 掉线时反复打接口。
 
+## 自动补发
+
+`channels.autoDrain` 默认 false。
+
+设为 true 时，插件每 60 秒：
+
+- 查到期 pending/retry
+- 跳过降级适配器
+- 过 policy 闸门
+- 干跑或真实发送
+
+手动入口仍是 `retryDue`。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -236,6 +249,8 @@ QQ 适配器记录：
 - QQH-1 QQ 适配器失败降级 / 成功恢复
 - QQH-2 status 返回健康
 - QQH-3 registry 健康查询
+- NC-16 drain 到期干跑
+- NC-17 drain 降级跳过
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

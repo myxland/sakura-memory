@@ -81,6 +81,7 @@ import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.js'
 import { verifyWebhookToken } from './channels/webhook.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
+import { drainDue } from './channels/drain.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -1202,6 +1203,16 @@ export async function apply(ctx, config = {}) {
   channelRegistry.register(createNgaAdapter())
   channelRegistry.register(createWechatAdapter())
   channelRegistry.register(createDouyinAdapter())
+  if (!config.readOnly) {
+    const channelDrainTimer = setInterval(() => {
+      try {
+        const cfg = getChannelConfig(mind.db)
+        if (cfg.autoDrain === true && cfg.enabled === true) drainDue({ db: mind.db, registry: channelRegistry, nowMs: Date.now(), limit: 10 }).catch(() => {})
+      } catch { /* ignore */ }
+    }, 60000)
+    channelDrainTimer.unref?.()
+    try { ctx.on('dispose', () => clearInterval(channelDrainTimer)) } catch { /* ignore */ }
+  }
       cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
       const seedDir = config.cards?.seedDir ?? path.join(pluginDir, '..', 'cards')
@@ -2925,21 +2936,7 @@ if (op === 'experienceDelete') {
         } })
         return json(r)
       }
-      if (op === 'retryDue') {
-        const items = dueOutbox(mind.db, { nowMs: Date.now(), limit: body?.limit })
-        const out = []
-        for (const item of items) {
-          const health = channelRegistry.healthOf(item.channel)
-          if (health && health.ok === false) { out.push({ id: item.id, ok: false, skipped: true, error: 'adapter_degraded' }); continue }
-          const gate = checkOutbound({ db: mind.db, channel: item.channel, conversationId: item.conversation_id, text: item.text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: item.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: item.channel }) })
-          if (!gate.ok) { out.push({ id: item.id, ok: false, error: gate.reason }); continue }
-          if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); out.push({ id: item.id, ok: true, dryRun: true }); continue }
-          const sent = await channelRegistry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
-          const mark = markOutbox(mind.db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent })
-          out.push({ id: item.id, ...sent, status: mark.status, attempts: mark.attempts })
-        }
-        return json({ ok: true, ran: out.length, results: out })
-      }
+      if (op === 'retryDue') return json(await drainDue({ db: mind.db, registry: channelRegistry, nowMs: Date.now(), limit: body?.limit }))
       if (op === 'inboxReply') {
         const inbox = getInbox(mind.db, body?.id)
         if (!inbox) return json({ ok: false, error: 'inbox_not_found' })
