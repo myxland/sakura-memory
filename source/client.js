@@ -1383,6 +1383,18 @@ function ShortcutHelp({ shortcuts = SHORTCUTS }) {
 }
 
 /** v42 F52：关系网交互（缩放/平移/节点选择/按类型过滤）。数据来自 relationGraph。 */
+function PersonaDiagView({ call }) {
+  const [text, setText] = React.useState('{"K01":{"pos":[4,4],"neg":[2,2],"round1":[4,4],"round2":[3,4],"round3":[4,4]}}')
+  const [res, setRes] = React.useState(null)
+  const run = async () => { try { const dims = JSON.parse(text); const r = await call('api/dsh-mind/diagnostics', { op: 'personaDiagnose', dimensions: dims }); setRes(r.ok ? r.dimensions : { error: r.error ?? '失败' }) } catch (e) { setRes({ error: String(e.message ?? e) }) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-persona-diag': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '人格一致性诊断'),
+    h('div', { style: S.hint }, '粘贴每个维度的 pos/neg/round1/round2/round3 分数，按 T1/T2/T3 判。'),
+    h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 110, marginTop: 6, fontFamily: 'monospace', fontSize: 11 } }),
+    h('button', { style: S.primary, onClick: run, 'data-persona-diag-run': '1' }, '诊断'),
+    res ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 11, marginTop: 6 } }, JSON.stringify(res, null, 2)) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -3878,6 +3890,7 @@ function MindPanel() {
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'identityList', limit: 50 }); setRelNotice('已绑定身份：' + (r.count ?? r.items?.length ?? 0) + ' 条') } catch (e2) { setRelNotice('身份查询失败：' + (e2.message ?? e2)) } } }, '查看身份'),
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retryDue' }); setRelNotice('重试到期：' + (r.ran ?? 0) + ' 条') } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试到期')) : null
           const settingsTab = h('div', null,
+            h(PersonaDiagView, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),

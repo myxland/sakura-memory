@@ -93,6 +93,7 @@ import { recordReplyTrace, listReplyTraces } from './cards/reply-trace.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { buildEvalReport, toReportPagePayload } from './eval/report.js'
+import { diagnoseDimension } from './persona/consistency.js'
 import { suggestCalibration } from './learn/calibration.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
@@ -2703,7 +2704,13 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'timers') return json({ ok: true, items: [lastDrainSnapshot()].filter(Boolean) })
+    if (op === 'personaDiagnose') {
+  const dims = body?.dimensions ?? {}
+  const out = {}
+  for (const [k, v] of Object.entries(dims)) out[k] = diagnoseDimension(v)
+  return json({ ok: true, dimensions: out })
+}
+if (op === 'timers') return json({ ok: true, items: [lastDrainSnapshot()].filter(Boolean) })
 if (op === 'evalReport') {
   const report = buildEvalReport({ title: body?.title, sources: body?.sources ?? [], baseline: body?.baseline ?? null, routed: body?.routed ?? null, meta: body?.meta ?? {}, notes: body?.notes ?? [] })
   return json({ ok: true, report: toReportPagePayload(report) })
