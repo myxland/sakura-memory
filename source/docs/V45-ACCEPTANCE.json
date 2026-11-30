@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-30T07:07:27.390Z",
+  "updatedAt": "2026-11-30T07:23:36.014Z",
   "items": [
     {
       "id": "F42",
@@ -47,8 +47,8 @@
     {
       "id": "B4",
       "title": "Hive 108 重跑",
-      "status": "blocked-host",
-      "evidence": "需重启宿主加载新代码"
+      "status": "done",
+      "evidence": "Hive 108 修复后 8/12，解析失败 0；v45-hive108-fixed.json"
     },
     {
       "id": "C1",
@@ -78,7 +78,7 @@
       "id": "D1",
       "title": "RoleEval dev 25",
       "status": "blocked-host",
-      "evidence": "需重启加载 maxTokens=200 后重跑"
+      "evidence": "maxTokens 不足导致空回答；需提高并重启后重跑"
     },
     {
       "id": "D2",

@@ -2716,7 +2716,7 @@ if (op === 'evalRound') {
 if (op === 'evalPersona') {
   const qs = Array.isArray(body?.questions) ? body.questions : []
   if (!qs.length) return json({ ok: false, error: 'no_questions' })
-  const complete = createLlmComplete(ctx, { maxTokens: 200 })
+  const complete = createLlmComplete(ctx, { maxTokens: 800 })
   const r = await runEval({ questions: qs, complete, system: String(body?.system ?? '你只回答选项字母。'), nowMs: Date.now() })
   return json(r)
 }
