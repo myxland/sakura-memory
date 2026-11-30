@@ -2,6 +2,10 @@
 const SEP = /\s*[·|]\s*/u
 const SLOTS = ['chapter', 'person', 'place', 'event', 'emotion', 'object']
 
+export function normalizeChapter(value = '') {
+  return String(value ?? '').replace(/[「」『』]/g, '').replace(/\s+/g, ' ').replace(/：.*$/, '').trim()
+}
+
 export function parseSixElements(stmt = '') {
   const parts = String(stmt ?? '').split(SEP).map((x) => x.trim()).filter(Boolean)
   const out = {}
@@ -12,7 +16,7 @@ export function parseSixElements(stmt = '') {
 /** 查询优先章节+人物+地点+事件；情绪/物品只做核对，不塞进检索词。 */
 export function buildSixElementQuery(stmt = '') {
   const e = parseSixElements(stmt)
-  return [String(e.chapter).replace(/[「」]/g, ''), e.person, e.place, e.event].filter(Boolean).join(' ')
+  return [normalizeChapter(e.chapter), e.person, e.place, e.event].filter(Boolean).join(' ')
 }
 
 export function scoreElementOverlap(elements = {}, text = '') {

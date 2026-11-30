@@ -33,7 +33,7 @@ import { layout } from '../sys/paths.js'
 import { MindError } from '../errors.js'
 import { checkWrite, auditRejection, requestFingerprint } from '../safety/write-gate.js'
 import { resolvePerson, linkMemory } from '../self/persons.js'
-import { parseSixElements, buildSixElementQuery } from './elements.js'
+import { parseSixElements, buildSixElementQuery, normalizeChapter } from './elements.js'
 import { ulid } from '../util/ids.js'
 import { humanAge } from '../util/time.js'
 import { BUDGET, SCORING, HALF_LIFE_DAYS, FADE } from '../constants.js'
@@ -315,7 +315,7 @@ export function createSemanticStore(args) {
           tzOffsetText(now, tz),
           contentHash,
           commitSeq,
-          input.chapter ?? null,
+          input.chapter ? normalizeChapter(input.chapter) : null,
           input.section ?? null,
           input.sourceRef ?? null,
           Number.isFinite(Number(input.chunkIndex)) ? Number(input.chunkIndex) : null,
@@ -343,7 +343,7 @@ export function createSemanticStore(args) {
    */
   function inferChapter(text = '') {
   const m = String(text).match(/第\s*[0-9一二三四五六七八九十百]+\s*章[^\n·]{0,30}/u)
-  return m ? m[0].trim() : null
+  return m ? normalizeChapter(m[0]) : null
 }
 
 function recall(input = {}) {
@@ -391,7 +391,7 @@ function recall(input = {}) {
       sql += " AND (m.scope_type != 'session' OR m.scope_id = ?)"
       params.push(String(input.sessionId))
     }
-    const chapter = input.chapter ?? inferChapter(input.query)
+    const chapter = normalizeChapter(input.chapter ?? inferChapter(input.query))
     if (chapter) {
       sql += ' AND (m.chapter IS NULL OR m.chapter = ?)'
       params.push(String(chapter))
