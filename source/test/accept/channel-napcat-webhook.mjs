@@ -110,5 +110,17 @@ check('NC-8 100 次重放压力', () => {
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
+check('NC-9 自动回复重复内容拦截', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    for (const mid of [1, 2]) acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 42, message_id: mid, raw_message: '在吗' + mid, sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    const reg = { send: async () => ({ ok: true }) }
+    const r = await autoReplyInbox({ db: m.db, registry: reg, generate: async () => '在的', nowMs: Date.now() })
+    assert(r.ran === 2 && r.results.filter((x) => x.ok === false && x.reason === 'duplicate').length >= 1, JSON.stringify(r))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

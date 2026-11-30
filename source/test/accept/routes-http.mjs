@@ -1297,6 +1297,7 @@ await check('RH-74', '真实 HTTP：autoReply 干跑', async () => {
 })
 
 await check('RH-75', '真实 HTTP：NapCat webhook 自动回复', async () => {
+  try { applied.mind.db.exec('DELETE FROM channels_outbox') } catch { /* ignore */ }
   const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, webhookToken: 'secret2', allowlist: [], quiet: { start: '00:00', end: '00:00' } } } } })
   assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
   const hook = await post('/api/dsh-mind/napcat', { message_type: 'private', user_id: 44, message_id: 9902, raw_message: '在吗', sender: { nickname: 'C' } }, { 'x-dsh-token': 'secret2' })

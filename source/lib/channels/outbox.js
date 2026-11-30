@@ -68,6 +68,11 @@ export function dueOutbox(db, { nowMs, limit = 20 } = {}) {
   try { return db.prepare("SELECT * FROM channels_outbox WHERE status IN ('pending','retry') AND (next_retry_at IS NULL OR next_retry_at <= ?) ORDER BY created_at ASC LIMIT ?").all(now, Math.max(1, Math.min(100, Number(limit) || 20))) } catch { return [] }
 }
 
+export function recentOutboundTexts(db, { channel, limit = 10 } = {}) {
+  ensure(db)
+  try { return db.prepare("SELECT text FROM channels_outbox WHERE channel = ? AND status IN ('sent','dry_run','retry','pending') ORDER BY created_at DESC LIMIT ?").all(String(channel), Math.max(1, Math.min(50, Number(limit) || 10))).map((x) => x.text) } catch { return [] }
+}
+
 export function sentToday(db, { channel, nowMs } = {}) {
   ensure(db)
   const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()); d.setHours(0, 0, 0, 0)

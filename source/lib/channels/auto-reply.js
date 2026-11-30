@@ -1,7 +1,7 @@
 /** v41 入站自动回复骨架：生成器可注入，默认走策略闸门与干跑。 */
 import { getInbox, listInbox, markInbox } from './inbox.js'
 import { checkOutbound } from './policy.js'
-import { enqueueOutbox, markOutbox, sentToday, recentSentTexts } from './outbox.js'
+import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
 
 export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) {
   const inbox = getInbox(db, inboxId)
@@ -10,7 +10,7 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   const body = String(text ?? '').trim()
   if (!body) return { ok: false, reason: 'missing_text' }
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
-  const gate = checkOutbound({ db, channel: inbox.channel, conversationId: inbox.conversation_id, text: body, nowMs: now, sentToday: sentToday(db, { channel: inbox.channel, nowMs: now }), recentTexts: recentSentTexts(db, { channel: inbox.channel }) })
+  const gate = checkOutbound({ db, channel: inbox.channel, conversationId: inbox.conversation_id, text: body, nowMs: now, sentToday: sentToday(db, { channel: inbox.channel, nowMs: now }), recentTexts: recentOutboundTexts(db, { channel: inbox.channel }) })
   if (!gate.ok) return { ok: false, reason: gate.reason }
   const q = enqueueOutbox(db, { channel: inbox.channel, conversationId: inbox.conversation_id, text: body, idempotencyKey: 'reply:' + inbox.id, nowMs: now })
   if (!q.ok) return { ok: false, reason: q.reason }

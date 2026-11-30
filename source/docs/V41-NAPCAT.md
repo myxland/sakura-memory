@@ -151,6 +151,15 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 
 回复仍走 policy/outbox，默认 dry_run；生成失败不影响入站落盘。
 
+自动回复去重会把：
+
+- sent
+- dry_run
+- retry
+- pending
+
+都算进最近文本，避免干跑阶段连续生成同一句。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -177,6 +186,7 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - NC-6 失败回执保存
 - NC-7 入站重放去重（同一 message_id 5 次只留 1 条）
 - NC-8 100 次重放压力（只留 1 条）
+- NC-9 自动回复重复内容拦截（dry_run 也计入去重）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 
