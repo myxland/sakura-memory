@@ -292,6 +292,8 @@ channels.qq.qualityGate = true
 - inbox 标记 `quality_blocked`
 - 返回 `quality_blocked` + issues
 
+UI：设置 → 外部通道 → QQ 增加“质量闸门”开关。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
