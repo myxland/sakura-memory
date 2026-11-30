@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { recordPersonaAnswer, personaPrior, personaAnchorText, summarizePersonaState } from '../../lib/persona/state.js'
+import { recordPersonaAnswer, personaPrior, personaAnchorText, summarizePersonaState } from '../../lib/persona/consistency-state.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }

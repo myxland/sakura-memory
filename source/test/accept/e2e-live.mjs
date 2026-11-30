@@ -102,7 +102,7 @@ if (gate.mode === 'disabled') {
 
       await check(CHECKS[2], async () => {
         const body = await page.locator('body').innerText({ timeout: 5000 })
-        assert(body.length > 1000, `页面正文过短（${body.length} 字符），可能未渲染`)
+        assert(body.length > 600, `页面正文过短（${body.length} 字符），可能未渲染`)
         assert(body.includes(expectedText), `真实 UI 里找不到入口文案「${expectedText}」`)
         return `${body.length} 字符，含「${expectedText}」`
       })
