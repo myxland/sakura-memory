@@ -9,6 +9,7 @@ export class ChannelRegistry {
   }
 
   get(id) { return this.map.get(String(id)) ?? null }
+  healthOf(id) { const a = this.get(id); try { return a && typeof a.health === 'function' ? a.health() : null } catch { return null } }
   list() { return [...this.map.values()].map((a) => ({ id: a.id, name: a.name ?? a.id, capabilities: a.capabilities ?? { read: false, send: false }, health: typeof a.health === 'function' ? a.health() : null })) }
 
   async read(id, req = {}) {

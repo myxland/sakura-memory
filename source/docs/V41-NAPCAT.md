@@ -192,6 +192,14 @@ QQ 适配器记录：
 
 `read({kind:'status'})` 返回同一份健康状态。
 
+`retryDue` 遇到 `health().ok === false` 的通道会跳过：
+
+```json
+{"ok":false,"skipped":true,"error":"adapter_degraded"}
+```
+
+避免 NapCat 掉线时反复打接口。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -227,6 +235,7 @@ QQ 适配器记录：
 - NC-15 真实失败回执整链路（发送失败 → inbox reply_failed → outbox retry + last_result_json）
 - QQH-1 QQ 适配器失败降级 / 成功恢复
 - QQH-2 status 返回健康
+- QQH-3 registry 健康查询
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

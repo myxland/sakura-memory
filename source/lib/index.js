@@ -2929,6 +2929,8 @@ if (op === 'experienceDelete') {
         const items = dueOutbox(mind.db, { nowMs: Date.now(), limit: body?.limit })
         const out = []
         for (const item of items) {
+          const health = channelRegistry.healthOf(item.channel)
+          if (health && health.ok === false) { out.push({ id: item.id, ok: false, skipped: true, error: 'adapter_degraded' }); continue }
           const gate = checkOutbound({ db: mind.db, channel: item.channel, conversationId: item.conversation_id, text: item.text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: item.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: item.channel }) })
           if (!gate.ok) { out.push({ id: item.id, ok: false, error: gate.reason }); continue }
           if (gate.dryRun) { markOutbox(mind.db, { id: item.id, status: 'dry_run' }); out.push({ id: item.id, ok: true, dryRun: true }); continue }

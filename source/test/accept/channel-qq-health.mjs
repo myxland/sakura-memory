@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** v41 QQ 健康/掉线降级。 */
 import { createQqAdapter } from '../../lib/channels/qq.js'
+import { ChannelRegistry } from '../../lib/channels/registry.js'
 
 let pass = 0; let fail = 0
 const check = async (name, fn) => { try { await fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -24,6 +25,13 @@ await check('QQH-2 status 返回健康', async () => {
   const a = createQqAdapter({ sendFn: async () => ({ ok: true }) })
   const r = await a.read({ kind: 'status' })
   assert(r.ok === true && r.mode === 'onebot11', JSON.stringify(r))
+})
+
+await check('QQH-3 registry 健康查询', async () => {
+  const reg = new ChannelRegistry()
+  reg.register({ id: 'x', health: () => ({ ok: false, degraded: true }) })
+  assert(reg.healthOf('x').ok === false, 'healthOf')
+  assert(reg.healthOf('missing') === null, 'missing')
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
