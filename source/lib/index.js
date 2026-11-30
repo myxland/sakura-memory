@@ -2021,6 +2021,8 @@ if (op === 'lint') {
                     card: {
                       id: body.id,
                       name: card.name ?? '',
+                      cover: card.cover ?? '',
+                      avatar: card.avatar ?? '',
                       oneLine: card.oneLine ?? '',
                       traits: card.traits ?? {},
                       rules: card.rules ?? [],
@@ -4052,7 +4054,7 @@ if (op === 'impression') {
               }
               if (event?.type === 'assistant/message') {
                   const text = (event.data?.message?.content ?? []).filter((x) => x?.type === 'text').map((x) => x.text).join('').trim()
-                  if (text) { recordSample(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() }); recordReplyTrace(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() }) }
+                  if (text) { recordSample(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() }); recordReplyTrace(cardMind.db, { userText: lastUserText, assistantText: text, injection: cardMind.lastRecall ?? null, nowMs: Date.now() }) }
                 }
                 if (event?.type === 'assistant/message' && event.data?.usage) {
                 recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz, model: cardModel })

@@ -78,6 +78,8 @@ export function parseCard(markdown) {
   // 名字：身份卡 → 标题（`小樱 · 人物设定卡` 取 `·` 之前）
   const nameFromTitle = plain(title.split('·')[0] ?? '')
   const name = plain(identity['名字'] ?? '').replace(/（.*?）/g, '').trim() || nameFromTitle || null
+  const cover = plain(identity['封面'] ?? identity['卡面'] ?? '').trim().slice(0, 500)
+  const avatar = plain(identity['头像'] ?? identity['头像地址'] ?? '').trim().slice(0, 500)
 
   // 性格：六维数值
   const traitLines = pick('性格')
@@ -177,6 +179,8 @@ export function parseCard(markdown) {
   return {
     title,
     name,
+    cover,
+    avatar,
     identity,
     timeAnchor,
     traits,

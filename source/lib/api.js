@@ -897,6 +897,7 @@ export function createMind(opts = {}) {
 
     // 6–10 召回内部完成 G1/候选/评分/名额/渲染
     const recalled = store.recall(recallArgs)
+    lastRecall = { hits: (recalled.hits ?? []).slice(0, 8).map((h) => ({ id: h.id, gist: h.gist ?? null, score: h.score ?? null })), trace: recalled.trace ?? null, injectedChars: String(recalled.injected ?? '').length }
     mark('g1Filter', recalled.blocked ? `blocked:${recalled.blocked}` : 'ok')
     mark('ftsCandidates', `candidates=${recalled.trace?.candidates ?? 0}`)
     mark('score', `maxC=${recalled.trace?.maxC ?? 0}`)
@@ -1215,6 +1216,7 @@ export function createMind(opts = {}) {
   }
 
   let lastUserQuery = ''
+  let lastRecall = null
 
   return {
     interface: INTERFACE_VERSION,
@@ -1222,6 +1224,7 @@ export function createMind(opts = {}) {
     keystore: keystore ?? null,
     tz,
     db,
+    get lastRecall() { return lastRecall },
     // 字段级加密（人物档案等旁路表用）；不通过 HTTP 暴露
     kek: kek ?? null,
     lock: { mode: lock.mode, reason: lock.reason },
