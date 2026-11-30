@@ -23,6 +23,8 @@ POST /api/dsh-mind/channels
 { "op": "retry", "id": "out_..." }
 { "op": "outbox", "channel": "qq", "limit": 20 }
 { "op": "read", "channel": "bili", "request": { "kind": "comments", "url": "https://www.bilibili.com/video/BV..." } }
+{ "op": "read", "channel": "bili", "request": { "kind": "video", "url": "https://www.bilibili.com/video/BV..." } }
+{ "op": "read", "channel": "bili", "request": { "kind": "detail", "url": "https://www.bilibili.com/video/BV...", "limit": 8 } }
 { "op": "inbound", "event": { ...OneBot 或通用事件... } }
 { "op": "inbox", "limit": 20 }
 { "op": "inboxMark", "id": "in_...", "status": "handled" }
@@ -107,12 +109,102 @@ policy → outbox → adapter
 
 | id | 读 | 写 | 说明 |
 |---|---|---|---|
-| bili | ✅ | ❌ | 视频评论 |
+| bili | ✅ | ❌ | 视频信息/简介/评论（只读） |
 | qq | ✅ | ✅ | OneBot v11，需 NapCat |
 | wechat | ✅ | ✅ | 需 sendFn/独立进程 |
 | tieba | ✅ | ❌ | HTML 只读 |
 | nga | ✅ | ❌ | HTML 只读 |
 | douyin | ✅ | ❌ | 只读 |
+
+## B站深度读取（v42 D28）
+
+只读 adapter 支持三种 `kind`：
+
+| kind | 返回 |
+|---|---|
+| `comments` | 顶层评论 + 嵌套回复；保留旧字段 `count` / `text` / `items`（字符串数组） |
+| `video` | 视频信息、简介正文（`desc` / `descText` / `descV2`）、UP 主、统计、标签 |
+| `detail` | `video` + `comments`；`view` 只请求一次 |
+
+成功和失败都返回同一组键：
+
+```json
+{
+  "ok": true,
+  "kind": "detail",
+  "bvid": "BV1xx411c7mD",
+  "source": "bilibili",
+  "readOnly": true,
+  "fetchedAt": "2026-11-30T04:00:00.000Z",
+  "video": {
+    "bvid": "BV1xx411c7mD",
+    "aid": 170001,
+    "title": "标题",
+    "desc": "简介正文",
+    "descText": "简介正文",
+    "descV2": [{ "text": "简介正文", "type": 1, "bizId": "0" }],
+    "owner": { "mid": "42", "name": "UP主" },
+    "stats": { "view": 1000, "danmaku": 10, "reply": 3, "favorite": 4, "coin": 5, "share": 6, "like": 7 },
+    "pubdate": 1700000000,
+    "duration": 123,
+    "tname": "生活",
+    "pic": "https://...",
+    "tags": ["测试"]
+  },
+  "comments": {
+    "total": 3,
+    "count": 2,
+    "items": [
+      {
+        "id": "1001",
+        "author": { "mid": "7", "name": "甲" },
+        "text": "第一条热评",
+        "like": 9,
+        "ctime": 1700000100,
+        "replyCount": 1,
+        "replies": [{ "id": "1002", "author": { "mid": "8", "name": "乙" }, "text": "嵌套回复", "like": 1, "ctime": 1700000200, "replyCount": 0, "replies": [] }]
+      }
+    ],
+    "text": "第一条热评\n嵌套回复"
+  },
+  "text": "标题\n\n简介正文\n\n第一条热评\n嵌套回复",
+  "count": 2,
+  "items": ["第一条热评", "第二条"]
+}
+```
+
+边界：
+
+- 默认 `limit` 8，顶层上限 20；每条顶层评论默认最多保留 3 条子回复（`maxNested` 可调到 0–3，只做 API 预览层，更深回复需额外接口）。
+- 只调公开 `x/web-interface/view` 与 `x/v2/reply`，不带 Cookie、不带 Authorization，不登录、不绕验证码/风控；收到 `-352` 等风控码只返回错误。
+- 所有网络调用走 `createBiliAdapter({ fetchImpl })` 注入；测试只用 fixture，不联网。
+- 错误原因稳定：`no_bvid`、`short_link_unsupported`、`av_unsupported`、`unsupported_kind`、`view_http_*`、`reply_http_*`、`view_api_risk_control`、`reply_api_access_denied`、`fetch_failed`、`fetch_timeout`、`no_aid`、`view_bad_payload`、`reply_bad_payload`。
+- 标签只取 `view` 响应里已有的 `tags`，不额外请求标签接口。
+
+## 多通道身份合并（v42 D29，库层）
+
+文件：`lib/channels/identity-linker.js`。表 `channel_identities` / `channel_identity_conflicts` 懒创建，不需要改 `lib/db/migrations.js`。
+
+```js
+import { createIdentityLinker } from './lib/channels/identity-linker.js'
+
+const linker = createIdentityLinker({ db: mind.db })
+linker.bind({ personId: 'person_x', channel: 'qq', senderId: '12345', senderName: '小李' })
+linker.bind({ personId: 'person_x', channel: 'wechat', senderId: 'wxid_abc', senderName: '小李' })
+linker.resolve({ channel: 'qq', senderId: '12345' })
+// { ok: true, personId: 'person_x', canonicalPersonId: 'person_x', merged: false, ... }
+```
+
+语义：
+
+- `personId` 必须已存在于 `persons` 表；不存在返回 `person_not_found`，已合并返回 `person_merged` + `canonicalPersonId`。
+- `(channel, senderId)` 全局唯一，只能指向一个 `personId`；同一绑定重复调用幂等，可更新昵称。
+- 改绑到另一个 `personId` 默认返回 `{ ok:false, reason:'already_linked', existingPersonId, conflict }`，**不覆盖**，并写一条 `open` 冲突。
+- `resolveIdentityConflict({ id, action:'reassign' })` 显式改绑；`action:'dismiss'`（`keep` 同义）保留当前绑定并关闭冲突。
+- `mergeChannelIdentities({ fromPersonId, toPersonId })` 只搬运通道绑定，不合并人物档案；人物档案仍用 `lib/self/persons.js#mergePersons`。若 `fromPersonId` 已被合并，只允许搬到它的 `merged_into` 目标。
+- `resolveInboundIdentity(db, event)` 可从 `{ channel, sender:{ id } }` 直接查 `personId`。
+- 不按昵称自动合并（避免同名误并）；所有测试用假 sender，不写真实 QQ/微信账号。
+- 本轮只做库层，尚未接 `/api/dsh-mind/channels` 路由或客户端；接入方需要在 `index.js` 增加 op，并决定入站是否自动解析。
 
 ## 真实联调顺序
 

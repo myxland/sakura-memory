@@ -71,6 +71,8 @@ function decField(value, kek) {
   }
 }
 
+export function decryptField(value, kek) { return decField(value, kek) }
+
 const SENSITIVE = new Set(['personal', 'sensitive', 'restricted'])
 
 function originToImportanceKey(origin, epistemic) {

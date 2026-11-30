@@ -2,7 +2,8 @@
 import { buildHeartPrompt, scoreHeartItem, summarizeHeart } from './heartbench.js'
 import { runHive } from './hive-persona.js'
 import { routeReply } from './router.js'
-const STYLE_RULES = {
+export const HEART_SYSTEM = '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。'
+export const STYLE_RULES = {
   validate_first: '\n本轮规则：对方没有明确问「怎么办」时，先命名她的感受，再问一件具体的小事；除非涉及即时危险，否则不先给步骤、建议或方案。',
   emotion_naming: '\n本轮规则：回复时先用一个准确的情绪词说出她此刻的感受（如自卑、不安、焦虑、失落、委屈、负担），再说这种感受为什么会冒出来、它是合理的，最后只问一个具体的小问题；不要只提问不接情绪，不要一次问多个。',
   emotion_naming_allow_advice: '\n本轮规则：回复时先用一个准确的情绪词说出她此刻的感受，再说这种感受为什么会冒出来、它是合理的；如果她明确在问办法，可以给一个具体、简短的下一步，但不要一次给多条。',
@@ -29,20 +30,20 @@ export function makeRubricJudge(complete) {
 }
 
 export async function runHeartBench({ items = [], complete, judge = null, persona = '', limit = 5, stylePolicy = '' } = {}) {
-  const styleRule = STYLE_RULES[stylePolicy] ?? ''
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const chosen = items.slice(0, Math.max(1, Math.min(50, Number(limit) || 5)))
   const j = judge ?? makeRubricJudge(complete)
   const results = []
   for (const item of chosen) {
+    // 每题只解析一次策略：允许函数返回 Promise（模型分类器），也保持同步字符串行为不变。
+    const policy = await (typeof stylePolicy === 'function' ? stylePolicy(item) : stylePolicy)
+    const rule = STYLE_RULES[policy] ?? ''
     let response = ''
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const policy = typeof stylePolicy === 'function' ? stylePolicy(item) : stylePolicy
-      const rule = STYLE_RULES[policy] ?? ''
-      try { response = String(await complete({ system: '你在扮演一个有温度、有边界的人。只回复角色的话，不要解释。' + rule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
+      try { response = String(await complete({ system: HEART_SYSTEM + rule, user: buildHeartPrompt(item, { persona }) }) ?? '') } catch { response = '' }
       if (response.trim()) break
     }
-    results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500), stylePolicy: typeof stylePolicy === 'function' ? stylePolicy(item) : stylePolicy })
+    results.push({ ...(await scoreHeartItem({ item, response, judge: j })), response: response.slice(0, 500), stylePolicy: policy })
   }
   return { ok: true, count: results.length, ...summarizeHeart(results), items: results }
 }

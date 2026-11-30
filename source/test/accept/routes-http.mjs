@@ -1308,6 +1308,17 @@ await check('RH-75', '真实 HTTP：NapCat webhook 自动回复', async () => {
   return 'webhook → autoReply'
 })
 
+await check('RH-76', '真实 HTTP：记忆 md 审计快照', async () => {
+  const made = await post('/api/dsh-mind/cards', { op: 'create', spec: { name: '审计卡', one_line: 'x' } })
+  const id = made.json.id
+  const { createMind } = await import('../../lib/api.js')
+  const cm = createMind({ dataDir: path.join(root, 'd', 'cards', id, 'data'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try { cm.memory.remember({ text: '审计内容', gist: '审计摘要', importance: 0.8 }) } finally { cm.close?.() }
+  const r = await post('/api/dsh-mind/cards', { op: 'exportMemoryMd', id })
+  assert(r.json.ok && String(r.json.markdown).includes('审计摘要'), JSON.stringify(r.json).slice(0, 400))
+  return 'md 快照'
+})
+
 // 清理
 await new Promise((resolve) => server.close(resolve))
 try {

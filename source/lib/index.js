@@ -83,6 +83,8 @@ import { verifyWebhookToken } from './channels/webhook.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
 import { drainDue, startChannelDrainTimer } from './channels/drain.js'
 import { sanitizeReply } from './channels/sanitize.js'
+import { getKek } from './crypto/keys.js'
+import { exportMemoryMarkdown } from './memory/audit-export.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -135,7 +137,7 @@ import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsu
 import { privacyReport } from './self/privacy.js'
 import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries, redactMemoryItem } from './self/privacy-settings.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, listPersonaAudit, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, listPersonaAudit, recordPersonaAudit, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -968,6 +970,9 @@ export async function learnUrl({ lib, card, url, ctx, config = {}, source, brows
   try { const p = lib.parse(card.id); core = { banned: p?.banned ?? [], identity: p?.identity ?? '', canon: p?.canon ?? '' } } catch { core = null }
   const ex = await extractCandidates({ title: norm.title, text: norm.text, source: norm.source, complete, core })
   if (ex.ok && isKnowledgeSite(finalUrl)) ex.styles = []
+  if (ex.rejected?.length) {
+    try { withCardDb(dataDir, (db) => recordPersonaAudit(db, { action: 'learn_core_conflict', before: {}, after: { rejected: ex.rejected.slice(0, 20) }, source: norm.url, nowMs: Date.now() })) } catch { /* ignore */ }
+  }
   if (!ex.ok) {
     try { withCardDb(dataDir, (db) => { db.prepare('DELETE FROM learn_candidates WHERE article_id = ?').run(ing.id); db.prepare('DELETE FROM learn_articles WHERE id = ?').run(ing.id) }) } catch { /* ignore */ }
     return { ok: false, error: ex.reason, articleId: ing.id }
@@ -1433,7 +1438,7 @@ if (op === 'memoryMute') {
   const mid = String(body?.memoryId ?? '')
   if (!mid) return json({ ok: false, error: 'missing_memory' })
   const r = withCardDb(lib.dataDirOf(card.id), (db) => body?.muted === false ? unmuteMemory(db, mid) : muteMemory(db, mid))
-  return json(r ?? { ok: false, error: 'card_db_missing' })
+  return json(r ?? { ok: false, error: 'card_db_missing', dataDir: lib.dataDirOf(card.id), exists: false })
 }
 if (op === 'quiz') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
@@ -2198,6 +2203,15 @@ if (op === 'activityBegin' || op === 'activityEnd' || op === 'activityEnqueue' |
   })
   if (r?.ok && (op === 'activityCheckpoint' || op === 'activityBegin') && body?.note) { try { mindFor(card).memory.remember({ text: String(body.note), gist: '活动检查点', sensitivity: 'personal' }) } catch { /* ignore */ } }
   return json(r ?? { ok: false })
+}
+if (op === 'exportMemoryMd') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  let kek = null
+  try { kek = getKek({ ksDir: config.keystore, dataDir: lib.dataDirOf(card.id) }) } catch { kek = null }
+  const dd = lib.dataDirOf(card.id)
+  const r = withCardDb(dd, (db) => exportMemoryMarkdown(db, { limit: body?.limit, kek }))
+  return json(r ?? { ok: false, error: 'card_db_missing', dataDir: dd, exists: fs.existsSync(dd + '/mind.db') })
 }
 if (op === 'memories') {
                 const card = lib.list().find((c) => c.id === String(body?.id ?? ''))

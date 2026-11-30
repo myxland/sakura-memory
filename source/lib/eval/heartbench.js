@@ -50,23 +50,69 @@ export function mechanicalRubric(rubric, response) {
   return null
 }
 
+/**
+ * 逐条 rubric 求值，返回每条的状态，供两种口径复用：
+ * - strict（`scoreHeartItem`）：判不了的一律当「未命中」，max 计入全部正分 → 与 v40 行为逐字节一致；
+ * - 诚实口径（`scoreHeartItemDetailed`）：判不了的记为 unjudged，**不计入 max**，不会被伪装成 0 分。
+ */
+async function applyRubrics({ item, response, judge }) {
+  const hits = []
+  const misses = []
+  const unjudged = []
+  let score = 0
+  let maxAll = 0
+  let maxScored = 0
+  for (const [index, r] of (item.rubric ?? []).entries()) {
+    const weight = Number(r.score ?? 0)
+    if (weight > 0) maxAll += weight
+    const mech = mechanicalRubric(r, response)
+    let status
+    if (mech !== null) status = mech ? 'hit' : 'miss'
+    else if (typeof judge !== 'function') status = 'unjudged'
+    else {
+      try {
+        const j = await judge(r, response, index)
+        if (j && typeof j === 'object') status = Boolean(j.hit) && String(j.quote ?? '').trim().length > 0 && String(response).includes(String(j.quote).trim()) ? 'hit' : 'miss'
+        else status = Boolean(j) ? 'hit' : 'miss'
+      } catch { status = 'unjudged' }
+    }
+    if (status !== 'unjudged' && weight > 0) maxScored += weight
+    if (status === 'hit') {
+      score += weight
+      hits.push({ index, dimension: r.dimension, score: weight, content: r.content })
+    } else if (status === 'miss') {
+      misses.push({ index, dimension: r.dimension, score: weight, content: r.content })
+    } else {
+      unjudged.push({ index, dimension: r.dimension, score: weight, content: r.content, reason: typeof judge === 'function' ? 'judge_error' : 'missing_judge' })
+    }
+  }
+  return { score, maxAll, maxScored, hits, misses, unjudged }
+}
+
 export async function scoreHeartItem({ item, response, judge }) {
   if (typeof judge !== 'function') return { ok: false, reason: 'missing_judge' }
-  let score = 0; let max = 0; const hits = []
-  for (const r of item.rubric ?? []) {
-    const weight = Number(r.score ?? 0)
-    if (weight > 0) max += weight
-    let hit = false
-    const mech = mechanicalRubric(r, response)
-    if (mech !== null) hit = mech
-    else try {
-      const j = await judge(r, response)
-      if (j && typeof j === 'object') { hit = Boolean(j.hit) && String(j.quote ?? '').trim().length > 0 && String(response).includes(String(j.quote).trim()) }
-      else hit = Boolean(j)
-    } catch { hit = false }
-    if (hit) { score += weight; hits.push({ dimension: r.dimension, score: weight, content: r.content }) }
+  const r = await applyRubrics({ item, response, judge })
+  return { ok: true, id: item.id, score: r.score, max: r.maxAll, ratio: r.maxAll ? Number(Math.max(0, r.score / r.maxAll).toFixed(4)) : 0, hits: r.hits }
+}
+
+/**
+ * v42 诚实口径：judge 缺省或抛错时，对应 rubric 记 unjudged 并从满分中剔除；
+ * 因此 `ratio` 只代表「已判部分」，`complete` 才说明这一条是否已完整评分。
+ */
+export async function scoreHeartItemDetailed({ item, response, judge }) {
+  const r = await applyRubrics({ item, response, judge })
+  return {
+    ok: true,
+    id: item.id,
+    score: r.score,
+    max: r.maxScored,
+    maxAll: r.maxAll,
+    ratio: r.maxScored ? Number(Math.max(0, r.score / r.maxScored).toFixed(4)) : 0,
+    complete: r.unjudged.length === 0,
+    hits: r.hits,
+    misses: r.misses,
+    unjudged: r.unjudged,
   }
-  return { ok: true, id: item.id, score, max, ratio: max ? Number(Math.max(0, score / max).toFixed(4)) : 0, hits }
 }
 
 export function summarizeHeart(items = []) {
