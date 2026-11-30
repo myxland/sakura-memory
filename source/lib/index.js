@@ -2727,7 +2727,7 @@ if (op === 'evalReport') {
   return json({ ok: true, report: toReportPagePayload(report) })
 }
 if (op === 'evalRound') {
-  const complete = createLlmComplete(ctx, { maxTokens: 500, temperature: body?.temperature })
+  const complete = createLlmComplete(ctx, { maxTokens: 500, temperature: body?.temperature, provider: body?.provider, model: body?.model })
   const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit, stylePolicy: String(body?.stylePolicy ?? ''), router: body?.router === true, personaSystem: String(body?.personaSystem ?? '') })
   return json(r)
 }

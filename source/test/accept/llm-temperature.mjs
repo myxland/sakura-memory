@@ -19,5 +19,13 @@ await check('TEMP-1 透传 temperature', async () => {
   assert(seen?.temperature === 0, JSON.stringify(seen))
 })
 
+await check('TEMP-2 指定 provider/model', async () => {
+  let seen = null
+  const llm = { listProviders: () => [{ id: 'deepseek-official' }], listModels: async () => [{ id: 'deepseek-flash' }, { id: 'deepseek-v4-pro' }], async *stream(opts) { seen = opts; yield { type: 'text-delta', text: '5' } } }
+  const complete = createLlmComplete({ get: () => llm }, { model: 'deepseek-v4-pro', provider: 'deepseek-official' })
+  await complete({ system: 's', user: 'u' })
+  assert(seen?.model === 'deepseek-v4-pro' && seen?.provider === 'deepseek-official', JSON.stringify(seen))
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
