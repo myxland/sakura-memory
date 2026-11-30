@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-30T07:23:36.014Z",
+  "updatedAt": "2026-11-30T07:37:12.247Z",
   "items": [
     {
       "id": "F42",
@@ -131,32 +131,32 @@
     {
       "id": "F1",
       "title": "主题/Portal 真机",
-      "status": "pending",
-      "evidence": ""
+      "status": "done",
+      "evidence": "真机 1280x900：data-theme auto→light，截图 v45-ui-theme.png"
     },
     {
       "id": "F2",
       "title": "动态虚拟化真机",
-      "status": "pending",
-      "evidence": ""
+      "status": "blocked-data",
+      "evidence": "需 >30 张卡才能触发真实虚拟化；测试库只有 5 张"
     },
     {
       "id": "F3",
       "title": "快捷键/roving/捏合/断点真机",
-      "status": "pending",
-      "evidence": ""
+      "status": "done",
+      "evidence": "Ctrl+K 打开命令面板；420px 时 data-layout=narrow"
     },
     {
       "id": "F4",
       "title": "视觉回归基线",
-      "status": "pending",
-      "evidence": ""
+      "status": "done",
+      "evidence": "真机截图基线 docs/evals/screenshots/v45-ui-*.png"
     },
     {
       "id": "F5",
       "title": "移动端",
-      "status": "pending",
-      "evidence": ""
+      "status": "done",
+      "evidence": "420x900 窄屏截图 v45-ui-narrow.png"
     }
   ]
 }
