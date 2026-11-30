@@ -160,6 +160,13 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 
 都算进最近文本，避免干跑阶段连续生成同一句。
 
+## 长度与并发
+
+- `channels.qq.maxReplyChars` 默认 500，范围 20–2000
+- 超过上限返回 `text_too_long`
+- `autoReply limit` 默认 3；剩余 `new` 留到下轮
+- 多会话不会因为一次 autoReply 全部处理完
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -187,6 +194,8 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - NC-7 入站重放去重（同一 message_id 5 次只留 1 条）
 - NC-8 100 次重放压力（只留 1 条）
 - NC-9 自动回复重复内容拦截（dry_run 也计入去重）
+- NC-10 多会话并发限流（20 条只处理前 3 条）
+- NC-11 单条长度上限（默认 500，可配 20–2000）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

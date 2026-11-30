@@ -2917,9 +2917,10 @@ if (op === 'experienceDelete') {
         if (!cc || cc.autoReply !== true) return json({ ok: false, error: 'auto_reply_disabled' })
         if (typeof createLlmComplete !== 'function') return json({ ok: false, error: 'llm_unavailable' })
         const complete = createLlmComplete(ctx, { maxTokens: 200 })
+        const maxChars = Math.max(20, Math.min(2000, Number(cc.maxReplyChars ?? 500) || 500))
         const r = await autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: body?.limit, generate: async (item) => {
           const text = await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: String(item.text ?? '').slice(0, 1200) })
-          return String(text ?? '').trim().slice(0, 500)
+          return String(text ?? '').trim().slice(0, maxChars)
         } })
         return json(r)
       }
@@ -2999,6 +3000,7 @@ path: '/api/dsh-mind/napcat',
               if (cc.autoReply === true && accepted.ok && accepted.duplicate !== true) {
                 try {
                   const complete = createLlmComplete(ctx, { maxTokens: 200 })
+                  const maxChars = Math.max(20, Math.min(2000, Number(cc.maxReplyChars ?? 500) || 500))
                   autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: 1, generate: async (item) => String(await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: String(item.text ?? '').slice(0, 1200) }) ?? '').trim().slice(0, 500) }).catch(() => {})
                 } catch { /* 自动回复失败不影响入站落盘 */ }
               }

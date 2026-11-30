@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { setChannelConfig, getChannelConfig, redactChannelConfig } from '../../lib/channels/policy.js'
+import { setChannelConfig, getChannelConfig, redactChannelConfig, checkOutbound } from '../../lib/channels/policy.js'
 import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
@@ -119,6 +119,29 @@ check('NC-9 自动回复重复内容拦截', async () => {
     const reg = { send: async () => ({ ok: true }) }
     const r = await autoReplyInbox({ db: m.db, registry: reg, generate: async () => '在的', nowMs: Date.now() })
     assert(r.ran === 2 && r.results.filter((x) => x.ok === false && x.reason === 'duplicate').length >= 1, JSON.stringify(r))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-10 多会话并发限流', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    for (let u = 0; u < 10; u += 1) for (let k = 0; k < 2; k += 1) acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 100 + u, message_id: u * 10 + k, raw_message: '消息' + u + '-' + k, sender: { nickname: 'U' + u } }), { nowMs: Date.now() })
+    const reg = { send: async () => ({ ok: true }) }
+    const r = await autoReplyInbox({ db: m.db, registry: reg, generate: async (item) => '回复' + item.id, limit: 3, nowMs: Date.now() })
+    assert(r.ran === 3, JSON.stringify(r))
+    assert(listInbox(m.db, { status: 'new' }).length === 17, 'remaining')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-11 长度上限', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, maxReplyChars: 20, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    const g = checkOutbound({ db: m.db, channel: 'qq', conversationId: 'private:1', text: 'x'.repeat(21), nowMs: Date.now() })
+    assert(!g.ok && g.reason === 'text_too_long' && g.maxChars === 20, JSON.stringify(g))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

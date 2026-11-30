@@ -6,7 +6,7 @@ export const CHANNEL_IDS = Object.freeze(['bili', 'qq', 'wechat', 'tieba', 'nga'
 
 const base = () => ({
   enabled: false,
-  channels: Object.fromEntries(CHANNEL_IDS.map((id) => [id, { enabled: false, dryRun: true, autoReply: false, allowlist: [], dailyCap: 20, quiet: { start: '23:30', end: '08:00' } }])),
+  channels: Object.fromEntries(CHANNEL_IDS.map((id) => [id, { enabled: false, dryRun: true, autoReply: false, maxReplyChars: 500, allowlist: [], dailyCap: 20, quiet: { start: '23:30', end: '08:00' } }])),
 })
 
 export function getChannelConfig(db) {
@@ -63,7 +63,8 @@ export function checkOutbound({ db, channel, conversationId = '', text = '', now
   if (inQuiet(now, c.quiet)) return { ok: false, reason: 'quiet_hours' }
   if (Array.isArray(c.allowlist) && c.allowlist.length && !c.allowlist.includes(String(conversationId))) return { ok: false, reason: 'not_allowlisted' }
   if (Number(sentToday) >= Number(c.dailyCap ?? 20)) return { ok: false, reason: 'daily_cap' }
-  if (String(text).length > 500) return { ok: false, reason: 'text_too_long' }
+  const maxChars = Math.max(20, Math.min(2000, Number(c.maxReplyChars ?? 500) || 500))
+  if (String(text).length > maxChars) return { ok: false, reason: 'text_too_long', maxChars }
   if ((recentTexts ?? []).some((x) => similarity(x, text) > 0.85)) return { ok: false, reason: 'duplicate' }
   return { ok: true, dryRun: c.dryRun !== false, channel, conversationId }
 }
