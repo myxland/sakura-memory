@@ -2,6 +2,7 @@
 import { getInbox, listInbox, markInbox } from './inbox.js'
 import { checkOutbound } from './policy.js'
 import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
+import { sanitizeReply } from './sanitize.js'
 
 export function conversationHistory(db, { channel, conversationId, limit = 6, maxChars = 1200 } = {}) {
   try {
@@ -25,7 +26,7 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   const inbox = getInbox(db, inboxId)
   if (!inbox) return { ok: false, reason: 'inbox_not_found' }
   if (inbox.status === 'replied') return { ok: true, duplicate: true, id: inbox.id }
-  const body = String(text ?? '').trim()
+  const body = sanitizeReply(text)
   if (!body) return { ok: false, reason: 'missing_text' }
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const gate = checkOutbound({ db, channel: inbox.channel, conversationId: inbox.conversation_id, text: body, nowMs: now, sentToday: sentToday(db, { channel: inbox.channel, nowMs: now }), recentTexts: recentOutboundTexts(db, { channel: inbox.channel }) })

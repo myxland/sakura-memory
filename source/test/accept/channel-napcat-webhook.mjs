@@ -11,6 +11,7 @@ import { acceptInbound, listInbox, getInbox } from '../../lib/channels/inbox.js'
 import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
 import { autoReplyInbox, conversationHistory, replyToInbox } from '../../lib/channels/auto-reply.js'
 import { drainDue, startChannelDrainTimer } from '../../lib/channels/drain.js'
+import { sanitizeReply } from '../../lib/channels/sanitize.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -254,6 +255,12 @@ await check('NC-19 双通道故障隔离', async () => {
     assert(r.results.some((x) => x.ok === false && String(x.error).includes('qq_down')), JSON.stringify(r.results))
     assert(r.results.some((x) => x.dryRun === true), JSON.stringify(r.results))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-20 外发清洗舞台动作', () => {
+  assert(sanitizeReply('（微微皱眉）那别人说没事，你自己觉得呢？') === '那别人说没事，你自己觉得呢？', 'paren')
+  assert(sanitizeReply('*叹气* 我在') === '我在', 'star')
+  assert(sanitizeReply('听起来很累') === '听起来很累', 'plain')
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

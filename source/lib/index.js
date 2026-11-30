@@ -82,6 +82,7 @@ import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.
 import { verifyWebhookToken } from './channels/webhook.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
 import { drainDue, startChannelDrainTimer } from './channels/drain.js'
+import { sanitizeReply } from './channels/sanitize.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -2935,7 +2936,7 @@ if (op === 'experienceDelete') {
         const inbox = getInbox(mind.db, body?.id)
         if (!inbox) return json({ ok: false, error: 'inbox_not_found' })
         if (inbox.status === 'replied') return json({ ok: true, duplicate: true, id: inbox.id })
-        const text = String(body?.text ?? '').trim()
+        const text = sanitizeReply(body?.text ?? '')
         if (!text) return json({ ok: false, error: 'missing_text' })
         const gate = checkOutbound({ db: mind.db, channel: inbox.channel, conversationId: inbox.conversation_id, text, nowMs: Date.now(), sentToday: sentToday(mind.db, { channel: inbox.channel, nowMs: Date.now() }), recentTexts: recentSentTexts(mind.db, { channel: inbox.channel }) })
         if (!gate.ok) return json({ ok: false, error: gate.reason })
