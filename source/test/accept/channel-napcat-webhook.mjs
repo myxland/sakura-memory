@@ -270,5 +270,17 @@ check('NC-21 编造/舞台动作检测', () => {
   assert(detectFabrication('听起来很累，我在').risk === false, 'plain')
 })
 
+check('NC-22 编造风险拦截', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, blockFabrication: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    const inb = acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 99, message_id: 700, raw_message: 'hi', sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    const r = await replyToInbox({ db: m.db, registry: { send: async () => ({ ok: true }) }, inboxId: inb.id, text: '你好（皱眉）', nowMs: Date.now() })
+    assert(r.ok === false && r.reason === 'fabrication_risk', JSON.stringify(r))
+    assert(getInbox(m.db, inb.id).status === 'fabrication_blocked', 'status')
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

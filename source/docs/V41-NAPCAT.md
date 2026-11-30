@@ -250,6 +250,20 @@ QQ 适配器记录：
 
 只标记，不自动改写。
 
+可选拦截：
+
+```js
+channels.qq.blockFabrication = true
+```
+
+风险命中时：
+
+- 不发送
+- inbox 标记 `fabrication_blocked`
+- 返回 `fabrication_risk`
+
+默认 false。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -292,6 +306,7 @@ QQ 适配器记录：
 - NC-19 双通道故障隔离（QQ 抛错不影响微信 dry_run）
 - NC-20 外发清洗舞台动作（去掉开头括号/星号动作）
 - NC-21 编造/舞台动作检测
+- NC-22 编造风险拦截（blockFabrication=true）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 
