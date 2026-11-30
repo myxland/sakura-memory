@@ -1,6 +1,7 @@
 /** v41 到期发件箱 drain：统一 route 与定时器。 */
 import { dueOutbox, markOutbox, sentToday, recentSentTexts } from './outbox.js'
 import { checkOutbound, getChannelConfig } from './policy.js'
+import { startObservedInterval } from '../ops/timer-status.js'
 
 export async function drainDue({ db, registry, nowMs, limit = 20 } = {}) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
@@ -22,13 +23,14 @@ export async function drainDue({ db, registry, nowMs, limit = 20 } = {}) {
 
 export function startChannelDrainTimer({ db, registry, intervalMs = 60000, limit = 10, now = () => Date.now() } = {}) {
   const ms = Math.max(50, Math.min(3600000, Number(intervalMs) || 60000))
-  const timer = setInterval(() => {
-    try {
+  const entry = startObservedInterval({
+    name: 'channel-drain',
+    intervalMs: ms,
+    run: async () => {
       const cfg = getChannelConfig(db)
       if (cfg.autoDrain !== true || cfg.enabled !== true) return
-      drainDue({ db, registry, nowMs: now(), limit }).catch(() => {})
-    } catch { /* ignore */ }
-  }, ms)
-  timer.unref?.()
-  return { stop: () => clearInterval(timer), intervalMs: ms }
+      await drainDue({ db, registry, nowMs: now(), limit })
+    },
+  })
+  return { stop: () => entry.stop(), intervalMs: entry.intervalMs, status: entry.status, snapshot: entry.snapshot }
 }

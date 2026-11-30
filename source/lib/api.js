@@ -20,6 +20,7 @@ import { getKek, getDigestKey, keysStatus } from './crypto/keys.js'
 import { createSemanticStore } from './sem/store.js'
 import { checkWriteGate } from './memory/level-gate.js'
 import { protectIfImportant } from './memory/protection.js'
+import { requireEvidence } from './memory/evidence.js'
 import { writePayload, readPayload, deletePayload } from './crypto/payload.js'
 import { renderMemorySection } from './sem/recall.js'
 import { enqueue as queueEnqueue, commit as queueCommit, fail as queueFail, duePending, queueCounts, scanAfterRestart as scanQueueAfterRestart } from './sem/queue.js'
@@ -269,8 +270,12 @@ export function createMind(opts = {}) {
       requireWrite('memory.remember')
       const gate = checkWriteGate({ level: args.memoryLevel ?? args.level ?? 'contextual', reviews: args.reviews ?? process.env.DSH_MIND_REVIEWS })
       if (!gate.ok) throw new MindError('POLICY_DENIED', null, { message: '记忆层需要复核：' + gate.missing.join(','), details: gate })
+      const ev = requireEvidence(args)
+      if (!ev.ok) throw new MindError('POLICY_DENIED', null, { message: '证据不足：需要来源与引用', details: ev })
       if (!args.text) throw new MindError('VALIDATION_ERROR', 'MISSING_FIELD', { message: '缺少 text' })
-      const res = store.encode({ ...args, explicit: args.explicit ?? true, nowMs: args.nowMs ?? clock() })
+      const scopeType = args.scopeType ?? (args.sessionId ? 'session' : undefined)
+      const scopeId = args.scopeId ?? args.sessionId
+      const res = store.encode({ ...args, scopeType, scopeId, explicit: args.explicit ?? true, nowMs: args.nowMs ?? clock() })
       if (!res.ok) {
         throw new MindError(res.reason ?? 'VALIDATION_ERROR', null, { message: res.error, details: res })
       }
@@ -887,7 +892,7 @@ export function createMind(opts = {}) {
     mark('identity', identity.name ? 'named' : 'anonymous')
 
     // 5 召回计划
-    const recallArgs = { query: scanned.text, k: input.k ?? 8, nowMs: now, contextCue: input.contextCue, recordAccess: true, owner: 'owner' }
+    const recallArgs = { query: scanned.text, k: input.k ?? 8, nowMs: now, contextCue: input.contextCue, recordAccess: true, owner: 'owner', sessionId: input.sessionId }
     mark('recallPlan', 'planned')
 
     // 6–10 召回内部完成 G1/候选/评分/名额/渲染

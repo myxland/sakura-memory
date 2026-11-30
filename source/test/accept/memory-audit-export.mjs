@@ -31,5 +31,19 @@ check('ME-2 时间效度三态', () => {
   assert(selectByValidity([{ id: 'a', valid_until: '2026-11-01T00:00:00Z' }, { id: 'b' }], { nowMs: now }).map((x) => x.id).join(',') === 'b', 'select')
 })
 
+check('ME-3 未生效记忆不召回', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'me-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const r = m.memory.remember({ text: '未来的葡萄记忆' })
+    m.db.prepare('UPDATE memories SET valid_from = ? WHERE id = ?').run(new Date(Date.now() + 86400000).toISOString(), r.data.id)
+    const a = m.memory.recall({ query: '葡萄' })
+    assert(a.data.hits.length === 0, JSON.stringify(a.data.hits))
+    m.db.prepare('UPDATE memories SET valid_from = NULL WHERE id = ?').run(r.data.id)
+    const b = m.memory.recall({ query: '葡萄' })
+    assert(b.data.hits.length > 0, JSON.stringify(b.data.hits))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

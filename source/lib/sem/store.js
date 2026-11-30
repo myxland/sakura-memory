@@ -348,7 +348,7 @@ export function createSemanticStore(args) {
     }
     const owner = input.owner ?? 'owner'
     const nowIso = new Date(now).toISOString()
-    const params = [expr, owner, nowIso]
+    const params = [expr, owner, nowIso, nowIso]
     let sql = `
       SELECT m.*, f.raw FROM (
         SELECT memory_id, bm25(memory_fts) AS raw FROM memory_fts WHERE memory_fts MATCH ?
@@ -357,6 +357,7 @@ export function createSemanticStore(args) {
         AND m.review NOT IN ('quarantined','rejected')
         AND m.epistemic_axis != 'retracted'
         AND (m.valid_until IS NULL OR m.valid_until > ?)
+        AND (m.valid_from IS NULL OR m.valid_from <= ?)
     `
     if (!plan.includeArchived) {
       sql += " AND m.lifecycle IN ('active','dormant')"
@@ -370,6 +371,10 @@ export function createSemanticStore(args) {
     }
     if (personFilter) {
       sql += ' AND EXISTS (SELECT 1 FROM person_memories pm WHERE pm.person_id = ? AND pm.memory_id = m.id)'
+    }
+    if (input.sessionId) {
+      sql += " AND (m.scope_type != 'session' OR m.scope_id = ?)"
+      params.push(String(input.sessionId))
     }
     sql += ' ORDER BY f.raw ASC LIMIT ?'
     if (personFilter) params.push(personFilter)

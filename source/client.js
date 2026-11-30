@@ -4589,7 +4589,7 @@ function MindPanel() {
         }, [])
         const verifyBackupUi = async (name) => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'backupVerify', dir: String(name) }); setBackupVerified((m) => ({ ...m, [name]: Boolean(r.ok) })); setDiagNote(r.ok ? L('备份校验通过', 'Backup verified') : L('校验失败：', 'Validation failed: ') + (r.errors ?? []).join('; ')) } catch (e) { setDiagNote(L('校验失败：', 'Validation failed: ') + (e.message ?? e)) } }
         const restoreBackupUi = (name) => { setRestoreTarget(String(name)); setRestoreDest(''); setRestoreMerge(true) }
-    const doRestore = async () => { try { if (!restoreTarget || !restoreDest.trim()) throw new Error('请填目标目录'); const r = await call('api/dsh-mind/diagnostics', { op: 'restoreBackup', dir: restoreTarget, dest: restoreDest.trim(), mergeLedger: restoreMerge }); if (!r.ok) throw new Error((r.errors ?? [r.error]).join('; ')); setDiagNote('已恢复到 ' + (r.targetDir ?? restoreDest)); setRestoreTarget(null) } catch (e) { setDiagNote('恢复失败：' + (e.message ?? e)) } }
+    const doRestore = async () => { try { if (!restoreTarget || !restoreDest.trim()) throw new Error('请填目标目录'); const r = await call('api/dsh-mind/diagnostics', { op: 'restoreFull', dir: restoreTarget, dest: restoreDest.trim(), mergeLedger: restoreMerge, confirm: true }); if (!r.ok || r.overall === 'blocked') throw new Error([...(r.errors ?? []), r.error, r.overall].filter(Boolean).join('; ')); setDiagNote('已恢复到 ' + (r.targetDir ?? restoreDest) + '（' + (r.overall ?? 'restored') + '）'); setRestoreTarget(null) } catch (e) { setDiagNote('恢复失败：' + (e.message ?? e)) } }
         const makeBackup = React.useCallback(async () => {
           setDiagBusy(true)
           try {

@@ -154,7 +154,7 @@ import { socialBatteryState, touchSocialBattery } from './self/social-battery.js
 import { setChannelTarget, listChannelTargets } from './world/channel-target.js'
 import { runRedteam } from './learn/redteam.js'
 import { fetchBiliComments } from './learn/bili.js'
-import { discoverTieba, discoverBilibili, SOURCE_WEIGHT } from './learn/discovery.js'
+import { discoverTieba, discoverBilibili, discoverFromSources, SOURCE_WEIGHT } from './learn/discovery.js'
 import { isPublicHttpUrl, fetchPublicText } from './learn/safe-fetch.js'
 import { muteMemory, unmuteMemory } from './sem/mute.js'
 import { listCommands, matchCommand } from './self/commands.js'
@@ -1013,17 +1013,22 @@ export async function runLearnQueueOnce({ lib, ctx, config = {}, limit = 1, runn
     let q = withCardDb(dataDir, (db) => nextQueue(db))
     if (!q && !manual) {
       const terms = withCardDb(dataDir, (db) => { try { return listLearned(db).interests.map((x) => x.topic).filter(Boolean) } catch { return [] } })
-      const d = await discoverBili({ terms, limit: 3 }).catch(() => ({ ok: false, items: [] }))
-      if (d.ok) for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'bilibili', nowMs: Date.now() }))
-      q = withCardDb(dataDir, (db) => nextQueue(db))
-      if (!q) {
-        const forum = withCardDbReadOnly(dataDir, (db) => { try { return learnForum(db) } catch { return '' } }) ?? ''
-        if (forum) {
+      const forum = withCardDbReadOnly(dataDir, (db) => { try { return learnForum(db) } catch { return '' } }) ?? ''
+      const injected = discoverBili !== discoverBilibili || discoverTiebaFn !== discoverTieba
+      if (injected) {
+        const d = await discoverBili({ terms, limit: 3 }).catch(() => ({ ok: false, items: [] }))
+        if (d.ok) for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'bilibili', nowMs: Date.now() }))
+        q = withCardDb(dataDir, (db) => nextQueue(db))
+        if (!q && forum) {
           const tr = await discoverTiebaFn({ forum, terms, limit: 3, fetchForum: async (kw) => await fetchForum(kw) }).catch(() => ({ ok: false, items: [] }))
           if (tr.ok) for (const x of tr.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: 'tieba', nowMs: Date.now() }))
-          if (!tr.ok || !(tr.items ?? []).length) withCardDb(dataDir, (db) => addQueue(db, { url: 'https://tieba.baidu.com/f?kw=' + encodeURIComponent(forum), source: 'tieba', nowMs: Date.now() }))
           q = withCardDb(dataDir, (db) => nextQueue(db))
         }
+      } else {
+        const sources = withCardDbReadOnly(dataDir, (db) => { try { return learnDiscoverySources(db) } catch { return [] } }) ?? []
+        const d = await discoverFromSources({ sources, terms, limit: 3, forum, deps: { fetchImpl: globalThis.fetch, fetchForum: async (kw) => await fetchForum(kw) } }).catch(() => ({ ok: false, items: [] }))
+        for (const x of d.items ?? []) withCardDb(dataDir, (db) => addQueue(db, { url: x.url, source: x.source ?? 'web', nowMs: Date.now() }))
+        q = withCardDb(dataDir, (db) => nextQueue(db))
       }
     }
     if (!q) { if (!manual) withCardDb(dataDir, (db) => markLearnAutoRun(db, Date.now())); continue }
