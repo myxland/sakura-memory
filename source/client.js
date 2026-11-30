@@ -290,6 +290,57 @@ const h = React.createElement
 .dsh-mind-page .dsh-mind-palette-item:hover{background:var(--dsh-mind-bg2)}
 @keyframes dsh-mind-fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.dsh-mind-page *,.dsh-mind-page *::before,.dsh-mind-page *::after{animation:none!important;transition:none!important}}
+/* v42 F57 骨架屏 */
+.dsh-mind-skeleton{background:linear-gradient(90deg,var(--dsh-mind-bg2),var(--dsh-mind-bg3),var(--dsh-mind-bg2));background-size:200% 100%;animation:dsh-mind-shimmer 1.2s infinite;border-radius:6px}
+@keyframes dsh-mind-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.dsh-mind-skeleton{animation:none}}
+.dsh-mind-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* v42 F60 Toast 栈 */
+.dsh-mind-toasts{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:41;pointer-events:none}
+.dsh-mind-toast{pointer-events:auto;animation:dsh-mind-toast-in .16s ease-out}
+@keyframes dsh-mind-toast-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* v42 F52 关系网 */
+.dsh-mind-graph{display:block;width:100%;height:auto;max-height:340px;background:var(--dsh-mind-bg2);border:1px solid var(--dsh-mind-border);border-radius:10px;touch-action:none;cursor:grab;user-select:none}
+.dsh-mind-graph:active{cursor:grabbing}
+/* v42 F65 键盘/焦点 */
+.dsh-mind-skip{position:absolute;left:8px;top:-40px;z-index:70;padding:4px 8px;border-radius:6px;background:var(--dsh-mind-accent);color:#fff;font-size:12px;text-decoration:none;transition:top .15s ease}
+.dsh-mind-skip:focus{top:6px}
+.dsh-mind-page :focus-visible{outline:2px solid var(--dsh-mind-accent);outline-offset:2px}
+/* v42 F66 触控：移动端按钮至少 40px，列表允许纵向滚动 */
+@media (hover:none),(max-width:720px){.dsh-mind-page button,.dsh-mind-page select,.dsh-mind-page input{min-height:36px}.dsh-mind-page .dsh-mind-graph{touch-action:pan-y}}
+.dsh-mind-page button,.dsh-mind-page a{-webkit-tap-highlight-color:transparent}
+.dsh-mind-body{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* v42 F67 响应式 */
+@media (max-width:960px){
+  .dsh-mind-header{gap:6px!important;padding:8px 10px!important}
+  .dsh-mind-header .dsh-mind-search{width:130px!important}
+  .dsh-mind-grid2{grid-template-columns:1fr!important}
+  .dsh-mind-quickbar{overflow-x:auto;flex-wrap:nowrap!important}
+}
+@media (max-width:720px){
+  .dsh-mind-page{padding:8px}
+  .dsh-mind-header{flex-wrap:wrap}
+  .dsh-mind-tabs{order:9;width:100%;margin-left:0!important;overflow-x:auto;flex-wrap:nowrap}
+  .dsh-mind-tabs button{flex:none}
+  .dsh-mind-quickbar button{min-height:34px}
+  .dsh-mind-body{padding:8px 10px!important}
+}
+@media (max-width:480px){
+  .dsh-mind-page{font-size:13px}
+  .dsh-mind-header .dsh-mind-search{width:100%!important;order:10}
+  .dsh-mind-quickbar{flex-wrap:wrap!important}
+  .dsh-mind-row{flex-wrap:wrap}
+}
+/* v42 F68 打印：只留正文，去掉导航/工具条/浮层 */
+@media print{
+  .dsh-mind-page{background:#fff!important;color:#000!important;height:auto!important;overflow:visible!important}
+  .dsh-mind-header,.dsh-mind-tabs,.dsh-mind-quickbar,.dsh-mind-toasts,.dsh-mind-skip,.dsh-mind-no-print,.dsh-mind-palette{display:none!important}
+  .dsh-mind-body{overflow:visible!important;padding:0!important}
+  .dsh-mind-card{break-inside:avoid;page-break-inside:avoid;box-shadow:none!important;border-color:#bbb!important}
+  .dsh-mind-card a{color:#000!important;text-decoration:underline}
+  .dsh-mind-page mark{background:#eee!important;color:#000!important}
+  .dsh-mind-skeleton{display:none!important}
+}
 `
 
     /**
@@ -722,12 +773,12 @@ function Avatar({ card, name, size = 28, radius }) {
   )
 }
 
-// ── v42 F41/F45 空态：数据缺失时给出可读说明与下一步，而不是空白 ──
+// ── v42 F41/F45/F58 空态：插画 + 可读说明 + 下一步，而不是空白 ──
 function EmptyState({ icon = 'spark', title, hint, action }) {
   return h(
     'div',
-    { style: S.empty, role: 'status' },
-    h('div', { style: { display: 'flex', justifyContent: 'center', marginBottom: 6 } }, h(Icon, { name: icon, size: 20, color: C.faint })),
+    { style: S.empty, role: 'status', 'data-empty': icon },
+    EmptyArt({ icon, size: 52 }),
     h('div', { style: { fontSize: TYPE.sm, fontWeight: 600, color: C.dim, marginBottom: 2 } }, title),
     hint ? h('div', { style: S.hint }, hint) : null,
     action ? h('div', { style: { marginTop: SPACE.sm } }, action) : null,
@@ -810,6 +861,395 @@ function RingGauge({ value = 0, size = 62, label }) {
     }),
     h('text', { x: '50%', y: '52%', textAnchor: 'middle', dominantBaseline: 'middle', fontSize: 11, fill: C.dim }, Math.round(pct * 100) + '%'),
   )
+}
+
+// ── v42 F57–F71 基础件：骨架屏 / 空态插画 / Toast 栈 / 确认 diff / 懒加载壳 ──
+// 全部是纯函数（不自带 hooks），微型渲染器可以直接拍平文本做断言。
+const SKELETON_STYLE = 'dsh-mind-skeleton'
+function SkeletonRow({ key, height = 12, width = '100%' } = {}) {
+  return h('div', { key, className: SKELETON_STYLE, style: { height, width, marginBottom: 6 } })
+}
+function SkeletonBlock({ rows = 3, height = 12 } = {}) {
+  return h('div', { 'data-skeleton': 'block', 'aria-busy': 'true', style: { marginBottom: SPACE.sm } },
+    h('span', { className: 'dsh-mind-sr' }, '载入中…'),
+    Array.from({ length: rows }, (_, i) => SkeletonRow({ key: 'sk' + i, height, width: i === rows - 1 ? '60%' : '100%' })))
+}
+function SkeletonCard({ lines = 3 } = {}) {
+  return h('div', { 'data-skeleton': 'card', 'aria-busy': 'true', style: S.card },
+    h('span', { className: 'dsh-mind-sr' }, '载入中…'),
+    h('div', { style: { ...S.row, marginBottom: SPACE.sm } },
+      h('div', { className: SKELETON_STYLE, style: { width: 36, height: 36, borderRadius: RADIUS.pill, flex: 'none' } }),
+      h('div', { style: { flex: 1, minWidth: 0 } }, SkeletonRow({ key: 't', height: 14, width: '45%' }), SkeletonRow({ key: 's', height: 10, width: '70%' }))),
+    Array.from({ length: lines }, (_, i) => SkeletonRow({ key: 'l' + i, height: 10, width: i % 2 ? '88%' : '100%' })))
+}
+function SkeletonList({ count = 3 } = {}) {
+  return h('div', { 'data-skeleton': 'list' }, Array.from({ length: count }, (_, i) => h('div', { key: 'sc' + i }, SkeletonCard({ lines: 2 }))))
+}
+function SkeletonDetail() {
+  return h('div', { 'data-skeleton': 'detail', 'aria-busy': 'true', style: { padding: 12 } },
+    h('span', { className: 'dsh-mind-sr' }, '载入中…'),
+    h('div', { className: SKELETON_STYLE, style: { height: 64, marginBottom: 8 } }),
+    h('div', { className: SKELETON_STYLE, style: { height: 96, marginBottom: 8 } }),
+    SkeletonBlock({ rows: 2 }),
+    h('div', { className: SKELETON_STYLE, style: { height: 40, width: '60%' } }))
+}
+
+const EMPTY_ART = {
+  cards: 'M4 6h16v12H4z M8 10h8 M8 14h5',
+  search: 'M10 10a6 6 0 1 0 .001 0 M14.5 14.5L20 20',
+  memory: 'M5 5h14v14H5z M8 9h8 M8 13h8 M8 17h5',
+  relation: 'M6 6a2 2 0 1 0 .001 0 M18 6a2 2 0 1 0 .001 0 M12 18a2 2 0 1 0 .001 0 M8 7h8 M7 8l4 9 M17 8l-4 9',
+  clock: 'M12 3a9 9 0 1 0 .001 0 M12 7v5l3 2',
+  gallery: 'M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5 M9 9a1 1 0 1 0 .001 0',
+  spark: 'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l2.5 2.5 M15.5 15.5L18 18 M18 6l-2.5 2.5 M8.5 15.5L6 18',
+  channel: 'M4 7h16v10H4z M8 11h8 M8 14h5',
+  graph: 'M5 18l5-6 4 3 5-8',
+  warn: 'M12 4l9 16H3z M12 10v4 M12 17h.01',
+}
+/** 空态插画（纯装饰，不承载信息；文字仍走 title/hint）。 */
+function EmptyArt({ icon = 'spark', size = 54 }) {
+  const d = EMPTY_ART[icon] ?? EMPTY_ART.spark
+  return h('svg', { width: size, height: size, viewBox: '0 0 24 24', 'data-empty-art': icon, 'aria-hidden': 'true', focusable: 'false', style: { display: 'block', margin: `0 auto ${SPACE.xs}px`, opacity: 0.72 } },
+    h('circle', { cx: 12, cy: 12, r: 11.2, fill: C.bg3 }),
+    h('path', { d, fill: 'none', stroke: C.faint, strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+}
+
+/** v42 F60：Toast 栈（带撤销）。items: [{id,msg,undoLabel,onUndo}] */
+function ToastStack({ items = [], onDismiss, onUndo }) {
+  if (!items.length) return null
+  return h('div', { className: 'dsh-mind-toasts', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'false', 'data-toast-count': items.length },
+    items.map((t) => h('div', { key: t.id, className: 'dsh-mind-toast', 'data-toast-id': t.id, style: { display: 'flex', alignItems: 'center', gap: SPACE.sm, padding: '7px 10px', borderRadius: RADIUS.md, background: C.bg, border: `1px solid ${C.border}`, boxShadow: TOKENS.shadow.pop, fontSize: TYPE.sm } },
+      h('span', { style: { flex: 1, minWidth: 0, wordBreak: 'break-word' } }, String(t.msg ?? '')),
+      t.onUndo ? h('button', { style: { ...S.ghost, padding: '2px 8px', fontSize: TYPE.xs }, onClick: () => onUndo?.(t) }, t.undoLabel ?? '撤销') : null,
+      h('button', { style: { ...S.linkBtn, padding: '2px 6px', fontSize: TYPE.xs }, 'aria-label': '关闭通知', title: '关闭通知', onClick: () => onDismiss?.(t.id) }, '×'))))
+}
+
+/** v42 F61：确认弹窗里的变更 diff（真实计数，不含正文）。 */
+function ConfirmDiff({ rows = [] }) {
+  if (!rows.length) return null
+  return h('div', { 'data-confirm-diff': 'rows', style: { marginBottom: SPACE.md, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, padding: '6px 8px', background: C.bg2 } },
+    h('div', { style: { ...S.hint, marginBottom: SPACE.xs } }, '变更预览（只列真实计数，不含正文）'),
+    rows.map((r, i) => h('div', { key: i, style: { display: 'flex', gap: 6, alignItems: 'baseline', flexWrap: 'wrap', fontSize: TYPE.xs, lineHeight: TOKENS.line.loose } },
+      h('span', { style: { color: C.dim, minWidth: 72 } }, r.label),
+      h('span', { style: { color: C.danger, textDecoration: 'line-through' } }, String(r.before ?? '—')),
+      h('span', { style: { color: C.faint } }, '→'),
+      h('span', { style: { color: C.ok } }, String(r.after ?? '—')))))
+}
+
+/** v42 F71：懒加载壳。未展开时只渲染一行说明 + 按钮，点击后才调用真实接口/渲染重区块。 */
+function LazyBlock({ open, label, hint, actionLabel = '加载', onOpen, meta, children }) {
+  if (open) return h('div', { 'data-lazy': 'loaded' }, children)
+  return h('div', { 'data-lazy': 'pending', style: S.card },
+    h('div', { style: { ...S.row, alignItems: 'flex-start' } },
+      h(Icon, { name: 'spark', size: 13, color: C.faint }),
+      h('div', { style: { flex: 1, minWidth: 0 } },
+        h('div', { style: { fontSize: TYPE.sm, fontWeight: 600 } }, label),
+        hint ? h('div', { style: S.hint }, hint) : null,
+        meta ? h('div', { style: { ...S.hint, fontSize: 10 } }, meta) : null),
+      h('button', { style: S.ghost, onClick: onOpen, disabled: typeof onOpen !== 'function' }, actionLabel)))
+}
+
+function FieldError({ text }) {
+  return text ? h('div', { role: 'alert', 'data-field-error': '1', style: { fontSize: TYPE.xs, color: C.danger, lineHeight: TOKENS.line.base } }, String(text)) : null
+}
+
+/** v42 F62：卡表单的字段级校验（纯函数，不碰后端）。 */
+function validateCardForm(form = {}) {
+  const errors = {}
+  const name = String(form.name ?? '').trim()
+  if (!name) errors.name = '名字不能为空'
+  else if (name.length > 40) errors.name = '名字最多 40 个字'
+  if (String(form.one_line ?? '').trim().length > 120) errors.one_line = '一句话最多 120 个字'
+  const badTrait = ['warmth', 'rationality', 'initiative', 'humor', 'patience', 'verbosity'].filter((k) => {
+    const v = Number(form[k])
+    return !Number.isFinite(v) || v < 0 || v > 100
+  })
+  if (badTrait.length) errors.traits = '六维要在 0–100（' + badTrait.join('、') + '）'
+  const rules = String(form.rules ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
+  if (rules.length > 60) errors.rules = '规则最多 60 条'
+  else if (rules.some((r) => r.length > 200)) errors.rules = '单条规则最多 200 个字'
+  const routine = String(form.routine ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
+  const badRoutine = routine.filter((line) => !/^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s+.+$/.test(line))
+  if (badRoutine.length) errors.routine = '作息格式应为「07:00-09:00 在做什么」，有 ' + badRoutine.length + ' 行不对'
+  const rels = (form.relations ?? []).filter((r) => String(r?.subject_ref ?? '').trim())
+  if (rels.some((r) => !(Number(r.strength) >= 0 && Number(r.strength) <= 1))) errors.relations = '关系强度要在 0–1 之间'
+  return errors
+}
+
+const DRAFT_KEY = 'dsh-mind.draft.card'
+function readLocalJson(key) {
+  try { const raw = localStorage.getItem(key); const v = raw ? JSON.parse(raw) : null; return v && typeof v === 'object' ? v : null } catch { return null }
+}
+function writeLocalJson(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* ignore */ }
+}
+function removeLocal(key) {
+  try { localStorage.removeItem(key) } catch { /* ignore */ }
+}
+
+/** v42 F68：下载 JSON / 文本。浏览器环境不可用时返回 false，由调用方给就地提示。 */
+function downloadBlobFile(filename, data, mime = 'application/json') {
+  try {
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return false
+    const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
+    const blob = new Blob([text], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    setTimeout(() => { try { URL.revokeObjectURL(url) } catch { /* ignore */ } }, 1000)
+    return true
+  } catch { return false }
+}
+
+/** v42 F68：卡导出包（真实字段，不含对话原文/Cookie/KEK）。 */
+function cardExportPayload(d, at) {
+  const c = d?.card ?? {}
+  return {
+    format: 'dsh-mind/card-export',
+    version: 1,
+    at: at ?? new Date().toISOString(),
+    card: { id: c.id, name: c.name, oneLine: c.oneLine ?? '', traits: c.traits ?? {}, rules: c.rules ?? [], voice: c.voice ?? {}, world: c.world ?? '' },
+    relations: d?.relations ?? [],
+    stats: {
+      memories: d?.db?.memories ?? 0,
+      lastAt: d?.db?.lastAt ?? null,
+      tokenToday: d?.token?.stats?.today?.total ?? 0,
+      tokenTotal: d?.token?.stats?.total?.total ?? 0,
+    },
+    note: '不含原始对话、Cookie、KEK；只用于迁移与排查。',
+  }
+}
+
+// v42 F70：统一术语（中文口径）。UI 新增文案优先从这里取，避免「卡片/卡」「通道/channel」混用。
+const TERMS = {
+  人物卡: '一个可被选中的人格档案。统一叫「人物卡」，不叫「卡片/角色卡」。',
+  记忆: '她记得的事，按重要性/置信度/温度分层。统一叫「记忆」。',
+  关系: '她对某个人或某张卡的关系边（类型 + 强度）。',
+  在场: '她此刻能不能自己开口（能量、醒着时段、最小间隔），是全局状态。',
+  学习: '她从外部材料里学到的候选与已采纳条目；默认按卡读取。',
+  通道: '对外收发消息的适配器（B 站、QQ、微信、贴吧等）。统一叫「通道」。',
+  情绪: '从近期事件推导的心情带，只影响表达，不影响安全与召回。',
+  隔离区: '来源可疑、暂不参与召回的记忆；需要你逐条放行或忽略。',
+  诊断包: '版本/计数/最近失败等排查信息，永不包含记忆正文、Cookie、KEK。',
+  键盘快捷键: 'Ctrl/⌘+K 命令面板，/ 搜索，g 开头跳页，? 打开帮助。',
+}
+const SHORTCUTS = [
+  ['Ctrl / ⌘ + K', '打开命令面板'],
+  ['/', '全局搜索'],
+  ['g 然后 c', '去人物卡'],
+  ['g 然后 r', '去房间模式'],
+  ['g 然后 s', '去参数设置'],
+  ['g 然后 d', '去数据/备份'],
+  ['g 然后 t', '切换主题'],
+  ['?', '快捷键与术语帮助'],
+  ['Esc', '关闭弹窗/面板'],
+]
+function GlossaryCard({ terms = TERMS }) {
+  return h('div', { style: { ...S.card, marginTop: SPACE.sm }, 'data-glossary': 'terms' },
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'spark', size: 12, color: C.faint }), '术语表（统一口径）'),
+    Object.entries(terms).map(([term, desc]) => h('div', { key: term, style: { ...S.kv, alignItems: 'baseline' } },
+      h('span', { style: { flex: 'none', fontWeight: 600 } }, term), h('span', { style: { ...S.hint, textAlign: 'right' } }, desc))))
+}
+function ShortcutHelp({ shortcuts = SHORTCUTS }) {
+  return h('div', null,
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'command', size: 12, color: C.faint }), '键盘快捷键'),
+    h('div', { 'data-shortcuts': 'list' }, shortcuts.map(([keys, what]) => h('div', { key: keys, style: { ...S.kv, alignItems: 'baseline' } },
+      h('kbd', { style: { fontSize: TYPE.xs, padding: '1px 6px', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, background: C.bg2 } }, keys),
+      h('span', { style: S.hint }, what)))),
+    GlossaryCard({}))
+}
+
+/** v42 F52：关系网交互（缩放/平移/节点选择/按类型过滤）。数据来自 relationGraph。 */
+function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
+  const others = nodes.filter((n) => n.id !== 'self')
+  const kinds = [...new Set(edges.map((e) => String(e.kind ?? 'friend')))]
+  const visibleEdges = edges.filter((e) => kindFilter === 'all' || String(e.kind ?? 'friend') === kindFilter)
+  const visibleIds = new Set(['self'])
+  for (const e of visibleEdges) { visibleIds.add(String(e.from)); visibleIds.add(String(e.to)) }
+  const pos = {}
+  pos.self = { x: 160, y: 138 }
+  others.forEach((n, i) => {
+    const a = (Math.PI * 2 * i) / Math.max(1, others.length) - Math.PI / 2
+    pos[n.id] = { x: 160 + Math.cos(a) * 104, y: 138 + Math.sin(a) * 98 }
+  })
+  const sel = nodes.find((n) => n.id === selected) ?? null
+  const selEdges = sel ? edges.filter((e) => e.from === sel.id || e.to === sel.id) : []
+  const labelOf = (id) => nodes.find((n) => n.id === id)?.label ?? id
+  return h('div', { 'data-relation-graph': '1' },
+    h('div', { style: { ...S.row, flexWrap: 'wrap', marginBottom: SPACE.xs } },
+      h('span', { style: { ...S.hint, marginRight: 4 } }, '缩放'),
+      h('button', { style: S.linkBtn, onClick: () => onZoom?.(Math.min(2.4, Number(zoom) + 0.2)) }, '放大'),
+      h('button', { style: S.linkBtn, onClick: () => onZoom?.(Math.max(0.6, Number(zoom) - 0.2)) }, '缩小'),
+      h('button', { style: S.linkBtn, onClick: () => { onZoom?.(1); onPan?.({ x: 0, y: 0 }) } }, '重置'),
+      h('span', { style: { ...S.hint, marginLeft: 6 } }, `${Math.round(Number(zoom) * 100)}%`),
+      h('div', { style: { flex: 1 } }),
+      h('button', { style: S.linkBtn, onClick: onReload }, '刷新关系网')),
+    h('div', { style: { ...S.row, flexWrap: 'wrap', marginBottom: SPACE.xs }, role: 'group', 'aria-label': '按关系类型过滤' },
+      h('button', { style: S.tab(kindFilter === 'all'), 'aria-pressed': kindFilter === 'all', 'data-kind-chip': 'all', onClick: () => onKindFilter?.('all') }, '全部'),
+      kinds.map((k) => h('button', { key: k, style: S.tab(kindFilter === k), 'aria-pressed': kindFilter === k, 'data-kind-chip': k, onClick: () => onKindFilter?.(k) }, `${RELATION_KIND_LABEL[k] ?? k}（${edges.filter((e) => String(e.kind ?? 'friend') === k).length}）`))),
+    nodes.length < 2
+      ? EmptyState({ icon: 'relation', title: '关系网还是空的', hint: '去「关系」页加一条关系，这里就会出现连线。', action: h('button', { style: S.ghost, onClick: onOpenRelations }, '去加关系') })
+      : h('div', null,
+        h('svg', {
+          className: 'dsh-mind-graph',
+          viewBox: '0 0 320 280',
+          role: 'img',
+          'aria-label': '关系网，可缩放与选择节点',
+          'data-graph-zoom': Number(zoom).toFixed(2),
+          onPointerDown: (ev) => onPanStart?.(ev),
+          onPointerMove: (ev) => onPan?.(ev),
+          onPointerUp: () => onPanEnd?.(),
+          onPointerLeave: () => onPanEnd?.(),
+          onWheel: (ev) => { if (ev?.preventDefault) ev.preventDefault(); onZoom?.(Math.max(0.6, Math.min(2.4, Number(zoom) + (Number(ev?.deltaY) > 0 ? -0.12 : 0.12)))) },
+        },
+          h('g', { transform: `translate(${160 + Number(pan?.x ?? 0)} ${138 + Number(pan?.y ?? 0)}) scale(${Number(zoom)}) translate(-160 -138)` },
+            visibleEdges.map((e, i) => {
+              const a = pos[e.from]
+              const b = pos[e.to]
+              if (!a || !b) return null
+              const color = CHART_COLORS[Math.max(0, kinds.indexOf(String(e.kind ?? 'friend'))) % CHART_COLORS.length]
+              return h('line', { key: 'e' + i, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: color, strokeWidth: 1 + Number(e.strength ?? 0.5) * 3, opacity: e.from === selected || e.to === selected ? 1 : 0.55 })
+            }),
+            nodes.map((n) => {
+              const p = pos[n.id]
+              if (!p || !visibleIds.has(n.id)) return null
+              const isSelf = n.id === 'self'
+              const isSel = n.id === selected
+              return h('g', {
+                key: n.id,
+                role: 'button',
+                tabIndex: 0,
+                'data-node-id': n.id,
+                'aria-label': '关系节点 ' + String(n.label ?? n.id),
+                style: { cursor: 'pointer' },
+                onClick: () => onSelect?.(n.id),
+                onKeyDown: (ev) => { if (ev?.key === 'Enter' || ev?.key === ' ') onSelect?.(n.id) },
+              },
+                h('circle', { cx: p.x, cy: p.y, r: isSelf ? 20 : isSel ? 15 : 12, fill: isSelf ? C.accent : isSel ? C.accent : C.bg3, stroke: isSel ? C.accent : C.border, strokeWidth: isSel ? 2.5 : 1 }),
+                h('text', { x: p.x, y: p.y + (isSelf ? 4 : 26), textAnchor: 'middle', fontSize: isSelf ? 10 : 9, fill: isSelf ? C.accent : C.dim }, String(n.label ?? '').slice(0, 8)))
+            }))),
+        sel
+          ? h('div', { style: { ...S.card, marginTop: SPACE.xs }, 'data-graph-selected': sel.id },
+            h('div', { style: { ...S.row } },
+              h('div', { style: { flex: 1 } }, h('div', { style: { fontSize: TYPE.sm, fontWeight: 600 } }, String(sel.label ?? sel.id)), h('div', { style: S.hint }, `类型 ${sel.kind ?? 'person'} · 关系 ${selEdges.length} 条`)),
+              h('button', { style: S.ghost, onClick: () => onCopy?.(sel, selEdges, labelOf) }, '复制关系摘要'),
+              sel.id !== 'self' ? h('button', { style: S.ghost, onClick: () => onRollback?.(sel.id) }, '回滚该关系的自动调整') : null,
+              h('button', { style: S.ghost, onClick: () => onSelect?.('') }, '取消选择')),
+            selEdges.length
+              ? selEdges.map((e, i) => h('div', { key: 'se' + i, style: S.kv },
+                h('span', null, `与 ${labelOf(e.from === sel.id ? e.to : e.from)}`),
+                h('span', { style: C.dim }, `${RELATION_KIND_LABEL[e.kind] ?? e.kind} · 强度 ${Number(e.strength ?? 0).toFixed(2)}`)))
+              : h('div', { style: S.hint }, '这条关系还没有连线。'))
+          : h('div', { style: { ...S.hint, marginTop: SPACE.xs } }, '点一个节点看它和谁有关系；拖动可平移，滚轮或按钮缩放。')))
+}
+
+/** v42 F53：房间在场可视化（只展示真实绑定/未读/唤醒自检结果）。 */
+function RoomPresenceBoard({ room, cards = [], unread = {}, globalPresence = null, wake = {}, busy = false, onCheck, onWake, onGroup, onRemove, onAdd }) {
+  const participants = room?.participants ?? []
+  const cardOf = (id) => cards.find((c) => c.id === id) ?? null
+  return h('div', { style: { ...S.card, marginTop: SPACE.sm }, 'data-room-presence': '1' },
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'relation', size: 12, color: C.faint }), '在场可视化',
+      h('div', { style: { flex: 1 } }),
+      h('span', { style: S.hint }, globalPresence ? `全局：能量 ${globalPresence.energy != null ? Number(globalPresence.energy).toFixed(2) : '—'} · ${globalPresence.allowed === true ? '可开口' : globalPresence.allowed === false ? '不可开口' : '未知'}` : '全局在场未加载')),
+    participants.length === 0
+      ? EmptyState({ icon: 'relation', title: '还没有参与者', hint: '把已绑定会话的卡加进房间，这里才会显示谁在场。', action: h('select', { style: { ...S.input, width: 160 }, 'aria-label': '选择要加入的卡', value: '', onChange: (ev) => { if (ev.target.value) onAdd?.(ev.target.value) } }, h('option', { value: '' }, '选一张已绑定卡…'), cards.filter((c) => c.bound && !participants.includes(c.id)).map((c) => h('option', { key: c.id, value: c.id }, c.name))) })
+      : h('div', { role: 'list', 'aria-label': '房间参与者在场' },
+        participants.map((id) => {
+          const c = cardOf(id)
+          const w = wake[id]
+          const status = !c ? { dot: C.faint, text: '卡不存在' } : !c.bound ? { dot: C.warn, text: '未绑定会话（只会排队）' } : w ? (w.ready ? { dot: C.ok, text: '唤醒就绪' } : { dot: C.warn, text: '唤醒未就绪' }) : { dot: C.faint, text: '未做唤醒自检' }
+          return h('div', { key: id, role: 'listitem', style: { ...S.row, padding: '4px 0', borderBottom: `1px dashed ${C.border}`, flexWrap: 'wrap' } },
+            h('span', { 'aria-hidden': 'true', style: { width: 8, height: 8, borderRadius: 4, background: status.dot, flex: 'none' } }),
+            h('span', { style: { fontSize: TYPE.sm, minWidth: 64 } }, c?.name ?? id),
+            h('span', { style: { ...S.hint, flex: 1 } }, status.text + (w?.sessionId ? ' · 会话 ' + String(w.sessionId).slice(0, 8) : '') + ' · 未读 ' + (unread[id] ?? unread[room?.id] ?? 0)),
+            w?.liveAgent ? h('span', { style: S.hint }, '活体在') : null,
+            h('button', { style: S.linkBtn, onClick: () => onWake?.(id) }, '唤醒'),
+            h('button', { style: S.linkBtn, onClick: () => onGroup?.(id) }, '在场态度'),
+            h('button', { style: S.linkBtn, onClick: () => onRemove?.(id) }, '移除'))
+        }),
+        h('div', { style: { ...S.row, marginTop: SPACE.sm } },
+          h('button', { style: S.ghost, onClick: onCheck, disabled: busy }, busy ? '检查中…' : '检查全场唤醒'),
+          h('span', { style: S.hint }, '唤醒自检只读：不发送消息，只回答「现在能不能唤醒」。'))))
+}
+
+/** v42 F54：通道状态面板（配置/健康/发件箱/收件箱/令牌摘要）。 */
+function ChannelStatusView({ data, busy = false, onRefresh, onToggle, onRetry, onToken, onOpenChannels }) {
+  if (!data) return LazyBlock({ open: false, label: '通道状态', hint: '按需加载：配置、健康、发件箱、收件箱和令牌摘要。', actionLabel: '加载通道状态', onOpen: onRefresh })
+  const channels = ['bili', 'qq', 'wechat', 'tieba', 'nga', 'douyin']
+  const adapters = data.adapters ?? []
+  const outbox = data.outbox ?? []
+  const inbox = data.inbox ?? []
+  const count = (status) => outbox.filter((x) => x.status === status).length
+  return h('div', { 'data-channel-panel': '1' },
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'channel', size: 12, color: C.faint }), '通道状态',
+      h('div', { style: { flex: 1 } }),
+      h('button', { style: S.linkBtn, onClick: onRefresh, disabled: busy }, busy ? '刷新中…' : '刷新')),
+    adapters.length === 0
+      ? EmptyState({ icon: 'channel', title: '还没有通道适配器', hint: '宿主没有注册可用的通道；这里只显示真实的空状态，不补造。', action: h('button', { style: S.ghost, onClick: onOpenChannels }, '去通道设置') })
+      : h('div', { 'data-channel-rows': '1' }, channels.map((id) => {
+        const cfg = data.config?.channels?.[id] ?? {}
+        const health = (data.health ?? []).find((x) => x.id === id)?.health ?? null
+        const adapter = adapters.find((a) => a.id === id)
+        return h('div', { key: id, style: { ...S.row, padding: '4px 0', borderBottom: `1px dashed ${C.border}`, flexWrap: 'wrap' } },
+          h('label', { style: { fontSize: TYPE.sm, minWidth: 76 } }, h('input', { type: 'checkbox', checked: cfg.enabled === true, onChange: (ev) => onToggle?.(id, cfg, ev.target.checked) }), ' ' + id),
+          h('span', { style: S.hint }, cfg.dryRun !== false ? '干跑' : '真发'),
+          h('span', { style: S.hint }, adapter?.capabilities?.send ? '可发' : '只读'),
+          h('span', { style: { ...S.hint, color: health?.ok === false ? C.danger : health?.ok === true ? C.ok : C.faint } }, health?.ok === false ? '健康异常' + (health.reason ? '：' + health.reason : '') : health?.ok === true ? '健康' : '未注册'),
+          h('span', { style: S.hint }, `上限 ${cfg.dailyCap ?? 20}`),
+          h('span', { style: S.hint }, `白名单 ${(cfg.allowlist ?? []).length}`))
+      })),
+    h('div', { style: { ...S.card, marginTop: SPACE.sm } },
+      h('div', { style: S.sectionTitle }, h(Icon, { name: 'channel', size: 12, color: C.faint }), '发件箱 / 收件箱'),
+      h('div', { style: S.hint }, `发件箱 ${outbox.length} 条（待发 ${count('pending')} · 干跑 ${count('dry_run')} · 失败 ${count('failed')}）· 收件箱 ${inbox.length} 条`),
+      outbox.slice(0, 5).map((x) => h('div', { key: x.id, style: S.kv },
+        h('span', { style: { fontSize: TYPE.xs } }, `${x.channel} · ${x.status} · ${String(x.text ?? '').slice(0, 28)}`),
+        x.status === 'failed' || x.status === 'dry_run' ? h('button', { style: S.linkBtn, onClick: () => onRetry?.(x.id) }, '重试') : null)),
+      inbox.slice(0, 5).map((x) => h('div', { key: x.id, style: { ...S.hint, fontSize: 10 } }, `收：${x.channel} · ${x.status} · ${String(x.text ?? '').slice(0, 28)}`))),
+    h('div', { style: { ...S.row, marginTop: SPACE.sm } },
+      h('button', { style: S.ghost, onClick: onToken }, '通道令牌（显示 / 复制 / 轮换）'),
+      h('span', { style: S.hint }, '令牌明文只在轮换后显示一次；配置里只存哈希。')))
+}
+
+/** v42 F55：通道 token 显示 / 复制 / 轮换 / 撤销。 */
+function TokenPanelView({ channel = 'qq', channels = [], status = null, items = [], plain = '', busy = false, open = false, onOpen, onChannel, onRotate, onRevoke, onCopy, onDismissPlain }) {
+  if (!open) return LazyBlock({ open: false, label: '通道令牌', hint: '按需加载：当前版本、前缀、宽限期与历史版本。明文永不回填。', actionLabel: '加载令牌状态', onOpen })
+  const label = { qq: 'QQ（NapCat）', bili: 'B 站', wechat: '微信', douyin: '抖音' }
+  return h('div', { style: S.card, marginTop: SPACE.sm, 'data-token-panel': '1' },
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'spark', size: 12, color: C.faint }), '通道令牌',
+      h('div', { style: { flex: 1 } }),
+      h('button', { style: S.linkBtn, onClick: onOpen, disabled: busy }, '刷新')),
+    h('div', { style: { ...S.row, marginBottom: SPACE.xs } },
+      h('select', { style: { ...S.input, width: 150 }, 'aria-label': '选择通道', value: channel, onChange: (ev) => onChannel?.(ev.target.value) },
+        (channels.length ? channels : ['qq']).map((id) => h('option', { key: id, value: id }, label[id] ?? id)))),
+    status
+      ? h('div', null,
+        h('div', { style: S.kv }, h('span', null, '当前版本'), h('span', null, status.hasTokens ? `v${status.activeVersion ?? '—'}` : '还没有')),
+        h('div', { style: S.kv }, h('span', null, '可展示前缀'), h('span', { style: { fontFamily: 'ui-monospace, monospace' } }, status.activePrefix || '—')),
+        h('div', { style: S.kv }, h('span', null, '状态计数'), h('span', null, `活动 ${status.counts?.active ?? 0} · 宽限 ${status.counts?.retired ?? 0} · 过期 ${status.counts?.expired ?? 0} · 撤销 ${status.counts?.revoked ?? 0}`)),
+        status.graceUntil ? h('div', { style: S.hint }, '旧版本宽限到 ' + String(status.graceUntil).replace('T', ' ').slice(0, 19)) : null)
+      : h('div', { style: S.hint }, '还没有加载令牌状态。'),
+    plain
+      ? h('div', { 'data-token-plain': '1', style: { border: `1px solid ${C.warn}`, borderRadius: RADIUS.md, padding: '6px 8px', marginTop: SPACE.xs, background: C.bg2 } },
+        h('div', { style: { ...S.hint, color: C.warn } }, '新 token 只显示这一次，关掉后无法再取回；请现在复制到 NapCat 配置。'),
+        h('input', { readOnly: true, 'aria-label': '新 token 明文', value: plain, style: { ...S.input, fontFamily: 'ui-monospace, monospace' }, onFocus: (ev) => ev.target?.select?.() }),
+        h('div', { style: { ...S.row, marginTop: 4 } },
+          h('button', { style: S.primary, onClick: () => onCopy?.(plain) }, '复制 token'),
+          h('button', { style: S.ghost, onClick: onDismissPlain }, '我已保存')))
+      : null,
+    h('div', { style: { ...S.row, marginTop: SPACE.sm, flexWrap: 'wrap' } },
+      h('button', { style: S.primary, onClick: () => onRotate?.() , disabled: busy }, busy ? '处理中…' : '轮换（生成新 token）'),
+      h('button', { style: S.dangerBtn, onClick: () => onRevoke?.(null), disabled: busy || !(status?.hasTokens) }, '撤销全部'),
+      h('span', { style: { ...S.hint, flex: 1 } }, '轮换后旧 token 进入宽限期；撤销立即失效。')),
+    items.length === 0
+      ? EmptyState({ icon: 'channel', title: '还没有通道 token', hint: '轮换一次会生成可展示前缀；明文只在生成时出现一次。' })
+      : h('div', { 'data-token-items': '1' }, items.map((x) => h('div', { key: String(x.version), style: { ...S.row, padding: '3px 0', borderBottom: `1px dashed ${C.border}`, flexWrap: 'wrap' } },
+        h('span', { style: { fontSize: TYPE.sm, minWidth: 40 } }, 'v' + x.version),
+        h('span', { style: { ...S.hint, minWidth: 56 } }, x.status === 'active' ? '活动' : x.status === 'retired' ? '宽限' : x.status === 'expired' ? '过期' : '已撤销'),
+        h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: TYPE.xs, flex: 1 } }, x.tokenPrefix || ''),
+        h('span', { style: { ...S.hint, fontSize: 10 } }, String(x.createdAt ?? '').slice(0, 16).replace('T', ' ')),
+        x.status !== 'revoked' ? h('button', { style: S.linkBtn, onClick: () => onRevoke?.(x.version) }, '撤销此版本') : null))))
 }
 
 function MindPanel() {
@@ -1005,6 +1445,8 @@ function MindPanel() {
         const searchRef = React.useRef(null)
         React.useEffect(() => {
           if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+          // v42 F64：g 开头的跳页序列（1.5s 内按第二个键），以及 ? 帮助。
+          let gPending = 0
           const onKey = (e) => {
             const key = String(e.key ?? '').toLowerCase()
             if ((e.metaKey || e.ctrlKey) && key === 'k') {
@@ -1016,19 +1458,37 @@ function MindPanel() {
             if (e.key === 'Escape') {
               setCommandOpen(false)
               setSearchOpen(false)
+              setHelpOpen(false)
+              setGuideOpen(false)
               return
             }
             const tag = String(e.target?.tagName ?? '').toLowerCase()
             const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable
+            if (e.key === '?' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              e.preventDefault()
+              setHelpOpen(true)
+              return
+            }
             if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
               e.preventDefault()
               searchRef.current?.focus?.()
               setSearchOpen(true)
+              return
+            }
+            if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+            if (key === 'g') { gPending = Date.now(); return }
+            if (gPending && Date.now() - gPending < 1500) {
+              gPending = 0
+              if (key === 'c') { setAdvanced(false); setTab('cards') }
+              else if (key === 'r') setTab('rooms')
+              else if (key === 's') setTab('params')
+              else if (key === 'd') { setAdvanced(true); setTab('data') }
+              else if (key === 't') cycleTheme()
             }
           }
           window.addEventListener('keydown', onKey)
           return () => window.removeEventListener('keydown', onKey)
-        }, [])
+        }, [themeMode])
         const commandList = () => [
           { label: L('新建人物卡', 'New persona card'), icon: 'plus', run: () => openCreate() },
           { label: '用向导新建', icon: 'spark', run: () => openWizard() },
@@ -1154,12 +1614,26 @@ function MindPanel() {
       const [rtBusy, setRtBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
       const [notice, setNoticeState] = React.useState(null)
-        const [toast, setToast] = React.useState(null)
+        // v42 F60：Toast 栈（可撤销）。最多保留 3 条，避免堆满屏幕。
+        const [toasts, setToasts] = React.useState([])
+        const toastSeq = React.useRef(0)
+        // v42 F61：确认弹窗携带真实 diff 行（没有数据时为空，不补造）。
         const [confirmBox, setConfirmBox] = React.useState(null)
-        const askConfirm = (title, message, onOk) => setConfirmBox({ title, message, onOk })
-        const setNotice = (msg) => { const m = msg ? humanError(msg) : msg; setNoticeState(m); if (m) setToast({ msg: String(m), at: Date.now() }) }
+        const askConfirm = (title, message, onOk, options) => setConfirmBox({ title, message, onOk, ...(options ?? {}) })
+        const dismissToast = (id) => setToasts((xs) => xs.filter((t) => t.id !== id))
+        const pushToast = (msg, opts) => {
+          if (!msg) return
+          toastSeq.current += 1
+          const item = { id: 't' + toastSeq.current, msg: String(msg), undoLabel: opts?.undoLabel, onUndo: opts?.onUndo }
+          setToasts((xs) => [...xs, item].slice(-3))
+          if (typeof setTimeout === 'function') setTimeout(() => dismissToast(item.id), opts?.undoLabel ? 9000 : 4000)
+        }
+        const undoToast = (item) => {
+          dismissToast(item.id)
+          try { item.onUndo?.() } catch { /* 撤销失败不打断当前界面 */ }
+        }
+        const setNotice = (msg, opts) => { const m = msg ? humanError(msg) : msg; setNoticeState(m); if (m) pushToast(m, opts) }
         React.useEffect(() => { const id = cardDetailData?.card?.id; if (!id) return undefined; try { localStorage.setItem('dsh-mind.memView.' + id, memView) } catch { /* ignore */ } }, [memView, cardDetailData])
-        React.useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 4000); return () => clearTimeout(id) }, [toast])
       const [busy, setBusy] = React.useState(false)
       const [form, setForm] = React.useState(null) // null = 列表态；对象 = 表单态
         const [formSimple, setFormSimple] = React.useState(true)
@@ -1212,6 +1686,195 @@ function MindPanel() {
         const [wizardTemplates, setWizardTemplates] = React.useState([])
       const [confirmId, setConfirmId] = React.useState(null)
 
+      // ── v42 F51–F71 新增状态（全部真实数据；缺接口时给空态/静态说明）──
+      const [helpOpen, setHelpOpen] = React.useState(false)
+      const [paramQ, setParamQ] = React.useState('')
+      const [formErrors, setFormErrors] = React.useState({})
+      const [draftInfo, setDraftInfo] = React.useState(null)
+      const [guideOpen, setGuideOpen] = React.useState(false)
+      const [guideStep, setGuideStep] = React.useState(1)
+      const [guideDone, setGuideDone] = React.useState(() => { try { return localStorage.getItem('dsh-mind.guide.v42') === '1' } catch { return false } })
+      const [roomPresence, setRoomPresence] = React.useState({})
+      const [roomPresenceBusy, setRoomPresenceBusy] = React.useState(false)
+      const [roomGlobalPresence, setRoomGlobalPresence] = React.useState(null)
+      const [graphZoom, setGraphZoom] = React.useState(1)
+      const [graphPan, setGraphPan] = React.useState({ x: 0, y: 0 })
+      const [graphSelected, setGraphSelected] = React.useState('')
+      const [graphKind, setGraphKind] = React.useState('all')
+      const graphDrag = React.useRef(null)
+      const [channelStatus, setChannelStatus] = React.useState(null)
+      const [channelStatusBusy, setChannelStatusBusy] = React.useState(false)
+      const [channelStatusError, setChannelStatusError] = React.useState(null)
+      const [tokenChannel, setTokenChannel] = React.useState('qq')
+      const [tokenOpen, setTokenOpen] = React.useState(false)
+      const [tokenStatus, setTokenStatus] = React.useState(null)
+      const [tokenItems, setTokenItems] = React.useState([])
+      const [tokenPlain, setTokenPlain] = React.useState('')
+      const [tokenBusy, setTokenBusy] = React.useState(false)
+      const [tokenError, setTokenError] = React.useState(null)
+      const [listLimit, setListLimit] = React.useState(24)
+      const swipeRef = React.useRef(null)
+      // v42 F66：触控手势（左滑下一 tab / 右滑返回；列表卡右滑打开详情）。
+      const swipeHandlers = (onRight, onLeft) => ({
+        onTouchStart: (ev) => { const t = ev?.touches?.[0]; swipeRef.current = t ? { x: Number(t.clientX) || 0, y: Number(t.clientY) || 0 } : null },
+        onTouchEnd: (ev) => {
+          const s = swipeRef.current
+          swipeRef.current = null
+          const t = ev?.changedTouches?.[0]
+          if (!s || !t) return
+          const dx = (Number(t.clientX) || 0) - s.x
+          const dy = (Number(t.clientY) || 0) - s.y
+          if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return
+          if (dx > 0) onRight?.()
+          else onLeft?.()
+        },
+      })
+
+      const copyValue = async (text, okMsg) => {
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) { await navigator.clipboard.writeText(String(text)); setNotice(okMsg) }
+          else setNotice(okMsg + '：' + String(text))
+        } catch { setNotice('复制失败：' + String(text)) }
+      }
+      const printView = () => {
+        try {
+          const printer = typeof window !== 'undefined' ? window['print'] : undefined
+          if (typeof printer === 'function') { printer.call(window); setNotice('已调起打印：导航与工具条会被打印样式隐藏') }
+          else setNotice('当前环境不支持打印')
+        } catch (e) { setNotice('打印失败：' + (e.message ?? e)) }
+      }
+      const exportCardJson = (d) => {
+        const payload = cardExportPayload(d)
+        const stamp = String(payload.at).replace(/[:.]/g, '-')
+        const ok = downloadBlobFile('dsh-mind-card-' + String(payload.card.name || payload.card.id || 'card') + '-' + stamp + '.json', payload)
+        if (ok) setNotice('已下载卡导出（不含对话原文 / Cookie / KEK）')
+        else setNotice(`当前环境不能直接下载；导出内容已生成：${payload.card.name || payload.card.id} · 关系 ${payload.relations.length} 条 · 记忆 ${payload.stats.memories} 条`)
+      }
+      const downloadDiagPack = React.useCallback(async () => {
+        try {
+          setDiagBusy(true)
+          const r = await call('api/dsh-mind/diagnostics', { op: 'diagPack' })
+          if (!r.ok) throw new Error(r.error ?? '诊断包生成失败')
+          const payload = { ...r }
+          delete payload.file
+          const stamp = String(r.at ?? new Date().toISOString()).replace(/[:.]/g, '-')
+          const ok = downloadBlobFile('dsh-mind-diag-' + stamp + '.json', payload)
+          if (r.file) setDiagPackFile(r.file)
+          setDiagNote((ok ? '诊断包已下载：' : '诊断包已生成（当前环境不能直接下载）：') + String(r.file ?? '') + '；不含记忆正文/Cookie/KEK')
+        } catch (e) { setDiagError(String(e.message ?? e)) } finally { setDiagBusy(false) }
+      }, [])
+      const loadChannelStatus = React.useCallback(async () => {
+        setChannelStatusBusy(true)
+        setChannelStatusError(null)
+        try {
+          const [l, h, o, i] = await Promise.all([
+            call('api/dsh-mind/channels', { op: 'list' }),
+            call('api/dsh-mind/channels', { op: 'health' }),
+            call('api/dsh-mind/channels', { op: 'outbox', limit: 20 }),
+            call('api/dsh-mind/channels', { op: 'inbox', limit: 10 }),
+          ])
+          if (!l.ok) throw new Error(l.error ?? '通道列表加载失败')
+          setChannelStatus({ config: l.config ?? {}, adapters: l.adapters ?? [], health: h.adapters ?? [], outbox: o.items ?? [], inbox: i.items ?? [] })
+        } catch (e) { setChannelStatusError(String(e.message ?? e)) } finally { setChannelStatusBusy(false) }
+      }, [])
+      const loadTokenPanel = React.useCallback(async (channel) => {
+        const ch = channel ?? tokenChannel
+        setTokenOpen(true)
+        setTokenBusy(true)
+        setTokenError(null)
+        try {
+          const r = await call('api/dsh-mind/channels', { op: 'tokens', channel: ch })
+          if (!r.ok) throw new Error(r.error ?? '令牌状态加载失败')
+          setTokenStatus(r.status ?? null)
+          setTokenItems(r.items ?? [])
+        } catch (e) { setTokenError(String(e.message ?? e)) } finally { setTokenBusy(false) }
+      }, [tokenChannel])
+      const rotateTokenUi = (channel) => {
+        const ch = channel ?? tokenChannel
+        askConfirm('轮换通道令牌', `给「${ch}」生成新 token；旧 token 进入宽限期后失效。明文只会显示这一次。`, async () => {
+          setTokenBusy(true)
+          setTokenError(null)
+          try {
+            const r = await call('api/dsh-mind/channels', { op: 'rotateToken', channel: ch })
+            if (!r.ok) throw new Error(r.reason ?? r.error ?? '轮换失败')
+            setTokenPlain(r.token ?? '')
+            await loadTokenPanel(ch)
+            setNotice(`已轮换 ${ch} → v${r.version}（旧 token 宽限到 ${String(r.graceUntil ?? '—').slice(11, 16)}）`)
+          } catch (e) { setTokenError(String(e.message ?? e)); setNotice('轮换失败：' + (e.message ?? e)) } finally { setTokenBusy(false) }
+        }, { diff: [{ label: `通道 ${ch}`, before: tokenStatus?.activeVersion ? `当前 v${tokenStatus.activeVersion}（${tokenStatus.activePrefix || '前缀不可用'}）` : '当前没有 token', after: '新 token active；旧版进入宽限期' }], okLabel: '轮换' })
+      }
+      const revokeTokenUi = (version) => {
+        const ch = tokenChannel
+        askConfirm('撤销通道令牌', version ? `撤销「${ch}」的 v${version}？撤销后立即失效。` : `撤销「${ch}」的全部 token？撤销后立即失效。`, async () => {
+          setTokenBusy(true)
+          setTokenError(null)
+          try {
+            const r = await call('api/dsh-mind/channels', { op: 'revokeToken', channel: ch, version: version ?? null })
+            if (!r.ok) throw new Error(r.reason ?? r.error ?? '撤销失败')
+            if (version == null) setTokenPlain('')
+            await loadTokenPanel(ch)
+            setNotice(version ? `已撤销 v${version}` : `已撤销 ${r.revoked ?? 0} 个版本`)
+          } catch (e) { setTokenError(String(e.message ?? e)); setNotice('撤销失败：' + (e.message ?? e)) } finally { setTokenBusy(false) }
+        }, { diff: [{ label: `通道 ${ch}`, before: version ? `v${version} 活动/宽限` : `活动 ${tokenStatus?.counts?.active ?? 0} 个`, after: '立即失效（revoked）' }], okLabel: '撤销' })
+      }
+      const loadRoomPresence = React.useCallback(async () => {
+        if (!roomData) return
+        setRoomPresenceBusy(true)
+        try {
+          const gp = await call('api/dsh-mind/diagnostics', { op: 'presence' })
+          if (gp.ok) setRoomGlobalPresence(gp.presence ?? null)
+          const results = {}
+          for (const id of roomData.participants ?? []) {
+            try { const r = await call('api/dsh-mind/diagnostics', { op: 'wakeSelfTest', cardId: id }); if (r.ok) results[id] = r } catch { /* 单卡失败保留「未检查」，不编造 */ }
+          }
+          setRoomPresence(results)
+        } catch (e) { setRoomError('在场检查失败：' + (e.message ?? e)) } finally { setRoomPresenceBusy(false) }
+      }, [roomData])
+      const graphPoint = (ev) => {
+        const t = ev?.touches?.[0] ?? ev
+        const x = Number(t?.clientX)
+        const y = Number(t?.clientY)
+        return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+      }
+      const graphPanStart = (ev) => { const p = graphPoint(ev); if (p) graphDrag.current = { ...p, pan: { ...graphPan } } }
+      const graphPanMove = (ev) => { const s = graphDrag.current; if (!s) return; const p = graphPoint(ev); if (!p) return; setGraphPan({ x: s.pan.x + p.x - s.x, y: s.pan.y + p.y - s.y }) }
+      const graphPanEnd = () => { graphDrag.current = null }
+
+      // v42 F65：弹窗焦点陷阱 + 关闭后还原焦点（只在真实 DOM 环境生效）。
+      React.useEffect(() => {
+        if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined
+        const dialogOpen = commandOpen || Boolean(confirmBox) || Boolean(albumPreview) || helpOpen || guideOpen
+        if (!dialogOpen) return undefined
+        const prev = document.activeElement
+        const selectors = 'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'
+        const getDialog = () => document.querySelector('.dsh-mind-page [role="dialog"]') ?? document.querySelector('[role="dialog"]')
+        const timer = setTimeout(() => {
+          try {
+            const dlg = getDialog()
+            const first = dlg?.querySelector?.(selectors)
+            if (first && typeof first.focus === 'function') first.focus()
+          } catch { /* ignore */ }
+        }, 0)
+        const onKey = (e) => {
+          if (e.key !== 'Tab') return
+          try {
+            const dlg = getDialog()
+            const list = dlg && dlg.querySelectorAll ? Array.from(dlg.querySelectorAll(selectors)) : []
+            if (!list.length) return
+            const first = list[0]
+            const last = list[list.length - 1]
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+          } catch { /* ignore */ }
+        }
+        document.addEventListener('keydown', onKey)
+        return () => {
+          clearTimeout(timer)
+          document.removeEventListener('keydown', onKey)
+          try { if (prev && typeof prev.focus === 'function') prev.focus() } catch { /* ignore */ }
+        }
+      }, [commandOpen, confirmBox, albumPreview, helpOpen, guideOpen])
+
       const loadCards = React.useCallback(async () => {
         try {
           const r = await call('api/dsh-mind/cards', { op: 'list' })
@@ -1258,11 +1921,26 @@ function MindPanel() {
         const saveParam = async (d, override) => {
           try {
             const raw = override ?? paramEdit[d.key] ?? String(d.value)
+            const before = d.value
             const r = await call('api/dsh-mind/params', { op: 'set', key: d.key, value: Number(raw) })
             if (!r.ok) throw new Error(r.error === 'out_of_range' ? `范围 ${d.min} – ${d.max}` : (r.error ?? L('失败', 'Failed')))
             setParamNotice(`已保存：${d.label} = ${r.value}${r.envLocked ? '（但被环境变量覆盖）' : ''}`)
             setParamEdit((x) => ({ ...x, [d.key]: undefined }))
             await loadParams()
+            // v42 F60：参数保存可撤销（写回真实旧值，不是假撤销）。
+            if (Number(before) !== Number(r.value)) {
+              setNotice(`已保存：${d.label} = ${r.value}`, {
+                undoLabel: '撤销',
+                onUndo: async () => {
+                  try {
+                    const back = await call('api/dsh-mind/params', { op: 'set', key: d.key, value: Number(before) })
+                    if (!back.ok) throw new Error(back.error ?? '撤销失败')
+                    setParamNotice(`已撤销：${d.label} 恢复为 ${before}`)
+                    await loadParams()
+                  } catch (e) { setParamNotice('撤销失败：' + (e.message ?? e)) }
+                },
+              })
+            }
           } catch (e) {
             setParamNotice(`失败：${e.message ?? e}`)
           }
@@ -1446,7 +2124,7 @@ function MindPanel() {
 
         async function loadRoomGroup(id, cardId) { try { const r = await call('api/dsh-mind/rooms', { op: 'groupContext', id, cardId }); if (!r.ok) throw new Error(r.error ?? '失败'); setRoomGroup(r); setRoomGroupCard(cardId) } catch (e2) { setRoomError(String(e2.message ?? e2)) } }
         const roomsView = () => {
-          if (!rooms) return h('div', { style: S.hint }, L('载入中…', 'Loading…'))
+          if (!rooms) return h('div', null, h('div', { className: 'dsh-mind-sr' }, L('载入中…', 'Loading…')), SkeletonList({ count: 2 }))
           const cardName = (id) => (cards.find((c) => c.id === id)?.name ?? id)
           const bound = (id) => Boolean(cards.find((c) => c.id === id)?.bound)
           return h(
@@ -1487,7 +2165,7 @@ function MindPanel() {
                             style: S.dangerBtn,
                             onClick: (ev) => {
                               ev?.stopPropagation?.()
-                              askConfirm('删除房间', L('确定删除「', 'Delete "') + r.name + '」？房间消息会一起删除，不可恢复。', () => deleteRoomNow(r.id))
+                              askConfirm('删除房间', L('确定删除「', 'Delete "') + r.name + '」？房间消息会一起删除，不可恢复。', () => deleteRoomNow(r.id), { diff: [{ label: '房间消息', before: `${r.messages ?? 0} 条`, after: '0 条（不可恢复）' }], okLabel: '确认删除' })
                             },
                           }, L('删除', 'Delete')),
                       ),
@@ -1530,6 +2208,20 @@ function MindPanel() {
                         h('button', { style: S.linkBtn, onClick: () => removeParticipant(id) }, L('移除', 'Remove')),
                       ),
                     ),
+                    // v42 F53：在场可视化（真实绑定/未读/唤醒自检；缺数据时显示「未检查」而不是编造）
+                    RoomPresenceBoard({
+                      room: roomData,
+                      cards,
+                      unread: roomUnread,
+                      globalPresence: roomGlobalPresence,
+                      wake: roomPresence,
+                      busy: roomPresenceBusy,
+                      onCheck: loadRoomPresence,
+                      onWake: wakeRoomCard,
+                      onGroup: (id) => loadRoomGroup(roomData.id, id),
+                      onAdd: addParticipant,
+                      onRemove: removeParticipant,
+                    }),
                     h(
                       'div',
                       { style: { ...S.row, marginTop: 4 } },
@@ -1579,6 +2271,21 @@ function MindPanel() {
         }
 
       const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }))
+      // v42 F62：表单草稿自动落盘（按「新建 / 编辑某张卡」分开）；失败时静默，不阻塞填写。
+      React.useEffect(() => {
+        if (!form) return undefined
+        const key = DRAFT_KEY + '.' + (form.id || 'new')
+        writeLocalJson(key, { at: Date.now(), form })
+        return undefined
+      }, [form])
+      const loadFormDraft = (id) => {
+        const key = DRAFT_KEY + '.' + (id || 'new')
+        const draft = readLocalJson(key)
+        if (!draft || !draft.form) return null
+        const ageMin = Math.round((Date.now() - Number(draft.at ?? 0)) / 60000)
+        return { key, form: draft.form, ageMin: Number.isFinite(ageMin) ? Math.max(0, ageMin) : null }
+      }
+      const clearFormDraft = (id) => removeLocal(DRAFT_KEY + '.' + (id || 'new'))
 
       const openWizard = async (card) => {
         setWizardLint(null)
@@ -1634,11 +2341,23 @@ function MindPanel() {
       }
       const openCreate = () => {
         setNotice(null)
-        setForm({ ...EMPTY_FORM })
+        setFormErrors({})
+        const draft = loadFormDraft(null)
+        if (draft) {
+          // 只恢复白名单字段；缺省字段回落到 EMPTY_FORM，避免旧草稿带坏结构。
+          setForm({ ...EMPTY_FORM, ...draft.form, id: undefined })
+          setDraftInfo(draft)
+          setNotice('已恢复上次未保存的草稿' + (draft.ageMin != null ? `（${draft.ageMin} 分钟前）` : ''))
+        } else {
+          setDraftInfo(null)
+          setForm({ ...EMPTY_FORM })
+        }
       }
 
       const openEdit = async (card) => {
         setNotice(null)
+        setFormErrors({})
+        setDraftInfo(null)
         setBusy(true)
         try {
           const r = await call('api/dsh-mind/cards', { op: 'get', id: card.id })
@@ -1774,6 +2493,12 @@ function MindPanel() {
         } catch (e) { setRelNotice(L('失败：', 'Failed: ') + (e.message ?? e)) }
       }, [])
       const submit = async () => {
+        const errors = validateCardForm(form)
+        setFormErrors(errors)
+        if (Object.keys(errors).length) {
+          setNotifyFieldError(errors)
+          return
+        }
         setBusy(true)
         setNotice(null)
         try {
@@ -1801,6 +2526,9 @@ function MindPanel() {
             const sr = await call('api/dsh-mind/cards', { op: 'setRelations', id: form.id, relations: spec.relations })
             if (!sr.ok) throw new Error(sr.error ?? '关系保存失败')
           }
+          clearFormDraft(form.id)
+          setFormErrors({})
+          setDraftInfo(null)
           setNotice(`${op === 'create' ? '已新建' : L('已保存', 'Saved')}「${r.name}」（${r.chars} 字）`)
           setForm(null)
           await loadCards()
@@ -1809,6 +2537,17 @@ function MindPanel() {
         } finally {
           setBusy(false)
         }
+      }
+      // 字段级错误：把第一条说清楚，并聚焦到第一个出错的输入框。
+      const setNotifyFieldError = (errors) => {
+        const first = Object.keys(errors)[0]
+        setNotice('请先修正：' + errors[first])
+        try {
+          if (typeof document !== 'undefined' && first) {
+            const el = document.querySelector('[data-field="' + first + '"]')
+            if (el && typeof el.focus === 'function') el.focus()
+          }
+        } catch { /* ignore */ }
       }
 
       const doDelete = async (card) => {
@@ -2019,9 +2758,20 @@ function MindPanel() {
             h('button', { style: S.ghost, onClick: runCardLint, disabled: busy }, '校对'),
             h('button', { style: S.ghost, onClick: runAiReview, disabled: busy }, 'AI 建议'),
             h('button', { style: S.ghost, onClick: runTrial, disabled: busy }, '试聊'),
-            h('button', { style: S.ghost, onClick: () => setForm(null), disabled: busy }, L('取消', 'Cancel')),
+            h('button', { style: S.ghost, onClick: () => { setForm(null); setNotice('草稿已保留，下次「新建」会自动恢复') }, disabled: busy }, L('取消', 'Cancel')),
             h('button', { style: S.primary, onClick: submit, disabled: busy }, busy ? L('保存中…', 'Saving…') : L('保存', 'Save')),
           ),
+            draftInfo
+              ? h('div', { style: { ...S.card, background: C.bg2, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }, 'data-draft-restored': '1' },
+                  h(Icon, { name: 'clock', size: 12, color: C.faint }),
+                  h('span', { style: { ...S.hint, flex: 1 } }, '已恢复草稿' + (draftInfo.ageMin != null ? `（${draftInfo.ageMin} 分钟前保存）` : '') + '；保存后自动清除。'),
+                  h('button', { style: S.ghost, onClick: () => { clearFormDraft(form.id); setDraftInfo(null); setForm({ ...EMPTY_FORM }); setFormErrors({}); setNotice('草稿已丢弃') } }, '丢弃草稿'))
+              : null,
+            Object.keys(formErrors).length
+              ? h('div', { style: { ...S.card, borderColor: C.danger }, role: 'alert', 'data-form-errors': Object.keys(formErrors).length },
+                  h('div', { style: { fontSize: TYPE.sm, fontWeight: 600, color: C.danger, marginBottom: 4 } }, `还有 ${Object.keys(formErrors).length} 处要改`),
+                  Object.entries(formErrors).map(([k, v]) => h('div', { key: k, style: { ...S.hint, color: C.danger } }, `${k}：${v}`)))
+              : null,
             lintResult
               ? h('div', { style: { ...S.card, marginBottom: 10 } },
                   h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, `建卡校对：${lintResult.score} 分（${lintResult.issues.length} 条）`),
@@ -2049,7 +2799,7 @@ function MindPanel() {
           h(
             'div',
             { style: S.grid2 },
-            h('div', { style: S.field }, h('span', { style: S.label }, L('名字', 'Name')), h('input', { style: S.input, value: form.name, onChange: set('name'), placeholder: '小澄' })),
+            h('div', { style: S.field }, h('span', { style: S.label }, L('名字', 'Name')), h('input', { style: S.input, value: form.name, onChange: set('name'), onBlur: () => setFormErrors(validateCardForm(form)), placeholder: '小澄', 'data-field': 'name', 'aria-invalid': Boolean(formErrors.name), 'aria-describedby': 'err-name' }), h('span', { id: 'err-name' }, FieldError({ text: formErrors.name }))),
             h('div', { style: S.field }, h('span', { style: S.label }, L('她怎么称呼你', 'What she calls you')), h('input', { style: S.input, value: form.address, onChange: set('address'), placeholder: L('你', 'You') })),
           ),
             ),
@@ -2062,7 +2812,8 @@ function MindPanel() {
               L('一句话性格', 'One-line persona'),
               h(Info, { text: '她最核心的那一点。会直接进系统提示词的【性格】段。' }),
             ),
-            h('input', { style: S.input, value: form.one_line, onChange: set('one_line'), placeholder: '话少，句短，只说自己确定的事。' }),
+            h('input', { style: S.input, value: form.one_line, onChange: set('one_line'), onBlur: () => setFormErrors(validateCardForm(form)), placeholder: '话少，句短，只说自己确定的事。', 'data-field': 'one_line', 'aria-invalid': Boolean(formErrors.one_line) }),
+            FieldError({ text: formErrors.one_line }),
           ),
           h(
             'div',
@@ -2078,10 +2829,11 @@ function MindPanel() {
                 'div',
                 { key: k, style: { display: 'flex', flexDirection: 'column', gap: 3 } },
                 h('span', { style: { ...S.label, fontSize: 10 } }, k),
-                h('input', { style: { ...S.input, textAlign: 'center' }, type: 'number', min: 0, max: 100, value: form[k], onChange: set(k) }),
+                h('input', { style: { ...S.input, textAlign: 'center' }, type: 'number', min: 0, max: 100, value: form[k], onChange: set(k), onBlur: () => setFormErrors(validateCardForm(form)), 'data-field': 'traits', 'aria-invalid': Boolean(formErrors.traits) }),
               ),
             ),
           ),
+          FieldError({ text: formErrors.traits }),
               h('details', { open: !formSimple, style: { ...S.card, padding: '6px 10px' } }, h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '② 说话与行为 / ③ 场景、对话与世界（点开/收起）'),
               h('div', { style: { ...S.hint, marginTop: 8, marginBottom: 2, fontWeight: 600 } }, '④ 世界与关系'),
           h(
@@ -2100,6 +2852,7 @@ function MindPanel() {
               h('div', { style: S.hint }, x.reason),
               h('button', { style: S.ghost, onClick: () => { let arr = []; try { arr = JSON.parse(x.after) } catch { arr = [x.after] } setForm((f) => ({ ...f, rules: [...String(f.rules ?? '').split('\n').map((z) => z.trim()).filter(Boolean), ...(Array.isArray(arr) ? arr : [arr]).map(String)].join('\n') })); setRuleAi((xs) => xs.filter((z) => z !== x)) } }, L('采纳', 'Adopt')),
               h('button', { style: S.ghost, onClick: () => setRuleAi((xs) => xs.filter((z) => z !== x)) }, L('忽略', 'Ignore'))))) : null,
+            FieldError({ text: formErrors.rules }),
           ),
             h('div', { style: S.field },
               h('span', { style: S.label }, L('反应表（场景 → 反应）', 'Reactions (scene → response)'), h(Info, { text: '具体到行为：被夸、被冷落、被误解、饿了……比形容词更能让人物稳住。' })),
@@ -2124,7 +2877,8 @@ function MindPanel() {
             ),
               h('div', { style: S.field },
                 h('span', { style: S.label }, '作息（一行一条：07:00-09:00 起床看手机）', h(Info, { text: '这个点她在做什么。留空就不注入。' })),
-                h('textarea', { style: { ...S.input, minHeight: 54 }, value: form.routine ?? '', onChange: (e2) => setForm((f) => ({ ...f, routine: e2.target.value })) }),
+                h('textarea', { style: { ...S.input, minHeight: 54 }, value: form.routine ?? '', onChange: (e2) => setForm((f) => ({ ...f, routine: e2.target.value })), 'data-field': 'routine', 'aria-invalid': Boolean(formErrors.routine) }),
+                FieldError({ text: formErrors.routine }),
               ),
               h('div', { style: S.field },
                 h('span', { style: S.label }, L('判断框架（遇到分歧先看什么）', 'Judgment order'), h(Info, { text: '人/事/规则/关系，写一句就够。' })),
@@ -2172,6 +2926,7 @@ function MindPanel() {
               ),
             ),
             h('button', { style: S.linkBtn, onClick: () => setForm((f) => ({ ...f, relations: [...(f.relations ?? []), { subject_kind: 'owner', subject_ref: 'person_owner', kind: 'friend', strength: 0.5 }] })) }, L('加一条关系', 'Add a relation')),
+            FieldError({ text: formErrors.relations }),
           ),
           form.id
             ? h(
@@ -2254,7 +3009,7 @@ function MindPanel() {
 
       // ── 列表 ────────────────────────────────────────────
         const cardDetailView = () => {
-          if (!cardDetailData) return h('div', { style: { padding: 12 } }, h('div', { className: 'dsh-mind-sr' }, L('载入中…', 'Loading…')), h('div', { className: 'dsh-mind-skeleton', style: { height: 64, marginBottom: 8 } }), h('div', { className: 'dsh-mind-skeleton', style: { height: 96, marginBottom: 8 } }), h('div', { className: 'dsh-mind-skeleton', style: { height: 40, width: '60%' } }))
+          if (!cardDetailData) return SkeletonDetail()
           const d = cardDetailData
           const c = d.card
           const stats = d.token.stats
@@ -2463,6 +3218,50 @@ function MindPanel() {
               : null,
           )
 
+          // v42 F51：回复级解释。宿主管线没有暴露「某一条聊天回复」的回合钩子，
+          // 所以这里只解释真实拿得到的两类数据：最近回复的聚合诊断 + 本轮注入预览；不假装逐句归因。
+          const replySummaryText = () => {
+            const lines = [`人物卡：${c.name}（${c.id}）`, `回复样本：${diagResult?.stats?.replies ?? 0} 条`, `诊断评分：${diagResult?.score ?? '未跑'}`]
+            for (const x of (diagResult?.issues ?? []).slice(0, 8)) lines.push(`· [${x.level ?? 'info'}] ${x.text ?? x.code ?? ''}${x.next ? ' → ' + x.next : ''}`)
+            if (explainRes) lines.push(`注入预览：约 ${explainRes.used ?? '—'} tokens`, String(explainRes.tail ?? '').slice(0, 200))
+            else lines.push('注入预览：还没跑')
+            lines.push('口径：面板不读取聊天原文；逐条回复归因需要宿主回合钩子。')
+            return lines.join('\n')
+          }
+          const replyExplainPanel = h('div', { 'data-reply-explain': '1' },
+            h('div', { style: S.card },
+              h('div', { style: S.sectionTitle }, h(Icon, { name: 'spark', size: 12, color: C.faint }), '回复级解释'),
+              h('div', { style: S.hint }, '这里解释「她这条回复大概受什么影响」：最近回复的聚合诊断（按卡里的真实回复样本算分）+ 本轮注入预览（真实拼出来的提示词尾部）。'),
+              h('div', { style: { ...S.row, marginTop: SPACE.sm, flexWrap: 'wrap' } },
+                h('button', { style: S.primary, onClick: () => runDiagnose(c.id), disabled: busy }, '诊断最近回复'),
+                h('button', { style: S.ghost, onClick: () => copyValue(replySummaryText(), '解释摘要已复制') }, '复制解释摘要'),
+                h('button', { style: S.ghost, onClick: () => setCardTab('relations') }, '看关系背景')),
+              diagResult
+                ? h('div', { style: { marginTop: SPACE.sm } },
+                  h('div', { style: S.kv }, h('span', null, '评分'), h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, String(diagResult.score ?? '—'))),
+                  h('div', { style: S.kv }, h('span', null, '回复样本'), h('span', null, String(diagResult.stats?.replies ?? 0) + ' 条')),
+                  (diagResult.stats?.replies ?? 0) === 0
+                    ? EmptyState({ icon: 'memory', title: '还没有回复样本', hint: '先和她聊几句；样本只存在她自己的库里，面板读不到聊天原文。' })
+                    : (diagResult.issues ?? []).length
+                      ? (diagResult.issues ?? []).slice(0, 10).map((x, i) => h('div', { key: i, style: { ...S.hint, color: x.level === 'warn' ? C.warn : x.level === 'error' ? C.danger : C.dim, marginTop: 3 } },
+                        `[${x.level ?? 'info'}] ${x.text ?? x.code ?? ''}`,
+                        x.next ? h('span', { style: { color: C.faint } }, ' → ' + x.next) : null))
+                      : h('div', { style: { ...S.hint, color: C.ok } }, '没有发现明显问题。'))
+                : h('div', { style: { ...S.hint, marginTop: SPACE.sm } }, '还没跑诊断。')),
+            h('div', { style: { ...S.card, marginTop: SPACE.sm } },
+              h('div', { style: S.sectionTitle }, h(Icon, { name: 'memory', size: 12, color: C.faint }), '本轮注入预览'),
+              h('div', { style: { ...S.row, marginTop: SPACE.xs } },
+                h('input', { style: { ...S.input, flex: 1 }, placeholder: '问一句，看她会带入什么（真实拼装）', value: explainQ, onChange: (ev) => setExplainQ(ev.target.value), onKeyDown: (ev) => { if (ev.key === 'Enter') runExplain() }, 'aria-label': '注入预览的问题' }),
+                h('button', { style: S.ghost, onClick: runExplain }, '预览')),
+              explainRes
+                ? h('div', { style: { marginTop: SPACE.xs } },
+                  h('div', { style: S.hint }, `约 ${explainRes.used ?? '—'} tokens；下面是提示词尾部（截断）。`),
+                  h('pre', { style: { ...S.hint, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 200, overflow: 'auto', margin: 0 } }, String(explainRes.tail ?? '').slice(0, 1500) || '（空）'))
+                : h('div', { style: { ...S.hint, marginTop: SPACE.xs } }, '还没预览。')),
+            h('div', { style: { ...S.card, marginTop: SPACE.sm } },
+              h('div', { style: S.sectionTitle }, h(Icon, { name: 'spark', size: 12, color: C.faint }), '口径与限制'),
+              h('div', { style: S.hint }, '逐条回复解释需要宿主暴露「本轮用户消息 → 回复」的回合钩子；当前宿主没有提供，面板也读不到聊天原文。'),
+              h('div', { style: S.hint }, '因此这里不显示「某一条回复因为某条记忆才这么说」这种逐句归因，避免编造；聚合诊断与注入预览都是真实接口返回。')))
           const tokenTab = h(
             'div',
             null,
@@ -2613,6 +3412,7 @@ function MindPanel() {
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retryDue' }); setRelNotice('重试到期：' + (r.ran ?? 0) + ' 条') } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试到期')) : null
           const settingsTab = h('div', null,
             channelBox,
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'), h('div', { style: S.hint }, '秘密访问：' + (privacySettings?.secretAccess ?? 'owner') + ' · 敏感脱敏：' + (privacySettings?.redactSensitive !== false ? '开' : '关'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))
@@ -2687,17 +3487,31 @@ function MindPanel() {
           )
 
 
-          const relPos = (() => {
-            const nodes = relGraph?.nodes ?? []
-            const map = {}
-            const others = nodes.filter((n) => n.id !== 'self')
-            nodes.forEach((n) => { if (n.id === 'self') map[n.id] = { x: 150, y: 110 }; else { const i = others.findIndex((x) => x.id === n.id); const a = (Math.PI * 2 * i) / Math.max(1, others.length); map[n.id] = { x: 150 + Math.cos(a) * 92, y: 110 + Math.sin(a) * 82 } } })
-            return map
-          })()
-          const relSvg = relGraph && (relGraph.nodes ?? []).length > 1 ? h('svg', { width: 300, height: 220, viewBox: '0 0 300 220', style: { display: 'block', maxWidth: '100%' } },
-            (relGraph.edges ?? []).map((e, i) => { const a = relPos[e.from]; const b = relPos[e.to]; if (!a || !b) return null; return h('line', { key: 'e' + i, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: C.border, strokeWidth: 1 + Number(e.strength ?? 0) * 3 }) }),
-            (relGraph.nodes ?? []).map((n) => { const p = relPos[n.id]; return h('g', { key: n.id }, h('circle', { cx: p.x, cy: p.y, r: n.id === 'self' ? 18 : 12, fill: n.id === 'self' ? C.accent : C.bg3 }), h('text', { x: p.x, y: p.y + 3, textAnchor: 'middle', fontSize: 9, fill: n.id === 'self' ? '#fff' : C.text }, String(n.label ?? '').slice(0, 6))) })
-          ) : null
+          // v42 F52：关系网交互（缩放/平移/节点选择/按类型过滤）；数据只来自 relationGraph。
+          const relInteractive = () => RelationGraphView({
+            nodes: relGraph?.nodes ?? [],
+            edges: relGraph?.edges ?? [],
+            selected: graphSelected,
+            zoom: graphZoom,
+            pan: graphPan,
+            kindFilter: graphKind,
+            onSelect: (id) => setGraphSelected(id),
+            onZoom: (z) => setGraphZoom(Math.max(0.6, Math.min(2.4, Number(z) || 1))),
+            onPan: (ev) => graphPanMove(ev),
+            onPanStart: (ev) => graphPanStart(ev),
+            onPanEnd: () => graphPanEnd(),
+            onKindFilter: (k) => setGraphKind(k ?? 'all'),
+            onReload: () => { setGraphSelected(''); loadRelationGraph(c.id) },
+            onOpenRelations: () => { setCardTab('relations'); setRelList([...(d.relations ?? [])]) },
+            onRollback: (ref) => rollbackRelAuto(c.id, ref),
+            onCopy: async (sel, edges, labelOf) => {
+              const lines = [`关系网：${c.name}`, `节点：${sel.label}（${sel.kind ?? 'person'}）`]
+              for (const e of edges) lines.push(`· 与 ${labelOf(e.from === sel.id ? e.to : e.from)}：${RELATION_KIND_LABEL[e.kind] ?? e.kind}，强度 ${Number(e.strength ?? 0).toFixed(2)}`)
+              if (!edges.length) lines.push('（没有连线）')
+              await copyValue(lines.join('\n'), '关系摘要已复制')
+            },
+          })
+          const relSvg = relGraph && (relGraph.nodes ?? []).length > 1 ? relInteractive() : null
           const expressionPanel = (() => {
             const v = expressionData?.voice ?? {}; const st = expressionData?.stats ?? {}
             return h('div', null,
@@ -2769,7 +3583,7 @@ function MindPanel() {
             )
           })()
           const relPanel = h('div', null,
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系网'), relGraph ? relSvg : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRelationGraph(c.id) }, '看关系网'), h('button', { style: S.ghost, onClick: () => loadCardGraph(c.id) }, '统一图谱'), relUnifiedSvg, h('button', { style: S.ghost, onClick: () => autoRelation(c.id, false) }, '试算关系'), h('button', { style: S.ghost, onClick: () => autoRelation(c.id, true) }, '按互动调整'), h('button', { style: S.ghost, onClick: () => toggleRelationAuto(c.id) }, relAutoOn ? '每日调整：开' : '每日调整：关')),
+            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系网'), relGraph ? relInteractive() : h('div', { style: S.hint }, '还没加载。'), h('button', { style: S.ghost, onClick: () => loadRelationGraph(c.id) }, '看关系网'), h('button', { style: S.ghost, onClick: () => loadCardGraph(c.id) }, '统一图谱'), relUnifiedSvg, h('button', { style: S.ghost, onClick: () => autoRelation(c.id, false) }, '试算关系'), h('button', { style: S.ghost, onClick: () => autoRelation(c.id, true) }, '按互动调整'), h('button', { style: S.ghost, onClick: () => toggleRelationAuto(c.id) }, relAutoOn ? '每日调整：开' : '每日调整：关')),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('关系强度', 'Relation strength')),
               relList.length ? BarChart({ items: relList.slice(0, 8).map((r) => ({ id: r.subject_ref, label: r.label ?? r.subject_ref, value: Number(r.strength ?? 0.5) })), unit: '' }) : chartEmpty('还没有关系。'),
               relList.length ? DonutChart({ items: Object.entries(relList.reduce((m, r) => { const k = RELATION_KIND_LABEL[r.kind] ?? r.kind ?? '朋友'; m[k] = (m[k] ?? 0) + 1; return m }, {})).map(([label, value]) => ({ label, value })), unit: '人数' }) : null),
@@ -3046,12 +3860,20 @@ function MindPanel() {
             quickAction('chart', L('成长', 'Growth'), () => openMoreTab('growth')),
             quickAction('spark', L('人格', 'Persona'), () => openMoreTab('persona')),
             quickAction('edit', L('编辑', 'Edit'), () => openEdit(d.card)),
+            quickAction('memory', '打印', () => printView()),
+            quickAction('memory', '导出 JSON', () => exportCardJson(d)),
             h('div', { style: { flex: 1 } }),
             sessionId ? h('button', { style: { ...S.linkBtn, fontSize: 10 }, onClick: () => copyText(sessionId, '会话 ID 已复制'), title: '复制最近对话的会话 ID' }, '最近对话') : null,
           )
+          const detailTabKeys = ['info', 'explain', 'memory', 'relations', 'interest', 'inner', 'schedule', 'expression', 'more']
+          const swipeToTab = (dir) => {
+            const i = detailTabKeys.indexOf(cardTab)
+            const next = detailTabKeys[Math.max(0, Math.min(detailTabKeys.length - 1, i + dir))]
+            if (next !== cardTab) selectTab(next)
+          }
           return h(
             'div',
-            { className: 'dsh-mind-enter', 'data-card-detail': c.id },
+            { className: 'dsh-mind-enter', 'data-card-detail': c.id, 'data-swipe': 'back', ...swipeHandlers(() => { setCardDetail(null); setCardDetailData(null); setMemData(null) }, () => swipeToTab(1)) },
             h(
               'div',
               { style: { ...S.row, marginBottom: 8 } },
@@ -3080,14 +3902,14 @@ function MindPanel() {
               ),
             ),
             quickBar,
-            h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('inner', L('内心', 'Inner')), tabBtn('schedule', L('日程', 'Schedule')), tabBtn('expression', L('表达', 'Voice')), tabBtn('more', L('更多', 'More'))),
+            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('explain', '解释'), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('inner', L('内心', 'Inner')), tabBtn('schedule', L('日程', 'Schedule')), tabBtn('expression', L('表达', 'Voice')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
               h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
               h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing')), h('button', { style: S.tab(moreTab === 'settings'), onClick: () => openMoreTab('settings') }, L('设置', 'Settings'))),
-            cardTab === 'album' ? albumPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'inner' ? innerPanel : cardTab === 'schedule' ? schedulePanel : cardTab === 'expression' ? expressionPanel : cardTab === 'more' ? h('div', null,
+            cardTab === 'album' ? albumPanel : cardTab === 'explain' ? replyExplainPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'inner' ? innerPanel : cardTab === 'schedule' ? schedulePanel : cardTab === 'expression' ? expressionPanel : cardTab === 'more' ? h('div', null,
               moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : moreTab === 'settings' ? settingsTab : outingPanel,
               h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, L('回滚', 'Rollback')))) : h('div', { style: S.hint }, '还没有保存过旧版本。'))
             ) : h('div', null, infoTab, tokenTab, presencePanel),
@@ -3117,7 +3939,7 @@ function MindPanel() {
         const renderCard = (c) =>
           h(
             'div',
-            { key: c.id, className: 'dsh-mind-card', 'data-card-id': c.id, style: S.card },
+            { key: c.id, className: 'dsh-mind-card', 'data-card-id': c.id, style: S.card, ...swipeHandlers(() => { if (!busy) openCardDetail(c.id) }) },
             coverOf(c)
               ? h('img', { src: coverOf(c), alt: '', style: { width: '100%', height: 120, objectFit: 'cover', borderRadius: RADIUS.md, marginBottom: SPACE.sm } })
               : null,
@@ -3185,6 +4007,13 @@ function MindPanel() {
                             return L('确定删除「', 'Delete "') + c.name + '」？' + (Number(n) >= 0 ? '她记得的 ' + n + ' 条记忆和' : '聊天与记忆') + '会一起删除，不可恢复。'
                           })(),
                           () => doDelete(c),
+                          {
+                            okLabel: '确认删除',
+                            diff: [
+                              { label: '记忆', before: `${(cardStats[c.id]?.memoryCount ?? 0) < 0 ? '读不到' : (cardStats[c.id]?.memoryCount ?? 0) + ' 条'}`, after: '0 条（不可恢复）' },
+                              { label: '人物卡', before: c.name, after: '已删除' },
+                            ],
+                          },
                         ),
                       disabled: busy || c.bound,
                       title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
@@ -3208,14 +4037,37 @@ function MindPanel() {
           'div',
           null,
           !onboarded
-            ? h('div', { style: { ...S.card, marginBottom: 8, background: C.bg2 } },
+            ? h('div', { style: { ...S.card, marginBottom: 8, background: C.bg2 }, 'data-guide-banner': '1' },
                 h('div', { style: { ...S.h2, marginBottom: 4 } }, '第一次用？三步开始'),
                 h('div', { style: S.hint }, '1. 建一张人物卡（或从模板开始）'),
                 h('div', { style: S.hint }, '2. 在会话里选中她，开始聊'),
                 h('div', { style: S.hint }, '3. 隔天回来，看她的记忆和成长'),
-                h('div', { style: { ...S.row, marginTop: 6 } },
+                h('div', { style: { ...S.row, marginTop: 6, flexWrap: 'wrap' } },
                   h('button', { style: S.primary, onClick: openWizard }, '用向导开始'),
+                  h('button', { style: S.ghost, onClick: () => { setGuideOpen(true); setGuideStep(1) } }, '开始 4 步引导'),
                   h('button', { style: S.ghost, onClick: () => { try { localStorage.setItem('dsh-mind.onboarded', '1') } catch { /* ignore */ } setOnboarded(true) } }, '知道了')))
+            : null,
+          guideOpen
+            ? h('div', { style: { ...S.card, marginBottom: 8, borderColor: C.accent }, 'data-guide': 'steps' },
+                h('div', { style: { ...S.row } },
+                  h('div', { style: { ...S.h2, flex: 1 } }, `首次使用引导 · 第 ${guideStep} / 4 步`),
+                  h('button', { style: S.linkBtn, onClick: () => { setGuideOpen(false); setGuideDone(true); try { localStorage.setItem('dsh-mind.guide.v42', '1') } catch { /* ignore */ } } }, '跳过')),
+                h('div', { style: { ...S.row, gap: 4, margin: '6px 0' } },
+                  [1, 2, 3, 4].map((n) => h('span', { key: n, 'aria-hidden': 'true', style: { width: 22, height: 5, borderRadius: 3, background: guideStep >= n ? C.accent : C.bg3 } })),
+                  h('span', { style: { ...S.hint, marginLeft: 6 } }, ['认识面板', '建一张卡', '绑定会话', '隐私与数据'][guideStep - 1])),
+                guideStep === 1
+                  ? h('div', null, h('div', { style: S.hint }, '左侧「人物卡管理」是唯一入口；「高级」里才有运行状态、体检、数据、插件、导入、首启。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced((v) => !v) } }, '展开/收起高级页签')))
+                  : guideStep === 2
+                    ? h('div', null, h('div', { style: S.hint }, '向导会用模板帮你补齐身份、说话方式与规则；也可以直接「新建」手填。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.primary, onClick: openWizard }, '打开向导'), h('button', { style: S.ghost, onClick: openCreate }, '手填新建')))
+                    : guideStep === 3
+                      ? h('div', null, h('div', { style: S.hint }, '在聊天窗口选中一张卡后，它会绑定到那个会话；一个窗口只绑一张卡。房间模式可把多张已绑定的卡拉到一起。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => setTab('rooms') }, '去看房间模式')))
+                      : h('div', null, h('div', { style: S.hint }, '备份/诊断包都不含记忆正文、Cookie、KEK；参数页可导出设置；隐私报告在卡详情的「概览」里。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('data') } }, '去数据页'), h('button', { style: S.ghost, onClick: () => setTab('params') }, '去参数页'))),
+                h('div', { style: { ...S.row, marginTop: 8 } },
+                  h('button', { style: S.ghost, disabled: guideStep <= 1, onClick: () => setGuideStep((s) => Math.max(1, s - 1)) }, '上一步'),
+                  h('div', { style: { flex: 1 } }),
+                  guideStep < 4
+                    ? h('button', { style: S.primary, onClick: () => setGuideStep((s) => Math.min(4, s + 1)) }, '下一步')
+                    : h('button', { style: S.primary, onClick: () => { setGuideOpen(false); setGuideDone(true); setOnboarded(true); try { localStorage.setItem('dsh-mind.guide.v42', '1'); localStorage.setItem('dsh-mind.onboarded', '1') } catch { /* ignore */ } setNotice('引导完成，可随时按 ? 看快捷键与术语') } }, '完成引导')))
             : null,
           h('details', { style: { ...S.card, marginBottom: 8 } },
             h('summary', { style: { ...S.h2, cursor: 'pointer' } }, '这张卡怎么用？'),
@@ -3237,13 +4089,13 @@ function MindPanel() {
             { style: S.toolbar, role: 'group', 'aria-label': '卡列表筛选与排序' },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 150 } },
               h(Icon, { name: 'filter', size: 13, color: C.faint }),
-              h('input', { style: { ...S.input, flex: 1 }, placeholder: '筛选卡名…', value: listQ, onChange: (ev) => setListQ(ev.target.value), 'aria-label': '筛选卡名' })),
-            h('select', { style: { ...S.input, width: 92 }, 'aria-label': '筛选', value: listFilter, onChange: (ev) => setListFilter(ev.target.value) },
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '筛选卡名…', value: listQ, onChange: (ev) => { setListQ(ev.target.value); setListLimit(24) }, 'aria-label': '筛选卡名' })),
+            h('select', { style: { ...S.input, width: 92 }, 'aria-label': '筛选', value: listFilter, onChange: (ev) => { setListFilter(ev.target.value); setListLimit(24) } },
               h('option', { value: 'all' }, '全部'),
               h('option', { value: 'bound' }, '已绑定'),
               h('option', { value: 'free' }, '未绑定'),
               h('option', { value: 'pending' }, '已标记删除')),
-            h('select', { style: { ...S.input, width: 104 }, 'aria-label': '排序', value: listSort, onChange: (ev) => setListSort(ev.target.value) },
+            h('select', { style: { ...S.input, width: 104 }, 'aria-label': '排序', value: listSort, onChange: (ev) => { setListSort(ev.target.value); setListLimit(24) } },
               h('option', { value: 'default' }, '默认顺序'),
               h('option', { value: 'recent' }, '最近活动'),
               h('option', { value: 'name' }, '按名字'),
@@ -3286,7 +4138,9 @@ function MindPanel() {
                   })),
               )
             : null,
-          cards.length === 0
+          cards.length === 0 && !stats
+            ? h('div', { 'data-loading-cards': '1' }, SkeletonList({ count: 3 }))
+            : cards.length === 0
             ? EmptyState({
                 icon: 'cards',
                 title: '还没有人物卡',
@@ -3302,7 +4156,12 @@ function MindPanel() {
                 })
               : sorted.length > 30
                 ? h(VirtualRows, { count: sorted.length, rowHeight: 112, height: 520, overscan: 4, ariaLabel: '人物卡列表', renderRow: (i) => renderCard(sorted[i]) })
-                : sorted.map(renderCard),
+                : sorted.length > listLimit
+                  ? h('div', { 'data-lazy': 'list' },
+                      sorted.slice(0, listLimit).map(renderCard),
+                      h('div', { style: { ...S.row, justifyContent: 'center', marginTop: 8 } },
+                        h('button', { style: S.ghost, onClick: () => setListLimit((n) => n + 24) }, `显示更多（还剩 ${sorted.length - listLimit} 张）`)))
+                  : sorted.map(renderCard),
           notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 8 } }, notice) : null,
           h(
             'div',
@@ -3842,7 +4701,7 @@ function MindPanel() {
         }
 
         const diagCheckupView = () => {
-          if (!diagCheck) return h('div', { style: S.hint }, diagError ?? L('载入中…', 'Loading…'))
+          if (!diagCheck) return h('div', null, h('div', { className: 'dsh-mind-sr' }, diagError ?? L('载入中…', 'Loading…')), SkeletonCard({ lines: 4 }))
           const r = diagCheck
           const sc = r.selfCheck ?? {}
           const checks = Array.isArray(sc.checks) ? sc.checks : []
@@ -3856,7 +4715,15 @@ function MindPanel() {
               kv('结论', r.line ?? (sc.ok === false ? '有问题' : L('通过', 'Pass'))),
               kv('写模式', r.writeMode ?? '—'),
               kv('数据库', r.db?.ok === false ? '异常' : `${r.db?.memories ?? '—'} 条记忆 / ${r.db?.bytes ?? '—'} 字节`),
-              h('button', { style: { ...S.ghost, marginTop: 6 }, onClick: () => loadDiag('selfcheck'), disabled: diagBusy }, '重新自检'), h('button', { style: { ...S.ghost, marginTop: 6, marginLeft: 6 }, onClick: () => loadDiag('errorBudget') }, '错误预算'), h('button', { style: { ...S.ghost, marginTop: 6, marginLeft: 6 }, onClick: makeDiagPack }, '导出诊断包'), diagPackFile ? h('div', { style: S.hint }, diagPackFile) : null, diagBudget ? h('div', { style: { ...S.hint, marginTop: 4 } }, '错误预算：' + diagBudget.count + ' / ' + diagBudget.max + ' · ' + diagBudget.status) : null,
+              h('div', { style: { ...S.row, marginTop: 6, flexWrap: 'wrap' } },
+                h('button', { style: S.ghost, onClick: () => loadDiag('selfcheck'), disabled: diagBusy }, '重新自检'),
+                h('button', { style: S.ghost, onClick: () => loadDiag('errorBudget') }, '错误预算'),
+                h('button', { style: S.primary, onClick: downloadDiagPack, disabled: diagBusy }, diagBusy ? '生成中…' : '下载诊断包'),
+                h('button', { style: S.ghost, onClick: makeDiagPack, disabled: diagBusy }, '只生成到数据目录')),
+              diagPackFile ? h('div', { style: S.hint }, '数据目录里的文件：' + diagPackFile) : null,
+              diagNote ? h('div', { style: { ...S.hint, color: C.accent } }, diagNote) : null,
+              h('div', { style: { ...S.hint, marginTop: 4 } }, '诊断包含版本/计数/最近失败；不含记忆正文、原文、Cookie、KEK。'),
+              diagBudget ? h('div', { style: { ...S.hint, marginTop: 4 } }, '错误预算：' + diagBudget.count + ' / ' + diagBudget.max + ' · ' + diagBudget.status) : null,
             ),
             checks.length
               ? checks.slice(0, 20).map((c, i) =>
@@ -4309,9 +5176,54 @@ function MindPanel() {
           )
         }
 
+      // ── 通道（v42 F54/F55）：状态 + 令牌；都按需加载，不预取 ──
+      const channelView = () => h('div', { 'data-view': 'channel' },
+        h(Info, { text: '通道是对外收发消息的适配器。默认全关、默认干跑；令牌明文只在轮换时显示一次，配置里只存哈希。' }),
+        channelStatusError
+          ? h('div', { style: S.error, role: 'alert' }, '通道状态加载失败：' + channelStatusError + ' ', h('button', { style: S.linkBtn, onClick: loadChannelStatus }, '就地重试'))
+          : null,
+        ChannelStatusView({
+          data: channelStatus,
+          busy: channelStatusBusy,
+          onRefresh: loadChannelStatus,
+          onToggle: async (id, cfg, enabled) => {
+            try {
+              const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...cfg, enabled } } } })
+              if (!r.ok) throw new Error(r.error ?? '失败')
+              await loadChannelStatus()
+            } catch (e) { setChannelStatusError('开关失败：' + (e.message ?? e)) }
+          },
+          onRetry: async (id) => {
+            try {
+              const r = await call('api/dsh-mind/channels', { op: 'retry', id })
+              if (!r.ok) throw new Error(r.error ?? '重试失败')
+              await loadChannelStatus()
+            } catch (e) { setChannelStatusError('重试失败：' + (e.message ?? e)) }
+          },
+          onToken: () => loadTokenPanel(tokenChannel),
+          onOpenChannels: () => setCardTab('more'),
+        }),
+        tokenError ? h('div', { style: S.error, role: 'alert' }, '令牌操作失败：' + tokenError) : null,
+        TokenPanelView({
+          channel: tokenChannel,
+          channels: ['qq', 'bili', 'wechat', 'douyin'],
+          status: tokenStatus,
+          items: tokenItems,
+          plain: tokenPlain,
+          busy: tokenBusy,
+          open: tokenOpen,
+          onOpen: () => loadTokenPanel(tokenChannel),
+          onChannel: (ch) => { setTokenChannel(ch); setTokenPlain(''); loadTokenPanel(ch) },
+          onRotate: () => rotateTokenUi(tokenChannel),
+          onRevoke: (v) => revokeTokenUi(v),
+          onCopy: (t) => copyValue(t, 'token 已复制，请保存到 NapCat 配置'),
+          onDismissPlain: () => setTokenPlain(''),
+        }),
+        h('div', { style: { ...S.hint, marginTop: SPACE.sm } }, '安全口径：撤销立即失效；轮换后旧 token 在宽限期内仍可用，到期自动过期。诊断包与日志都不含 token 明文。'))
+
       // ── 运行状态（§9.1 观测台）────────────────────────────
       const statusView = () => {
-        if (!status) return h('div', { style: S.hint }, L('载入中…', 'Loading…'))
+        if (!status) return h('div', null, h('div', { className: 'dsh-mind-sr' }, L('载入中…', 'Loading…')), SkeletonCard({ lines: 3 }))
         const g = status.growth ?? {}
         const pj = status.projection ?? {}
         const led = status.ledger ?? {}
@@ -4401,6 +5313,11 @@ function MindPanel() {
           ),
           h(
             'div',
+            { style: { ...S.row, marginTop: 10, flexWrap: 'wrap' } },
+            h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '打开通道状态面板'),
+            h('span', { style: S.hint }, '配置 / 健康 / 收发箱 / 令牌版本；都按需加载。')),
+          h(
+            'div',
             { style: { ...S.hint, marginTop: 10 } },
             '这些数据是只读的：观测台不修改任何状态。',
           ),
@@ -4409,12 +5326,17 @@ function MindPanel() {
 
       // ── 参数 ────────────────────────────────────────────
       const paramsView = () => {
-        if (!params) return h('div', { style: S.hint }, L('载入中…', 'Loading…'))
+        if (!params) return h('div', null, h('div', { className: 'dsh-mind-sr' }, L('载入中…', 'Loading…')), SkeletonBlock({ rows: 4 }))
         const groups = { scoring: [], presence: [], archive: [] }
-          for (const d of params.descriptors ?? []) {
-            const g = d.key.startsWith('scoring.') ? 'scoring' : d.key.startsWith('archive.') ? 'archive' : 'presence'
-            groups[g].push(d)
-          }
+        const all = params.descriptors ?? []
+        const q = paramQ.trim().toLowerCase()
+        for (const d of all) {
+          // v42 F63：设置页搜索（名称 / key / 说明都能匹配）
+          if (q && !`${d.key} ${d.label} ${d.desc}`.toLowerCase().includes(q)) continue
+          const g = d.key.startsWith('scoring.') ? 'scoring' : d.key.startsWith('archive.') ? 'archive' : 'presence'
+          groups[g].push(d)
+        }
+        const shown = groups.scoring.length + groups.presence.length + groups.archive.length
         const fmt = (d) => {
           if (d.key.endsWith('Ms')) return `${d.value}（${Math.round(d.value / 60000)} 分钟）`
           if (d.key.endsWith('Min')) {
@@ -4423,21 +5345,34 @@ function MindPanel() {
           }
           return d.value
         }
+        const rangeError = (d) => {
+          const raw = paramEdit[d.key]
+          if (raw === undefined || raw === '') return ''
+          const v = Number(raw)
+          if (!Number.isFinite(v) || v < d.min || v > d.max) return `超出范围 ${d.min} – ${d.max}`
+          return ''
+        }
         const group = (title, list) =>
-          h(
-            'div',
-            { style: { marginBottom: 14 } },
-            h('div', { style: { fontSize: 12, fontWeight: 600, margin: '2px 0 6px' } }, title),
-            ...list.map((d) => h('div', { key: d.key, style: { ...S.row, padding: '4px 0', alignItems: 'center', borderBottom: `1px solid ${C.border}` } },
-              h('div', { style: { flex: 1, minWidth: 0 } },
-                h('div', { style: { fontSize: 12 } }, d.label, ' ', h(Info, { text: d.desc + '\n可填范围：' + d.min + ' – ' + d.max })),
-                h('div', { style: S.hint }, `当前 ${fmt(d)}；范围 ${d.min} – ${d.max}`)),
-              (d.min === 0 && d.max === 1)
-                ? h('input', { type: 'checkbox', checked: Number(paramEdit[d.key] ?? d.value) === 1, onChange: (ev) => saveParam(d, ev.target.checked ? '1' : '0') })
-                : h('input', { style: { ...S.input, width: 84 }, type: 'number', value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
-              h('button', { style: S.ghost, onClick: () => saveParam(d) }, L('保存', 'Save')),
-            )),
-          )
+          list.length === 0
+            ? null
+            : h(
+                'div',
+                { style: { marginBottom: 14 }, 'data-param-group': title },
+                h('div', { style: { fontSize: 12, fontWeight: 600, margin: '2px 0 6px' } }, title),
+                ...list.map((d) => {
+                  const err = rangeError(d)
+                  return h('div', { key: d.key, style: { ...S.row, padding: '4px 0', alignItems: 'center', borderBottom: `1px solid ${C.border}`, flexWrap: 'wrap' } },
+                    h('div', { style: { flex: 1, minWidth: 0 } },
+                      h('div', { style: { fontSize: 12 } }, d.label, ' ', h(Info, { text: d.desc + '\n可填范围：' + d.min + ' – ' + d.max })),
+                      h('div', { style: S.hint }, `当前 ${fmt(d)}；范围 ${d.min} – ${d.max}`),
+                      FieldError({ text: err })),
+                    (d.min === 0 && d.max === 1)
+                      ? h('input', { type: 'checkbox', 'aria-label': d.label, checked: Number(paramEdit[d.key] ?? d.value) === 1, onChange: (ev) => saveParam(d, ev.target.checked ? '1' : '0') })
+                      : h('input', { style: { ...S.input, width: 84 }, type: 'number', 'aria-label': d.label, 'aria-invalid': Boolean(err), value: paramEdit[d.key] ?? String(d.value), onChange: (ev) => setParamEdit((x) => ({ ...x, [d.key]: ev.target.value })) }),
+                    h('button', { style: S.ghost, onClick: () => saveParam(d), disabled: Boolean(err) }, L('保存', 'Save')),
+                  )
+                }),
+              )
         return h(
           'div',
           null,
@@ -4452,15 +5387,24 @@ function MindPanel() {
               : h('div', { style: { ...S.hint, marginTop: 6 } }, L('无告警', 'No warnings')),
           ),
           paramNotice ? h('div', { style: { ...S.hint, marginBottom: 8, color: C.accent } }, paramNotice) : null,
+          h('div', { style: { ...S.row, marginBottom: 8, flexWrap: 'wrap' } },
+            h(Icon, { name: 'search', size: 13, color: C.faint }),
+            h('input', { style: { ...S.input, flex: 1, minWidth: 140 }, placeholder: '搜索设置：名称 / key / 说明', value: paramQ, onChange: (ev) => setParamQ(ev.target.value), 'aria-label': '搜索设置项' }),
+            h('span', { style: S.hint, 'data-param-count': shown }, `${shown} / ${all.length} 项`),
+            q ? h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') : null),
           h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, L('导出设置', 'Export settings')), h('button', { style: S.ghost, onClick: importSettings }, L('导入设置', 'Import settings'))),
-          group(L('检索与排序（scoring）', 'Search & ranking (scoring)'), groups.scoring),
-          group(L('在场与主动性（presence）', 'Presence & initiative (presence)'), groups.presence),
-          group(L('档案与编辑（archive）', 'Archive & editing (archive)'), groups.archive),
+          shown === 0
+            ? EmptyState({ icon: 'search', title: '没有匹配的设置项', hint: '换个关键词，或清空搜索看全部参数。', action: h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') })
+            : h('div', null,
+                group(L('检索与排序（scoring）', 'Search & ranking (scoring)'), groups.scoring),
+                group(L('在场与主动性（presence）', 'Presence & initiative (presence)'), groups.presence),
+                group(L('档案与编辑（archive）', 'Archive & editing (archive)'), groups.archive)),
           h(
             'div',
             { style: { ...S.hint, paddingTop: 10, borderTop: `1px solid ${C.border}` } },
             '改参数：在上面直接填数字保存（写入 <数据根>/params.json）；环境变量 DSH_MIND_PARAMS 优先级更高，会盖过面板。',
           ),
+          GlossaryCard({}),
         )
       }
 
@@ -4535,15 +5479,18 @@ function MindPanel() {
 
       return h(
         'div',
-{ className: 'dsh-mind-page', 'data-theme': themeAttr, style: S.page },
+{ id: 'dsh-mind-main', className: 'dsh-mind-page', 'data-theme': themeAttr, 'data-view': tab, role: 'region', 'aria-label': '人物卡管理', style: S.page },
+        // v42 F65：键盘用户可跳过的第一项
+        h('a', { href: '#dsh-mind-main', className: 'dsh-mind-skip' }, '跳到主要内容'),
         h(
           'div',
-          { style: S.header },
+          { style: S.header, className: 'dsh-mind-header' },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
-          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物（/）', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
+          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, className: 'dsh-mind-search', placeholder: '搜索卡/记忆/人物（/）', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
           h('button', { style: S.iconBtn, 'aria-label': '命令面板', title: '命令面板 (Ctrl+K)', onClick: () => { setCommandOpen(true); setCommandQ('') } }, h(Icon, { name: 'command', size: 15, color: C.text })),
           h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, 'aria-label': '主题', title: '切换主题：自动 / 浅色 / 深色', onClick: cycleTheme },
             h(Icon, { name: 'theme', size: 13, color: C.dim }), '主题：' + THEME_LABEL[themeMode]),
+          h('button', { style: S.iconBtn, 'aria-label': '快捷键与帮助', title: '快捷键与术语（?）', onClick: () => setHelpOpen(true) }, '?'),
           features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, L('通知', 'Notices') + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('通知', 'Notices')),
@@ -4564,7 +5511,7 @@ function MindPanel() {
           I18N_ENABLED ? h('button', { style: { ...S.ghost, marginLeft: 8, fontSize: 11 }, 'aria-label': 'switch-language', onClick: () => { const next = lang === 'en' ? 'zh' : 'en'; setLang(next); try { localStorage.setItem('dsh-mind.lang', next) } catch { /* ignore */ } } }, lang === 'en' ? '中文' : 'EN') : null,
           h(
             'div',
-            { style: S.tabs },
+            { style: S.tabs, className: 'dsh-mind-tabs', role: 'tablist', 'aria-label': '主页面切换' },
               h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, L('房间模式', 'Rooms')),
               h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
@@ -4577,6 +5524,7 @@ function MindPanel() {
               h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, L('插件', 'Plugin')),
               h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, L('导入', 'Import')),
               h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, L('首启', 'Onboard')),
+              h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '通道'),
               ),
             ),
           h('div', { style: { flex: 1 } }),
@@ -4584,19 +5532,33 @@ function MindPanel() {
             h(Icon, { name: 'refresh', size: 13, color: C.dim }), L('刷新', 'Refresh')),
         ),
         commandPalette,
+        helpOpen
+          ? portal(h('div', { className: 'dsh-mind-page', 'data-theme': themeAttr, style: { position: 'fixed', inset: 0, zIndex: TOKENS.z.portal, background: C.overlay, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '10vh' }, onClick: () => setHelpOpen(false), role: 'presentation' },
+            h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '快捷键与术语帮助', style: { width: 'min(560px, 92vw)', maxHeight: '76vh', overflow: 'auto', background: C.bg, border: `1px solid ${C.border}`, borderRadius: RADIUS.xl, boxShadow: TOKENS.shadow.pop, padding: 14 }, onClick: (ev) => ev.stopPropagation() },
+              h('div', { style: { ...S.row, marginBottom: 8 } }, h(Icon, { name: 'command', size: 15, color: C.accent }), h('div', { style: { ...S.h2, flex: 1 } }, '帮助'), h('button', { style: S.ghost, onClick: () => setHelpOpen(false) }, '关闭')),
+              ShortcutHelp({}),
+              h('div', { style: { ...S.hint, marginTop: 8 } }, '提示：按 Esc 关闭；g 开头连按可以跳页。'))))
+          : null,
         h(
           'div',
-          { style: S.body },
-          error ? h('div', { style: S.error }, `请求失败：${error}`) : null,
-            toast ? h('div', { style: { position: 'absolute', left: 12, right: 12, bottom: 12, padding: '8px 10px', borderRadius: 8, background: C.bg, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,.12)', fontSize: 12, zIndex: 40 } }, toast.msg) : null,
+          { style: S.body, className: 'dsh-mind-body', id: 'dsh-mind-body' },
+          error
+            ? h('div', { style: S.error, role: 'alert' }, `请求失败：${error}`, ' ',
+              h('button', { style: S.linkBtn, onClick: () => { setError(null); if (cardDetail) loadCardDetail(cardDetail); else if (tab === 'params') loadParams(); else if (tab === 'rooms') loadRooms(); else if (tab === 'channel') loadChannelStatus(); else if (tab === 'status') loadStatus(); else loadCards() } }, '就地重试'))
+            : null,
+            // v42 F60：Toast 栈，可撤销（撤销动作走真实反向接口）
+            ToastStack({ items: toasts, onDismiss: dismissToast, onUndo: undoToast }),
+            // v42 F65：常驻读屏播报区（没有 toast 时也存在，保证 aria-live 不丢）
+            h('div', { className: 'dsh-mind-sr', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-live': '1' }, notice ? String(notice) : ''),
             confirmBox ? h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': confirmBox.title, style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
-              h('div', { style: { background: C.bg, borderRadius: 12, padding: 16, width: 300, border: `1px solid ${C.border}`, boxShadow: '0 12px 40px rgba(0,0,0,.2)' } },
+              h('div', { style: { background: C.bg, borderRadius: 12, padding: 16, width: 340, border: `1px solid ${C.border}`, boxShadow: '0 12px 40px rgba(0,0,0,.2)' } },
                 h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 6 } }, confirmBox.title),
                 h('div', { style: { fontSize: 12, color: C.dim, marginBottom: 12, lineHeight: 1.6 } }, confirmBox.message),
+                ConfirmDiff({ rows: confirmBox.diff ?? [] }),
                 h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
                   h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, L('取消', 'Cancel')),
-                  h('button', { style: S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, L('确认删除', 'Confirm delete'))))) : null,
-          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+                  h('button', { style: confirmBox.okLabel === '撤销' ? S.dangerBtn : S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, confirmBox.okLabel ?? L('确认删除', 'Confirm delete'))))) : null,
+          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'channel' ? channelView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }

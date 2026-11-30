@@ -2829,10 +2829,373 @@ await check('CD-144', 'v42 F37/F40/F47：主题 CSS、动效降级与高亮样�
   return '浅/深色变量 + reduced-motion + mark 高亮 + 单次注入'
 })
 
+// ── v42 UI 清单 51–71 ─────────────────────────────────────
+const apiJson = async (path, body) => {
+  const res = await globalThis.fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  return res.json()
+}
+const openCard = async (name) => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 300))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const detailBtns = []
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '详情') detailBtns.push(el); for (const c of el.children ?? []) walk(c) }
+  walk(tree)
+  assert(detailBtns.length, '应有详情按钮')
+  detailBtns[0].props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  return tree
+}
+const clickText = (tree, text) => {
+  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === text)
+  assert(btn, `找不到按钮「${text}」：${textOf(tree).join(' ').slice(0, 240)}`)
+  btn.props.onClick()
+  // 点完立刻渲染一次，让 onClick 里 setTab 触发的取数 effect 真的注册/执行。
+  renderer.renderAndFlush(page.component, {})
+  return btn
+}
+
+await check('CD-145', 'v42 F51：回复级解释只给真实诊断/注入预览，并说清宿主限制', async () => {
+  for (const kw of ['回复级解释', '宿主回合钩子', '复制解释摘要', '不读取聊天原文', '注入预览']) assert(v42ClientSrc.includes(kw), `缺「${kw}」`)
+  let tree = await openCard('小樱')
+  clickText(tree, '解释')
+  await new Promise((r) => setTimeout(r, 200))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  for (const kw of ['回复级解释', '诊断最近回复', '本轮注入预览', '口径与限制', '避免编造']) assert(text.includes(kw), `解释页缺「${kw}」：${text.slice(0, 260)}`)
+  return '回复级解释 + 限制口径'
+})
+
+await check('CD-146', 'v42 F52：关系网可加载、按类型过滤、选节点并缩放', async () => {
+  const list = await apiJson('api/dsh-mind/cards', { op: 'list' })
+  const card = (list.cards ?? []).find((c) => c.name === '小樱')
+  assert(card, '应有小樱卡')
+  const setRel = await apiJson('api/dsh-mind/cards', { op: 'setRelations', id: card.id, relations: [{ subject_kind: 'person', subject_ref: '小澄', kind: 'friend', strength: 0.7 }] })
+  assert(setRel.ok !== false, `写关系失败：${JSON.stringify(setRel)}`)
+  let tree = await openCard('小樱')
+  clickText(tree, '关系')
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '看关系网')
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  for (const kw of ['关系网', '放大', '缩小', '重置', '全部', '朋友（1）', '刷新关系网']) assert(text.includes(kw), `关系网缺「${kw}」：${text.slice(0, 260)}`)
+  const node = findElement(tree, (el) => el.props?.['data-node-id'] === '小澄')
+  assert(node, '应渲染小澄节点')
+  node.props.onClick()
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('复制关系摘要') && text.includes('强度 0.70'), `节点详情缺真实强度：${text.slice(0, 260)}`)
+  const svgBefore = findElement(tree, (el) => el.props?.['data-graph-zoom'])
+  assert(svgBefore && svgBefore.props['data-graph-zoom'] === '1.00', `初始缩放应为 1.00：${svgBefore?.props?.['data-graph-zoom']}`)
+  clickText(tree, '放大')
+  tree = renderer.renderAndFlush(page.component, {})
+  const svgAfter = findElement(tree, (el) => el.props?.['data-graph-zoom'])
+  assert(svgAfter && svgAfter.props['data-graph-zoom'] !== '1.00', '放大后缩放值应变化')
+  return `关系网节点/过滤/缩放；${svgBefore.props['data-graph-zoom']} → ${svgAfter.props['data-graph-zoom']}`
+})
+
+await check('CD-147', 'v42 F53：房间在场可视化给真实全局在场 + 空参与者空态', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '房间模式')
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const nameInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '').includes('房间名'))
+  assert(nameInput, '应有房间名输入框')
+  nameInput.props.onChange({ target: { value: '在场测试' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '造房')
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  const row = findElement(tree, (el) => el.type === 'div' && typeof el.props?.onClick === 'function' && textOf(el).join('').includes('在场测试'))
+  assert(row, '应出现新房间行')
+  row.props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  for (const kw of ['在场可视化', '检查全场唤醒', '唤醒自检只读']) assert(text.includes(kw), `在场可视化缺「${kw}」：${text.slice(0, 280)}`)
+  assert(text.includes('还没有参与者') || text.includes('全局'), '应有参与者空态或全局在场：' + text.slice(0, 280))
+  clickText(tree, '检查全场唤醒')
+  await new Promise((r) => setTimeout(r, 450))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('全局'), '应显示全局在场状态：' + text.slice(0, 280))
+  assert(text.includes('未读') || text.includes('唤醒'), '参与者应显示真实未读/唤醒状态')
+  return '房间在场：全局在场 + 空态/真实参与者状态 + 只读自检'
+})
+
+await check('CD-148', 'v42 F54/F55：通道状态面板 + 令牌按需加载/轮换/复制/撤销', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '高级')
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '通道')
+  await new Promise((r) => setTimeout(r, 450))
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  for (const kw of ['通道状态', '发件箱 / 收件箱', '加载令牌状态', '通道令牌']) assert(text.includes(kw), `通道面板缺「${kw}」：${text.slice(0, 280)}`)
+  assert(findElement(tree, (el) => el.props?.['data-lazy'] === 'pending'), '令牌面板应懒加载（pending）')
+  clickText(tree, '加载令牌状态')
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('当前版本') && text.includes('还没有通道 token'), '令牌空态：' + text.slice(0, 280))
+  clickText(tree, '轮换（生成新 token）')
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('变更预览') && text.includes('新 token active'), '轮换前应有真实 diff：' + text.slice(0, 280))
+  clickText(tree, '轮换')
+  await new Promise((r) => setTimeout(r, 550))
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('新 token 只显示这一次') && text.includes('复制 token'), '应一次性显示明文：' + text.slice(0, 300))
+  const plainInput = findElement(tree, (el) => el.type === 'input' && el.props?.['aria-label'] === '新 token 明文')
+  assert(plainInput && /^[A-Za-z0-9_-]{16,}$/.test(String(plainInput.props.value)), '明文格式应像真 token')
+  clickText(tree, '复制 token')
+  await new Promise((r) => setTimeout(r, 150))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('已复制'), '复制应有反馈：' + text.slice(0, 240))
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '撤销全部')
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(textOf(tree).join(' ').includes('变更预览'), '撤销前应有 diff')
+  clickText(tree, '撤销')
+  await new Promise((r) => setTimeout(r, 550))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('活动 0'), '撤销后活动版本应为 0：' + text.slice(0, 280))
+  return '通道状态 + 令牌懒加载/轮换(明文一次)/复制/撤销'
+})
+
+await check('CD-149', 'v42 F56：诊断包可下载（无 DOM 时给落盘路径与不含正文说明）', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '高级')
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '体检')
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(textOf(tree).join(' ').includes('下载诊断包'), '体检页应有下载诊断包')
+  clickText(tree, '下载诊断包')
+  await new Promise((r) => setTimeout(r, 500))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('诊断包') && (text.includes('数据目录里的文件') || text.includes('不能直接下载')), '应给下载/落盘反馈：' + text.slice(0, 300))
+  assert(text.includes('不含记忆正文'), '应声明不含正文')
+  return '诊断包下载 + 安全口径'
+})
+
+await check('CD-150', 'v42 F57/F58：骨架屏与空态插画已落地', async () => {
+  for (const kw of ['function SkeletonList', 'function SkeletonDetail', 'data-skeleton', 'function EmptyArt', 'data-empty-art', 'className: SKELETON_STYLE']) assert(v42ClientSrc.includes(kw), `缺骨架/插画：${kw}`)
+  const tree = await openCard('小樱')
+  clickText(tree, '相册')
+  await new Promise((r) => setTimeout(r, 300))
+  const after = renderer.renderAndFlush(page.component, {})
+  assert(findElement(after, (el) => el.props?.['data-empty-art']), '空态应有插画标记')
+  return '骨架屏 + 空态插画'
+})
+
+await check('CD-151', 'v42 F59：错误态带就地重试（静态契约）', async () => {
+  for (const kw of ['就地重试', "role: 'alert'", "setError(null)", '重试']) assert(v42ClientSrc.includes(kw), `错误态缺「${kw}」`)
+  const tree = renderer.mount(page.component, {})
+  const after = renderer.renderAndFlush(page.component, {})
+  assert(findElement(after, (el) => el.props?.['data-live'] === '1'), '应有常驻 aria-live 播报区')
+  return '错误横幅 + 就地重试 + aria-live'
+})
+
+await check('CD-152', 'v42 F60：Toast 栈可撤销（参数保存写回真实旧值）', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '参数')
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  const params = await apiJson('api/dsh-mind/params', {})
+  const d = (params.descriptors ?? []).find((x) => !(x.min === 0 && x.max === 1) && Number(x.min) < Number(x.max))
+  assert(d, '应有可改的数值参数')
+  const input = findElement(tree, (el) => el.type === 'input' && el.props?.['aria-label'] === d.label)
+  assert(input, `找不到参数输入「${d.label}」`)
+  const oldValue = Number(d.value)
+  const nextValue = oldValue < Number(d.max) ? oldValue + 1 : oldValue - 1
+  input.props.onChange({ target: { value: String(nextValue) } })
+  tree = renderer.renderAndFlush(page.component, {})
+  const input2 = findElement(tree, (el) => el.type === 'input' && el.props?.['aria-label'] === d.label)
+  assert(input2, '改值后应仍有参数输入')
+  const row = findElement(tree, (el) => Array.isArray(el.children) && el.children.includes(input2))
+  assert(row, '应找到参数行')
+  const save = findElement(row, (el) => el.type === 'button' && textOf(el).join('').trim() === '保存')
+  assert(save, '参数行应有保存')
+  save.props.onClick()
+  await new Promise((r) => setTimeout(r, 400))
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(findElement(tree, (el) => el.props?.['data-toast-count']), '应有 Toast 栈')
+  clickText(tree, '撤销')
+  await new Promise((r) => setTimeout(r, 500))
+  const after = await apiJson('api/dsh-mind/params', {})
+  const restored = (after.descriptors ?? []).find((x) => x.key === d.key)
+  eq(Number(restored.value), oldValue, '撤销后应恢复旧值')
+  return `参数 ${d.key}：${oldValue} → ${nextValue} → 撤销回 ${oldValue}`
+})
+
+await check('CD-153', 'v42 F61：删除确认弹窗带真实 diff', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 350))
+  const tree = renderer.renderAndFlush(page.component, {})
+  const dels = findAll(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '删除' && !el.props?.disabled)
+  assert(dels.length, '应有可删的卡')
+  dels[0].props.onClick()
+  const after = renderer.renderAndFlush(page.component, {})
+  const text = textOf(after).join(' ')
+  assert(text.includes('变更预览') && text.includes('不可恢复') && text.includes('确认删除'), '确认弹窗应带 diff：' + text.slice(0, 260))
+  assert(findElement(after, (el) => el.props?.['data-confirm-diff'] === 'rows'), '应有 diff 容器')
+  clickText(after, '取消')
+  return '确认 diff：记忆/卡 两行'
+})
+
+await check('CD-154', 'v42 F62：字段级校验 + 草稿自动恢复', async () => {
+  await withLocalStorage(async (store) => {
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    let tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '新建')
+    tree = renderer.renderAndFlush(page.component, {})
+    const nameInput = findElement(tree, (el) => el.type === 'input' && el.props?.['data-field'] === 'name')
+    assert(nameInput, '应有名字输入')
+    nameInput.props.onChange({ target: { value: '草稿测试' } })
+    renderer.renderAndFlush(page.component, {})
+    const draftRaw = store.get('dsh-mind.draft.card.new')
+    assert(draftRaw && JSON.parse(draftRaw).form.name === '草稿测试', '草稿应落盘：' + draftRaw)
+    // 重新挂载 = 关掉面板再打开
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 300))
+    tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '新建')
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('已恢复草稿'), '应恢复草稿：' + textOf(tree).join(' ').slice(0, 200))
+    clickText(tree, '丢弃草稿')
+    tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '保存')
+    await new Promise((r) => setTimeout(r, 150))
+    tree = renderer.renderAndFlush(page.component, {})
+    const text = textOf(tree).join(' ')
+    assert(text.includes('名字不能为空') && text.includes('请先修正'), '应有字段级校验：' + text.slice(0, 260))
+    assert(findElement(tree, (el) => el.props?.['data-field-error']), '应有字段错误标记')
+    return '草稿落盘/恢复 + 字段级校验'
+  })
+})
+
+await check('CD-155', 'v42 F63：设置页搜索可过滤并可清空', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '参数')
+  await new Promise((r) => setTimeout(r, 350))
+  tree = renderer.renderAndFlush(page.component, {})
+  const search = findElement(tree, (el) => el.type === 'input' && el.props?.['aria-label'] === '搜索设置项')
+  assert(search, '应有设置搜索框')
+  const before = findElement(tree, (el) => el.props?.['data-param-count'])?.props?.['data-param-count']
+  search.props.onChange({ target: { value: 'zzz-no-match' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('没有匹配的设置项') && text.includes('清空搜索'), '搜索空态：' + text.slice(0, 220))
+  clickText(tree, '清空搜索')
+  tree = renderer.renderAndFlush(page.component, {})
+  const after = findElement(tree, (el) => el.props?.['data-param-count'])?.props?.['data-param-count']
+  eq(after, before, '清空搜索后计数应恢复')
+  return `设置搜索：${before} → 0 → ${after}`
+})
+
+await check('CD-156', 'v42 F64/F65：? 打开快捷键帮助，Esc 关闭；有跳转链接与 aria-live', async () => {
+  const handlers = []
+  globalThis.window = globalThis.window ?? {}
+  globalThis.window.addEventListener = (t, fn) => { if (t === 'keydown') handlers.push(fn) }
+  globalThis.window.removeEventListener = () => {}
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  assert(findElement(tree, (el) => el.type === 'a' && textOf(el).join('').includes('跳到主要内容')), '应有跳过链接')
+  assert(findElement(tree, (el) => el.props?.['aria-live'] === 'polite'), 'Toast 区应有 aria-live')
+  const press = (key) => { for (const fn of handlers) fn({ key, preventDefault() {}, target: { tagName: 'BODY' } }) }
+  assert(handlers.length, '应注册全局键盘处理')
+  press('?')
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  for (const kw of ['键盘快捷键', '术语表（统一口径）', 'Ctrl / ⌘ + K']) assert(text.includes(kw), `帮助缺「${kw}」：${text.slice(0, 240)}`)
+  press('Escape')
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(!findElement(tree, (el) => el.props?.['aria-label'] === '快捷键与术语帮助'), 'Esc 应关闭帮助')
+  return '快捷键帮助 + 跳过链接 + aria-live'
+})
+
+await check('CD-157', 'v42 F66：详情右滑返回，卡片支持触控手势', async () => {
+  let tree = await openCard('小樱')
+  const swipeable = findElement(tree, (el) => el.props?.['data-swipe'] === 'back')
+  assert(swipeable && typeof swipeable.props.onTouchStart === 'function', '详情根应有右滑返回手势')
+  swipeable.props.onTouchStart({ touches: [{ clientX: 10, clientY: 10 }] })
+  swipeable.props.onTouchEnd({ changedTouches: [{ clientX: 140, clientY: 12 }] })
+  tree = renderer.renderAndFlush(page.component, {})
+  const text = textOf(tree).join(' ')
+  assert(text.includes('简单模式') === false && (text.includes('共 ') || text.includes('新建')), '右滑应回到列表：' + text.slice(0, 200))
+  const cardEl = findElement(tree, (el) => Boolean(el.props?.['data-card-id']))
+  assert(cardEl && typeof cardEl.props.onTouchStart === 'function', '列表卡应有触控处理')
+  return '右滑返回 + 列表卡手势'
+})
+
+await check('CD-158', 'v42 F67/F68：响应式与打印样式在，详情有打印/导出', async () => {
+  for (const kw of ['@media print', 'max-width:480px', 'max-width:960px', 'dsh-mind-tabs', 'break-inside:avoid']) assert(v42ClientSrc.includes(kw), `缺样式：${kw}`)
+  const tree = await openCard('小澄')
+  for (const label of ['打印', '导出 JSON']) assert(findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes(label)), `详情缺「${label}」`)
+  clickText(tree, '导出 JSON')
+  await new Promise((r) => setTimeout(r, 120))
+  const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('导出内容已生成') || text.includes('已下载卡导出'), '导出应有反馈：' + text.slice(0, 240))
+  return '响应式/打印 CSS + 详情打印/导出'
+})
+
+await check('CD-159', 'v42 F69/F70/F71：首启 4 步引导、术语表、懒加载标记', async () => {
+  for (const kw of ['const TERMS', 'GlossaryCard', 'function LazyBlock', 'data-lazy', 'setListLimit', 'listLimit']) assert(v42ClientSrc.includes(kw), `缺「${kw}」`)
+  await withLocalStorage(async (store) => {
+    store.delete('dsh-mind.onboarded')
+    store.delete('dsh-mind.guide.v42')
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 250))
+    let tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('第一次用'), '首启应显示引导卡')
+    clickText(tree, '开始 4 步引导')
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('第 1 / 4 步'), '应进入第 1 步')
+    clickText(tree, '下一步')
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('第 2 / 4 步'), '应进入第 2 步')
+    clickText(tree, '下一步'); tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '下一步'); tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('第 4 / 4 步'), '应到第 4 步')
+    clickText(tree, '完成引导')
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(!textOf(tree).join(' ').includes('第 4 / 4 步'), '完成后应关闭引导')
+    assert(store.get('dsh-mind.guide.v42') === '1', '应记录引导已完成')
+    return '4 步引导 + 完成落盘'
+  })
+})
+
 
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
+
 try {
   applied.mind?.close?.()
 } catch {

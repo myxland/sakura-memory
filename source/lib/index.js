@@ -90,6 +90,7 @@ import { exportMemoryMarkdown } from './memory/audit-export.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { buildEvalReport, toReportPagePayload } from './eval/report.js'
+import { suggestCalibration } from './learn/calibration.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -1642,6 +1643,16 @@ if (op === 'learnRollback') {
   if (!card) return json({ ok: false, error: 'card_not_found' })
   const r = withCardDb(lib.dataDirOf(card.id), (db) => rollbackLearned(db, { kind: String(body?.kind ?? ''), key: String(body?.key ?? ''), nowMs: Date.now() }))
   return json(r ?? { ok: false })
+}
+if (op === 'learnCalibration') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => {
+    const snap = snapshotLearned(db)
+    const interests = (snap.interests ?? []).map((x) => { let sources = []; try { sources = JSON.parse(x.sources_json ?? '[]') } catch { sources = [] } return { topic: x.topic, weight: x.weight, sources } })
+    const stances = (snap.stances ?? []).map((x) => ({ topic: x.topic, view: x.view, weight: x.weight }))
+    return suggestCalibration({ learned: { interests, stances }, traits: getTraits(db) })
+  }) ?? { ok: false, error: 'card_db_missing' })
 }
 if (op === 'learnStances') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
