@@ -33,6 +33,7 @@ import { layout } from '../sys/paths.js'
 import { MindError } from '../errors.js'
 import { checkWrite, auditRejection, requestFingerprint } from '../safety/write-gate.js'
 import { resolvePerson, linkMemory } from '../self/persons.js'
+import { parseSixElements, buildSixElementQuery } from './elements.js'
 import { ulid } from '../util/ids.js'
 import { humanAge } from '../util/time.js'
 import { BUDGET, SCORING, HALF_LIFE_DAYS, FADE } from '../constants.js'
@@ -346,6 +347,11 @@ export function createSemanticStore(args) {
 }
 
 function recall(input = {}) {
+  if (input.sixElements) {
+    const stmt = typeof input.sixElements === 'string' ? input.sixElements : input.sixElements.stmt
+    const e = parseSixElements(stmt)
+    input = { ...input, query: buildSixElementQuery(stmt), chapter: input.chapter ?? e.chapter }
+  }
     const now = input.nowMs ?? nowMs()
     const plan = planRecall(input)
     if (plan.gated) {
