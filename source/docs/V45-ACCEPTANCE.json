@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-30T09:39:37.739Z",
+  "updatedAt": "2026-11-30T09:53:09.211Z",
   "items": [
     {
       "id": "F42",
@@ -137,8 +137,8 @@
     {
       "id": "F2",
       "title": "动态虚拟化真机",
-      "status": "blocked-data",
-      "evidence": "需 >30 张卡才能触发真实虚拟化；测试库只有 5 张"
+      "status": "done",
+      "evidence": "临时造 26 张卡至 31 张，刷新后 data-virtualized=true；测试后已删除"
     },
     {
       "id": "F3",
