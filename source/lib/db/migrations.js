@@ -22,7 +22,7 @@ const loadSchema = () => fs.readFileSync(SCHEMA_PATH, 'utf8')
 
 /** 给老库补列（幂等）。CREATE TABLE IF NOT EXISTS 不会给已存在的表加列。 */
 export function ensureColumns(db) {
-  const additions = [['memories', 'lifecycle_before', 'TEXT'], ['memories', 'protected', 'INTEGER NOT NULL DEFAULT 0']]
+  const additions = [['memories', 'lifecycle_before', 'TEXT'], ['memories', 'protected', 'INTEGER NOT NULL DEFAULT 0'], ['memories', 'chapter', 'TEXT'], ['memories', 'section', 'TEXT'], ['memories', 'source_ref', 'TEXT'], ['memories', 'chunk_index', 'INTEGER']]
   for (const [table, column, type] of additions) {
     try {
       const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
@@ -343,6 +343,19 @@ CREATE INDEX IF NOT EXISTS idx_promises_state ON promises(state);
         db.exec('CREATE INDEX IF NOT EXISTS idx_mem_created ON memories(created_at)')
         db.exec('CREATE INDEX IF NOT EXISTS idx_mem_origin ON memories(origin)')
         db.exec('CREATE INDEX IF NOT EXISTS idx_pf_person_status ON person_facts(person_id, status)')
+      },
+    },
+    {
+      version: 20,
+      name: '章节/分块定位（memories.chapter/section/source_ref/chunk_index）',
+      up(db) {
+        const cols = db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name)
+        if (!cols.includes('chapter')) db.exec('ALTER TABLE memories ADD COLUMN chapter TEXT')
+        if (!cols.includes('section')) db.exec('ALTER TABLE memories ADD COLUMN section TEXT')
+        if (!cols.includes('source_ref')) db.exec('ALTER TABLE memories ADD COLUMN source_ref TEXT')
+        if (!cols.includes('chunk_index')) db.exec('ALTER TABLE memories ADD COLUMN chunk_index INTEGER')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_mem_chapter ON memories(chapter)')
+        db.exec('CREATE INDEX IF NOT EXISTS idx_mem_source_chunk ON memories(source_ref, chunk_index)')
       },
     },
     {

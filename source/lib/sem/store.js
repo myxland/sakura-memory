@@ -280,8 +280,8 @@ export function createSemanticStore(args) {
              id, owner_id, scope_type, scope_id, memory_type, title, gist, detail, quote,
              origin, epistemic_status, confidence, importance, s_strength, memory_strength, half_life_days,
              fact_key, value, sensitivity, cloud_policy, lifecycle, review, epistemic_axis,
-             created_at, occurred_at, last_reinforced_at, valid_until, local_date, tz_offset, content_hash, commit_seq, pinned
-           ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+             created_at, occurred_at, last_reinforced_at, valid_until, local_date, tz_offset, content_hash, commit_seq, chapter, section, source_ref, chunk_index, pinned
+           ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         ).run(
           id,
           input.owner ?? 'owner',
@@ -314,6 +314,10 @@ export function createSemanticStore(args) {
           tzOffsetText(now, tz),
           contentHash,
           commitSeq,
+          input.chapter ?? null,
+          input.section ?? null,
+          input.sourceRef ?? null,
+          Number.isFinite(Number(input.chunkIndex)) ? Number(input.chunkIndex) : null,
           input.pinned ? 1 : 0,
         )
         // 索引只放脱敏文本（§12.6）
@@ -336,7 +340,12 @@ export function createSemanticStore(args) {
    *          owner?:string, scope?:{type:string,id:string}, nowMs?:number, contextCue?:number,
    *          recordAccess?:boolean, actor?:string, accessSource?:string}} input
    */
-  function recall(input = {}) {
+  function inferChapter(text = '') {
+  const m = String(text).match(/第\s*[0-9一二三四五六七八九十百]+\s*章[^\n·]{0,30}/u)
+  return m ? m[0].trim() : null
+}
+
+function recall(input = {}) {
     const now = input.nowMs ?? nowMs()
     const plan = planRecall(input)
     if (plan.gated) {
@@ -375,6 +384,11 @@ export function createSemanticStore(args) {
     if (input.sessionId) {
       sql += " AND (m.scope_type != 'session' OR m.scope_id = ?)"
       params.push(String(input.sessionId))
+    }
+    const chapter = input.chapter ?? inferChapter(input.query)
+    if (chapter) {
+      sql += ' AND (m.chapter IS NULL OR m.chapter = ?)'
+      params.push(String(chapter))
     }
     sql += ' ORDER BY f.raw ASC LIMIT ?'
     if (personFilter) params.push(personFilter)
@@ -615,6 +629,19 @@ export function createSemanticStore(args) {
       // §4.3：缺失分量与「无来源」必须可追溯（D-030），命中项也要带 reasons
       reasons: Array.isArray(h.reasons) ? h.reasons : [],
     }))
+    if (input.expandNeighbors === true && hits.length) {
+      const seen = new Set(hits.map((h) => h.id))
+      for (const h of [...hits]) {
+        const row = db.prepare('SELECT id, source_ref, chunk_index FROM memories WHERE id = ?').get(h.id)
+        if (!row?.source_ref || !Number.isInteger(Number(row.chunk_index))) continue
+        const near = db.prepare("SELECT * FROM memories WHERE source_ref = ? AND chunk_index BETWEEN ? AND ? AND lifecycle != 'deleted' AND review NOT IN ('quarantined','rejected') LIMIT 9").all(row.source_ref, Number(row.chunk_index) - 1, Number(row.chunk_index) + 1)
+        for (const x of near) {
+          if (seen.has(x.id)) continue
+          seen.add(x.id)
+          hits.push({ id: x.id, C: 0, A: 0, I: 0, P: 0, gist: x.gist, detail: x.detail, fade: { tier: 'detail', halflives: 0 }, relative_time: '', weak: true, reasons: ['neighbor'] })
+        }
+      }
+    }
     const trace = buildTrace({ plan, stats: { ...selection.stats, quota: selection.quota, candidates: scored.length }, rejects: selection.rejects, hits })
     trace.sem = semInfo
     try {
