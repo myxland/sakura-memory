@@ -98,6 +98,7 @@ await check('ROUND-3 局部策略注入', async () => {
 await check('ROUTE-1 高精度路由', () => {
   assert(routeReply('我很自卑，觉得自己不够好，没人喜欢').policy === 'emotion_naming', 'self')
   assert(routeReply('我最近滑雪还不错').policy === 'normal', 'normal')
+  assert(routeReply('我很自卑，觉得自己不够好。这听着很复杂', { lastText: '这听着很复杂' }).policy === 'normal', 'meta')
 })
 await check('ROUTE-2 runner 按题启用', async () => {
   const hbItem = parseHeartBenchLine(JSON.stringify({ question_id: 'r1', dialogue: [{ role: 'A', content: '我很自卑，觉得自己不够好，没人喜欢' }], rubric: [{ dimension: '温暖', score: 2, content: '表达理解' }] }))
