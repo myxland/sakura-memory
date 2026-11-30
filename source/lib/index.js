@@ -87,6 +87,7 @@ import { drainDue, startChannelDrainTimer } from './channels/drain.js'
 import { sanitizeReply } from './channels/sanitize.js'
 import { getKek } from './crypto/keys.js'
 import { exportMemoryMarkdown } from './memory/audit-export.js'
+import { setMemoryProtected } from './memory/protection.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { buildEvalReport, toReportPagePayload } from './eval/report.js'
@@ -1437,6 +1438,14 @@ if (op === 'memoryPin') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => { try { db.prepare('UPDATE memories SET pinned = ? WHERE id = ?').run(pin ? 1 : 0, mid); return { ok: true, pinned: pin } } catch (error) { return { ok: false, error: String(error.message ?? error) } } })
   return json(r ?? { ok: false })
 }
+if (op === 'memoryProtect') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const mid = String(body?.memoryId ?? '')
+  if (!mid) return json({ ok: false, error: 'missing_memory' })
+  const r = withCardDb(lib.dataDirOf(card.id), (db) => setMemoryProtected(db, { id: mid, protect: body?.protect !== false, override: body?.override === true, nowMs: Date.now() }))
+  return json(r ?? { ok: false, error: 'card_db_missing' })
+}
 if (op === 'memoryMute') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -2268,7 +2277,7 @@ if (op === 'memories') {
                   const where = "lifecycle != 'deleted'" + (like ? ' AND (gist LIKE ? OR title LIKE ? OR quote LIKE ?)' : '')
                   const args = like ? [like, like, like] : []
                   const total = Number(db.prepare('SELECT COUNT(*) AS c FROM memories WHERE ' + where).get(...args)?.c ?? 0)
-                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, pinned, quote, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
+                  const items = db.prepare('SELECT id, gist, title, origin, sensitivity, importance, confidence, epistemic_status, pinned, protected, quote, created_at FROM memories WHERE ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?').all(...args, size, (page - 1) * size)
                   const privacyView = getPrivacySettings(mind.db)
                   const safeItems = items.map((m) => redactMemoryItem(m, privacyView))
                   return { total, page, size, items: safeItems }

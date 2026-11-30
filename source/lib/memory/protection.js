@@ -16,6 +16,17 @@ export function protectIfImportant(db, id, { importance, nowMs } = {}) {
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
+export function setMemoryProtected(db, { id, protect = true, override = false, nowMs } = {}) {
+  try {
+    const row = db.prepare('SELECT id, protected FROM memories WHERE id = ?').get(String(id))
+    if (!row) return { ok: false, reason: 'not_found' }
+    if (protect === false && Number(row.protected) === 1 && override !== true) return { ok: false, reason: 'needs_override' }
+    db.prepare('UPDATE memories SET protected = ?, pinned = ? WHERE id = ?').run(protect ? 1 : 0, protect ? 1 : 0, String(id))
+    audit(db, { memoryId: id, action: protect ? 'protect_explicit' : 'unprotect', detail: override ? 'override' : '', nowMs })
+    return { ok: true, protected: Boolean(protect) }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
 export function isProtected(db, id) {
   try { return Number(db.prepare('SELECT protected FROM memories WHERE id = ?').get(String(id))?.protected ?? 0) === 1 } catch { return false }
 }

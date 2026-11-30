@@ -3699,7 +3699,8 @@ function MindPanel() {
         async function muteMemUi(id, memoryId) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryMute', id, memoryId }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadCardMemories(id, memData?.page ?? 1, memQuery); setNotice('已静音，不再主动提') } catch (e2) { setNotice('静音失败：' + (e2.message ?? e2)) } }
           async function loadMemTemp(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTemperature', id }); if (r.ok) setMemTemp(r) } catch { /* ignore */ } }
           async function loadMemQuar(id) { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineList', id }); if (r.ok) setMemQuar(r.items ?? []) } catch { /* ignore */ } }
-          const forgetMem = async (id, memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
+          const forgetMem = async (id, memoryId, override = false) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryForget', id, memoryId, override }); if (!r.ok && r.error === 'protected' && !override) { askConfirm('这条记忆已保护', '受保护记忆需要显式确认才能忘记。', () => forgetMem(id, memoryId, true)); return } if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('忘记失败：' + (e2.message ?? e2)) } }
+          const protectMemUi = async (id, memoryId, protect) => { try { let r = await call('api/dsh-mind/cards', { op: 'memoryProtect', id, memoryId, protect }); if (!r.ok && r.error === 'needs_override') { askConfirm('取消保护', '取消保护会让这条记忆可被普通删除。', async () => { const r2 = await call('api/dsh-mind/cards', { op: 'memoryProtect', id, memoryId, protect: false, override: true }); if (!r2.ok) throw new Error(r2.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) }); return } if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardMemories(id, memPage, memQuery) } catch (e2) { setRelNotice('保护设置失败：' + (e2.message ?? e2)) } }
           const archiveMem = async (id, memoryId) => { try { await call('api/dsh-mind/cards', { op: 'memoryArchive', id, memoryId }); await loadMemTemp(id) } catch (e2) { setRelNotice('归档失败：' + (e2.message ?? e2)) } }
           const decideQuarBatch = async (action) => { if (!cardDetailData) return; try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineBatch', id: cardDetailData.card.id, action }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadMemQuar(cardDetailData.card.id) } catch (e2) { setRelNotice('批量审核失败：' + (e2.message ?? e2)) } }
           const decideQuar = async (id, qid, action) => { try { const r = await call('api/dsh-mind/cards', { op: 'cardQuarantineDecide', id, qid, action }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); await loadMemQuar(id) } catch (e2) { setRelNotice(L('审核失败：', 'Review failed: ') + (e2.message ?? e2)) } }
@@ -3790,7 +3791,8 @@ function MindPanel() {
               ),
               h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
                 h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => muteMemUi(c.id, m.id) }, '别再提'),
-                h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => pinMemUi(c.id, m.id, Number(m.pinned) !== 1) }, Number(m.pinned) === 1 ? '取消置顶' : '置顶')),
+                h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => pinMemUi(c.id, m.id, Number(m.pinned) !== 1) }, Number(m.pinned) === 1 ? '取消置顶' : '置顶'),
+                h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => protectMemUi(c.id, m.id, Number(m.protected) !== 1) }, Number(m.protected) === 1 ? '取消保护' : '保护')),
             )
           }
           const memItems = memData?.items ?? []
