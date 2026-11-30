@@ -3,6 +3,16 @@ import { getInbox, listInbox, markInbox } from './inbox.js'
 import { checkOutbound } from './policy.js'
 import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
 
+export function conversationHistory(db, { channel, conversationId, limit = 6 } = {}) {
+  try {
+    const rows = [
+      ...db.prepare('SELECT text, at, \'them\' AS role FROM channels_inbox WHERE channel = ? AND conversation_id = ? ORDER BY at DESC LIMIT ?').all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6))),
+      ...db.prepare("SELECT text, created_at AS at, 'me' AS role FROM channels_outbox WHERE channel = ? AND conversation_id = ? AND status IN ('sent','dry_run') ORDER BY created_at DESC LIMIT ?").all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6))),
+    ]
+    return rows.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-limit).map((x) => ({ role: x.role, text: String(x.text ?? '').slice(0, 300) }))
+  } catch { return [] }
+}
+
 export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) {
   const inbox = getInbox(db, inboxId)
   if (!inbox) return { ok: false, reason: 'inbox_not_found' }
@@ -32,7 +42,8 @@ export async function autoReplyInbox({ db, registry, generate, limit = 3, nowMs 
   const results = []
   for (const item of items) {
     let text = ''
-    try { text = String(await generate(item) ?? '').trim() } catch { text = '' }
+    const history = conversationHistory(db, { channel: item.channel, conversationId: item.conversation_id })
+    try { text = String(await generate(item, { history }) ?? '').trim() } catch { text = '' }
     if (!text) { results.push({ inboxId: item.id, ok: false, reason: 'empty_generation' }); continue }
     const r = await replyToInbox({ db, registry, inboxId: item.id, text, nowMs })
     results.push({ inboxId: item.id, ...r })

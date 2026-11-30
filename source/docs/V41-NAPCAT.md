@@ -167,6 +167,17 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - `autoReply limit` 默认 3；剩余 `new` 留到下轮
 - 多会话不会因为一次 autoReply 全部处理完
 
+## 多轮上下文
+
+`autoReplyInbox` 在生成前读取同一会话最近记录：
+
+- inbox 文本
+- outbox `sent` / `dry_run`
+
+最多 6 条，单条截 300 字符，按时间排序后传给生成器。
+
+这样第二条自动回复能看到第一条，不会每句都从零开始。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -196,6 +207,7 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - NC-9 自动回复重复内容拦截（dry_run 也计入去重）
 - NC-10 多会话并发限流（20 条只处理前 3 条）
 - NC-11 单条长度上限（默认 500，可配 20–2000）
+- NC-12 自动回复带会话历史（同一会话第二条能看到第一条）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

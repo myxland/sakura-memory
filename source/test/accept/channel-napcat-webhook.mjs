@@ -145,5 +145,18 @@ check('NC-11 长度上限', () => {
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
+check('NC-12 自动回复带会话历史', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    for (const [mid, text] of [[11, '第一句'], [12, '第二句']]) acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 55, message_id: mid, raw_message: text, sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    const histories = []
+    const reg = { send: async () => ({ ok: true }) }
+    await autoReplyInbox({ db: m.db, registry: reg, limit: 2, generate: async (item, ctx) => { histories.push(ctx.history); return '回复:' + item.id }, nowMs: Date.now() })
+    assert(histories.length === 2 && histories[1].some((x) => x.text === '第一句'), JSON.stringify(histories))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

@@ -2918,8 +2918,9 @@ if (op === 'experienceDelete') {
         if (typeof createLlmComplete !== 'function') return json({ ok: false, error: 'llm_unavailable' })
         const complete = createLlmComplete(ctx, { maxTokens: 200 })
         const maxChars = Math.max(20, Math.min(2000, Number(cc.maxReplyChars ?? 500) || 500))
-        const r = await autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: body?.limit, generate: async (item) => {
-          const text = await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: String(item.text ?? '').slice(0, 1200) })
+        const r = await autoReplyInbox({ db: mind.db, registry: channelRegistry, limit: body?.limit, generate: async (item, genCtx = {}) => {
+          const history = (genCtx.history ?? []).map((x) => (x.role === 'me' ? '我：' : '对方：') + x.text).join('\n')
+          const text = await complete({ system: '你在回复一条外部消息。只写回复正文，不要解释，不要提到系统或评测。', user: (history ? '最近对话：\n' + history + '\n' : '') + String(item.text ?? '').slice(0, 1200) })
           return String(text ?? '').trim().slice(0, maxChars)
         } })
         return json(r)
