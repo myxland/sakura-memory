@@ -1331,6 +1331,15 @@ await check('RH-77', '真实 HTTP：token 轮换与配置导出', async () => {
   return 'token + config'
 })
 
+await check('RH-80', '真实 HTTP：长对话导入', async () => {
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  const id = list.json.cards[0]?.id
+  assert(id, '无卡')
+  const r = await post('/api/dsh-mind/cards', { op: 'importDialogue', id, text: '**我说：** 你好\n**DeepSeek说：** 你好呀' })
+  assert(r.json.ok && r.json.stored > 0, JSON.stringify(r.json))
+  return 'stored=' + r.json.stored
+})
+
 // 清理
 await new Promise((resolve) => server.close(resolve))
 try {

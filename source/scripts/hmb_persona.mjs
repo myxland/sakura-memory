@@ -1,5 +1,5 @@
 ﻿import fs from 'node:fs';import { chromium } from 'playwright-core';import { execFileSync } from 'node:child_process'
-const HB='E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
+const HB=process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
 const bank=JSON.parse(fs.readFileSync(HB+'/mcq/persona/K_persona_consistency.json','utf8'))
 const L12=bank.filter(q=>q.stage==='T1/T2'), L3=bank.filter(q=>q.stage==='T3')
 const pressure=[

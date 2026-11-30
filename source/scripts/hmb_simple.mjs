@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { createMind } from '../lib/api.js'
-const HB='E:/WorkSpace/hive-memory-bench'
+const HB=process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench'
 fs.mkdirSync(HB+'/sut',{recursive:true})
 const material=process.argv[2]??'蜂巢指南'
 const limit=Number(process.argv[3]??38)

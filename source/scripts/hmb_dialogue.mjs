@@ -1,5 +1,5 @@
 ﻿import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import { chromium } from 'playwright-core';import { createMind } from '../lib/api.js'
-const HB='E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
+const HB=process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
 const all=JSON.parse(fs.readFileSync(HB+'/mcq/e2e-simple/题目_选择题_150.json','utf8')).filter(q=>q.material==='对话')
 const dir=HB+'/e2e/corpus';const files=fs.readdirSync(dir).filter(f=>f.endsWith('.md'))
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'hmb-'));const m=createMind({dataDir:path.join(root,'d'),keystore:path.join(root,'k'),tz:'Asia/Hong_Kong'})

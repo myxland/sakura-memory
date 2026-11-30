@@ -1,5 +1,5 @@
 ﻿import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import { chromium } from 'playwright-core';import { createMind } from '../lib/api.js'
-const HB='E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
+const HB=process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
 const all=JSON.parse(fs.readFileSync(HB+'/mcq/e2e-simple/题目_选择题_150.json','utf8')).filter(q=>q.material==='蜂巢指南')
 const corpus=fs.readFileSync(HB+'/corpus/语料.md','utf8');const parts=corpus.split(/\n(?=## 第[一二三四五六七八九十百]+章)/);const chunks=[]
 for(const sec of parts){const title=(sec.match(/^## (第[^\n]+)/)??[])[1]??'';for(let i=0;i<sec.length;i+=600)chunks.push((title?title+'：':'')+sec.slice(i,i+600))}

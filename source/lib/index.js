@@ -1447,6 +1447,13 @@ if (op === 'memoryPin') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => { try { db.prepare('UPDATE memories SET pinned = ? WHERE id = ?').run(pin ? 1 : 0, mid); return { ok: true, pinned: pin } } catch (error) { return { ok: false, error: String(error.message ?? error) } } })
   return json(r ?? { ok: false })
 }
+if (op === 'importDialogue') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  const text = String(body?.text ?? '')
+  if (!text) return json({ ok: false, error: 'missing_text' })
+  return json(mindFor(card).memory.importDialogue({ text, sourceRef: String(body?.sourceRef ?? 'manual-import') }))
+}
 if (op === 'replyTrace') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })

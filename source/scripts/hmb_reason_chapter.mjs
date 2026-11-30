@@ -1,5 +1,5 @@
 ﻿import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import { chromium } from 'playwright-core';import { createMind } from '../lib/api.js'
-const HB='E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
+const HB=process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench';fs.mkdirSync(HB+'/sut',{recursive:true})
 const all=JSON.parse(fs.readFileSync(HB+'/mcq/reasoning/题目_六元素判断题_476.json','utf8')).questions
 const corpus=fs.readFileSync(HB+'/corpus/语料.md','utf8')
 const parts=corpus.split(/\n(?=## 第[一二三四五六七八九十百]+章)/)

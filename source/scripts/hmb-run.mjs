@@ -15,6 +15,10 @@ const suites = {
   persona180: ['hmb_persona180.mjs'],
 }
 const args = process.argv.slice(2)
+const hmbArg = args.find((x) => x.startsWith('--hmb='))
+if (hmbArg) process.env.HMB_DIR = hmbArg.slice('--hmb='.length)
+const filtered = args.filter((x) => !x.startsWith('--hmb='))
+if (filtered.length !== args.length) args.splice(0, args.length, ...filtered)
 if (!args.length || args[0] === '--list') {
   console.log(JSON.stringify({ version: 1, suites: Object.keys(suites) }, null, 2))
   process.exit(0)

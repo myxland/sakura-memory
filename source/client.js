@@ -1395,6 +1395,18 @@ function PersonaDiagView({ call }) {
     res ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 11, marginTop: 6 } }, JSON.stringify(res, null, 2)) : null)
 }
 
+function DialogueImportPanel({ call, id }) {
+  const [text, setText] = React.useState('')
+  const [res, setRes] = React.useState(null)
+  const run = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'importDialogue', id, text }); setRes(r) } catch (e) { setRes({ ok: false, error: String(e.message ?? e) }) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-dialogue-import': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '导入对话'),
+    h('div', { style: S.hint }, '粘贴“**我说：** / **DeepSeek说：**”格式的长对话，按轮次写入记忆。'),
+    h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 100, marginTop: 6, fontSize: 11 }, placeholder: '**我说：** …' }),
+    h('button', { style: S.primary, onClick: run, disabled: !text.trim() }, '导入'),
+    res ? h('div', { style: S.hint }, res.ok ? '导入 ' + (res.stored ?? 0) + ' 块，' + (res.turns ?? 0) + ' 轮' : '失败：' + (res.error ?? '未知')) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -3891,6 +3903,7 @@ function MindPanel() {
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retryDue' }); setRelNotice('重试到期：' + (r.ran ?? 0) + ' 条') } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试到期')) : null
           const settingsTab = h('div', null,
             h(PersonaDiagView, { call }),
+            h(DialogueImportPanel, { call, id: c.id }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
