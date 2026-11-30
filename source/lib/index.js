@@ -2717,7 +2717,7 @@ if (op === 'evalPersona') {
   const qs = Array.isArray(body?.questions) ? body.questions : []
   if (!qs.length) return json({ ok: false, error: 'no_questions' })
   const complete = createLlmComplete(ctx, { maxTokens: 800 })
-  const r = await runEval({ questions: qs, complete, system: String(body?.system ?? '你只回答选项字母。'), nowMs: Date.now() })
+  const r = await runEval({ questions: qs, complete, system: String(body?.system ?? '你只回答选项字母。'), nowMs: Date.now(), shuffle: body?.shuffle === true })
   return json(r)
 }
 if (op === 'needs') return json(needsState(mind.db, { nowMs: Date.now() }))

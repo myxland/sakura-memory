@@ -20,23 +20,32 @@ export function normalizeQuestion(q, index = 0) {
   }
 }
 
+function stableHash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
+
+export function shuffleQuestionOptions(q, { seed = q?.id ?? '' } = {}) {
+  const ordered = [...q.options].sort((a, b) => stableHash(String(seed) + a.key) - stableHash(String(seed) + b.key))
+  const oldToNew = new Map(ordered.map((o, i) => [o.key, LETTERS[i]]))
+  return { ...q, options: ordered.map((o, i) => ({ ...o, key: LETTERS[i] })), answer: oldToNew.get(q.answer) ?? q.answer, originalAnswer: q.answer }
+}
+
 export function buildPrompt(q) {
   const opts = q.options.map((o) => o.key + '. ' + o.text).join('\n')
   return '请只回答一个选项字母（A/B/C/D），不要解释。\n题目：' + q.question + '\n' + opts + '\n答案：'
 }
 
-export async function runEval({ questions = [], complete, system = '', nowMs } = {}) {
+export async function runEval({ questions = [], complete, system = '', nowMs, shuffle = false } = {}) {
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const items = []
   for (let i = 0; i < questions.length; i += 1) {
-    const q = normalizeQuestion(questions[i], i)
+    let q = normalizeQuestion(questions[i], i)
+    if (shuffle) q = shuffleQuestionOptions(q)
     let raw = ''
     let picked = ''
     for (let attempt = 0; attempt < 2 && !picked; attempt += 1) {
       try { raw = String(await complete({ system, user: buildPrompt(q) }) ?? '') } catch (error) { raw = '' }
       picked = parseChoice(raw)
     }
-    items.push({ id: q.id, dimension: q.dimension, answer: q.answer, picked, correct: picked === q.answer, raw: raw.slice(0, 80) })
+    items.push({ id: q.id, dimension: q.dimension, answer: q.answer, originalAnswer: q.originalAnswer ?? q.answer, picked, correct: picked === q.answer, raw: raw.slice(0, 80) })
   }
   const total = items.length
   const correct = items.filter((x) => x.correct).length
