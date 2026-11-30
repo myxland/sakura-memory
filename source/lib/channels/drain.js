@@ -12,7 +12,8 @@ export async function drainDue({ db, registry, nowMs, limit = 20 } = {}) {
     const gate = checkOutbound({ db, channel: item.channel, conversationId: item.conversation_id, text: item.text, nowMs: now, sentToday: sentToday(db, { channel: item.channel, nowMs: now }), recentTexts: recentSentTexts(db, { channel: item.channel }) })
     if (!gate.ok) { out.push({ id: item.id, ok: false, error: gate.reason }); continue }
     if (gate.dryRun) { markOutbox(db, { id: item.id, status: 'dry_run', nowMs: now }); out.push({ id: item.id, ok: true, dryRun: true }); continue }
-    const sent = await registry.send(item.channel, { conversationId: item.conversation_id, text: item.text })
+    let sent
+    try { sent = await registry.send(item.channel, { conversationId: item.conversation_id, text: item.text }) } catch (error) { sent = { ok: false, error: String(error?.message ?? error) } }
     const mark = markOutbox(db, { id: item.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, detail: sent, nowMs: now })
     out.push({ id: item.id, ...sent, status: mark.status, attempts: mark.attempts })
   }

@@ -240,5 +240,21 @@ await check('NC-18 定时器运行时', async () => {
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
+await check('NC-19 双通道故障隔离', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    const quiet = { start: '00:00', end: '00:00' }
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: false, allowlist: [], quiet }, wechat: { enabled: true, dryRun: true, allowlist: [], quiet } } })
+    enqueueOutbox(m.db, { channel: 'qq', conversationId: 'private:1', text: 'qq' })
+    enqueueOutbox(m.db, { channel: 'wechat', conversationId: 'wx:1', text: 'wx' })
+    const reg = { healthOf: () => ({ ok: true }), send: async (id) => { if (id === 'qq') throw new Error('qq_down'); return { ok: true } } }
+    const r = await drainDue({ db: m.db, registry: reg, nowMs: Date.now() })
+    assert(r.ran === 2, JSON.stringify(r))
+    assert(r.results.some((x) => x.ok === false && String(x.error).includes('qq_down')), JSON.stringify(r.results))
+    assert(r.results.some((x) => x.dryRun === true), JSON.stringify(r.results))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)

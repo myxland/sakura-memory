@@ -215,6 +215,12 @@ QQ 适配器记录：
 
 `config.channelDrainMs` 可调间隔，默认 60000，最小 50（测试用）。
 
+单个通道发送抛错只影响该条：
+
+- 该条 `failed/retry`
+- 其他通道继续处理
+- drain 不会整体中断
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -254,6 +260,7 @@ QQ 适配器记录：
 - NC-16 drain 到期干跑
 - NC-17 drain 降级跳过
 - NC-18 定时器运行时（50ms 测试间隔）
+- NC-19 双通道故障隔离（QQ 抛错不影响微信 dry_run）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 
