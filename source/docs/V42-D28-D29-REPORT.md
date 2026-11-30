@@ -1,5 +1,7 @@
 # v42 清单 28–29 实施报告
 
+> 后续更新（2026-11-30）：B站评论翻页与身份合并路由库层（稳定返回结构 / 批量绑定 / 冲突列表）见 `V42-D28-D29-ROUTE-READY.md`。本文件保留首版快照，其中“未做翻页”“list 返回数组”等描述已被后续实现取代。
+
 - 日期：2026-11-30
 - 分支：`mindcore-1a-impl-clean`
 - 写作用域：`source/lib/channels/**`、`source/test/accept/**`、`source/docs/**`

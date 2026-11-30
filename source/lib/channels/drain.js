@@ -21,6 +21,10 @@ export async function drainDue({ db, registry, nowMs, limit = 20 } = {}) {
   return { ok: true, ran: out.length, results: out }
 }
 
+let activeDrainTimer = null
+
+export function lastDrainSnapshot() { try { return activeDrainTimer?.snapshot?.() ?? null } catch { return null } }
+
 export function startChannelDrainTimer({ db, registry, intervalMs = 60000, limit = 10, now = () => Date.now() } = {}) {
   const ms = Math.max(50, Math.min(3600000, Number(intervalMs) || 60000))
   const entry = startObservedInterval({
@@ -32,5 +36,6 @@ export function startChannelDrainTimer({ db, registry, intervalMs = 60000, limit
       await drainDue({ db, registry, nowMs: now(), limit })
     },
   })
+  activeDrainTimer = entry
   return { stop: () => entry.stop(), intervalMs: entry.intervalMs, status: entry.status, snapshot: entry.snapshot }
 }

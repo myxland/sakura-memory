@@ -176,10 +176,55 @@ policy → outbox → adapter
 边界：
 
 - 默认 `limit` 8，顶层上限 20；每条顶层评论默认最多保留 3 条子回复（`maxNested` 可调到 0–3，只做 API 预览层，更深回复需额外接口）。
-- 只调公开 `x/web-interface/view` 与 `x/v2/reply`，不带 Cookie、不带 Authorization，不登录、不绕验证码/风控；收到 `-352` 等风控码只返回错误。
+- 只调公开 `x/web-interface/view` 与 `x/v2/reply`（页码）/ `x/v2/reply/main`（游标），不带 Cookie、不带 Authorization，不登录、不绕验证码/风控；收到 `-352` 等风控码只返回错误。
 - 所有网络调用走 `createBiliAdapter({ fetchImpl })` 注入；测试只用 fixture，不联网。
-- 错误原因稳定：`no_bvid`、`short_link_unsupported`、`av_unsupported`、`unsupported_kind`、`view_http_*`、`reply_http_*`、`view_api_risk_control`、`reply_api_access_denied`、`fetch_failed`、`fetch_timeout`、`no_aid`、`view_bad_payload`、`reply_bad_payload`。
+- 错误原因稳定：`no_bvid`、`short_link_unsupported`、`av_unsupported`、`unsupported_kind`、`bad_pagination`、`view_http_*`、`reply_http_*`、`view_api_risk_control`、`reply_api_access_denied`、`fetch_failed`、`fetch_timeout`、`no_aid`、`view_bad_payload`、`reply_bad_payload`。
 - 标签只取 `view` 响应里已有的 `tags`，不额外请求标签接口。
+
+### 评论翻页（v42 D28 续）
+
+`kind=comments|detail` 支持页码和游标两种翻页；每次 `read` 最多翻 `MAX_COMMENT_PAGES = 10` 页。
+
+```js
+// 页码模式：从第 1 页开始，一次翻 3 页，每页最多 2 条
+await bili.read({ kind: 'comments', url, limit: 2, page: 1, pages: 3 })
+
+// 增量模式：只读 1 页，拿到 nextPage 后再读下一页
+const first = await bili.read({ kind: 'comments', url, page: 1, pages: 1 })
+const next = await bili.read({ kind: 'comments', url, page: first.nextPage, pages: 1 })
+
+// 游标模式：传 cursor 自动走 x/v2/reply/main；也可显式 pagination:'cursor'
+await bili.read({ kind: 'comments', url, pagination: 'cursor', cursor: 'c1', pages: 1 })
+```
+
+参数：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `limit` / `pageSize` | 8 | 每页顶层评论数，1–20 |
+| `page` | 1 | 页码模式起始页（1 起） |
+| `pages` / `maxPages` | 1 | 本次最多翻几页，1–10 |
+| `cursor` | `''` | 非空则自动切游标模式；空串表示游标第一页 |
+| `pagination` | `auto` | `auto` / `page` / `cursor`；非法值返回 `bad_pagination` |
+
+返回（成功/失败同键，新增字段）：
+
+| 字段 | 说明 |
+|---|---|
+| `total` | 接口给出的评论总数（未知时为已取条数） |
+| `pagesFetched` | 本次成功请求的页数 |
+| `hasMore` | 是否还有下一页/下一个游标 |
+| `nextPage` | 页码模式下下一页页码；无更多时为 `null` |
+| `nextCursor` | 游标模式下下一个游标；无更多时为 `null` |
+| `deduped` | 跨页按评论 id 去重掉的条数 |
+
+行为：
+
+- 翻页结果先按页归一化，再 `mergeBiliCommentPages` 合并；顶层评论与嵌套回复共用同一个 id `seen` 集合，重复 id 只保留第一次出现。
+- 页码模式的 `hasMore` 优先用接口 `page.count` 判断，缺少总数时用“本页是否满页”兜底；空页立即停止。游标模式优先用 `cursor.is_end`，缺少时用“空页/无 next”兜底。
+- 一次 `read` 是**全有或全无**：中途某页失败返回 `ok:false` + `reason`，不返回半截评论（避免调用方误以为已读全）；需要部分读取时用 `pages:1` 逐页取。
+- `mergeBiliCommentPages(pages, { limit })` 也作为纯函数导出，测试可离线验证去重与上限。
+- 不额外请求用户主页、楼中楼展开接口；不做自动重试/换凭据。
 
 ## 多通道身份合并（v42 D29，库层）
 
@@ -190,17 +235,52 @@ import { createIdentityLinker } from './lib/channels/identity-linker.js'
 
 const linker = createIdentityLinker({ db: mind.db })
 linker.bind({ personId: 'person_x', channel: 'qq', senderId: '12345', senderName: '小李' })
-linker.bind({ personId: 'person_x', channel: 'wechat', senderId: 'wxid_abc', senderName: '小李' })
+linker.bindMany({
+  personId: 'person_x',
+  bindings: ['wechat:wxid_abc', { channel: 'bili', senderId: 'BILI:9', senderName: '小李' }],
+})
 linker.resolve({ channel: 'qq', senderId: '12345' })
-// { ok: true, personId: 'person_x', canonicalPersonId: 'person_x', merged: false, ... }
+// { ok: true, linked: true, personId: 'person_x', canonicalPersonId: 'person_x', merged: false, ... }
+
+linker.list({ personId: 'person_x' })
+// { ok: true, count: 2, total: 2, items: [...], ... }
+linker.unlink({ channel: 'bili', senderId: 'BILI:9' })
+// { ok: true, removed: true, conflictsClosed: 0, personId: 'person_x', item: {...} }
+linker.conflicts({ status: 'open' })
+// { ok: true, status: 'open', open: 1, count: 1, total: 1, items: [...] }
 ```
 
-语义：
+### 稳定返回结构（路由接入用）
+
+`bind` / `resolve` / `unlink` / `list` / `conflicts` / `resolveConflict` / `bindMany` 全部返回对象，**成功与失败同一组键**，失败统一 `ok:false` + `reason`。路由可以直接：
+
+```js
+linker.bind(body)                      // 不需要判断是不是数组
+linker.list({ personId: body.personId })
+linker.conflicts({ status: body.status ?? 'open' })
+linker.bindMany({ personId: body.personId, bindings: body.bindings })
+```
+
+| 方法 | 主要字段 |
+|---|---|
+| `bind` | `ok, reason, action(created/duplicate/conflict/reassigned), created, duplicate, reassigned, nameUpdated, personId, canonicalPersonId, previousPersonId, existingPersonId, channel, senderId, senderName, item, conflict` |
+| `bindMany` / `bindBatch` | `ok, reason, personId, canonicalPersonId, total, bound, created, duplicates, reassigned, updated, failed, partial, conflicts, items, results` |
+| `resolve` / `resolveInbound` | `ok, reason, linked, channel, senderId, senderName, personId, canonicalPersonId, merged, personMissing, item` |
+| `list` / `forPerson` | `ok, reason, personId, channel, limit, count, total, items` |
+| `unlink` | `ok, reason, removed, conflictsClosed, personId, channel, senderId, item` |
+| `conflicts` | `ok, reason, status, open, count, total, limit, items` |
+| `resolveConflict` | `ok, reason, action, status, channel, senderId, personId, conflict` |
+
+注意：`list` 和 `conflicts` 的返回从早期的裸数组改为对象，条目在 `items`，`count` 是本次条数、`total` 是过滤后总数；这是库层刻意的不兼容变更（此前没有路由/客户端使用方）。
+
+### 语义
 
 - `personId` 必须已存在于 `persons` 表；不存在返回 `person_not_found`，已合并返回 `person_merged` + `canonicalPersonId`。
 - `(channel, senderId)` 全局唯一，只能指向一个 `personId`；同一绑定重复调用幂等，可更新昵称。
 - 改绑到另一个 `personId` 默认返回 `{ ok:false, reason:'already_linked', existingPersonId, conflict }`，**不覆盖**，并写一条 `open` 冲突。
+- 批量绑定逐条独立事务，整批**不是原子操作**：某条冲突不影响其他条；`ok=false` + `partial=true` 表示部分成功，`results` 给出逐条原因，`conflicts` 收集本次 `open` 冲突。单批最多 `MAX_BATCH_IDENTITIES = 100` 条。
 - `resolveIdentityConflict({ id, action:'reassign' })` 显式改绑；`action:'dismiss'`（`keep` 同义）保留当前绑定并关闭冲突。
+- `conflicts({ status: null | 'all' })` 查全部；非法 status 返回 `bad_status`。`open` 是全局 open 数，`total` 是当前过滤总数。
 - `mergeChannelIdentities({ fromPersonId, toPersonId })` 只搬运通道绑定，不合并人物档案；人物档案仍用 `lib/self/persons.js#mergePersons`。若 `fromPersonId` 已被合并，只允许搬到它的 `merged_into` 目标。
 - `resolveInboundIdentity(db, event)` 可从 `{ channel, sender:{ id } }` 直接查 `personId`。
 - 不按昵称自动合并（避免同名误并）；所有测试用假 sender，不写真实 QQ/微信账号。

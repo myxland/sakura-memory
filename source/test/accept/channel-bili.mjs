@@ -4,8 +4,10 @@ import {
   createBiliAdapter,
   normalizeBiliVideo,
   normalizeBiliComments,
+  mergeBiliCommentPages,
   stripBiliText,
   bvidFromInput,
+  MAX_COMMENT_PAGES,
 } from '../../lib/channels/bili.js'
 import { ChannelRegistry } from '../../lib/channels/registry.js'
 
@@ -73,6 +75,86 @@ function makeFetch({ viewResponse = null, replyResponse = null, throwOn = null }
 }
 
 const adapter = (fetchImpl) => createBiliAdapter({ fetchImpl, now: () => FIXED_NOW })
+
+const jsonOk = (payload) => ({ ok: true, status: 200, json: async () => payload })
+const comment = (id, text) => ({ rpid: id, member: { mid: id, uname: '用户' + id }, content: { message: text }, like: 1, ctime: 1700000000 + id, replies: [] })
+const pageNoOf = (url) => Number((/pn=(\d+)/.exec(String(url)) ?? [])[1] ?? 1)
+
+/** 3 页 / 每页 2 条 / 共 5 条；第 3 页重复第 1 页的 1001。 */
+const PAGE_FIXTURE = {
+  1: [comment(1001, '评论1001'), comment(1002, '评论1002')],
+  2: [comment(1003, '评论1003'), comment(1004, '评论1004')],
+  3: [comment(1005, '评论1005'), comment(1001, '评论1001')],
+}
+
+function makePagedFetch({ failOnPage = null } = {}) {
+  const calls = []
+  const fetchImpl = async (url) => {
+    const u = String(url)
+    calls.push(u)
+    if (u.includes('/x/web-interface/view')) return jsonOk(viewPayload())
+    if (u.includes('/x/v2/reply')) {
+      const pn = pageNoOf(u)
+      if (failOnPage === pn) return jsonOk({ code: -352, message: 'risk' })
+      return jsonOk({ code: 0, data: { page: { count: 5, num: pn, size: 2 }, replies: PAGE_FIXTURE[pn] ?? [] } })
+    }
+    throw new Error('unexpected_request:' + u)
+  }
+  return { calls, fetchImpl, replyCalls: () => calls.filter((x) => x.includes('/x/v2/reply')) }
+}
+
+/** 游标接口：'' → c1 → c2（第 3 页 is_end）。 */
+function makeCursorFetch() {
+  const calls = []
+  const pages = {
+    '': { ids: [2001, 2002], next: 'c1', end: false },
+    c1: { ids: [2003, 2004], next: 'c2', end: false },
+    c2: { ids: [2005], next: null, end: true },
+  }
+  const fetchImpl = async (url) => {
+    const u = String(url)
+    calls.push(u)
+    if (u.includes('/x/web-interface/view')) return jsonOk(viewPayload())
+    if (u.includes('/x/v2/reply/main')) {
+      const raw = (/[?&]next=([^&]*)/.exec(u) ?? [])[1] ?? ''
+      const cursor = decodeURIComponent(raw)
+      const page = pages[cursor]
+      if (!page) return jsonOk({ code: 0, data: { cursor: { is_end: true, all_count: 5, next: null }, replies: [] } })
+      return jsonOk({
+        code: 0,
+        data: {
+          cursor: { is_end: page.end, all_count: 5, next: page.next },
+          replies: page.ids.map((id) => comment(id, '游标' + id)),
+        },
+      })
+    }
+    throw new Error('unexpected_request:' + u)
+  }
+  return { calls, fetchImpl, mainCalls: () => calls.filter((x) => x.includes('/x/v2/reply/main')) }
+}
+
+/** 永远有下一页：每页 2 条、page.count 很大，用来验证页数上限。 */
+function makeInfiniteFetch() {
+  const calls = []
+  const fetchImpl = async (url) => {
+    const u = String(url)
+    calls.push(u)
+    if (u.includes('/x/web-interface/view')) return jsonOk(viewPayload())
+    if (u.includes('/x/v2/reply')) {
+      const pn = pageNoOf(u)
+      return jsonOk({
+        code: 0,
+        data: {
+          page: { count: 9999, num: pn, size: 2 },
+          replies: [comment(3000 + pn * 10, '无限' + pn + 'a'), comment(3001 + pn * 10, '无限' + pn + 'b')],
+        },
+      })
+    }
+    throw new Error('unexpected_request:' + u)
+  }
+  return { calls, fetchImpl, replyCalls: () => calls.filter((x) => x.includes('/x/v2/reply')) }
+}
+
 
 await check('BILI-1 评论深读：稳定结构、作者、嵌套、limit', async () => {
   const { calls, fetchImpl } = makeFetch()
@@ -184,6 +266,99 @@ await check('BILI-8 normalize 纯函数 / HTML 清理 / 空评论', async () => 
   const empty = makeFetch({ replyResponse: { ok: true, status: 200, json: async () => ({ code: 0, data: { page: { count: 0 }, replies: null } }) } })
   const er = await adapter(empty.fetchImpl).read({ kind: 'comments', url: URL_BILI })
   assert(er.ok && er.count === 0 && er.items.length === 0 && er.text === '', JSON.stringify(er))
+})
+
+await check('BILI-9 页码翻页：3 页合并、hasMore、跨页去重、total', async () => {
+  const { fetchImpl, replyCalls } = makePagedFetch()
+  const r = await adapter(fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, pages: 3 })
+  assert(r.ok && r.kind === 'comments', JSON.stringify(r))
+  assert(r.page === 1 && r.pagesFetched === 3, JSON.stringify({ page: r.page, pagesFetched: r.pagesFetched }))
+  assert(r.total === 5 && r.count === 5 && r.comments.count === 5, JSON.stringify({ total: r.total, count: r.count, c: r.comments.count }))
+  assert(r.items.length === 5 && new Set(r.items).size === 5, JSON.stringify(r.items))
+  assert(r.deduped === 1 && r.comments.deduped === 1, 'deduped=' + r.deduped)
+  const ids = r.comments.items.map((x) => x.id)
+  assert(ids.length === 5 && new Set(ids).size === 5, JSON.stringify(ids))
+  assert(ids.includes('1005') && ids.includes('1001'), JSON.stringify(ids))
+  assert(r.hasMore === false && r.nextPage === null && r.nextCursor === null, JSON.stringify({ hasMore: r.hasMore, nextPage: r.nextPage, nextCursor: r.nextCursor }))
+  const urls = replyCalls().map(String)
+  assert(urls.length === 3, JSON.stringify(urls))
+  assert(urls[0].includes('pn=1') && urls[1].includes('pn=2') && urls[2].includes('pn=3'), JSON.stringify(urls))
+  assert(urls.every((u) => u.includes('ps=2')), JSON.stringify(urls))
+})
+
+await check('BILI-10 分页增量：pages:1 + 续页 page:2，nextPage 连续', async () => {
+  const { fetchImpl } = makePagedFetch()
+  const a = adapter(fetchImpl)
+  const first = await a.read({ kind: 'comments', url: URL_BILI, limit: 2, pages: 1 })
+  assert(first.ok && first.page === 1 && first.pagesFetched === 1 && first.count === 2, JSON.stringify(first))
+  assert(first.hasMore === true && first.nextPage === 2 && first.nextCursor === null, JSON.stringify({ hasMore: first.hasMore, nextPage: first.nextPage }))
+  assert(first.total === 5, 'total=' + first.total)
+  const second = await a.read({ kind: 'comments', url: URL_BILI, limit: 2, page: 2, pages: 1 })
+  assert(second.ok && second.page === 2 && second.pagesFetched === 1 && second.count === 2, JSON.stringify(second))
+  assert(second.hasMore === true && second.nextPage === 3, JSON.stringify({ hasMore: second.hasMore, nextPage: second.nextPage }))
+  const third = await a.read({ kind: 'comments', url: URL_BILI, limit: 2, page: 2, pages: 2 })
+  assert(third.ok && third.pagesFetched === 2 && third.count === 4 && third.deduped === 0, JSON.stringify({ pagesFetched: third.pagesFetched, count: third.count, deduped: third.deduped }))
+  assert(third.hasMore === false && third.nextPage === null, JSON.stringify(third))
+})
+
+await check('BILI-11 游标翻页：reply/main、next/is_end、hasMore、nextCursor', async () => {
+  const { fetchImpl, mainCalls } = makeCursorFetch()
+  const r = await adapter(fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, pagination: 'cursor', pages: 3 })
+  assert(r.ok && r.pagesFetched === 3 && r.count === 5 && r.total === 5, JSON.stringify({ pagesFetched: r.pagesFetched, count: r.count, total: r.total }))
+  assert(r.hasMore === false && r.nextCursor === null && r.nextPage === null, JSON.stringify({ hasMore: r.hasMore, nextCursor: r.nextCursor }))
+  assert(r.deduped === 0, 'deduped=' + r.deduped)
+  const urls = mainCalls().map(String)
+  assert(urls.length === 3 && !urls.some((u) => u.includes('pn=')), JSON.stringify(urls))
+  assert(!urls[0].includes('next=') && urls[1].includes('next=c1') && urls[2].includes('next=c2'), JSON.stringify(urls))
+
+  const auto = makeCursorFetch()
+  const r2 = await adapter(auto.fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, cursor: 'c1', pages: 1 })
+  assert(r2.ok && r2.pagesFetched === 1 && r2.count === 2, JSON.stringify(r2))
+  assert(r2.hasMore === true && r2.nextCursor === 'c2', JSON.stringify({ hasMore: r2.hasMore, nextCursor: r2.nextCursor }))
+  assert(auto.mainCalls().length === 1 && auto.mainCalls()[0].includes('next=c1'), JSON.stringify(auto.mainCalls()))
+})
+
+await check('BILI-12 页数上限：pages:99 只翻 MAX_COMMENT_PAGES 页', async () => {
+  const { fetchImpl, replyCalls } = makeInfiniteFetch()
+  const r = await adapter(fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, pages: 99 })
+  assert(r.ok && r.pagesFetched === MAX_COMMENT_PAGES, JSON.stringify({ pagesFetched: r.pagesFetched }))
+  assert(replyCalls().length === MAX_COMMENT_PAGES, 'reply calls=' + replyCalls().length)
+  assert(r.hasMore === true && r.nextPage === MAX_COMMENT_PAGES + 1 && r.nextCursor === null, JSON.stringify({ hasMore: r.hasMore, nextPage: r.nextPage }))
+  assert(r.count === MAX_COMMENT_PAGES * 2 && r.deduped === 0 && r.total === 9999, JSON.stringify({ count: r.count, deduped: r.deduped, total: r.total }))
+})
+
+await check('BILI-13 翻页失败：中途风控不返回半截评论；bad_pagination；越界页', async () => {
+  const fail = makePagedFetch({ failOnPage: 2 })
+  const r = await adapter(fail.fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, pages: 3 })
+  assert(!r.ok && r.reason === 'reply_api_risk_control', JSON.stringify(r))
+  assert(r.comments === null && r.items.length === 0 && r.pagesFetched === 1 && r.hasMore === false, JSON.stringify(r))
+  const failDetail = makePagedFetch({ failOnPage: 2 })
+  const d = await adapter(failDetail.fetchImpl).read({ kind: 'detail', url: URL_BILI, limit: 2, pages: 3 })
+  assert(!d.ok && d.video && d.video.bvid === BVID && d.comments === null, JSON.stringify(d))
+  const bad = makeFetch()
+  const bp = await adapter(bad.fetchImpl).read({ kind: 'comments', url: URL_BILI, pagination: 'weird' })
+  assert(!bp.ok && bp.reason === 'bad_pagination' && bad.calls.length === 0, JSON.stringify({ reason: bp.reason, calls: bad.calls.length }))
+  const past = makePagedFetch()
+  const pe = await adapter(past.fetchImpl).read({ kind: 'comments', url: URL_BILI, limit: 2, page: 99 })
+  assert(pe.ok && pe.count === 0 && pe.hasMore === false && pe.pagesFetched === 1 && pe.total === 5, JSON.stringify(pe))
+})
+
+await check('BILI-14 稳定返回键 + mergeBiliCommentPages 纯函数', async () => {
+  const keys = (o) => Object.keys(o).sort().join(',')
+  const ok = await adapter(makeFetch().fetchImpl).read({ kind: 'comments', url: URL_BILI })
+  const bad = await adapter(makeFetch().fetchImpl).read({ kind: 'comments', url: 'https://example.com/x' })
+  const risk = await adapter(makeFetch({ viewResponse: jsonOk({ code: -403 }) }).fetchImpl).read({ kind: 'detail', url: URL_BILI })
+  assert(keys(ok) === keys(bad) && keys(ok) === keys(risk), 'unstable keys: ' + JSON.stringify({ ok: keys(ok), bad: keys(bad), risk: keys(risk) }))
+  assert(ok.page === 1 && ok.pagesFetched === 1 && ok.hasMore === false && ok.total === 3 && ok.deduped === 0, JSON.stringify({ page: ok.page, pagesFetched: ok.pagesFetched, total: ok.total }))
+  const merged = mergeBiliCommentPages([
+    normalizeBiliComments({ code: 0, data: { page: { count: 5 }, replies: [comment(1, 'a'), comment(2, 'b')] } }),
+    normalizeBiliComments({ code: 0, data: { page: { count: 5 }, replies: [comment(2, 'b'), comment(3, 'c')] } }),
+  ], { limit: 10 })
+  assert(merged.count === 3 && merged.deduped === 1 && merged.text === 'a\nb\nc', JSON.stringify(merged))
+  const capped = mergeBiliCommentPages([
+    normalizeBiliComments({ code: 0, data: { page: { count: 2 }, replies: [comment(1, 'a'), comment(2, 'b')] } }),
+  ], { limit: 1 })
+  assert(capped.count === 1 && capped.items[0].text === 'a', JSON.stringify(capped))
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

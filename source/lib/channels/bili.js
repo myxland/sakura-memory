@@ -1,11 +1,14 @@
 /**
- * v42 B 站只读 adapter：视频信息/简介正文 + 评论深读。
+ * v42 B 站只读 adapter：视频信息/简介正文 + 评论深读 + 翻页。
  *
  * 边界：
  * - 只读，不提供 send；
  * - 只用公开 web API，不带 Cookie、不登录、不绕验证码/风控；
  * - 所有网络调用都从 `fetchImpl` 注入，测试用 fixture，不访问外网；
- * - 返回结构固定：`{ ok, kind, bvid, source, readOnly, fetchedAt, video, comments, text, count, items }`。
+ * - 返回结构固定：`{ ok, reason, detail, apiCode, kind, bvid, source, readOnly,
+ *   fetchedAt, video, comments, text, count, items, total, page, pagesFetched,
+ *   hasMore, nextPage, nextCursor, deduped }`（成功/失败同一组键）。
+ * - 评论翻页支持旧接口页码（`pn`）与新接口游标（`next` / `is_end`）。
  */
 import { bvidOf } from '../learn/bili.js'
 
@@ -18,9 +21,15 @@ const HEADERS = Object.freeze({
 
 const VIEW_API = 'https://api.bilibili.com/x/web-interface/view?bvid='
 const REPLY_API = 'https://api.bilibili.com/x/v2/reply?type=1&sort=2&ps='
+/** 新式评论接口：游标翻页（`next` / `is_end`）；旧接口用 `pn` 页码翻页。 */
+const REPLY_MAIN_API = 'https://api.bilibili.com/x/v2/reply/main?type=1&mode=3&ps='
 
 const MAX_COMMENTS = 20
 const MAX_NESTED = 3
+/** 单次 read 最多翻多少页（防止一次调用无限拉取）。 */
+export const MAX_COMMENT_PAGES = 10
+/** 跨页合并后保留的顶层评论上限，防止翻页放大内存。 */
+const MAX_TOTAL_COMMENTS = 200
 const MAX_DESC_CHARS = 4000
 const MAX_COMMENT_CHARS = 1000
 
@@ -221,13 +230,66 @@ export function normalizeBiliComments(payload, { limit = 8, maxNested = MAX_NEST
     .map((item) => normalizeBiliComment(item, { maxNested }))
     .filter((item) => item && (item.text || item.replies.length))
   const text = items.map(flattenCommentText).filter(Boolean).join('\n')
-  const total = num(data.page?.count ?? data.cursor?.all_count ?? top.length)
+  const pageRaw = data.page && typeof data.page === 'object' ? data.page : {}
+  const cursorRaw = data.cursor && typeof data.cursor === 'object' ? data.cursor : {}
+  const total = num(pageRaw.count ?? cursorRaw.all_count ?? top.length)
   return {
     total: total || items.length,
     count: items.length,
     items,
     text,
+    /** 翻页元数据：旧接口给 page/num/size，新接口给 cursor.next/is_end。 */
+    pagination: {
+      page: num(pageRaw.num),
+      size: num(pageRaw.size),
+      total: total || items.length,
+      nextCursor: cursorRaw.next === undefined || cursorRaw.next === null || cursorRaw.next === '' ? null : String(cursorRaw.next),
+      isEnd: cursorRaw.is_end === undefined || cursorRaw.is_end === null ? null : Boolean(cursorRaw.is_end),
+    },
   }
+}
+
+/**
+ * 合并多页归一化评论，按评论 id 去重（顶层与嵌套回复共用同一个 seen 集合）。
+ * 不发起网络请求；`limit` 是合并后顶层评论上限（默认 200）。
+ * @param {Array<object>} pages `normalizeBiliComments` 的返回值数组
+ * @param {{limit?:number}} opts
+ */
+export function mergeBiliCommentPages(pages, { limit = MAX_TOTAL_COMMENTS } = {}) {
+  const list = Array.isArray(pages) ? pages : []
+  const cap = clampInt(limit, 1, MAX_TOTAL_COMMENTS, MAX_TOTAL_COMMENTS)
+  const seen = new Set()
+  const items = []
+  let deduped = 0
+  let total = 0
+  for (const page of list) {
+    if (!page || typeof page !== 'object') continue
+    total = Math.max(total, num(page.total ?? page.pagination?.total))
+    for (const raw of Array.isArray(page.items) ? page.items : []) {
+      if (!raw || typeof raw !== 'object') continue
+      if (items.length >= cap) break
+      const id = String(raw.id ?? '')
+      if (id && seen.has(id)) {
+        deduped += 1
+        continue
+      }
+      const replies = []
+      for (const reply of Array.isArray(raw.replies) ? raw.replies : []) {
+        if (!reply || typeof reply !== 'object') continue
+        const replyId = String(reply.id ?? '')
+        if (replyId && seen.has(replyId)) {
+          deduped += 1
+          continue
+        }
+        if (replyId) seen.add(replyId)
+        replies.push(reply)
+      }
+      if (id) seen.add(id)
+      items.push({ ...raw, replies })
+    }
+  }
+  const text = items.map(flattenCommentText).filter(Boolean).join('\n')
+  return { total: total || items.length, count: items.length, items, text, deduped }
 }
 
 function reasonOfApi(code) {
@@ -254,9 +316,13 @@ function isTimeout(error) {
   return name === 'TimeoutError' || name === 'AbortError' || /timeout|aborted/i.test(message)
 }
 
-function baseResult({ kind = '', bvid = '', now }) {
+function baseResult({ kind = '', bvid = '', now, page = 1 } = {}) {
   return {
     ok: false,
+    /** 成功时也为 null，保证成功/失败返回同一组键。 */
+    reason: null,
+    detail: null,
+    apiCode: null,
     kind,
     bvid,
     source: 'bilibili',
@@ -267,6 +333,18 @@ function baseResult({ kind = '', bvid = '', now }) {
     text: '',
     count: 0,
     items: [],
+    /** 评论总数（接口给的总量；未知时为已取条数）。 */
+    total: 0,
+    /** 本次 read 的起始页码（1 起；游标模式沿用传入 page 或 1）。 */
+    page: clampInt(page, 1, 10000, 1),
+    /** 本次 read 实际请求成功的页数。 */
+    pagesFetched: 0,
+    /** 是否还有下一页/下一个游标；下次调用传 page+1 或 nextCursor。 */
+    hasMore: false,
+    nextPage: null,
+    nextCursor: null,
+    /** 跨页合并时按评论 id 去掉的重复条数。 */
+    deduped: 0,
   }
 }
 
@@ -297,6 +375,66 @@ async function requestJson({ fetchImpl, url, step, timeoutMs }) {
     return { ok: false, reason: step + '_api_' + reasonOfApi(code), apiCode: code }
   }
   return { ok: true, payload }
+}
+
+/**
+ * 翻页读取评论。`request` 负责发一页请求（传入 `{page}` 或 `{cursor}`）。
+ * 页码模式以接口返回的 `page.count` 判断 `hasMore`；没有总数时用“本页是否满页”兜底。
+ * 游标模式以 `cursor.is_end` 判断；没有 `is_end` 时用“空页 / 无 next”兜底。
+ * 任一页失败即整体失败（不返回半截评论，避免调用方误以为已读全）。
+ */
+async function readCommentPages({ mode, size, maxNested, maxPages, startPage = 1, startCursor = '', request }) {
+  const pages = []
+  let pagesFetched = 0
+  let pageNo = clampInt(startPage, 1, 10000, 1)
+  let cursor = String(startCursor ?? '')
+  let hasMore = false
+  let nextPage = null
+  let nextCursor = null
+  for (let i = 0; i < maxPages; i += 1) {
+    const req = await request({ page: pageNo, cursor })
+    if (!req.ok) return { ok: false, reason: req.reason, detail: req.detail, apiCode: req.apiCode, pagesFetched }
+    const normalized = normalizeBiliComments(req.payload, { limit: size, maxNested })
+    if (!normalized) return { ok: false, reason: 'reply_bad_payload', pagesFetched }
+    pages.push(normalized)
+    pagesFetched += 1
+    const meta = normalized.pagination ?? {}
+    const returned = normalized.items.length
+    if (mode === 'cursor') {
+      const next = meta.nextCursor ?? null
+      const isEnd = meta.isEnd === null || meta.isEnd === undefined
+        ? (returned === 0 || !next || next === cursor)
+        : Boolean(meta.isEnd)
+      nextCursor = next
+      nextPage = null
+      hasMore = !isEnd && Boolean(next)
+      if (!hasMore) break
+      cursor = next
+    } else {
+      const pageNum = Number(meta.page) > 0 ? Number(meta.page) : pageNo
+      const pageSize = Number(meta.size) > 0 ? Number(meta.size) : size
+      const total = num(meta.total)
+      const consumed = pageNum * pageSize
+      nextCursor = null
+      nextPage = pageNo + 1
+      hasMore = total > 0 ? consumed < total : returned >= size
+      if (returned === 0) {
+        hasMore = false
+        break
+      }
+      if (!hasMore) break
+      pageNo += 1
+    }
+  }
+  const comments = mergeBiliCommentPages(pages, { limit: Math.max(size, size * maxPages) })
+  return {
+    ok: true,
+    comments,
+    pagesFetched,
+    hasMore,
+    nextPage: mode === 'page' && hasMore ? nextPage : null,
+    nextCursor: mode === 'cursor' && hasMore ? nextCursor : null,
+  }
 }
 
 /** 兼容旧写法：只要评论正文时返回 `{ok,bvid,count,text,items}`。 */
@@ -332,7 +470,17 @@ export function createBiliAdapter({ fetchImpl = globalThis.fetch, timeoutMs = 12
   const adapterMaxNested = clampInt(maxNested, 0, MAX_NESTED, MAX_NESTED)
 
   const loadView = async (bvid) => requestJson({ fetchImpl, url: VIEW_API + encodeURIComponent(bvid), step: 'view', timeoutMs })
-  const loadComments = async (aid, limit) => requestJson({ fetchImpl, url: REPLY_API + clampInt(limit, 1, MAX_COMMENTS, 8) + '&oid=' + encodeURIComponent(String(aid)), step: 'reply', timeoutMs })
+  const loadCommentPage = async (aid, size, page) => requestJson({
+    fetchImpl,
+    url: REPLY_API + clampInt(size, 1, MAX_COMMENTS, 8) + '&pn=' + clampInt(page, 1, 10000, 1) + '&oid=' + encodeURIComponent(String(aid)),
+    step: 'reply',
+    timeoutMs,
+  })
+  const loadCommentCursor = async (aid, size, cursor) => {
+    let url = REPLY_MAIN_API + clampInt(size, 1, MAX_COMMENTS, 8) + '&oid=' + encodeURIComponent(String(aid))
+    if (String(cursor ?? '')) url += '&next=' + encodeURIComponent(String(cursor))
+    return requestJson({ fetchImpl, url, step: 'reply', timeoutMs })
+  }
 
   return {
     id: 'bili',
@@ -359,12 +507,22 @@ export function createBiliAdapter({ fetchImpl = globalThis.fetch, timeoutMs = 12
      *   url?:string,
      *   bvid?:string,
      *   limit?:number,
+     *   pageSize?:number,
      *   maxNested?:number,
+     *   page?:number,
+     *   cursor?:string|number,
+     *   pages?:number,
+     *   maxPages?:number,
+     *   pagination?:'auto'|'page'|'cursor',
      * }} req
      */
-    async read({ kind = 'comments', url = '', bvid = '', limit = 8, maxNested: nestedArg } = {}) {
+    async read({
+      kind = 'comments', url = '', bvid = '', limit, pageSize, maxNested: nestedArg,
+      page = 1, cursor = '', pages = 1, maxPages, pagination = 'auto',
+    } = {}) {
       const wanted = KINDS[String(kind ?? '').toLowerCase()]
-      const base = baseResult({ kind: wanted ?? String(kind ?? ''), bvid: '', now: now() })
+      const startPage = clampInt(page, 1, 10000, 1)
+      const base = baseResult({ kind: wanted ?? String(kind ?? ''), bvid: '', now: now(), page: startPage })
       if (!wanted) return failed(base, 'unsupported_kind')
       const input = String(url ?? '').trim() || String(bvid ?? '').trim()
       const id = bvidFromInput(input)
@@ -373,9 +531,14 @@ export function createBiliAdapter({ fetchImpl = globalThis.fetch, timeoutMs = 12
         if (/\/video\/av\d+/i.test(input)) return failed(base, 'av_unsupported')
         return failed(base, 'no_bvid')
       }
+      const modeArg = String(pagination ?? 'auto').trim().toLowerCase() || 'auto'
+      if (modeArg !== 'auto' && modeArg !== 'page' && modeArg !== 'cursor') return failed({ ...base, bvid: id }, 'bad_pagination')
+      const cursorText = String(cursor ?? '').trim()
+      const mode = modeArg === 'cursor' || (modeArg === 'auto' && cursorText) ? 'cursor' : 'page'
       const resultBase = { ...base, kind: wanted, bvid: id }
-      const topLimit = clampInt(limit, 1, MAX_COMMENTS, 8)
+      const topLimit = clampInt(limit ?? pageSize, 1, MAX_COMMENTS, 8)
       const nestedLimit = clampInt(nestedArg ?? adapterMaxNested, 0, MAX_NESTED, adapterMaxNested)
+      const pageCap = clampInt(pages ?? maxPages, 1, MAX_COMMENT_PAGES, 1)
 
       const view = await loadView(id)
       if (!view.ok) return failed(resultBase, view.reason, { detail: view.detail, apiCode: view.apiCode })
@@ -398,15 +561,38 @@ export function createBiliAdapter({ fetchImpl = globalThis.fetch, timeoutMs = 12
       if (!Number.isFinite(aid) || aid <= 0) {
         return failed(resultBase, 'no_aid', wanted === 'detail' ? { video } : {})
       }
-      const reply = await loadComments(aid, topLimit)
-      if (!reply.ok) return failed(resultBase, reply.reason, { detail: reply.detail, apiCode: reply.apiCode, ...(wanted === 'detail' ? { video } : {}) })
-      const comments = normalizeBiliComments(reply.payload, { limit: topLimit, maxNested: nestedLimit })
-      if (!comments) return failed(resultBase, 'reply_bad_payload', wanted === 'detail' ? { video } : {})
+      const fetched = await readCommentPages({
+        mode,
+        size: topLimit,
+        maxNested: nestedLimit,
+        maxPages: pageCap,
+        startPage,
+        startCursor: cursorText,
+        request: ({ page: p, cursor: c }) => (mode === 'cursor' ? loadCommentCursor(aid, topLimit, c) : loadCommentPage(aid, topLimit, p)),
+      })
+      if (!fetched.ok) {
+        return failed(resultBase, fetched.reason, {
+          detail: fetched.detail,
+          apiCode: fetched.apiCode,
+          pagesFetched: fetched.pagesFetched ?? 0,
+          ...(wanted === 'detail' ? { video } : {}),
+        })
+      }
 
-      if (wanted === 'comments') return commentsOnlyResult(resultBase, comments)
-      return {
+      const comments = fetched.comments
+      const withMeta = {
         ...resultBase,
         ok: true,
+        total: comments.total,
+        pagesFetched: fetched.pagesFetched,
+        hasMore: fetched.hasMore,
+        nextPage: fetched.nextPage,
+        nextCursor: fetched.nextCursor,
+        deduped: comments.deduped,
+      }
+      if (wanted === 'comments') return commentsOnlyResult(withMeta, comments)
+      return {
+        ...withMeta,
         video,
         comments,
         text: buildDetailText(video, comments),

@@ -82,12 +82,14 @@ import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.
 import { verifyWebhookToken } from './channels/webhook.js'
 import { rotateChannelToken, listChannelTokens, revokeChannelToken, getChannelTokenStatus } from './channels/token-rotation.js'
 import { exportChannelConfig, importChannelConfig } from './channels/config-transfer.js'
+import { bindChannelIdentity, listChannelIdentities, unlinkChannelIdentity, resolveChannelIdentity, listIdentityConflicts, resolveIdentityConflict } from './channels/identity-linker.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
-import { drainDue, startChannelDrainTimer } from './channels/drain.js'
+import { drainDue, startChannelDrainTimer, lastDrainSnapshot } from './channels/drain.js'
 import { sanitizeReply } from './channels/sanitize.js'
 import { getKek } from './crypto/keys.js'
 import { exportMemoryMarkdown } from './memory/audit-export.js'
 import { setMemoryProtected } from './memory/protection.js'
+import { recordReplyTrace, listReplyTraces } from './cards/reply-trace.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { buildEvalReport, toReportPagePayload } from './eval/report.js'
@@ -1443,6 +1445,11 @@ if (op === 'memoryPin') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => { try { db.prepare('UPDATE memories SET pinned = ? WHERE id = ?').run(pin ? 1 : 0, mid); return { ok: true, pinned: pin } } catch (error) { return { ok: false, error: String(error.message ?? error) } } })
   return json(r ?? { ok: false })
 }
+if (op === 'replyTrace') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ ok: true, items: listReplyTraces(db, { limit: body?.limit }) })) ?? { ok: false, error: 'card_db_missing' })
+}
 if (op === 'memoryProtect') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -2694,7 +2701,8 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'evalReport') {
+    if (op === 'timers') return json({ ok: true, items: [lastDrainSnapshot()].filter(Boolean) })
+if (op === 'evalReport') {
   const report = buildEvalReport({ title: body?.title, sources: body?.sources ?? [], baseline: body?.baseline ?? null, routed: body?.routed ?? null, meta: body?.meta ?? {}, notes: body?.notes ?? [] })
   return json({ ok: true, report: toReportPagePayload(report) })
 }
@@ -2996,6 +3004,12 @@ if (op === 'experienceDelete') {
       if (op === 'health') return json({ ok: true, adapters: channelRegistry.list().map((a) => ({ id: a.id, health: a.health })) })
       if (op === 'config') return json({ ok: true, config: redactChannelConfig(getChannelConfig(mind.db)) })
       if (op === 'setConfig') { const r = setChannelConfig(mind.db, body?.config ?? {}); return json(r.ok ? { ...r, config: redactChannelConfig(r.config) } : r) }
+      if (op === 'identityBind') return json(bindChannelIdentity(mind.db, { channel: body?.channel, senderId: body?.senderId, senderName: body?.senderName, personId: body?.personId, actor: body?.actor }))
+      if (op === 'identityList') return json(listChannelIdentities(mind.db, { personId: body?.personId, channel: body?.channel, limit: body?.limit }))
+      if (op === 'identityUnlink') return json(unlinkChannelIdentity(mind.db, { channel: body?.channel, senderId: body?.senderId }))
+      if (op === 'identityResolve') return json(resolveChannelIdentity(mind.db, { channel: body?.channel, senderId: body?.senderId }))
+      if (op === 'identityConflicts') return json(listIdentityConflicts(mind.db, { status: body?.status, limit: body?.limit }))
+      if (op === 'identityConflictResolve') return json(resolveIdentityConflict(mind.db, { id: body?.id, action: body?.action }))
       if (op === 'rotateToken') {
         try { const r = rotateChannelToken(mind.db, { channel: String(body?.channel ?? 'qq'), graceMs: body?.graceMs, nowMs: Date.now(), note: body?.note }); return json(r) } catch (error) { return json({ ok: false, error: String(error.message ?? error) }) }
       }
@@ -4038,7 +4052,7 @@ if (op === 'impression') {
               }
               if (event?.type === 'assistant/message') {
                   const text = (event.data?.message?.content ?? []).filter((x) => x?.type === 'text').map((x) => x.text).join('').trim()
-                  if (text) recordSample(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() })
+                  if (text) { recordSample(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() }); recordReplyTrace(cardMind.db, { userText: lastUserText, assistantText: text, nowMs: Date.now() }) }
                 }
                 if (event?.type === 'assistant/message' && event.data?.usage) {
                 recordTokenUsage(cardMind.db, event.data.usage, { nowMs: Date.now(), tz: tokTz, model: cardModel })

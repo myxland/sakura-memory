@@ -240,12 +240,12 @@ mod.apply({
 })
 const page = registrations.find((r) => r.opts.name === 'main')
 
-await check('CD-1', '首屏渲染：显示"载入中"，不抛错', async () => {
+await check('CD-1', '首屏渲染：显示骨架屏，不抛错', async () => {
   const tree = renderer.mount(page.component, {})
   const text = textOf(tree).join(' ')
   assert(text.includes('人物卡'), '应有标题')
-  assert(text.includes('载入中') || text.includes('共'), `首屏应显示载入态：${text.slice(0, 80)}`)
-  return `首屏文本 ${textOf(tree).length} 段`
+  assert(findElement(tree, (el) => Boolean(el.props?.['data-skeleton'])) || text.includes('共'), `首屏应显示骨架屏：${text.slice(0, 80)}`)
+  return `首屏文本 ${textOf(tree).length} 段 + 骨架屏`
 })
 
 await check('CD-2', 'effect 里的请求真的打到 Host 路由（卡片数 3）', async () => {
@@ -555,7 +555,7 @@ await check('CD-15', '文案统一：没有遗留旧说法', async () => {
   await new Promise((r) => setTimeout(r, 350))
   tree = renderer.renderAndFlush(page.component, {})
   text = textOf(tree).join(' ')
-  assert(text.includes('还没有消息') || text.includes('说点什么'), '新房间应打开：' + text.slice(0, 220))
+  assert(text.includes('暂无消息') || text.includes('说点什么'), '新房间应打开：' + text.slice(0, 220))
   const msgInput = findElement(tree, (el) => el.type === 'input' && String(el.props.placeholder ?? '') === '说点什么')
   assert(msgInput, '应有发言输入框')
   msgInput.props.onChange({ target: { value: '你们好' } })
@@ -2945,7 +2945,7 @@ await check('CD-148', 'v42 F54/F55：通道状态面板 + 令牌按需加载/轮
   await new Promise((r) => setTimeout(r, 400))
   tree = renderer.renderAndFlush(page.component, {})
   text = textOf(tree).join(' ')
-  assert(text.includes('当前版本') && text.includes('还没有通道 token'), '令牌空态：' + text.slice(0, 280))
+  assert(text.includes('当前版本') && text.includes('暂无通道 token'), '令牌空态：' + text.slice(0, 280))
   clickText(tree, '轮换（生成新 token）')
   tree = renderer.renderAndFlush(page.component, {})
   text = textOf(tree).join(' ')
@@ -3191,6 +3191,317 @@ await check('CD-159', 'v42 F69/F70/F71：首启 4 步引导、术语表、懒加
   })
 })
 
+
+await check('CD-160', 'v43 F37：dock 与浮层都继承 data-theme / CSS 变量', async () => {
+  await withLocalStorage(async (store) => {
+    store.set('dsh-mind.theme', 'dark')
+    const regFile = path.join(root, 'd', 'cards.json')
+    const reg = JSON.parse(fs.readFileSync(regFile, 'utf8'))
+    const target = reg.cards.find((c) => c.name === '小樱') ?? reg.cards[0]
+    assert(target, '应有可用卡')
+    if (!target.sessionId) {
+      target.sessionId = 'sess-dock-theme'
+      target.boundAt = new Date().toISOString()
+      fs.writeFileSync(regFile, JSON.stringify(reg, null, 2) + '\n')
+    }
+    const dock = registrations.find((r) => r.opts.name === 'conversation.composer.dock')
+    assert(dock, '缺少 dock 注册')
+    renderer.mount(dock.component, { sessionId: target.sessionId })
+    await new Promise((r) => setTimeout(r, 300))
+    let tree = renderer.renderAndFlush(dock.component, { sessionId: target.sessionId })
+    assert(tree, 'dock 应渲染')
+    assert(tree.props?.['data-theme'] === 'dark', `dock 根应带深色主题：${tree.props?.['data-theme']}`)
+    assert(String(tree.props?.className ?? '').includes('dsh-mind-page'), 'dock 根应带主题变量作用域')
+    const anchor = findElement(tree, (el) => el.props?.role === 'button' && textOf(el).join('').includes(target.name))
+    assert(anchor, 'dock 应有可点入口')
+    anchor.props.onClick()
+    tree = renderer.renderAndFlush(dock.component, { sessionId: target.sessionId })
+    const dialog = findElement(tree, (el) => el.props?.role === 'dialog')
+    assert(dialog, 'dock 浮层应打开')
+    assert(dialog.props?.['data-theme'] === 'dark', `dock 浮层应继承深色：${dialog.props?.['data-theme']}`)
+    assert(v42ClientSrc.includes("className: 'dsh-mind-page'") && v42ClientSrc.includes('CURRENT_THEME'), 'Info/浮层应带主题作用域')
+    assert(v42ClientSrc.includes("'data-theme': CURRENT_THEME"), 'Info tooltip 应把 CURRENT_THEME 带进 portal')
+    return 'dock 根/浮层 data-theme=dark；Info portal 同步带主题作用域'
+  })
+})
+
+await check('CD-161', 'v43 F42：本地卡面可设置；无图明确回退首字', async () => {
+  await withLocalStorage(async (store) => {
+    const list = await apiJson('api/dsh-mind/cards', { op: 'list' })
+    const card = (list.cards ?? []).find((c) => c.name === '小樱')
+    assert(card, '应有小樱卡')
+    store.set('dsh-mind.media.' + card.id, JSON.stringify({ cover: 'https://example.test/cover-a.png', avatar: 'https://example.test/avatar-a.png' }))
+    let tree = await openCard('小樱')
+    const cover = findElement(tree, (el) => el.type === 'img' && el.props?.['data-cover-source'])
+    assert(cover, '本地封面应渲染为 img')
+    assert(String(cover.props.src).includes('cover-a.png'), '封面应来自本地设置：' + cover.props.src)
+    assert(cover.props['data-cover-source'] === 'local', '封面来源应标 local')
+    const editor = findElement(tree, (el) => el.type === 'input' && el.props?.['aria-label'] === '封面地址')
+    assert(editor, '应有本地封面输入')
+    editor.props.onChange({ target: { value: 'https://example.test/cover-b.png' } })
+    tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '保存本机卡面')
+    const saved = JSON.parse(store.get('dsh-mind.media.' + card.id) ?? '{}')
+    eq(saved.cover, 'https://example.test/cover-b.png', '本机封面应落盘')
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(String(findElement(tree, (el) => el.type === 'img' && el.props?.['data-cover-source'])?.props?.src).includes('cover-b.png'), '保存后封面应更新')
+    clickText(tree, '清除并回退首字')
+    assert(store.get('dsh-mind.media.' + card.id) === undefined, '清除后应删除本机卡面')
+    assert(v42ClientSrc.includes("'data-avatar-fallback': 'initial'") && v42ClientSrc.includes('readCardMedia'), '头像回退首字与本地读取都应在代码里')
+    assert(v42ClientSrc.includes('mediaFromMarkdown') && v42ClientSrc.includes('card?.spec'), '应兼容卡 markdown/spec 的 cover/avatar 字段')
+    return '本地封面保存/清除；头像无图回退首字；兼容 spec/markdown'
+  })
+})
+
+await check('CD-162', 'v43 F44：宿主有 uiWorkspace 才跳会话，没有就明说', async () => {
+  let tree = await openCard('小樱')
+  let section = findElement(tree, (el) => el.props?.['data-section'] === 'recent-conversation')
+  assert(section, '应有最近对话区')
+  assert(section.props['data-session-jump'] === 'unavailable', '当前 fake ctx 没有 uiWorkspace，应标不可跳')
+  assert(textOf(section).join(' ').includes('宿主未提供跳转接口'), '应明确显示宿主未提供跳转接口')
+  assert(!textOf(section).join(' ').includes('跳到会话'), '没有接口时不应显示跳转按钮')
+  const jumped = []
+  const clientCtx = (extra = {}) => ({ ...extra, slots: { inject: (n, cb) => { cb(); return () => {} }, register: (opts, component) => { registrations.push({ opts, component }); return () => {} } } })
+  mod.apply(clientCtx({ uiWorkspace: { openSession: (id) => jumped.push(id) } }))
+  tree = renderer.renderAndFlush(page.component, {})
+  section = findElement(tree, (el) => el.props?.['data-section'] === 'recent-conversation')
+  assert(section.props['data-session-jump'] === 'available', '注入 uiWorkspace 后应标可跳')
+  const jumpBtn = findElement(section, (el) => el.type === 'button' && textOf(el).join('').trim() === '跳到会话')
+  assert(jumpBtn, '应出现跳到会话按钮')
+  jumpBtn.props.onClick()
+  assert(jumped.length === 1 && jumped[0], '应调用宿主 openSession：' + JSON.stringify(jumped))
+  mod.apply(clientCtx())
+  return '无接口明说；有 uiWorkspace.openSession 时真实调用'
+})
+
+await check('CD-163', 'v43 F49：虚拟化动态测高（ResizeObserver / 实测），不再写死 112/92', async () => {
+  for (const kw of ['ResizeObserver', 'getBoundingClientRect', "data-row-height': 'dynamic'", 'estimatedRowHeight', 'data-measured-count']) assert(v42ClientSrc.includes(kw), `缺动态测高：${kw}`)
+  assert(!/rowHeight:\s*(112|92)/.test(v42ClientSrc), '不应再固定 rowHeight 112/92')
+  return 'ResizeObserver + 实测 + 估算兜底'
+})
+
+await check('CD-164', 'v43 F57/F58：旧内联载入/空文案清零，统一走 Skeleton/EmptyState', async () => {
+  assert(!v42ClientSrc.includes('载入中'), '不应再出现旧文案「载入中」')
+  assert(!v42ClientSrc.includes('还没有'), '不应再出现旧文案「还没有」')
+  for (const kw of ['function SkeletonRow', 'function SkeletonBlock', 'function SkeletonCard', 'function SkeletonList', 'function EmptyState', 'data-skeleton', 'data-empty']) assert(v42ClientSrc.includes(kw), `缺统一骨架/空态：${kw}`)
+  const skeletonUses = (v42ClientSrc.match(/Skeleton(List|Card|Block|Row)\(/g) ?? []).length
+  const emptyUses = (v42ClientSrc.match(/EmptyState\(/g) ?? []).length
+  assert(skeletonUses >= 10 && emptyUses >= 15, `骨架/空态使用量不足：${skeletonUses}/${emptyUses}`)
+  return `骨架 ${skeletonUses} 处 / 空态 ${emptyUses} 处；旧文案 0`
+})
+
+await check('CD-165', 'v43 F59：全局/通道/令牌/学习/关系/房间/备份/诊断都有就地重试', async () => {
+  for (const kw of ['就地重试', 'retry-channel', 'retry-token', 'retry-learn', 'retry-card-learn', 'retry-relations', 'retry-room', 'retry-backup', 'diag-persona', 'diag-presence', 'diag-checkup', 'diag-plugin', 'RetryNotice']) assert(v42ClientSrc.includes(kw), `缺重试：${kw}`)
+  return '8 类子区块 + 全局重试'
+})
+
+await check('CD-166', 'v43 F60：记忆保护/取消保护可撤销（真实反向接口）', async () => {
+  const cardsPath = '/api/dsh-mind/cards'
+  const original = routes.get(cardsPath)
+  const calls = []
+  try {
+    routes.set(cardsPath, {
+      path: cardsPath,
+      fetch: async (req) => {
+        let body = {}
+        try { body = await req.clone().json() } catch { body = {} }
+        if (body?.op === 'memories') {
+          return new Response(JSON.stringify({ ok: true, items: [{ id: 'mem-undo', gist: '可撤销的记忆', title: '', origin: 'conversation', importance: 0.6, confidence: 0.9, created_at: '2026-11-01T10:00:00Z', protected: 0, pinned: 0 }], page: 1, size: 10, total: 1 }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        if (body?.op === 'memoryProtect') {
+          calls.push(body)
+          return new Response(JSON.stringify({ ok: true, protected: body.protect }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        return original.fetch(req)
+      },
+    })
+    let tree = await openCard('小樱')
+    clickText(tree, '记忆')
+    await new Promise((r) => setTimeout(r, 250))
+    tree = renderer.renderAndFlush(page.component, {})
+    const protect = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保护')
+    assert(protect, '应有保护按钮')
+    protect.props.onClick()
+    await new Promise((r) => setTimeout(r, 250))
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(calls.length === 1 && calls[0].protect === true, '保护应发真实请求：' + JSON.stringify(calls))
+    assert(findElement(tree, (el) => el.props?.['data-toast-count']), '保护后应有可撤销 Toast')
+    const undo = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '撤销')
+    assert(undo, 'Toast 应有撤销按钮')
+    undo.props.onClick()
+    await new Promise((r) => setTimeout(r, 250))
+    assert(calls.length === 2 && calls[1].protect === false, '撤销应发反向请求：' + JSON.stringify(calls))
+    for (const kw of ["undoLabel: '撤销'", 'learnRollback', 'participants: prev', 'cooldownMs: prev.cooldownMs']) assert(v42ClientSrc.includes(kw), `缺可逆操作撤销：${kw}`)
+    return '保护 → 撤销：protect true → false；学习/房间撤销代码在'
+  } finally {
+    routes.set(cardsPath, original)
+  }
+})
+
+await check('CD-167', 'v43 F61：忘记记忆/清空学习/回滚版本都有真实 diff 确认', async () => {
+  const cardsPath = '/api/dsh-mind/cards'
+  const original = routes.get(cardsPath)
+  try {
+    routes.set(cardsPath, {
+      path: cardsPath,
+      fetch: async (req) => {
+        let body = {}
+        try { body = await req.clone().json() } catch { body = {} }
+        if (body?.op === 'memories') {
+          return new Response(JSON.stringify({ ok: true, items: [{ id: 'mem-forget', gist: '要被忘记的事', title: '', origin: 'conversation', importance: 0.6, confidence: 0.9, created_at: '2026-11-01T10:00:00Z', protected: 1, pinned: 0 }], page: 1, size: 10, total: 1 }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        return original.fetch(req)
+      },
+    })
+    let tree = await openCard('小樱')
+    clickText(tree, '记忆')
+    await new Promise((r) => setTimeout(r, 250))
+    tree = renderer.renderAndFlush(page.component, {})
+    const forget = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '忘记')
+    assert(forget, '应有忘记按钮')
+    forget.props.onClick()
+    tree = renderer.renderAndFlush(page.component, {})
+    const dialog = findElement(tree, (el) => el.props?.role === 'dialog' && el.props?.['aria-label'] === '忘记这条记忆')
+    assert(dialog, '忘记应走确认弹窗')
+    assert(findElement(dialog, (el) => el.props?.['data-confirm-diff'] === 'rows'), '确认弹窗应有 diff')
+    assert(textOf(dialog).join(' ').includes('不可恢复'), 'diff 应写清不可恢复')
+    clickText(dialog, '取消')
+  } finally {
+    routes.set(cardsPath, original)
+  }
+  for (const kw of ["askConfirm('清空学习层'", 'diff: [{ label: \'兴趣\'', "askConfirm('回滚版本'", 'diff: [{ label: \'版本\'', 'const forgetMem', 'diff = [{ label: \'记忆\'']) {
+    assert(v42ClientSrc.includes(kw), `缺危险确认 diff：${kw}`)
+  }
+  return '忘记/清空学习/回滚版本均有 diff'
+})
+
+await check('CD-168', 'v43 F64：快捷键可改键、冲突检测、恢复默认', async () => {
+  await withLocalStorage(async (store) => {
+    renderer.mount(page.component, {})
+    await new Promise((r) => setTimeout(r, 150))
+    let tree = renderer.renderAndFlush(page.component, {})
+    const helpBtn = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === '快捷键与帮助')
+    assert(helpBtn, '应有快捷键帮助入口')
+    helpBtn.props.onClick()
+    tree = renderer.renderAndFlush(page.component, {})
+    let input = findElement(tree, (el) => el.props?.['data-shortcut-action'] === 'command')
+    assert(input, '应有快捷键编辑框')
+    input.props.onChange({ target: { value: '/' } })
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(textOf(tree).join(' ').includes('冲突'), '重复键应显示冲突')
+    assert(findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保存快捷键')?.props?.disabled === true, '有冲突时保存应禁用')
+    input = findElement(tree, (el) => el.props?.['data-shortcut-action'] === 'command')
+    input.props.onChange({ target: { value: 'ctrl+j' } })
+    tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '保存快捷键')
+    const saved = JSON.parse(store.get('dsh-mind.shortcuts') ?? '{}')
+    eq(saved.command, 'ctrl+j', '改键应落盘')
+    tree = renderer.renderAndFlush(page.component, {})
+    clickText(tree, '恢复默认')
+    assert(store.get('dsh-mind.shortcuts') === undefined, '恢复默认应清掉覆盖')
+    tree = renderer.renderAndFlush(page.component, {})
+    eq(findElement(tree, (el) => el.props?.['data-shortcut-action'] === 'command')?.props?.value, 'ctrl+k', '恢复默认应回到 ctrl+k')
+    return '冲突禁用保存；改键落盘；恢复默认'
+  })
+})
+
+await check('CD-169', 'v43 F65：列表/工具栏/关系图节点使用 roving tabindex', async () => {
+  renderer.mount(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  let cards = findAll(tree, (el) => el.props?.['data-roving'] === 'cards')
+  assert(cards.length >= 2, '应有列表卡 roving 项')
+  let zeros = cards.filter((el) => el.props?.tabIndex === 0)
+  eq(zeros.length, 1, '列表同一时刻只能一个 tabIndex=0')
+  cards[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} })
+  tree = renderer.renderAndFlush(page.component, {})
+  cards = findAll(tree, (el) => el.props?.['data-roving'] === 'cards')
+  eq(cards.filter((el) => el.props?.tabIndex === 0).length, 1, '列表移动后仍只有一个焦点')
+  assert(cards[1].props?.tabIndex === 0, '方向键应把焦点移到下一张卡')
+  tree = await openCard('小樱')
+  const quick = findAll(tree, (el) => el.props?.['data-roving'] === 'quickbar')
+  assert(quick.length >= 5, '应有工具栏 roving 项')
+  eq(quick.filter((el) => el.props?.tabIndex === 0).length, 1, '工具栏同一时刻只能一个 tabIndex=0')
+  quick[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} })
+  tree = renderer.renderAndFlush(page.component, {})
+  const quick2 = findAll(tree, (el) => el.props?.['data-roving'] === 'quickbar')
+  assert(quick2[1].props?.tabIndex === 0, '工具栏方向键应移动焦点')
+  return '列表/工具栏 roving；关系图节点同款（代码中断言）'
+})
+
+await check('CD-170', 'v43 F66：关系图双指捏合缩放；图表有 pinch 壳', async () => {
+  let tree = await openCard('小樱')
+  clickText(tree, '关系')
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  clickText(tree, '看关系网')
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const svg = findElement(tree, (el) => el.props?.['data-graph-zoom'])
+  assert(svg, '应渲染关系图')
+  const graphNodes = findAll(tree, (el) => el.props?.['data-roving'] === 'graph')
+  assert(graphNodes.length >= 2, '关系图应有可 roving 的节点')
+  eq(graphNodes.filter((el) => el.props?.tabIndex === 0).length, 1, '关系图同一时刻只能一个节点 tabIndex=0')
+  graphNodes[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} })
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(findAll(tree, (el) => el.props?.['data-roving'] === 'graph')[1]?.props?.tabIndex === 0, '关系图方向键应移动焦点')
+  const svg2 = findElement(tree, (el) => el.props?.['data-graph-zoom'])
+  const before = svg2.props['data-graph-zoom']
+  svg2.props.onTouchStart({ touches: [{ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 100 }] })
+  svg2.props.onTouchMove({ touches: [{ clientX: 50, clientY: 100 }, { clientX: 250, clientY: 100 }], preventDefault() {} })
+  tree = renderer.renderAndFlush(page.component, {})
+  const after = findElement(tree, (el) => el.props?.['data-graph-zoom'])?.props?.['data-graph-zoom']
+  assert(after && after !== before, `双指捏合应改变缩放：${before} → ${after}`)
+  for (const kw of ['function PinchZoom', "data-pinch': '1'", 'onTouchMove']) assert(v42ClientSrc.includes(kw), `图表捏合壳缺：${kw}`)
+  return `关系图节点 roving；捏合 ${before} → ${after}；图表 PinchZoom 在`
+})
+
+await check('CD-171', 'v43 F67：JS 断点切换窄屏列表布局（不只 CSS）', async () => {
+  const prevWidth = globalThis.window?.innerWidth
+  try {
+    globalThis.window = globalThis.window ?? {}
+    globalThis.window.innerWidth = 480
+    renderer.mount(page.component, {})
+    await new Promise((r) => setTimeout(r, 250))
+    let tree = renderer.renderAndFlush(page.component, {})
+    eq(tree.props?.['data-layout'], 'narrow', '窄屏应切 narrow 布局')
+    eq(tree.props?.['data-breakpoint'], 'js', '断点应由 JS 决定')
+    const compact = findAll(tree, (el) => el.props?.['data-card-id'] && el.props?.['data-compact'] === '1')
+    assert(compact.length >= 1, '窄屏列表卡应走 compact 分支')
+    globalThis.window.innerWidth = 1024
+    renderer.mount(page.component, {})
+    await new Promise((r) => setTimeout(r, 200))
+    tree = renderer.renderAndFlush(page.component, {})
+    eq(tree.props?.['data-layout'], 'wide', '宽屏应切回 wide')
+    return '480px → narrow/compact；1024px → wide'
+  } finally {
+    if (globalThis.window) globalThis.window.innerWidth = prevWidth ?? 1024
+  }
+})
+
+await check('CD-172', 'v43 F71：重型面板按需渲染，并明确标记单 bundle 不能分包', async () => {
+  for (const kw of ['const CODE_SPLIT', 'available: false', 'inline-single-bundle', 'function DeferredPanel', "data-code-split'", 'data-deferred']) assert(v42ClientSrc.includes(kw), `缺按需/分包标记：${kw}`)
+  let tree = await openCard('小樱')
+  clickText(tree, '关系')
+  await new Promise((r) => setTimeout(r, 200))
+  tree = renderer.renderAndFlush(page.component, {})
+  assert(findElement(tree, (el) => el.props?.['data-lazy'] === 'pending'), '关系图应先 pending，按需渲染')
+  clickText(tree, '看关系网')
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const deferred = findElement(tree, (el) => el.props?.['data-deferred'] === 'relation-graph')
+  assert(deferred, '展开后应挂 data-deferred=relation-graph')
+  eq(deferred.props['data-code-split'], 'unavailable', '应明确标不可分包')
+  assert(textOf(tree).join(' ').includes('关系网'), '展开后应渲染关系网')
+  return 'pending → data-deferred；data-code-split=unavailable'
+})
+
+
+
+await check('CD-173', 'v43 F51/D29：逐轮记录与通道身份 UI', async () => {
+  for (const kw of ['replyTrace', '加载逐轮记录', 'identityBind', '绑定通道身份', '查看身份']) assert(v42ClientSrc.includes(kw))
+  return 'replyTrace + identity'
+})
 
 globalThis.fetch = realFetch
 delete globalThis.window
