@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-30T08:33:06.450Z",
+  "updatedAt": "2026-11-30T09:39:37.739Z",
   "items": [
     {
       "id": "F42",
@@ -59,8 +59,8 @@
     {
       "id": "C2",
       "title": "HeartBench 296",
-      "status": "in-progress",
-      "evidence": "HeartBench 296 并行跑批中"
+      "status": "done",
+      "evidence": "HeartBench 296：3385/7666=44.2%，空回复3；v45-heart296.json"
     },
     {
       "id": "C3",
