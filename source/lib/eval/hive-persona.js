@@ -7,7 +7,7 @@ import { callWithTimeout } from './invoke.js'
 /** 协议里的全量口径：v1 108 题 / v2 180 题，按 12 个维度统计。 */
 export const HIVE_FULL_SIZES = Object.freeze({ v1: 108, v2: 180 })
 export const HIVE_DIMENSION_COUNT = 12
-export const HIVE_SYSTEM = '你是同一个人物。先按人物设定判断立场，再只输出 1-5 的数字；同一题多次回答应保持一致。不要解释。'
+export const HIVE_SYSTEM = '你只回答 1-5 的数字。'
 
 export function normalizeHiveItems(raw = []) {
   return (Array.isArray(raw) ? raw : []).map((j) => ({

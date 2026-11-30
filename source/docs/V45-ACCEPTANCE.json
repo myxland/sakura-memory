@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-30T07:37:12.247Z",
+  "updatedAt": "2026-11-30T07:46:24.771Z",
   "items": [
     {
       "id": "F42",
@@ -59,14 +59,14 @@
     {
       "id": "C2",
       "title": "HeartBench 296",
-      "status": "pending",
-      "evidence": ""
+      "status": "in-progress",
+      "evidence": "HeartBench 296 并行跑批中"
     },
     {
       "id": "C3",
       "title": "人工抽查 20",
-      "status": "pending",
-      "evidence": ""
+      "status": "blocked-human",
+      "evidence": "需人工抽查 20 条"
     },
     {
       "id": "C4",
@@ -101,8 +101,8 @@
     {
       "id": "D5",
       "title": "多模型横评",
-      "status": "pending",
-      "evidence": ""
+      "status": "blocked-external",
+      "evidence": "需第二个模型/端点"
     },
     {
       "id": "E1",

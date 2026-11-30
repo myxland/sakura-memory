@@ -31,8 +31,11 @@ export async function runEval({ questions = [], complete, system = '', nowMs } =
   for (let i = 0; i < questions.length; i += 1) {
     const q = normalizeQuestion(questions[i], i)
     let raw = ''
-    try { raw = String(await complete({ system, user: buildPrompt(q) }) ?? '') } catch (error) { raw = '' }
-    const picked = parseChoice(raw)
+    let picked = ''
+    for (let attempt = 0; attempt < 2 && !picked; attempt += 1) {
+      try { raw = String(await complete({ system, user: buildPrompt(q) }) ?? '') } catch (error) { raw = '' }
+      picked = parseChoice(raw)
+    }
     items.push({ id: q.id, dimension: q.dimension, answer: q.answer, picked, correct: picked === q.answer, raw: raw.slice(0, 80) })
   }
   const total = items.length
