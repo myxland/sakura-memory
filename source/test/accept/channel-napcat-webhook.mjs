@@ -10,7 +10,7 @@ import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox, getInbox } from '../../lib/channels/inbox.js'
 import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
 import { autoReplyInbox, conversationHistory, replyToInbox } from '../../lib/channels/auto-reply.js'
-import { drainDue } from '../../lib/channels/drain.js'
+import { drainDue, startChannelDrainTimer } from '../../lib/channels/drain.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -223,6 +223,20 @@ await check('NC-17 drain 降级跳过', async () => {
     const q = enqueueOutbox(m.db, { channel: 'qq', conversationId: 'private:1', text: 'x' })
     const r = await drainDue({ db: m.db, registry: { healthOf: () => ({ ok: false }), send: async () => ({ ok: true }) }, nowMs: Date.now() })
     assert(r.ran === 1 && r.results[0].skipped === true, JSON.stringify(r))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+await check('NC-18 定时器运行时', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, autoDrain: true, channels: { qq: { enabled: true, dryRun: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    const q = enqueueOutbox(m.db, { channel: 'qq', conversationId: 'private:1', text: 'timer' })
+    const timer = startChannelDrainTimer({ db: m.db, registry: { healthOf: () => ({ ok: true }), send: async () => ({ ok: true }) }, intervalMs: 50, limit: 1 })
+    await new Promise((r) => setTimeout(r, 150))
+    timer.stop()
+    const row = m.db.prepare('SELECT status FROM channels_outbox WHERE id = ?').get(q.id)
+    assert(row.status === 'dry_run', JSON.stringify(row))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

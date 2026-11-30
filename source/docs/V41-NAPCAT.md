@@ -213,6 +213,8 @@ QQ 适配器记录：
 
 手动入口仍是 `retryDue`。
 
+`config.channelDrainMs` 可调间隔，默认 60000，最小 50（测试用）。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -251,6 +253,7 @@ QQ 适配器记录：
 - QQH-3 registry 健康查询
 - NC-16 drain 到期干跑
 - NC-17 drain 降级跳过
+- NC-18 定时器运行时（50ms 测试间隔）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 

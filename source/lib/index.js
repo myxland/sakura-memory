@@ -81,7 +81,7 @@ import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.js'
 import { verifyWebhookToken } from './channels/webhook.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
-import { drainDue } from './channels/drain.js'
+import { drainDue, startChannelDrainTimer } from './channels/drain.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
@@ -1204,14 +1204,8 @@ export async function apply(ctx, config = {}) {
   channelRegistry.register(createWechatAdapter())
   channelRegistry.register(createDouyinAdapter())
   if (!config.readOnly) {
-    const channelDrainTimer = setInterval(() => {
-      try {
-        const cfg = getChannelConfig(mind.db)
-        if (cfg.autoDrain === true && cfg.enabled === true) drainDue({ db: mind.db, registry: channelRegistry, nowMs: Date.now(), limit: 10 }).catch(() => {})
-      } catch { /* ignore */ }
-    }, 60000)
-    channelDrainTimer.unref?.()
-    try { ctx.on('dispose', () => clearInterval(channelDrainTimer)) } catch { /* ignore */ }
+    const drainTimer = startChannelDrainTimer({ db: mind.db, registry: channelRegistry, intervalMs: config.channelDrainMs ?? 60000, limit: 10 })
+    try { ctx.on('dispose', () => drainTimer.stop()) } catch { /* ignore */ }
   }
       cardLib = lib
       const pluginDir = path.dirname(fileURLToPath(import.meta.url))
