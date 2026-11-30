@@ -350,7 +350,7 @@ function recall(input = {}) {
   if (input.sixElements) {
     const stmt = typeof input.sixElements === 'string' ? input.sixElements : input.sixElements.stmt
     const e = parseSixElements(stmt)
-    input = { ...input, query: buildSixElementQuery(stmt), chapter: input.chapter ?? e.chapter }
+    input = { ...input, query: buildSixElementQuery(stmt) }
   }
     const now = input.nowMs ?? nowMs()
     const plan = planRecall(input)
