@@ -9,7 +9,7 @@ import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
 import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
 import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
-import { autoReplyInbox } from '../../lib/channels/auto-reply.js'
+import { autoReplyInbox, conversationHistory } from '../../lib/channels/auto-reply.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -155,6 +155,18 @@ check('NC-12 自动回复带会话历史', async () => {
     const reg = { send: async () => ({ ok: true }) }
     await autoReplyInbox({ db: m.db, registry: reg, limit: 2, generate: async (item, ctx) => { histories.push(ctx.history); return '回复:' + item.id }, nowMs: Date.now() })
     assert(histories.length === 2 && histories[1].some((x) => x.text === '第一句'), JSON.stringify(histories))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-13 上下文预算', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    for (let i = 0; i < 5; i += 1) acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 66, message_id: 200 + i, raw_message: '长消息'.repeat(20) + i, sender: { nickname: 'A' } }), { nowMs: Date.now() + i })
+    const h = conversationHistory(m.db, { channel: 'qq', conversationId: 'private:66', maxChars: 120 })
+    const total = h.reduce((n, x) => n + x.text.length, 0)
+    assert(total <= 120, 'total=' + total)
+    assert(h[h.length - 1].text.includes('4'), JSON.stringify(h))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

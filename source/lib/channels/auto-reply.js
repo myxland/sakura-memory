@@ -3,13 +3,21 @@ import { getInbox, listInbox, markInbox } from './inbox.js'
 import { checkOutbound } from './policy.js'
 import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
 
-export function conversationHistory(db, { channel, conversationId, limit = 6 } = {}) {
+export function conversationHistory(db, { channel, conversationId, limit = 6, maxChars = 1200 } = {}) {
   try {
-    const rows = [
-      ...db.prepare('SELECT text, at, \'them\' AS role FROM channels_inbox WHERE channel = ? AND conversation_id = ? ORDER BY at DESC LIMIT ?').all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6))),
-      ...db.prepare("SELECT text, created_at AS at, 'me' AS role FROM channels_outbox WHERE channel = ? AND conversation_id = ? AND status IN ('sent','dry_run') ORDER BY created_at DESC LIMIT ?").all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6))),
-    ]
-    return rows.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-limit).map((x) => ({ role: x.role, text: String(x.text ?? '').slice(0, 300) }))
+    const rows = [...db.prepare('SELECT text, at, \'them\' AS role FROM channels_inbox WHERE channel = ? AND conversation_id = ? ORDER BY at DESC LIMIT ?').all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6)))]
+    try { rows.push(...db.prepare("SELECT text, created_at AS at, 'me' AS role FROM channels_outbox WHERE channel = ? AND conversation_id = ? AND status IN ('sent','dry_run') ORDER BY created_at DESC LIMIT ?").all(String(channel), String(conversationId), Math.max(1, Math.min(20, Number(limit) || 6)))) } catch { /* outbox may not exist */ }
+    const sorted = rows.sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-limit)
+    const budget = Math.max(100, Math.min(4000, Number(maxChars) || 1200))
+    const out = []
+    let used = 0
+    for (let i = sorted.length - 1; i >= 0; i -= 1) {
+      const text = String(sorted[i].text ?? '').slice(0, 300)
+      if (used + text.length > budget) break
+      out.unshift({ role: sorted[i].role, text })
+      used += text.length
+    }
+    return out
   } catch { return [] }
 }
 
@@ -36,13 +44,13 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
 }
 
 /** 只处理 status=new 的入站；生成失败不标记已回，留给人工。 */
-export async function autoReplyInbox({ db, registry, generate, limit = 3, nowMs } = {}) {
+export async function autoReplyInbox({ db, registry, generate, limit = 3, maxContextChars = 1200, nowMs } = {}) {
   if (typeof generate !== 'function') return { ok: false, reason: 'missing_generator' }
   const items = listInbox(db, { status: 'new', limit })
   const results = []
   for (const item of items) {
     let text = ''
-    const history = conversationHistory(db, { channel: item.channel, conversationId: item.conversation_id })
+    const history = conversationHistory(db, { channel: item.channel, conversationId: item.conversation_id, maxChars: maxContextChars })
     try { text = String(await generate(item, { history }) ?? '').trim() } catch { text = '' }
     if (!text) { results.push({ inboxId: item.id, ok: false, reason: 'empty_generation' }); continue }
     const r = await replyToInbox({ db, registry, inboxId: item.id, text, nowMs })
