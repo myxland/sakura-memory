@@ -264,6 +264,8 @@ channels.qq.blockFabrication = true
 
 默认 false。
 
+UI：设置 → 外部通道 → QQ 增加“编造风险拦截”开关。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
