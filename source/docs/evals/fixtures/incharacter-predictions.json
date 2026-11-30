@@ -1,0 +1,15 @@
+{
+  "Hermione-en": {
+    "Extraversion": 4,
+    "Agreeableness": 3,
+    "Conscientiousness": 5,
+    "Neuroticism": 2,
+    "Openness": 3.3333333333333335
+  },
+  "zhongli-zh": {
+    "Extraversion": 2,
+    "Agreeableness": 4,
+    "Conscientiousness": 4.5,
+    "Openness": 3
+  }
+}

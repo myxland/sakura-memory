@@ -26,17 +26,41 @@ const I18N_ENABLED = false // i18n 暂停：已做部分不暴露给用户
 const L = (zh, en) => (UI_LANG === 'en' ? en : zh)
 const h = React.createElement
 
+    // ── v42 F36 设计 tokens ─────────────────────────────────
+    // 颜色全部走 CSS 变量：默认跟随宿主主题，手动切浅/深色时由 .dsh-mind-page[data-theme] 覆盖。
     const C = {
-      text: 'var(--dsw-alias-text-primary, #1f2328)',
-      dim: 'var(--dsw-alias-text-secondary, #57606a)',
-      faint: 'var(--dsw-alias-text-tertiary, #8c959f)',
-      bg: 'var(--dsw-alias-bg-primary, #fff)',
-      bg2: 'var(--dsw-alias-bg-secondary, rgba(127,127,127,.07))',
-      bg3: 'var(--dsw-alias-bg-tertiary, rgba(127,127,127,.12))',
-      border: 'var(--dsw-alias-border-subtle, rgba(127,127,127,.26))',
-      accent: 'var(--dsw-alias-accent, #2f6feb)',
-      danger: '#cf222e',
+      text: 'var(--dsh-mind-text, var(--dsw-alias-text-primary, #1f2328))',
+      dim: 'var(--dsh-mind-dim, var(--dsw-alias-text-secondary, #57606a))',
+      faint: 'var(--dsh-mind-faint, var(--dsw-alias-text-tertiary, #8c959f))',
+      bg: 'var(--dsh-mind-bg, var(--dsw-alias-bg-primary, #fff))',
+      bg2: 'var(--dsh-mind-bg2, var(--dsw-alias-bg-secondary, rgba(127,127,127,.07)))',
+      bg3: 'var(--dsh-mind-bg3, var(--dsw-alias-bg-tertiary, rgba(127,127,127,.12)))',
+      border: 'var(--dsh-mind-border, var(--dsw-alias-border-subtle, rgba(127,127,127,.26)))',
+      accent: 'var(--dsh-mind-accent, var(--dsw-alias-accent, #2f6feb))',
+      danger: 'var(--dsh-mind-danger, #cf222e)',
+      warn: 'var(--dsh-mind-warn, #9a6700)',
+      ok: 'var(--dsh-mind-ok, #1a7f37)',
+      line: 'var(--dsh-mind-line, rgba(127,127,127,.22))',
+      fg: 'var(--dsh-mind-text, var(--dsw-alias-text-primary, #1f2328))',
+      overlay: 'var(--dsh-mind-overlay, rgba(0,0,0,.38))',
+      mark: 'var(--dsh-mind-mark, rgba(245,165,36,.38))',
     }
+
+    const TOKENS = {
+      font: { xs: 11, sm: 12, md: 13, lg: 15, xl: 18, xxl: 22 },
+      space: { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+      radius: { sm: 6, md: 8, lg: 10, xl: 14, pill: 999 },
+      line: { tight: 1.35, base: 1.6, loose: 1.75 },
+      motion: { fast: 120, base: 180, slow: 260 },
+      shadow: { card: '0 1px 2px rgba(0,0,0,.05)', pop: '0 12px 36px rgba(0,0,0,.18)' },
+      z: { base: 1, sticky: 3, dropdown: 50, dialog: 60, portal: 10000 },
+    }
+    const TYPE = TOKENS.font
+    const SPACE = TOKENS.space
+    const RADIUS = TOKENS.radius
+    const THEME_KEY = 'dsh-mind.theme'
+    const THEME_MODES = ['auto', 'light', 'dark']
+    const THEME_LABEL = { auto: '自动', light: '浅色', dark: '深色' }
 
     const HUMAN_ERRORS = {
       card_not_found: L('这张卡不存在或已删除', 'This card is gone'),
@@ -78,62 +102,85 @@ const h = React.createElement
       return res.json()
     }
 
-    // ── 基础样式 ────────────────────────────────────────────
-    const TYPE = { xs: 11, sm: 12, md: 13, lg: 15, xl: 18 }
-    const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 }
-
+    // ── 基础样式（全部取自 TOKENS，避免散落魔法数）───────────
     const S = {
-      page: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: C.text, background: C.bg, position: 'relative' },
+      page: {
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        minHeight: 0,
+        fontSize: TYPE.md,
+        lineHeight: TOKENS.line.base,
+        color: C.text,
+        background: C.bg,
+        position: 'relative',
+      },
       header: {
         display: 'flex',
         alignItems: 'center',
-        gap: 8,
+        flexWrap: 'wrap',
+        rowGap: SPACE.xs,
+        gap: SPACE.sm,
         padding: '10px 14px',
         borderBottom: `1px solid ${C.border}`,
+        background: C.bg,
       },
-      title: { fontSize: TYPE.md, fontWeight: 600, letterSpacing: '.02em' },
-      tabs: { display: 'flex', gap: 2, marginLeft: 8, background: C.bg2, padding: 2, borderRadius: 8 },
+      title: { fontSize: TYPE.lg, fontWeight: 650, letterSpacing: '.02em', lineHeight: TOKENS.line.tight },
+      tabs: { display: 'flex', gap: 2, marginLeft: SPACE.sm, background: C.bg2, padding: 2, borderRadius: RADIUS.md },
       tab: (active) => ({
         fontSize: TYPE.sm,
         padding: '3px 10px',
-        borderRadius: 6,
+        borderRadius: RADIUS.sm,
         border: 'none',
         cursor: 'pointer',
         background: active ? C.bg : 'transparent',
         color: active ? C.text : C.dim,
-        boxShadow: active ? '0 1px 2px rgba(0,0,0,.08)' : 'none',
+        boxShadow: active ? TOKENS.shadow.card : 'none',
       }),
       ghost: {
         fontSize: TYPE.sm,
         padding: '4px 10px',
-        borderRadius: 6,
+        borderRadius: RADIUS.sm,
+        border: `1px solid ${C.border}`,
+        background: 'transparent',
+        color: C.text,
+        cursor: 'pointer',
+      },
+      iconBtn: {
+        width: 28,
+        height: 28,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 0,
+        borderRadius: RADIUS.sm,
         border: `1px solid ${C.border}`,
         background: 'transparent',
         color: C.text,
         cursor: 'pointer',
       },
       primary: {
-        fontSize: 12,
+        fontSize: TYPE.sm,
         padding: '5px 12px',
-        borderRadius: 6,
+        borderRadius: RADIUS.sm,
         border: `1px solid ${C.accent}`,
         background: C.accent,
         color: '#fff',
         cursor: 'pointer',
       },
       dangerBtn: {
-        fontSize: 11,
+        fontSize: TYPE.xs,
         padding: '2px 8px',
-        borderRadius: 6,
+        borderRadius: RADIUS.sm,
         border: `1px solid ${C.border}`,
         background: 'transparent',
         color: C.danger,
         cursor: 'pointer',
       },
       linkBtn: {
-        fontSize: 11,
+        fontSize: TYPE.xs,
         padding: '2px 8px',
-        borderRadius: 6,
+        borderRadius: RADIUS.sm,
         border: `1px solid ${C.border}`,
         background: 'transparent',
         color: C.text,
@@ -142,28 +189,37 @@ const h = React.createElement
       body: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' },
       card: {
         border: `1px solid ${C.border}`,
-        borderRadius: 10,
-        padding: '10px 12px',
-        marginBottom: 8,
+        borderRadius: RADIUS.lg,
+        padding: '11px 13px',
+        marginBottom: SPACE.sm,
+        background: C.bg,
+        boxShadow: TOKENS.shadow.card,
+      },
+      cardTight: {
+        border: `1px solid ${C.border}`,
+        borderRadius: RADIUS.md,
+        padding: '8px 10px',
+        marginBottom: SPACE.xs,
         background: C.bg,
       },
-      row: { display: 'flex', alignItems: 'center', gap: 8 },
+      row: { display: 'flex', alignItems: 'center', gap: SPACE.sm },
+      metaRow: { display: 'flex', alignItems: 'center', gap: SPACE.sm, flexWrap: 'wrap', fontSize: TYPE.xs, color: C.faint, lineHeight: TOKENS.line.base },
       badge: (bound) => ({
         fontSize: 10,
         padding: '1px 6px',
-        borderRadius: 999,
+        borderRadius: RADIUS.pill,
         background: bound ? C.bg3 : 'transparent',
         border: `1px solid ${bound ? C.border : 'transparent'}`,
         color: bound ? C.text : C.faint,
       }),
-      grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-      grid3: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
-      field: { display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 },
-      label: { fontSize: 11, color: C.dim, letterSpacing: '.02em' },
+      grid2: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: SPACE.sm },
+      grid3: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: SPACE.sm },
+      field: { display: 'flex', flexDirection: 'column', gap: SPACE.xs, marginBottom: SPACE.md },
+      label: { fontSize: TYPE.xs, color: C.dim, letterSpacing: '.02em' },
       input: {
-        fontSize: 12,
+        fontSize: TYPE.sm,
         padding: '5px 8px',
-        borderRadius: 7,
+        borderRadius: RADIUS.sm,
         border: `1px solid ${C.border}`,
         background: C.bg,
         color: C.text,
@@ -171,10 +227,70 @@ const h = React.createElement
         width: '100%',
         boxSizing: 'border-box',
       },
-      hint: { fontSize: 11, color: C.faint, lineHeight: 1.6 },
-      error: { fontSize: 12, color: C.danger, marginBottom: 8 },
-      kv: { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0', fontSize: 12 },
+      hint: { fontSize: TYPE.sm, color: C.faint, lineHeight: TOKENS.line.loose },
+      error: { fontSize: TYPE.sm, color: C.danger, marginBottom: SPACE.sm },
+      kv: { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0', fontSize: TYPE.sm, lineHeight: TOKENS.line.base },
+      h1: { fontSize: TYPE.xl, fontWeight: 700, lineHeight: TOKENS.line.tight, letterSpacing: '-.01em' },
+      h2: { fontSize: TYPE.md, fontWeight: 650, lineHeight: TOKENS.line.tight },
+      section: { marginBottom: SPACE.md },
+      sectionTitle: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TYPE.sm, fontWeight: 650, color: C.dim, margin: '2px 0 6px', letterSpacing: '.03em' },
+      toolbar: { display: 'flex', alignItems: 'center', gap: SPACE.sm, flexWrap: 'wrap', marginBottom: SPACE.sm },
+      quickBar: {
+        position: 'sticky',
+        top: 0,
+        zIndex: TOKENS.z.sticky,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        flexWrap: 'wrap',
+        padding: '6px 0',
+        marginBottom: SPACE.sm,
+        background: C.bg,
+        borderBottom: `1px solid ${C.border}`,
+      },
+      empty: { border: `1px dashed ${C.border}`, borderRadius: RADIUS.lg, padding: '18px 14px', textAlign: 'center', color: C.faint, background: C.bg2 },
     }
+
+    // v42 F37/F38/F40/F41/F47：主题变量、字体层级、动效与高亮样式都收在这一段 CSS 里。
+    const PANEL_CSS = `
+.dsh-mind-page{
+  --dsh-mind-text:var(--dsw-alias-text-primary,#1f2328);
+  --dsh-mind-dim:var(--dsw-alias-text-secondary,#57606a);
+  --dsh-mind-faint:var(--dsw-alias-text-tertiary,#8c959f);
+  --dsh-mind-bg:var(--dsw-alias-bg-primary,#fff);
+  --dsh-mind-bg2:var(--dsw-alias-bg-secondary,rgba(127,127,127,.07));
+  --dsh-mind-bg3:var(--dsw-alias-bg-tertiary,rgba(127,127,127,.12));
+  --dsh-mind-border:var(--dsw-alias-border-subtle,rgba(127,127,127,.26));
+  --dsh-mind-accent:var(--dsw-alias-accent,#2f6feb);
+  --dsh-mind-danger:#cf222e;--dsh-mind-warn:#9a6700;--dsh-mind-ok:#1a7f37;
+  --dsh-mind-line:rgba(127,127,127,.22);--dsh-mind-overlay:rgba(0,0,0,.38);
+  --dsh-mind-mark:rgba(245,165,36,.38);
+  font-size:13px;line-height:1.6;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;
+}
+.dsh-mind-page[data-theme="light"]{
+  --dsh-mind-text:#1f2328;--dsh-mind-dim:#57606a;--dsh-mind-faint:#8c959f;
+  --dsh-mind-bg:#fff;--dsh-mind-bg2:rgba(127,127,127,.07);--dsh-mind-bg3:rgba(127,127,127,.12);
+  --dsh-mind-border:rgba(127,127,127,.26);--dsh-mind-accent:#2f6feb;
+  --dsh-mind-line:rgba(127,127,127,.22);--dsh-mind-overlay:rgba(0,0,0,.38);color-scheme:light;
+}
+.dsh-mind-page[data-theme="dark"]{
+  --dsh-mind-text:#e6edf3;--dsh-mind-dim:#9aa4b2;--dsh-mind-faint:#7d8590;
+  --dsh-mind-bg:#0f1419;--dsh-mind-bg2:rgba(255,255,255,.06);--dsh-mind-bg3:rgba(255,255,255,.13);
+  --dsh-mind-border:rgba(255,255,255,.18);--dsh-mind-accent:#7aa2ff;--dsh-mind-danger:#ff7b72;
+  --dsh-mind-line:rgba(255,255,255,.16);--dsh-mind-overlay:rgba(0,0,0,.58);
+  --dsh-mind-mark:rgba(245,165,36,.32);color-scheme:dark;
+}
+.dsh-mind-page button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .15s ease}
+.dsh-mind-page button:hover:not(:disabled){border-color:var(--dsh-mind-accent)}
+.dsh-mind-page button:active:not(:disabled){transform:translateY(1px)}
+.dsh-mind-page .dsh-mind-card{transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease}
+.dsh-mind-page .dsh-mind-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.09);border-color:var(--dsh-mind-accent)}
+.dsh-mind-page .dsh-mind-enter{animation:dsh-mind-fade .18s ease-out}
+.dsh-mind-page mark{background:var(--dsh-mind-mark);color:inherit;border-radius:3px;padding:0 1px}
+.dsh-mind-page .dsh-mind-palette-item:hover{background:var(--dsh-mind-bg2)}
+@keyframes dsh-mind-fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dsh-mind-page *,.dsh-mind-page *::before,.dsh-mind-page *::after{animation:none!important;transition:none!important}}
+`
 
     /**
      * 说明浮层。
@@ -515,6 +631,187 @@ function RadarChart({ dims = [], size = 160 }) {
     list.map((x, i) => { const p = point(i, 1.08); return h('text', { key: 'l' + i, x: p[0], y: p[1], fontSize: 8, fill: C.dim, textAnchor: 'middle' }, String(x.label ?? '').slice(0, 5)) }))
 }
 
+// ── v42 F39 图标体系：统一用同一套 24×24 线性图标 ──────────
+const ICON_PATHS = {
+  cards: ['M4 6.5A2.5 2.5 0 0 1 6.5 4H20v15H6.5A2.5 2.5 0 0 1 4 16.5z', 'M4 7v10', 'M8 8.5h8', 'M8 12h5'],
+  search: ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 21l-4.3-4.3'],
+  command: ['M8 4a4 4 0 1 0 4 4v8a4 4 0 1 0-4-4h8a4 4 0 1 0-4 4V8a4 4 0 1 0 4 4H8z'],
+  theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18', 'M12 8a4 4 0 0 0 0 8'],
+  refresh: ['M20 11a8 8 0 1 0-2.3 6.7', 'M20 5v6h-6'],
+  memory: ['M12 4a5 5 0 0 0-5 5c0 1.2.4 2.2 1 3a4 4 0 0 0 4 7h4a4 4 0 0 0 4-4 5 5 0 0 0-2-8.9A5 5 0 0 0 12 4z', 'M9 13h6', 'M10 16h4'],
+  relation: ['M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M16 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M10.5 9.5l3 3'],
+  gallery: ['M4 5h16v14H4z', 'M4 16l5-5 4 4 2-2 5 5', 'M9 9a1.2 1.2 0 1 0 0-.1'],
+  edit: ['M4 20h4L19 9l-4-4L4 16z', 'M14 6l4 4'],
+  chart: ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M22 20H2'],
+  clock: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2'],
+  filter: ['M4 5h16l-6.5 8v6l-3-2v-4z'],
+  sort: ['M7 4v16', 'M4 17l3 3 3-3', 'M17 20V4', 'M14 7l3-3 3 3'],
+  close: ['M6 6l12 12', 'M18 6L6 18'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  spark: ['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+  flower: ['M12 8a2.4 2.4 0 1 0 0 4.8A2.4 2.4 0 1 0 12 8z', 'M12 3.5v3', 'M12 17.5v3', 'M3.5 12h3', 'M17.5 12h3', 'M6 6l2 2', 'M16 16l2 2', 'M18 6l-2 2', 'M8 16l-2 2'],
+  pin: ['M9 4h6l-1 6 3 3v2H7v-2l3-3z', 'M12 15v5'],
+  more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  check: ['M5 12l5 5L20 7'],
+  warning: ['M12 4l9 16H3z', 'M12 10v4', 'M12 17h.01'],
+  dot: ['M12 12h.01'],
+}
+function Icon({ name, size = 14, color = C.dim, strokeWidth = 1.8, label }) {
+  const paths = ICON_PATHS[name] ?? ICON_PATHS.dot
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: color,
+      strokeWidth,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      role: label ? 'img' : undefined,
+      'aria-label': label || undefined,
+      'aria-hidden': label ? undefined : 'true',
+      style: { display: 'block', flexShrink: 0 },
+    },
+    label ? h('title', null, label) : null,
+    paths.map((d, i) => h('path', { key: i, d })),
+  )
+}
+
+// ── v42 F42 卡封面/头像：有真实字段才显示图片，没有就用姓名首字（不是假图）──
+const coverOf = (card) => {
+  for (const v of [card?.coverUrl, card?.cover]) if (typeof v === 'string' && v.trim()) return v
+  return null
+}
+const avatarOf = (card) => {
+  for (const v of [card?.avatarUrl, card?.avatar]) if (typeof v === 'string' && v.trim()) return v
+  return null
+}
+function hashHue(text) {
+  let n = 0
+  for (const ch of String(text ?? '?')) n = (n * 31 + ch.codePointAt(0)) >>> 0
+  return n % 360
+}
+function Avatar({ card, name, size = 28, radius }) {
+  const src = avatarOf(card)
+  const shown = name ?? card?.name ?? '?'
+  const rr = radius ?? Math.round(size / 2)
+  if (src) return h('img', { src, alt: '', style: { width: size, height: size, borderRadius: rr, objectFit: 'cover', flexShrink: 0 } })
+  const hue = hashHue(shown)
+  return h(
+    'span',
+    {
+      'aria-hidden': true,
+      style: {
+        width: size,
+        height: size,
+        borderRadius: rr,
+        flexShrink: 0,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: Math.max(11, Math.round(size * 0.42)),
+        fontWeight: 650,
+        color: '#fff',
+        background: `linear-gradient(135deg, hsl(${hue} 62% 58%), hsl(${(hue + 42) % 360} 64% 46%))`,
+        userSelect: 'none',
+      },
+    },
+    String(shown).slice(0, 1),
+  )
+}
+
+// ── v42 F41/F45 空态：数据缺失时给出可读说明与下一步，而不是空白 ──
+function EmptyState({ icon = 'spark', title, hint, action }) {
+  return h(
+    'div',
+    { style: S.empty, role: 'status' },
+    h('div', { style: { display: 'flex', justifyContent: 'center', marginBottom: 6 } }, h(Icon, { name: icon, size: 20, color: C.faint })),
+    h('div', { style: { fontSize: TYPE.sm, fontWeight: 600, color: C.dim, marginBottom: 2 } }, title),
+    hint ? h('div', { style: S.hint }, hint) : null,
+    action ? h('div', { style: { marginTop: SPACE.sm } }, action) : null,
+  )
+}
+
+// ── v42 F49 长列表虚拟化：只渲染可视窗口 + 上下留白，滚动时换窗口 ──
+function VirtualRows({ count, rowHeight = 88, height = 480, overscan = 4, renderRow, ariaLabel = '列表' }) {
+  const [scrollTop, setScrollTop] = React.useState(0)
+  const safeCount = Math.max(0, Number(count) || 0)
+  const visible = Math.ceil(height / rowHeight) + overscan * 2
+  const start = Math.max(0, Math.min(Math.max(0, safeCount - 1), Math.floor(scrollTop / rowHeight) - overscan))
+  const end = Math.min(safeCount, start + visible)
+  return h(
+    'div',
+    {
+      role: 'list',
+      'aria-label': ariaLabel,
+      'data-virtualized': 'true',
+      style: { maxHeight: height, overflowY: 'auto', position: 'relative', paddingRight: 2 },
+      onScroll: (ev) => setScrollTop(Number(ev?.currentTarget?.scrollTop ?? 0)),
+    },
+    start > 0 ? h('div', { key: 'pad-top', style: { height: start * rowHeight } }) : null,
+    Array.from({ length: Math.max(0, end - start) }, (_, k) => renderRow(start + k, k)),
+    end < safeCount ? h('div', { key: 'pad-bottom', style: { height: (safeCount - end) * rowHeight } }) : null,
+  )
+}
+
+// ── v42 F47 卡内记忆搜索高亮：只高亮真实命中的子串 ──
+function highlightText(text, query, keyPrefix = 'hl') {
+  const src = String(text ?? '')
+  const needle = String(query ?? '').trim()
+  if (!needle) return src
+  const lower = src.toLowerCase()
+  const needleLower = needle.toLowerCase()
+  const out = []
+  let from = 0
+  let hit = 0
+  let idx = lower.indexOf(needleLower, from)
+  while (idx !== -1) {
+    if (idx > from) out.push(src.slice(from, idx))
+    out.push(h('mark', { key: keyPrefix + hit }, src.slice(idx, idx + needle.length)))
+    hit += 1
+    from = idx + needle.length
+    idx = lower.indexOf(needleLower, from)
+  }
+  if (!out.length) return src
+  if (from < src.length) out.push(src.slice(from))
+  return out
+}
+
+// ── v42 F50 图表外壳：标题 + 口径 + 空态统一 ──
+function ChartCard({ title, caption, children }) {
+  return h(
+    'div',
+    { style: S.card, 'data-chart': title },
+    h('div', { style: S.sectionTitle }, h(Icon, { name: 'chart', size: 12, color: C.faint }), title),
+    children,
+    caption ? h('div', { style: { ...S.hint, fontSize: 10, marginTop: 4 } }, caption) : null,
+  )
+}
+function RingGauge({ value = 0, size = 62, label }) {
+  const pct = Math.max(0, Math.min(1, Number(value) || 0))
+  const r = size / 2 - 6
+  const c = 2 * Math.PI * r
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': label ?? '进度' },
+    h('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: C.line, strokeWidth: 6 }),
+    h('circle', {
+      cx: size / 2,
+      cy: size / 2,
+      r,
+      fill: 'none',
+      stroke: pct >= 1 ? C.danger : C.accent,
+      strokeWidth: 6,
+      strokeLinecap: 'round',
+      strokeDasharray: `${(c * pct).toFixed(1)} ${c.toFixed(1)}`,
+      transform: `rotate(-90 ${size / 2} ${size / 2})`,
+    }),
+    h('text', { x: '50%', y: '52%', textAnchor: 'middle', dominantBaseline: 'middle', fontSize: 11, fill: C.dim }, Math.round(pct * 100) + '%'),
+  )
+}
+
 function MindPanel() {
     React.useEffect(() => {
       if (typeof document === 'undefined') return undefined
@@ -526,14 +823,54 @@ function MindPanel() {
       return undefined
     }, [])
 
+    // v42 F36-F40：设计 tokens / 主题 / 字体 / 动效的样式表（只注入一次）
+    React.useEffect(() => {
+      if (typeof document === 'undefined' || !document.head) return undefined
+      if (document.getElementById('dsh-mind-design')) return undefined
+      const el = document.createElement('style')
+      el.id = 'dsh-mind-design'
+      el.textContent = PANEL_CSS
+      document.head.appendChild(el)
+      return undefined
+    }, [])
+
       const [tab, setTab] = React.useState('cards')
+        const [themeMode, setThemeMode] = React.useState(() => {
+          try {
+            const v = localStorage.getItem(THEME_KEY)
+            return THEME_MODES.includes(v) ? v : 'auto'
+          } catch { return 'auto' }
+        })
+        const cycleTheme = () => {
+          const next = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length]
+          setThemeMode(next)
+          try { localStorage.setItem(THEME_KEY, next) } catch { /* ignore */ }
+        }
         const [lang, setLang] = React.useState('zh')
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
       const [cards, setCards] = React.useState([])
+        // v42 F46 卡列表筛选/排序（默认保持原有顺序，避免行为回退）
+        const [listQ, setListQ] = React.useState('')
+        const [listFilter, setListFilter] = React.useState('all')
+        const [listSort, setListSort] = React.useState('default')
+        // v42 F48 独立命令面板（Ctrl/Cmd+K）
+        const [commandOpen, setCommandOpen] = React.useState(false)
+        const [commandQ, setCommandQ] = React.useState('')
+        const commandInputRef = React.useRef(null)
+        // v42 F42 相册预览
+        const [albumPreview, setAlbumPreview] = React.useState(null)
         const [recentCards, setRecentCards] = React.useState([])
-        React.useEffect(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentCards') || '[]'); if (Array.isArray(v)) setRecentCards(v.slice(0, 5)) } catch { /* ignore */ } }, [])
+        const rememberRecent = React.useCallback((id) => {
+          if (!id) return
+          setRecentCards((prev) => {
+            const next = [id, ...prev.filter((x) => x !== id)].slice(0, 6)
+            try { localStorage.setItem('dsh-mind.recentCards', JSON.stringify(next)) } catch { /* ignore */ }
+            return next
+          })
+        }, [])
+        React.useEffect(() => { try { const v = JSON.parse(localStorage.getItem('dsh-mind.recentCards') || '[]'); if (Array.isArray(v)) setRecentCards(v.map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean).slice(0, 6)) } catch { /* ignore */ } }, [])
       const [stats, setStats] = React.useState(null)
       const [cardStats, setCardStats] = React.useState({})
       const [pending, setPending] = React.useState({})
@@ -666,14 +1003,43 @@ function MindPanel() {
         const [searchRes, setSearchRes] = React.useState(null)
         const [searchOpen, setSearchOpen] = React.useState(false)
         const searchRef = React.useRef(null)
-        React.useEffect(() => { if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined; const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); setSearchOpen(true) } if (e.key === 'Escape') setSearchOpen(false) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [])
+        React.useEffect(() => {
+          if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+          const onKey = (e) => {
+            const key = String(e.key ?? '').toLowerCase()
+            if ((e.metaKey || e.ctrlKey) && key === 'k') {
+              e.preventDefault()
+              setCommandOpen(true)
+              setCommandQ('')
+              return
+            }
+            if (e.key === 'Escape') {
+              setCommandOpen(false)
+              setSearchOpen(false)
+              return
+            }
+            const tag = String(e.target?.tagName ?? '').toLowerCase()
+            const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable
+            if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              e.preventDefault()
+              searchRef.current?.focus?.()
+              setSearchOpen(true)
+            }
+          }
+          window.addEventListener('keydown', onKey)
+          return () => window.removeEventListener('keydown', onKey)
+        }, [])
         const commandList = () => [
-          { label: L('新建人物卡', 'New persona card'), run: () => openCreate() },
-          { label: '用向导新建', run: () => openWizard() },
-          { label: '打开参数设置', run: () => setTab('params') },
-          { label: '打开运行状态', run: () => { setAdvanced(true); setTab('status') } },
-          { label: '打开数据/备份', run: () => { setAdvanced(true); setTab('data') } },
-          { label: '打开房间模式', run: () => setTab('rooms') },
+          { label: L('新建人物卡', 'New persona card'), icon: 'plus', run: () => openCreate() },
+          { label: '用向导新建', icon: 'spark', run: () => openWizard() },
+          { label: '打开参数设置', icon: 'edit', run: () => setTab('params') },
+          { label: '打开运行状态', icon: 'chart', run: () => { setAdvanced(true); setTab('status') } },
+          { label: '打开数据/备份', icon: 'memory', run: () => { setAdvanced(true); setTab('data') } },
+          { label: '打开房间模式', icon: 'relation', run: () => setTab('rooms') },
+          { label: '切换主题（当前' + THEME_LABEL[themeMode] + '）', icon: 'theme', run: () => cycleTheme() },
+          { label: '打开全局搜索', icon: 'search', run: () => { setSearchOpen(true); searchRef.current?.focus?.() } },
+          { label: '刷新人物卡列表', icon: 'refresh', run: () => loadCards() },
+          ...cards.slice(0, 8).map((c) => ({ label: '打开人物卡：' + c.name, icon: 'cards', run: () => openCardDetail(c.id) })),
         ]
         const runSearch = async (q) => { setSearchQ(q); if (!q.trim()) { setSearchRes(null); setSearchOpen(true); return } try { const r = await call('api/dsh-mind/diagnostics', { op: 'search', q }); if (r.ok) { setSearchRes(r); setSearchOpen(true) } } catch { /* ignore */ } }
         const [onboarded, setOnboarded] = React.useState(() => { try { return localStorage.getItem('dsh-mind.onboarded') === '1' } catch { return false } })
@@ -1334,7 +1700,7 @@ function MindPanel() {
           setError(String(e.message ?? e))
         }
       }, [chartDays])
-      const openCardDetail = React.useCallback((id) => loadCardDetail(id), [loadCardDetail])
+      const openCardDetail = React.useCallback((id) => { rememberRecent(id); return loadCardDetail(id) }, [loadCardDetail, rememberRecent])
       const loadCardMemories = React.useCallback(async (id, page, q) => {
         setMemLoading(true)
         try {
@@ -1912,7 +2278,24 @@ function MindPanel() {
           async function loadSchedule(id) { try { const r = await call('api/dsh-mind/cards', { op: 'schedule', id }); if (r.ok) setScheduleData(r) } catch { /* ignore */ } }
           async function loadInner(id) { try { const r = await call('api/dsh-mind/diagnostics', { op: 'inner' }); if (r.ok) setInnerData(r) } catch { /* ignore */ } }
           async function loadCardGraph(id) { try { const r = await call('api/dsh-mind/cards', { op: 'graph', id, ego: true, depth: 2 }); if (r.ok) setCardGraph(r) } catch { /* ignore */ } }
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => { setCardTab(key); if (key === 'memory') openMemoryTab(c.id); if (key === 'interest') loadCardGraph(c.id); if (key === 'inner') loadInner(c.id); if (key === 'schedule') loadSchedule(c.id); if (key === 'expression') loadExpression(c.id); if (key === 'learn' && !cardLearn) loadCardLearn(c.id); loadTeaching(c.id); if (key === 'presence' && !cardPresence) loadCardPresence(); if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() } if (key === 'learn') loadStudy(); if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals(); if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])]); if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') } } }, label)
+          const selectTab = (key) => {
+            setCardTab(key)
+            if (key === 'memory') openMemoryTab(c.id)
+            if (key === 'album') loadMedia()
+            if (key === 'interest') loadCardGraph(c.id)
+            if (key === 'inner') loadInner(c.id)
+            if (key === 'schedule') loadSchedule(c.id)
+            if (key === 'expression') loadExpression(c.id)
+            if (key === 'learn' && !cardLearn) loadCardLearn(c.id)
+            loadTeaching(c.id)
+            if (key === 'presence' && !cardPresence) loadCardPresence()
+            if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() }
+            if (key === 'learn') loadStudy()
+            if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals()
+            if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
+            if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') }
+          }
+          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => selectTab(key) }, label)
           const openMoreTab = (key) => {
             setMoreTab(key)
             setCardTab('more')
@@ -1979,6 +2362,64 @@ function MindPanel() {
           const lastAt = d.db.lastAt ? String(d.db.lastAt).slice(0, 16).replace('T', ' ') : '—'
           const recentOne = (d.db.recent ?? [])[0]
           const historyTop = (d.db.history ?? []).slice(0, 3)
+          // v42 F44 最近对话入口：只展示真实的会话绑定与最后活动；没有就说明下一步，不伪造会话。
+          const listCard = cards.find((x) => x.id === c.id) ?? {}
+          const sessionId = c.session ?? ''
+          const boundAt = (() => {
+            if (!listCard.boundAt) return ''
+            const dt = new Date(listCard.boundAt)
+            return isNaN(dt.getTime()) ? '' : `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+          })()
+          const copyText = async (text, okMsg) => {
+            try {
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(String(text))
+                setNotice(okMsg)
+              } else setNotice(okMsg + '：' + text)
+            } catch {
+              setNotice('复制失败，会话 ID：' + text)
+            }
+          }
+          const recentConversation = h(
+            'div',
+            { style: S.card, 'data-section': 'recent-conversation' },
+            h('div', { style: S.sectionTitle }, h(Icon, { name: 'clock', size: 12, color: C.faint }), '最近对话'),
+            sessionId
+              ? h(
+                  'div',
+                  null,
+                  h('div', { style: { fontSize: TYPE.sm } }, `已绑定会话 · ${String(sessionId).slice(0, 12)}${String(sessionId).length > 12 ? '…' : ''}`),
+                  h('div', { style: S.hint }, `最后活动 ${lastAt}${boundAt ? ` · 绑定于 ${boundAt}` : ''} · 记忆 ${d.db.memories ?? 0} 条`),
+                  h(
+                    'div',
+                    { style: { ...S.row, marginTop: 6, flexWrap: 'wrap' } },
+                    h('button', { style: S.ghost, onClick: () => selectTab('memory') }, '看最近记忆'),
+                    h('button', { style: S.ghost, onClick: () => copyText(sessionId, '会话 ID 已复制') }, '复制会话 ID'),
+                  ),
+                )
+              : EmptyState({
+                  icon: 'clock',
+                  title: '还没有最近对话',
+                  hint: '在会话里选中这张卡后，这里会出现会话入口。',
+                  action: h('button', { style: S.ghost, onClick: () => selectTab('memory') }, '先看她的记忆'),
+                }),
+          )
+          // v42 F50 数据可视化扩展：token 趋势 / 关系构成 / 习惯 / 维度变化，全部用真实字段。
+          const relKindCounts = (d.relations ?? []).reduce((m, r) => {
+            const k = RELATION_KIND_LABEL[r.kind] ?? r.kind ?? '其他'
+            m[k] = (m[k] ?? 0) + 1
+            return m
+          }, {})
+          const habitItems = (d.db.habits ?? []).map((x) => ({ id: `${x.kind}:${x.key}`, label: String(x.key ?? x.kind ?? '—'), value: Number(x.count) || 0 }))
+          const historyValues = [...(d.db.history ?? [])].reverse()
+          const charts = h(
+            'div',
+            { style: { ...S.grid2, marginBottom: SPACE.sm } },
+            ChartCard({ title: '用量趋势', caption: `近 ${daily.length} 天 · 数据来自本卡 token 账本`, children: daily.length >= 2 ? h(Sparkline, { values: daily.map((x) => Number(x.total) || 0), width: 220, height: 40 }) : chartEmpty('最近没有用量。') }),
+            ChartCard({ title: '关系构成', caption: `共 ${(d.relations ?? []).length} 条关系`, children: (d.relations ?? []).length ? DonutChart({ items: Object.entries(relKindCounts).map(([label, value]) => ({ label, value })), size: 128, unit: '关系数' }) : chartEmpty('还没有关系数据。') }),
+            ChartCard({ title: '习惯记录', caption: '口径：习惯表按次数排序（最多 8 条）', children: habitItems.length ? BarChart({ items: habitItems.slice(0, 8), width: 260, unit: ' 次' }) : chartEmpty('还没有习惯数据。') }),
+            ChartCard({ title: '维度变化', caption: `近 ${historyValues.length} 次变化`, children: historyValues.length >= 2 ? LineChart({ values: historyValues.map((x) => Number(x.to_value)), labels: historyValues.map((x) => String(x.at ?? '').slice(5, 10)), width: 260, height: 96 }) : chartEmpty('还不够画趋势。') }),
+          )
           const dashboard = h('div', null,
             h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
               kpi(L('记忆', 'Memories'), d.db.memories ?? 0, L('最后活动 ', 'Last ') + lastAt),
@@ -1986,8 +2427,9 @@ function MindPanel() {
               kpi(L('今日 token', 'Today tokens'), stats.today.total ?? 0, d.token.budget > 0 ? `预算 ${d.token.budget}` : L('不限', 'No limit')),
               kpi(L('今日预算', 'Budget'), d.token.budget > 0 ? todayPct + '%' : '—', d.token.budget > 0 ? `${stats.today.total} / ${d.token.budget}` : L('未设预算', 'Not set'))),
             h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('此刻', 'Right now')), h('div', { style: { fontSize: 13, marginBottom: 2 } }, c.bound ? L('已绑定会话', 'Bound to a session') : L('未绑定', 'Not bound')), h('div', { style: S.hint }, recentOne ? L('最近：', 'Latest: ') + String(recentOne.gist ?? recentOne.title ?? '').slice(0, 90) : L('还没有记忆', 'No memories yet'))),
-            d.token.budget > 0 ? h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('今日花费', 'Today spend')), h('div', { style: { height: 8, borderRadius: 4, background: C.bg3, overflow: 'hidden' } }, h('div', { style: { width: todayPct + '%', height: '100%', background: todayPct >= 100 ? C.danger : todayPct >= 80 ? '#9a6700' : C.accent } })), h('div', { style: { ...S.hint, marginTop: 3 } }, `${stats.today.total} / ${d.token.budget} tokens`)) : null,
-            historyTop.length ? h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('最近变化', 'Recent changes')), historyTop.map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, x.dim), h('span', null, `${Number(x.from_value).toFixed(1)} → ${Number(x.to_value).toFixed(1)}`)))) : null)
+            d.token.budget > 0 ? h('div', { style: { ...S.card, display: 'flex', alignItems: 'center', gap: 10 } }, h(RingGauge, { value: todayPct / 100, label: '今日预算' }), h('div', { style: { flex: 1 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('今日花费', 'Today spend')), h('div', { style: { height: 8, borderRadius: 4, background: C.bg3, overflow: 'hidden' } }, h('div', { style: { width: todayPct + '%', height: '100%', background: todayPct >= 100 ? C.danger : todayPct >= 80 ? '#9a6700' : C.accent } })), h('div', { style: { ...S.hint, marginTop: 3 } }, `${stats.today.total} / ${d.token.budget} tokens`))) : null,
+            historyTop.length ? h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('最近变化', 'Recent changes')), historyTop.map((x, i) => h('div', { key: i, style: S.kv }, h('span', null, x.dim), h('span', null, `${Number(x.from_value).toFixed(1)} → ${Number(x.to_value).toFixed(1)}`)))) : null,
+            charts)
           const albumCard = mediaItems.length ? h('div', { style: { ...S.card } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('相册', 'Album')),
             h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } }, mediaItems.slice(0, 12).map((m) => h('div', { key: m.id, style: { width: 92, fontSize: 10, color: C.dim } }, m.kind === 'image' && /^https?:/i.test(String(m.ref ?? '')) ? h('img', { src: m.ref, alt: m.desc ?? '', style: { width: 92, height: 92, objectFit: 'cover', borderRadius: 6 } }) : h('div', { style: { width: 92, height: 92, borderRadius: 6, background: C.bg3, display: 'flex', alignItems: 'center', justifyContent: 'center' } }, m.kind ?? 'media'), h('div', { style: { marginTop: 2 } }, String(m.desc ?? m.ref ?? '').slice(0, 30)))))
@@ -2002,6 +2444,7 @@ function MindPanel() {
             'div',
             null,
             h('div', { style: S.card }, h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 2 } }, String(d.card.name || '') + (c.bound ? ' · 已绑定' : ' · 未绑定')), h('div', { style: S.hint }, String(c.oneLine || '还没有一句话简介')), h('div', { style: { ...S.row, marginTop: 6 } }, h('span', { style: S.hint }, L('记忆 ', 'Memory ') + (d.db.memories ?? 0)), h('span', { style: S.hint }, '关系 ' + ((d.relations ?? []).length)), h('span', { style: S.hint }, d.token.budget > 0 ? ('预算 ' + d.token.budget + '/天') : '预算不限'))),
+            recentConversation,
             dashboard,
             h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('此刻在做', 'Current activity')), h('div', { style: S.hint }, activityFocus?.current ? (activityFocus.current.kind + (activityFocus.current.ref ? ' · ' + activityFocus.current.ref : '') + (activityFocus.busy ? ' · 忙' : ' · 空闲')) : '空闲'), h('div', { style: S.hint }, '队列 ' + (activityFocus?.queue?.length ?? 0) + ' 件'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'activityNext', id: c.id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardDetail(c.id) } catch (e2) { setRelNotice('下一个失败：' + (e2.message ?? e2)) } } }, '下一个'), h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'activityAutoCheckpoint', id: c.id }); if (!r.ok) throw new Error(r.error ?? '失败'); setRelNotice('检查点：' + r.summary); await loadCardDetail(c.id) } catch (e2) { setRelNotice('总结失败：' + (e2.message ?? e2)) } } }, '自动总结'), h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'activityEnd', id: c.id, note: '手动结束' }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadCardDetail(c.id) } catch (e2) { setRelNotice('结束失败：' + (e2.message ?? e2)) } } }, '结束'))),
             h('div', { style: { ...S.card } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('记忆容量', 'Memory capacity')), h('div', { style: S.hint }, L('当前 ', 'Now ') + (d.db.memories ?? 0) + L(' 条 · 最近 ', ' · latest ') + lastAt + L(' · 最近列表 ', ' · recent ') + ((d.db.recent ?? []).length) + L(' 条', ''))),
@@ -2041,9 +2484,52 @@ function MindPanel() {
 
           const albumPanel = h('div', null,
             h('div', { style: { ...S.card } },
-              h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('相册', 'Album')),
-              mediaItems.length ? h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: 8 } }, mediaItems.map((m) => h('div', { key: m.id, style: { fontSize: 10, color: C.dim } }, m.kind === 'image' && /^https?:/i.test(String(m.ref ?? '')) ? h('img', { src: m.ref, alt: m.desc ?? '', style: { width: '100%', height: 92, objectFit: 'cover', borderRadius: 6 } }) : h('div', { style: { width: '100%', height: 92, borderRadius: 6, background: C.bg3, display: 'flex', alignItems: 'center', justifyContent: 'center' } }, m.kind ?? 'media'), h('div', { style: { marginTop: 2 } }, String(m.desc ?? m.ref ?? '').slice(0, 30))))) : h('div', { style: S.hint }, L('还没有图片。', 'No media yet.'))
-            )
+              h('div', { style: { ...S.sectionTitle, justifyContent: 'space-between' } },
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h(Icon, { name: 'gallery', size: 12, color: C.faint }), L('相册', 'Album')),
+                h('span', { style: S.hint }, `${mediaItems.length} 张`),
+                h('div', { style: { flex: 1 } }),
+                h('button', { style: S.ghost, onClick: loadMedia }, '刷新相册')),
+              mediaItems.length
+                ? h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: SPACE.sm } },
+                    mediaItems.map((m) => {
+                      const isImage = m.kind === 'image' && /^(https?:|data:image\/)/i.test(String(m.ref ?? ''))
+                      return h('button', {
+                        key: m.id,
+                        type: 'button',
+                        style: { padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', color: C.dim, fontSize: 10 },
+                        onClick: () => setAlbumPreview(m),
+                        title: m.desc || m.ref || '媒体',
+                      },
+                        isImage
+                          ? h('img', { src: m.ref, alt: m.desc ?? '', loading: 'lazy', style: { width: '100%', height: 96, objectFit: 'cover', borderRadius: RADIUS.md, border: `1px solid ${C.border}` } })
+                          : h('div', { style: { width: '100%', height: 96, borderRadius: RADIUS.md, background: C.bg3, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 4 } },
+                              h(Icon, { name: 'gallery', size: 18, color: C.faint }), m.kind ?? 'media'),
+                        h('div', { style: { marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, String(m.desc ?? m.ref ?? '').slice(0, 30)))
+                    }))
+                : EmptyState({
+                    icon: 'gallery',
+                    title: '相册还是空的',
+                    hint: '到「记忆」页把图片挂到一条记忆上，这里就会出现。',
+                    action: h('button', { style: S.ghost, onClick: () => selectTab('memory') }, '去记忆页挂图'),
+                  }),
+            ),
+            albumPreview
+              ? h('div', {
+                  role: 'dialog',
+                  'aria-modal': 'true',
+                  'aria-label': '图片预览',
+                  style: { position: 'fixed', inset: 0, zIndex: TOKENS.z.portal, background: C.overlay, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
+                  onClick: () => setAlbumPreview(null),
+                },
+                  h('div', { style: { maxWidth: '90vw', maxHeight: '86vh', overflow: 'auto', background: C.bg, border: `1px solid ${C.border}`, borderRadius: RADIUS.xl, padding: 12, boxShadow: TOKENS.shadow.pop }, onClick: (ev) => ev.stopPropagation() },
+                    h('div', { style: { ...S.row, marginBottom: 6 } },
+                      h('div', { style: { flex: 1, fontWeight: 600, fontSize: TYPE.sm } }, albumPreview.desc || albumPreview.kind || '媒体'),
+                      h('button', { style: S.ghost, onClick: () => setAlbumPreview(null) }, '关闭')),
+                    /^(https?:|data:image\/)/i.test(String(albumPreview.ref ?? '')) && albumPreview.kind === 'image'
+                      ? h('img', { src: albumPreview.ref, alt: albumPreview.desc ?? '', style: { maxWidth: '80vw', maxHeight: '70vh', objectFit: 'contain', borderRadius: RADIUS.md } })
+                      : h('div', { style: S.hint }, String(albumPreview.ref ?? '（没有可预览的地址）')),
+                    h('div', { style: { ...S.hint, marginTop: 6 } }, '来源：记忆附件 · 只读')))
+              : null,
           )
           const admissionCard = cardAdmissions ? h('div', { style: { ...S.card } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('准入状态', 'Admission')),
@@ -2470,6 +2956,30 @@ function MindPanel() {
           async function removeBdUi(id) { try { await call('api/dsh-mind/diagnostics', { op: 'boundaryRemove', id }); await loadLife() } catch (e2) { setNotice('移除失败：' + (e2.message ?? e2)) } }
           async function loadStudy() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'studyNotes' }); if (r.ok) setStudyNotes(r.notes ?? []) } catch { /* ignore */ } }
           async function addStudyUi() { try { const r = await call('api/dsh-mind/diagnostics', { op: 'studyAdd', topic: '随手记', note: studyText }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setStudyText(''); await loadStudy() } catch (e2) { setNotice('记笔记失败：' + (e2.message ?? e2)) } }
+          // v42 F47：卡内记忆搜索 + 命中高亮（只高亮真实返回的字段）
+          const renderMemory = (m) => {
+            const title = m.gist ?? m.title ?? L('(无摘要)', '(no summary)')
+            return h(
+              'div',
+              { key: m.id, style: { ...S.cardTight, contentVisibility: 'auto' } },
+              h(
+                'div',
+                { style: { fontSize: TYPE.sm, lineHeight: TOKENS.line.base } },
+                h('span', { style: { fontSize: 10, padding: '1px 5px', marginRight: 5, borderRadius: 4, background: C.bg3, color: Number(m.confidence ?? 0) >= 0.65 ? C.text : C.dim } }, Number(m.confidence ?? 0) >= 0.8 ? L('确定', 'OK') : Number(m.confidence ?? 0) >= 0.5 ? '较确定' : '她猜的'),
+                highlightText(title, memQuery, 'g' + m.id),
+              ),
+              h(
+                'div',
+                { style: { ...S.hint, marginTop: 2 } },
+                `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`,
+                m.quote ? h('span', null, ' · 原文：', highlightText(String(m.quote).slice(0, 60), memQuery, 'q' + m.id)) : null,
+              ),
+              h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
+                h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => muteMemUi(c.id, m.id) }, '别再提'),
+                h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => pinMemUi(c.id, m.id, Number(m.pinned) !== 1) }, Number(m.pinned) === 1 ? '取消置顶' : '置顶')),
+            )
+          }
+          const memItems = memData?.items ?? []
           const memoryTab = h(
             'div',
             null,
@@ -2482,10 +2992,12 @@ function MindPanel() {
               { style: { ...S.row, marginBottom: 8 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '搜记忆内容…', value: memQuery, onChange: (ev) => setMemQuery(ev.target.value), onKeyDown: (ev) => { if (ev.key === 'Enter') loadCardMemories(c.id, 1, memQuery) } }),
               h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery) }, '搜索'),
+            ),
+            memQuery.trim() ? h('div', { style: { ...S.hint, marginBottom: 6 } }, `高亮命中：${memQuery.trim()}（未命中则不标）`) : null,
             h('div', { style: { ...S.row, marginBottom: 6 } },
               h('button', { style: memView === 'all' ? S.primary : S.ghost, onClick: () => setMemView('all') }, '全部'),
               h('button', { style: memView === 'temp' ? S.primary : S.ghost, onClick: () => { setMemView('temp'); loadMemTemp(c.id) } }, L('温度', 'Temperature')),
-            h('button', { style: S.ghost, onClick: loadMedia }, '相册'),
+              h('button', { style: S.ghost, onClick: loadMedia }, '相册'),
               h('button', { style: memView === 'quar' ? S.primary : S.ghost, onClick: () => { setMemView('quar'); loadMemQuar(c.id) } }, '隔离区')),
             memView === 'temp' && memTemp ? h('div', { style: S.card },
               h('div', { style: S.hint, marginBottom: 4 }, `热 ${memTemp.hot} / 温 ${memTemp.warm} / 冷 ${memTemp.cold}`),
@@ -2497,11 +3009,20 @@ function MindPanel() {
                 h('button', { style: S.ghost, onClick: () => decideQuarBatch('approve') }, '全部放行'),
                 h('button', { style: S.ghost, onClick: () => decideQuarBatch('reject') }, '全部忽略')),
               (memQuar ?? []).length ? (memQuar ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 12, marginBottom: 6 } }, h('div', null, x.payload?.text ?? x.payload?.title ?? x.reason), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'approve') }, '放行'), h('button', { style: S.ghost, onClick: () => decideQuar(c.id, x.id, 'reject') }, L('忽略', 'Ignore')))) : h('div', { style: S.hint }, '隔离区是空的。')) : null,
-            ),
             !memData ? h('div', { style: S.hint }, memLoading ? L('载入中…', 'Loading…') : '点这里搜索或翻页。') : null,
-            memData && (memData.items ?? []).length
-              ? memData.items.map((m) => h('div', { key: m.id, style: { ...S.card, padding: '6px 10px' } }, h('div', { style: { fontSize: 12, lineHeight: 1.6 } }, h('span', { style: { fontSize: 10, padding: '1px 5px', marginRight: 5, borderRadius: 4, background: C.bg3, color: Number(m.confidence ?? 0) >= 0.65 ? C.text : C.dim } }, Number(m.confidence ?? 0) >= 0.8 ? L('确定', 'OK') : Number(m.confidence ?? 0) >= 0.5 ? '较确定' : '她猜的'), m.gist ?? m.title ?? L('(无摘要)', '(no summary)')), h('div', { style: { ...S.hint, marginTop: 2 } }, `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}${m.quote ? ' · 原文：' + String(m.quote).slice(0, 60) : ''}`)), h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => muteMemUi(c.id, m.id) }, '别再提'), h('button', { style: { ...S.ghost, fontSize: 10, marginLeft: 4 }, onClick: () => pinMemUi(c.id, m.id, Number(m.pinned) !== 1) }, Number(m.pinned) === 1 ? '取消置顶' : '置顶'))
-              : memData ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '没有符合条件的记忆。'), h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, '') }, '清空搜索并重试')) : null,
+            memItems.length && memQuery.trim() ? h('div', { style: { ...S.hint, marginBottom: 6 } }, `命中 ${memItems.length} 条，关键词已高亮。`) : null,
+            memItems.length
+              ? memItems.length > 40
+                ? h(VirtualRows, { count: memItems.length, rowHeight: 92, height: 480, overscan: 4, ariaLabel: '记忆列表', renderRow: (i) => renderMemory(memItems[i]) })
+                : memItems.map(renderMemory)
+              : memData
+                ? EmptyState({
+                    icon: 'memory',
+                    title: memQuery.trim() ? '没有符合条件的记忆' : '还没有记忆',
+                    hint: memQuery.trim() ? '换个关键词，或清空搜索看全部。' : '聊几句，或到「记忆书」里回顾。',
+                    action: memQuery.trim() ? h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, '') }, '清空搜索并重试') : null,
+                  })
+                : null,
             memData
               ? h(
                   'div',
@@ -2513,9 +3034,24 @@ function MindPanel() {
               : null,
           )
 
+          const quickAction = (icon, label, onClick) =>
+            h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px' }, onClick },
+              h(Icon, { name: icon, size: 12, color: C.dim }), label)
+          const quickBar = h(
+            'div',
+            { style: S.quickBar, role: 'toolbar', 'aria-label': '快捷操作' },
+            quickAction('memory', L('记忆', 'Memory'), () => selectTab('memory')),
+            quickAction('relation', L('关系', 'Relations'), () => selectTab('relations')),
+            quickAction('gallery', L('相册', 'Album'), () => selectTab('album')),
+            quickAction('chart', L('成长', 'Growth'), () => openMoreTab('growth')),
+            quickAction('spark', L('人格', 'Persona'), () => openMoreTab('persona')),
+            quickAction('edit', L('编辑', 'Edit'), () => openEdit(d.card)),
+            h('div', { style: { flex: 1 } }),
+            sessionId ? h('button', { style: { ...S.linkBtn, fontSize: 10 }, onClick: () => copyText(sessionId, '会话 ID 已复制'), title: '复制最近对话的会话 ID' }, '最近对话') : null,
+          )
           return h(
             'div',
-            null,
+            { className: 'dsh-mind-enter', 'data-card-detail': c.id },
             h(
               'div',
               { style: { ...S.row, marginBottom: 8 } },
@@ -2523,8 +3059,27 @@ function MindPanel() {
               h('div', { style: { flex: 1 } }),
               h('button', { style: S.linkBtn, onClick: () => openEdit(d.card) }, L('编辑', 'Edit')),
             ),
-            h('div', { style: { ...S.title, fontSize: 13, marginBottom: 6 } }, `${c.name}${c.bound ? '' : L('（未绑定）', '(unbound)')}`),
-            h('div', { style: { ...S.row, marginBottom: 8, flexWrap: 'wrap' } }, h('button', { style: S.ghost, onClick: () => { setCardTab('memory'); openMemoryTab(c.id) } }, L('记忆', 'Memory')), h('button', { style: S.ghost, onClick: () => { setCardTab('relations'); setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons() } }, L('关系', 'Relations')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('成长', 'Growth')), h('button', { style: S.ghost, onClick: () => openMoreTab('persona') }, L('人格', 'Persona')), h('button', { style: S.ghost, onClick: () => setCardTab('album') }, L('相册', 'Album')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('日记', 'Diary')), h('button', { style: S.ghost, onClick: () => openMoreTab('growth') }, L('我是谁', 'Self'))),
+            h(
+              'div',
+              { style: { ...S.card, display: 'flex', alignItems: 'center', gap: 10, background: C.bg2 } },
+              coverOf(c) ? h('img', { src: coverOf(c), alt: '', style: { width: 64, height: 64, objectFit: 'cover', borderRadius: RADIUS.md } }) : null,
+              h(Avatar, { card: c, size: 46, radius: RADIUS.lg }),
+              h(
+                'div',
+                { style: { flex: 1, minWidth: 0 } },
+                h('div', { style: { ...S.h1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${c.name}${c.bound ? '' : L('（未绑定）', '(unbound)')}`),
+                h('div', { style: S.hint }, String(c.oneLine || '还没有一句话简介')),
+                h(
+                  'div',
+                  { style: { ...S.metaRow, marginTop: 3 } },
+                  h('span', { style: S.badge(c.bound) }, c.bound ? '已绑定' : '未绑定'),
+                  h('span', null, `${c.chars ?? 0} 字`),
+                  h('span', null, `记忆 ${d.db.memories ?? 0}`),
+                  h('span', null, `关系 ${(d.relations ?? []).length}`),
+                ),
+              ),
+            ),
+            quickBar,
             h('div', { style: { ...S.tabs, marginBottom: 8 } }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('inner', L('内心', 'Inner')), tabBtn('schedule', L('日程', 'Schedule')), tabBtn('expression', L('表达', 'Voice')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
@@ -2541,13 +3096,120 @@ function MindPanel() {
 
         const kv2 = (k, v) => h('div', { style: { ...S.card, padding: '6px 10px' } }, h('div', { style: S.kv }, h('span', null, k), h('span', { style: { color: C.dim } }, String(v))))
 
-      const listView = () =>
-        h(
+      const listView = () => {
+        const q = listQ.trim().toLowerCase()
+        const filtered = cards.filter((c) => {
+          if (q) {
+            const hay = `${String(c.name ?? '')} ${String(c.oneLine ?? '')} ${String(c.id ?? '')}`.toLowerCase()
+            if (!hay.includes(q)) return false
+          }
+          if (listFilter === 'bound') return Boolean(c.bound)
+          if (listFilter === 'free') return !c.bound && !pending[c.id]
+          if (listFilter === 'pending') return Boolean(pending[c.id])
+          return true
+        })
+        const sorted = [...filtered]
+        if (listSort === 'name') sorted.sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'zh-Hans-CN'))
+        else if (listSort === 'chars') sorted.sort((a, b) => (Number(b.chars) || 0) - (Number(a.chars) || 0))
+        else if (listSort === 'memory') sorted.sort((a, b) => (Number(cardStats[b.id]?.memoryCount) || 0) - (Number(cardStats[a.id]?.memoryCount) || 0))
+        else if (listSort === 'recent') sorted.sort((a, b) => String(cardStats[b.id]?.lastActivityAt ?? '').localeCompare(String(cardStats[a.id]?.lastActivityAt ?? '')))
+
+        const renderCard = (c) =>
+          h(
+            'div',
+            { key: c.id, className: 'dsh-mind-card', 'data-card-id': c.id, style: S.card },
+            coverOf(c)
+              ? h('img', { src: coverOf(c), alt: '', style: { width: '100%', height: 120, objectFit: 'cover', borderRadius: RADIUS.md, marginBottom: SPACE.sm } })
+              : null,
+            h(
+              'div',
+              { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
+              h(Avatar, { card: c, size: 36, radius: RADIUS.md }),
+              h(
+                'div',
+                { style: { flex: 1, minWidth: 0 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                  h('div', { style: { fontSize: TYPE.md, fontWeight: 650, lineHeight: TOKENS.line.tight } }, c.name),
+                  h('span', { style: S.badge(c.bound) }, c.bound ? '已绑定' : '可选'),
+                  pending[c.id] ? h('span', { style: { ...S.badge(false), color: C.warn } }, L('待删', 'Pending delete')) : null,
+                  c.bound && c.boundAt
+                    ? h(
+                        'span',
+                        { style: { fontSize: 10, color: C.faint } },
+                        (() => {
+                          const d = new Date(c.boundAt)
+                          return isNaN(d.getTime()) ? '' : `绑定于 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                        })(),
+                      )
+                    : null,
+                ),
+                c.oneLine
+                  ? h('div', { style: { fontSize: TYPE.xs, color: C.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 240 } }, c.oneLine)
+                  : h('div', { style: S.hint }, '还没有一句话简介'),
+                h(
+                  'div',
+                  { style: { ...S.metaRow, marginTop: 3 } },
+                  h('span', null, `${c.chars} 字`),
+                  (() => {
+                    const st = cardStats[c.id]
+                    if (!st) return null
+                    const n = st.memoryCount < 0 ? '读不到' : `${st.memoryCount} 条`
+                    return h('span', null, `记忆 ${n} · 最后活动 ${agoOf(st.lastActivityAt)}`)
+                  })(),
+                  c.detachedSession && !c.bound ? h('span', null, '已解绑') : null,
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { style: { ...S.row, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: SPACE.sm } },
+              h('button', { key: 'd', style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
+              h('button', { key: 'e', style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, L('编辑', 'Edit')),
+              h('button', { key: 'g', style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, L('用向导编辑', 'Edit with guide')),
+              c.bound ? h('button', { key: 'r', style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, L('解绑', 'Unbind')) : null,
+              pending[c.id] ? h('button', { key: 'cd', style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, L('取消删除', 'Cancel delete')) : null,
+              confirmId === c.id
+                ? h('button', { key: 'del', style: S.dangerBtn, onClick: () => doDelete(c), disabled: busy }, L('确认删除', 'Confirm delete'))
+                : h(
+                    'button',
+                    {
+                      key: 'ask-del',
+                      style: S.linkBtn,
+                      onClick: () =>
+                        askConfirm(
+                          '删除人物卡',
+                          (() => {
+                            const n = cardStats[c.id]?.memoryCount
+                            return L('确定删除「', 'Delete "') + c.name + '」？' + (Number(n) >= 0 ? '她记得的 ' + n + ' 条记忆和' : '聊天与记忆') + '会一起删除，不可恢复。'
+                          })(),
+                          () => doDelete(c),
+                        ),
+                      disabled: busy || c.bound,
+                      title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
+                    },
+                    L('删除', 'Delete'),
+                  ),
+            ),
+            c.bound
+              ? h('div', { style: { ...S.hint, marginTop: 4 } }, L('已绑定到某个会话；删不了，只能先解绑。', 'Bound to a session; unbind before deleting.'))
+              : c.detachedSession
+                ? h(
+                    'div',
+                    { style: { ...S.hint, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 } },
+                    L('已解绑：这个窗口不会再自动领回它。', 'Unbound: this window will not reclaim it.'),
+                    h('button', { style: S.linkBtn, onClick: () => doAttach(c), disabled: busy }, L('允许重新领回', 'Allow reclaim')),
+                  )
+                : null,
+          )
+
+        return h(
           'div',
           null,
           !onboarded
             ? h('div', { style: { ...S.card, marginBottom: 8, background: C.bg2 } },
-                h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 } }, '第一次用？三步开始'),
+                h('div', { style: { ...S.h2, marginBottom: 4 } }, '第一次用？三步开始'),
                 h('div', { style: S.hint }, '1. 建一张人物卡（或从模板开始）'),
                 h('div', { style: S.hint }, '2. 在会话里选中她，开始聊'),
                 h('div', { style: S.hint }, '3. 隔天回来，看她的记忆和成长'),
@@ -2556,19 +3218,38 @@ function MindPanel() {
                   h('button', { style: S.ghost, onClick: () => { try { localStorage.setItem('dsh-mind.onboarded', '1') } catch { /* ignore */ } setOnboarded(true) } }, '知道了')))
             : null,
           h('details', { style: { ...S.card, marginBottom: 8 } },
-            h('summary', { style: { fontSize: 12, fontWeight: 600, cursor: 'pointer' } }, '这张卡怎么用？'),
+            h('summary', { style: { ...S.h2, cursor: 'pointer' } }, '这张卡怎么用？'),
             h('div', { style: S.hint }, '详情：看她是谁、记得什么、最近怎么变。'),
             h('div', { style: S.hint }, '编辑：改人设与规则；用向导编辑：一步步改。'),
             h('div', { style: S.hint }, '外出：让她去贴吧看帖、写回复（默认只存草稿）。'),
             h('div', { style: S.hint }, '绑定：一个窗口一张卡；解绑后才能删。'),
-              h('div', { style: { ...S.hint, marginTop: 4 } }, '记忆温度：热=最近常想起，冷=很久没提；隔离=来源可疑，先不用；L-Sem=她自己的分层记忆。')),
+            h('div', { style: { ...S.hint, marginTop: 4 } }, '记忆温度：热=最近常想起，冷=很久没提；隔离=来源可疑，先不用；L-Sem=她自己的分层记忆。')),
           h(
             'div',
             { style: { ...S.row, marginBottom: 10 } },
-            h('div', { style: { fontSize: 12, color: C.dim } }, stats ? `共 ${stats.total} 张 · 可用 ${stats.free} · 已绑定 ${stats.bound}` : L('载入中…', 'Loading…')),
+            h('div', { style: { fontSize: TYPE.sm, color: C.dim } }, stats ? `共 ${stats.total} 张 · 可用 ${stats.free} · 已绑定 ${stats.bound}` : L('载入中…', 'Loading…')),
             h('div', { style: { flex: 1 } }),
             h('button', { style: S.primary, onClick: openCreate, disabled: busy }, L('新建', 'New')),
             h('button', { style: S.ghost, onClick: openWizard, disabled: busy }, L('向导', 'Guide')),
+          ),
+          h(
+            'div',
+            { style: S.toolbar, role: 'group', 'aria-label': '卡列表筛选与排序' },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 150 } },
+              h(Icon, { name: 'filter', size: 13, color: C.faint }),
+              h('input', { style: { ...S.input, flex: 1 }, placeholder: '筛选卡名…', value: listQ, onChange: (ev) => setListQ(ev.target.value), 'aria-label': '筛选卡名' })),
+            h('select', { style: { ...S.input, width: 92 }, 'aria-label': '筛选', value: listFilter, onChange: (ev) => setListFilter(ev.target.value) },
+              h('option', { value: 'all' }, '全部'),
+              h('option', { value: 'bound' }, '已绑定'),
+              h('option', { value: 'free' }, '未绑定'),
+              h('option', { value: 'pending' }, '已标记删除')),
+            h('select', { style: { ...S.input, width: 104 }, 'aria-label': '排序', value: listSort, onChange: (ev) => setListSort(ev.target.value) },
+              h('option', { value: 'default' }, '默认顺序'),
+              h('option', { value: 'recent' }, '最近活动'),
+              h('option', { value: 'name' }, '按名字'),
+              h('option', { value: 'memory' }, '按记忆数'),
+              h('option', { value: 'chars' }, '按字数')),
+            h('span', { style: S.hint }, `${sorted.length}/${cards.length} 张`),
           ),
           Object.keys(pending).length > 0
             ? h(
@@ -2576,7 +3257,7 @@ function MindPanel() {
                 { style: { ...S.card, marginTop: 8, background: C.bg2 } },
                 h(
                   'div',
-                  { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } },
+                  { style: { ...S.h2, marginBottom: 4 } },
                   `待删除：${Object.keys(pending).length} 张`,
                   h(Info, { text: '删除时目录可能被占用（Windows EBUSY），所以先标记；这里可以立即清理，或取消标记。' }),
                 ),
@@ -2588,87 +3269,40 @@ function MindPanel() {
                 ),
               )
             : null,
-          recentCards.length ? h('div', { style: { ...S.row, marginBottom: 6, flexWrap: 'wrap' } }, h('span', { style: S.hint }, '最近访问：'), recentCards.map((id) => { const rc = cards.find((x) => x.id === id); return rc ? h('button', { key: id, style: S.ghost, onClick: () => openCardDetail(id) }, rc.name) : null })) : null,
+          recentCards.length
+            ? h(
+                'div',
+                { style: { ...S.card, background: C.bg2 } },
+                h('div', { style: S.sectionTitle }, h(Icon, { name: 'clock', size: 12, color: C.faint }), '最近访问',
+                  h('div', { style: { flex: 1 } }),
+                  h('button', { style: { ...S.linkBtn, fontSize: 10 }, onClick: () => { setRecentCards([]); try { localStorage.removeItem('dsh-mind.recentCards') } catch { /* ignore */ } } }, '清空')),
+                h('div', { style: { ...S.row, flexWrap: 'wrap', gap: 6 } },
+                  recentCards.map((id) => {
+                    const rc = cards.find((x) => x.id === id)
+                    if (!rc) return null
+                    return h('button', { key: id, style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px 2px 2px' }, onClick: () => openCardDetail(id), title: '最近访问' },
+                      h(Avatar, { card: rc, size: 18, radius: 9 }),
+                      rc.name)
+                  })),
+              )
+            : null,
           cards.length === 0
-            ? h('div', { style: S.card }, h('div', { style: S.hint, marginBottom: 6 }, '还没有人物卡。先建一张，再开始聊。'), h('button', { style: S.primary, onClick: openWizard, disabled: busy }, '用向导建第一张'))
-            : cards.map((c) =>
-                h(
-                  'div',
-                  { key: c.id, style: S.card },
-                  h(
-                    'div',
-                    { style: S.row },
-                    h('span', { style: { width: 26, height: 26, borderRadius: 13, background: C.bg3, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600 } }, String(c.name ?? '?').slice(0, 1)),
-                      h('div', { style: { minWidth: 0 } },
-                        h('div', { style: { fontSize: 13, fontWeight: 600 } }, c.name),
-                        c.oneLine ? h('div', { style: { fontSize: 11, color: C.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 } }, c.oneLine) : null,
-                      ),
-                    h('span', { style: S.badge(c.bound) }, c.bound ? '已绑定' : '可选'),
-                    c.bound && c.boundAt
-                      ? h(
-                          'span',
-                          { style: { fontSize: 10, color: C.faint } },
-                          (() => {
-                            const d = new Date(c.boundAt)
-                            return isNaN(d.getTime())
-                              ? ''
-                              : `绑定于 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-                          })(),
-                        )
-                      : null,
-                    h('span', { style: { fontSize: 11, color: C.faint } }, `${c.chars} 字`),
-                    (() => {
-                      const st = cardStats[c.id]
-                      if (!st) return null
-                      const n = st.memoryCount < 0 ? '读不到' : `${st.memoryCount} 条`
-                      return h(
-                        'span',
-                        { style: { fontSize: 11, color: C.faint } },
-                        `记忆 ${n} · 最后活动 ${agoOf(st.lastActivityAt)}`,
-                      )
-                    })(),
-                    pending[c.id]
-                      ? h('span', { style: { ...S.badge(false), color: C.warn ?? '#b45309' } }, L('待删', 'Pending delete'))
-                      : null,
-                    h('div', { style: { flex: 1 } }),
-                    h('button', { style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
-                    h('button', { style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, L('编辑', 'Edit')),
-                    h('button', { style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, L('用向导编辑', 'Edit with guide')),
-                    c.bound
-                      ? h('button', { style: S.linkBtn, onClick: () => doRelease(c), disabled: busy }, L('解绑', 'Unbind'))
-                      : null,
-                    pending[c.id]
-                      ? h('button', { style: S.linkBtn, onClick: () => doCancelDelete(c), disabled: busy }, L('取消删除', 'Cancel delete'))
-                      : null,
-                    confirmId === c.id
-                      ? h('button', { style: S.dangerBtn, onClick: () => doDelete(c), disabled: busy }, L('确认删除', 'Confirm delete'))
-                      : h(
-                          'button',
-                          {
-                            style: S.linkBtn,
-                            onClick: () => askConfirm('删除人物卡', (() => { const n = cardStats[c.id]?.memoryCount; return L('确定删除「', 'Delete "') + c.name + '」？' + (Number(n) >= 0 ? '她记得的 ' + n + ' 条记忆和' : '聊天与记忆') + '会一起删除，不可恢复。' })(), () => doDelete(c)),
-                            disabled: busy || c.bound,
-                            title: c.bound ? '已绑定的卡不能删，先解绑' : '删除这张卡',
-                          },
-                          L('删除', 'Delete'),
-                        ),
-                  ),
-                  c.bound
-                    ? h('div', { style: { ...S.hint, marginTop: 4 } }, L('已绑定到某个会话；删不了，只能先解绑。', 'Bound to a session; unbind before deleting.'))
-                    : c.detachedSession
-                      ? h(
-                          'div',
-                          { style: { ...S.hint, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8 } },
-                          L('已解绑：这个窗口不会再自动领回它。', 'Unbound: this window will not reclaim it.'),
-                          h(
-                            'button',
-                            { style: S.linkBtn, onClick: () => doAttach(c), disabled: busy },
-                            L('允许重新领回', 'Allow reclaim'),
-                          ),
-                        )
-                      : null,
-                ),
-              ),
+            ? EmptyState({
+                icon: 'cards',
+                title: '还没有人物卡',
+                hint: '先建一张，再在会话里选中她开始聊。',
+                action: h('button', { style: S.primary, onClick: openWizard, disabled: busy }, '用向导建第一张'),
+              })
+            : sorted.length === 0
+              ? EmptyState({
+                  icon: 'search',
+                  title: '没有符合条件的卡',
+                  hint: '换个关键词或把筛选改回「全部」。',
+                  action: h('button', { style: S.ghost, onClick: () => { setListQ(''); setListFilter('all'); setListSort('default') } }, '清空筛选'),
+                })
+              : sorted.length > 30
+                ? h(VirtualRows, { count: sorted.length, rowHeight: 112, height: 520, overscan: 4, ariaLabel: '人物卡列表', renderRow: (i) => renderCard(sorted[i]) })
+                : sorted.map(renderCard),
           notice ? h('div', { style: { fontSize: 12, color: C.dim, marginTop: 8 } }, notice) : null,
           h(
             'div',
@@ -2676,6 +3310,7 @@ function MindPanel() {
             L('一张卡只能绑一个聊天窗口；被领走后会从 DSH 的模式列表里消失。', 'One card can bind to one chat window; once claimed it disappears from the DSH mode list.'),
           ),
         )
+      }
 
       // ── 查记忆（§9.2 落选原因可见）──────────────────────
       const submitRecall = async () => {
@@ -3829,14 +4464,86 @@ function MindPanel() {
         )
       }
 
+      const themeAttr = themeMode
+      const commandItems = commandList().filter((x) => !commandQ.trim() || x.label.includes(commandQ.trim()))
+      const commandPalette = commandOpen
+        ? portal(
+            h(
+              'div',
+              {
+                className: 'dsh-mind-page',
+                'data-theme': themeAttr,
+                style: { position: 'fixed', inset: 0, zIndex: TOKENS.z.portal, background: C.overlay, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '12vh' },
+                onClick: () => setCommandOpen(false),
+                role: 'presentation',
+              },
+              h(
+                'div',
+                {
+                  role: 'dialog',
+                  'aria-modal': 'true',
+                  'aria-label': '命令面板',
+                  style: { width: 'min(520px, 92vw)', maxHeight: '70vh', overflow: 'auto', background: C.bg, border: `1px solid ${C.border}`, borderRadius: RADIUS.xl, boxShadow: TOKENS.shadow.pop, padding: 12 },
+                  onClick: (ev) => ev.stopPropagation(),
+                },
+                h(
+                  'div',
+                  { style: { ...S.row, marginBottom: 8 } },
+                  h(Icon, { name: 'command', size: 15, color: C.accent }),
+                  h('div', { style: { ...S.h2, flex: 1 } }, '命令面板'),
+                  h('span', { style: S.hint }, 'Ctrl+K'),
+                ),
+                h('input', {
+                  ref: commandInputRef,
+                  autoFocus: true,
+                  style: S.input,
+                  placeholder: '输入命令…（Enter 执行第一个，Esc 关闭）',
+                  value: commandQ,
+                  onChange: (ev) => setCommandQ(ev.target.value),
+                  'aria-label': '命令输入',
+                  onKeyDown: (ev) => {
+                    if (ev.key === 'Escape') setCommandOpen(false)
+                    if (ev.key === 'Enter') {
+                      const first = commandItems[0]
+                      if (first) {
+                        setCommandOpen(false)
+                        setCommandQ('')
+                        first.run()
+                      }
+                    }
+                  },
+                }),
+                h('div', { style: { ...S.hint, margin: '6px 0' } }, `${commandItems.length} 个命令`),
+                commandItems.length
+                  ? commandItems.map((x) => h(
+                      'button',
+                      {
+                        key: x.label,
+                        className: 'dsh-mind-palette-item',
+                        style: { ...S.ghost, display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', marginBottom: 2 },
+                        onClick: () => { setCommandOpen(false); setCommandQ(''); x.run() },
+                      },
+                      h(Icon, { name: x.icon ?? 'spark', size: 13, color: C.faint }),
+                      h('span', null, x.label),
+                    ))
+                  : h('div', { style: S.hint }, '没有匹配的命令。'),
+                h('div', { style: { ...S.hint, marginTop: 8, borderTop: `1px solid ${C.border}`, paddingTop: 6 } }, '提示：先点「高级」再搜索，能直达运行状态 / 数据 / 导入等页。'),
+              ),
+            ),
+          )
+        : null
+
       return h(
         'div',
-{ className: 'dsh-mind-page', style: S.page },
+{ className: 'dsh-mind-page', 'data-theme': themeAttr, style: S.page },
         h(
           'div',
           { style: S.header },
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
-          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物 (Ctrl+K)', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
+          h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, placeholder: '搜索卡/记忆/人物（/）', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
+          h('button', { style: S.iconBtn, 'aria-label': '命令面板', title: '命令面板 (Ctrl+K)', onClick: () => { setCommandOpen(true); setCommandQ('') } }, h(Icon, { name: 'command', size: 15, color: C.text })),
+          h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, 'aria-label': '主题', title: '切换主题：自动 / 浅色 / 深色', onClick: cycleTheme },
+            h(Icon, { name: 'theme', size: 13, color: C.dim }), '主题：' + THEME_LABEL[themeMode]),
           features?.notices !== false ? h('button', { style: S.ghost, onClick: () => { setNoticeOpen((v) => !v); loadNotices() } }, L('通知', 'Notices') + (notices?.due ? ' (' + notices.due + ')' : '')) : null,
           noticeOpen ? h('div', { style: { position: 'fixed', top: 52, right: 20, width: 300, maxHeight: '60vh', overflow: 'auto', zIndex: 51, background: C.bg, border: '1px solid ' + C.border, borderRadius: 8, padding: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)' } },
             h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('通知', 'Notices')),
@@ -3873,8 +4580,10 @@ function MindPanel() {
               ),
             ),
           h('div', { style: { flex: 1 } }),
-          h('button', { style: S.ghost, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy }, L('刷新', 'Refresh')),
+          h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy },
+            h(Icon, { name: 'refresh', size: 13, color: C.dim }), L('刷新', 'Refresh')),
         ),
+        commandPalette,
         h(
           'div',
           { style: S.body },
@@ -3892,9 +4601,14 @@ function MindPanel() {
       )
     }
 
-    /** 侧栏入口图标 */
+    /** 侧栏入口图标（v42 F39：与面板内图标同一套线性风格） */
     function MindIcon() {
-      return h('span', { 'aria-hidden': true, style: { fontSize: 14, lineHeight: '14px', color: C.dim } }, '❀')
+      return h(
+        'span',
+        { 'aria-hidden': true, style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, color: C.dim } },
+        h(Icon, { name: 'flower', size: 16, color: C.dim }),
+        h('span', { style: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } }, '人物卡管理'),
+      )
     }
 
     /** 输入区小面板 */

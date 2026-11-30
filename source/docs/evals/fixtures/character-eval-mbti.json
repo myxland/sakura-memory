@@ -1,0 +1,5 @@
+[
+  { "id": "1001", "gold": "INTJ", "predicted": "INTJ" },
+  { "id": "1002", "gold": "ENFP", "predicted": "ENFJ" },
+  { "id": "1003", "gold": "", "predicted": "ISTJ" }
+]

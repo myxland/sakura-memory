@@ -202,6 +202,18 @@ function textOf(node, acc = []) {
   return acc
 }
 
+/** 找出所有满足条件的元素（v42 UI 断言用） */
+function findAll(node, pred, acc = []) {
+  if (node === null || node === undefined || typeof node !== 'object') return acc
+  if (Array.isArray(node)) {
+    for (const n of node) findAll(n, pred, acc)
+    return acc
+  }
+  if (pred(node)) acc.push(node)
+  for (const c of node.children ?? []) findAll(c, pred, acc)
+  return acc
+}
+
 // ── 4. 载入客户端模块 ──────────────────────────────────────
 const captured = []
 globalThis.window = { __ModuleLoader__: { load: (def) => captured.push(def) } }
@@ -2582,7 +2594,242 @@ await check('CD-134', '成长页有她的学习入口', async () => {
   return '学习入口'
 })
 
-// ── 清理 ──────────────────────────────────────────────────
+// ── v42 UI 清单 36–50 ──────────────────────────────────────
+const v42ClientSrc = fs.readFileSync(path.join(repo, 'client.js'), 'utf8')
+const withLocalStorage = async (fn) => {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage')
+  const prev = globalThis.localStorage
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  }
+  try {
+    return await fn(store)
+  } finally {
+    if (had) globalThis.localStorage = prev
+    else delete globalThis.localStorage
+  }
+}
+
+await check('CD-135', 'v42 F36/F38/F39：设计 tokens / 字体层级 / 统一图标已落地', async () => {
+  for (const kw of [
+    'const TOKENS = {',
+    'font: { xs: 11, sm: 12, md: 13, lg: 15, xl: 18, xxl: 22 }',
+    'radius: { sm: 6, md: 8, lg: 10, xl: 14, pill: 999 }',
+    'const ICON_PATHS',
+    'function Icon(',
+    'hint: { fontSize: TYPE.sm',
+    'lineHeight: TOKENS.line.loose',
+  ]) assert(v42ClientSrc.includes(kw), `缺少设计约定：${kw}`)
+  assert(!/fontSize: 13,\s*fontWeight: 600, marginBottom: 4/.test(v42ClientSrc.slice(v42ClientSrc.indexOf('const S = {'), v42ClientSrc.indexOf('const PANEL_CSS'))), '列表标题不应再手写 fontSize:13')
+  return 'tokens/字号/行高/图标组件均在'
+})
+
+await check('CD-136', 'v42 F37：主题按钮循环 自动→浅色→深色，并落盘', async () => {
+  await withLocalStorage(async (store) => {
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 200))
+    let tree = renderer.renderAndFlush(page.component, {})
+    assert(tree.props?.['data-theme'] === 'auto', `默认应跟随宿主：${tree.props?.['data-theme']}`)
+    const btn = () => findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === '主题')
+    assert(btn(), '应有主题按钮')
+    btn().props.onClick()
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(tree.props?.['data-theme'] === 'light', `第一次点击应变浅色：${tree.props?.['data-theme']}`)
+    findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === '主题').props.onClick()
+    tree = renderer.renderAndFlush(page.component, {})
+    assert(tree.props?.['data-theme'] === 'dark', `第二次点击应变深色：${tree.props?.['data-theme']}`)
+    assert(store.get('dsh-mind.theme') === 'dark', '主题应写入 localStorage')
+    return '自动 → 浅色 → 深色，已持久化'
+  })
+})
+
+await check('CD-137', 'v42 F46：卡列表可按名字筛选、按状态过滤并清空', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('筛选卡名'))
+  assert(input, '应有筛选输入框')
+  const filter = findElement(tree, (el) => el.type === 'select' && el.props?.['aria-label'] === '筛选')
+  const sort = findElement(tree, (el) => el.type === 'select' && el.props?.['aria-label'] === '排序')
+  assert(filter && sort, '应有筛选/排序下拉')
+  const sortLabels = findAll(sort, (el) => el.type === 'option').map((el) => textOf(el).join(''))
+  for (const lab of ['默认顺序', '最近活动', '按名字', '按记忆数', '按字数']) assert(sortLabels.includes(lab), `排序缺「${lab}」：${sortLabels.join(',')}`)
+  input.props.onChange({ target: { value: '小樱' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('小樱') && !text.includes('知世'), `名字筛选应对：${text.slice(0, 200)}`)
+  findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('筛选卡名')).props.onChange({ target: { value: '' } })
+  renderer.renderAndFlush(page.component, {})
+  tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'select' && el.props?.['aria-label'] === '筛选').props.onChange({ target: { value: 'pending' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  text = textOf(tree).join(' ')
+  assert(text.includes('没有符合条件的卡'), `空筛选应有空态：${text.slice(0, 200)}`)
+  assert(findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '清空筛选'), '应有清空筛选按钮')
+  return '名字筛选 + 状态筛选 + 空态动作'
+})
+
+await check('CD-138', 'v42 F45：打开详情会记录「最近访问」并显示入口', async () => {
+  await withLocalStorage(async (store) => {
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 250))
+    let tree = renderer.renderAndFlush(page.component, {})
+    const detail = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情')
+    assert(detail, '应有详情按钮')
+    detail.props.onClick()
+    await new Promise((r) => setTimeout(r, 300))
+    tree = renderer.renderAndFlush(page.component, {})
+    const back = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').includes('返回'))
+    assert(back, '应有返回按钮')
+    back.props.onClick()
+    await new Promise((r) => setTimeout(r, 150))
+    tree = renderer.renderAndFlush(page.component, {})
+    const text = textOf(tree).join(' ')
+    assert(text.includes('最近访问'), `应出现最近访问区：${text.slice(0, 200)}`)
+    const saved = JSON.parse(store.get('dsh-mind.recentCards') ?? '[]')
+    assert(Array.isArray(saved) && saved.length >= 1, `最近访问应落盘：${store.get('dsh-mind.recentCards')}`)
+    assert(text.includes(saved[0]) || text.includes('小樱'), '最近访问应有可点击的卡')
+    return `最近访问 ${saved.length} 条，已落盘`
+  })
+})
+
+await check('CD-139', 'v42 F42/F43/F44：快捷操作条 / 最近对话 / 相册空态', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 300))
+  tree = renderer.renderAndFlush(page.component, {})
+  const bar = findElement(tree, (el) => el.props?.['role'] === 'toolbar' && el.props?.['aria-label'] === '快捷操作')
+  assert(bar, '详情应有快捷操作条')
+  const labels = findAll(bar, (el) => el.type === 'button').map((el) => textOf(el).join('').trim())
+  for (const lab of ['记忆', '关系', '相册', '编辑']) assert(labels.includes(lab), `快捷条缺「${lab}」：${labels.join(',')}`)
+  assert(findElement(tree, (el) => el.props?.['data-section'] === 'recent-conversation'), '应有最近对话入口')
+  const text = textOf(tree).join(' ')
+  assert(text.includes('最近对话'), '最近对话标题应可见')
+  assert(text.includes('已绑定会话') || text.includes('还没有最近对话'), '最近对话应有数据或空态')
+  const albumBtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '相册')
+  albumBtn.props.onClick()
+  await new Promise((r) => setTimeout(r, 250))
+  const albumText = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(albumText.includes('相册') && (albumText.includes('相册还是空的') || /\d+ 张/.test(albumText)), `相册应有空态或数量：${albumText.slice(0, 220)}`)
+  return '快捷条 5 个入口 + 最近对话 + 相册空态'
+})
+
+await check('CD-140', 'v42 F48：独立命令面板可打开、过滤并执行命令', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  let tree = renderer.renderAndFlush(page.component, {})
+  const openBtn = findElement(tree, (el) => el.type === 'button' && el.props?.['aria-label'] === '命令面板')
+  assert(openBtn, '应有命令面板入口')
+  openBtn.props.onClick()
+  tree = renderer.renderAndFlush(page.component, {})
+  const dialog = findElement(tree, (el) => el.props?.['role'] === 'dialog' && el.props?.['aria-label'] === '命令面板')
+  assert(dialog, '应出现独立命令面板')
+  const input = findElement(dialog, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('输入命令'))
+  assert(input, '命令面板应有输入框')
+  input.props.onChange({ target: { value: '参数' } })
+  tree = renderer.renderAndFlush(page.component, {})
+  let text = textOf(tree).join(' ')
+  assert(text.includes('打开参数设置'), `应过滤出参数命令：${text.slice(0, 220)}`)
+  const cmd = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '打开参数设置')
+  assert(cmd, '应有可执行命令按钮')
+  cmd.props.onClick()
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 350))
+  text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
+  assert(text.includes('相关性门槛'), `命令应真正切到参数页：${text.slice(0, 160)}`)
+  return '命令面板：过滤 → 执行 → 参数页'
+})
+
+await check('CD-141', 'v42 F47：卡内记忆搜索命中后真的高亮', async () => {
+  const cardsPath = '/api/dsh-mind/cards'
+  const original = routes.get(cardsPath)
+  try {
+    routes.set(cardsPath, {
+      path: cardsPath,
+      fetch: async (req) => {
+        let body = {}
+        try { body = await req.clone().json() } catch { body = {} }
+        if (body?.op === 'memories') {
+          return new Response(JSON.stringify({
+            ok: true,
+            items: [{ id: 'mem-hl', gist: '她记得樱花味的糖', title: '', origin: 'conversation', importance: 0.8, confidence: 0.9, created_at: '2026-11-01T10:00:00Z', quote: '那天买了樱花糖' }],
+            page: 1,
+            size: 10,
+            total: 1,
+          }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        return original.fetch(req)
+      },
+    })
+    renderer.mount(page.component, {})
+    renderer.renderAndFlush(page.component, {})
+    await new Promise((r) => setTimeout(r, 250))
+    let tree = renderer.renderAndFlush(page.component, {})
+    findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+    await new Promise((r) => setTimeout(r, 300))
+    tree = renderer.renderAndFlush(page.component, {})
+    findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆').props.onClick()
+    await new Promise((r) => setTimeout(r, 300))
+    tree = renderer.renderAndFlush(page.component, {})
+    const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜记忆'))
+    assert(input, '记忆页应有搜索框')
+    input.props.onChange({ target: { value: '樱花' } })
+    tree = renderer.renderAndFlush(page.component, {})
+    findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '搜索').props.onClick()
+    await new Promise((r) => setTimeout(r, 300))
+    tree = renderer.renderAndFlush(page.component, {})
+    const marks = findAll(tree, (el) => el.type === 'mark')
+    assert(marks.length >= 1, '命中词应包在 mark 里')
+    assert(textOf({ children: marks }).join('').includes('樱花'), '高亮内容应是搜索词')
+    assert(textOf(tree).join(' ').includes('命中 1 条'), '应显示命中数')
+    return `高亮 ${marks.length} 处`
+  } finally {
+    routes.set(cardsPath, original)
+  }
+})
+
+await check('CD-142', 'v42 F49/F50：长列表虚拟化与图表外壳都在代码里', async () => {
+  for (const kw of ['function VirtualRows', 'data-virtualized', 'overscan', 'sorted.length > 30', 'memItems.length > 40', 'function ChartCard', 'function highlightText']) {
+    assert(v42ClientSrc.includes(kw), `缺少：${kw}`)
+  }
+  for (const kw of ['用量趋势', '关系构成', '习惯记录', '维度变化']) assert(v42ClientSrc.includes(kw), `图表缺「${kw}」`)
+  return 'VirtualRows / 阈值 30·40 / ChartCard / 四类图表标题'
+})
+
+await check('CD-143', 'v42 F50：详情概览渲染四张图表卡（无数据时给空态）', async () => {
+  renderer.mount(page.component, {})
+  renderer.renderAndFlush(page.component, {})
+  await new Promise((r) => setTimeout(r, 250))
+  const tree = renderer.renderAndFlush(page.component, {})
+  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
+  await new Promise((r) => setTimeout(r, 350))
+  const after = renderer.renderAndFlush(page.component, {})
+  const charts = findAll(after, (el) => typeof el.props?.['data-chart'] === 'string')
+  assert(charts.length >= 4, `应至少 4 张图表卡，实际 ${charts.length}`)
+  const text = textOf(after).join(' ')
+  for (const kw of ['用量趋势', '关系构成', '习惯记录', '维度变化']) assert(text.includes(kw), `缺图表「${kw}」`)
+  assert(text.includes('还没有') || text.includes('最近没有') || /共 \d+/.test(text), '无数据时应有空态或口径')
+  return `图表卡 ${charts.length} 张`
+})
+
+await check('CD-144', 'v42 F37/F40/F47：主题 CSS、动效降级与高亮样式已注入', async () => {
+  for (const kw of ['[data-theme="light"]', '[data-theme="dark"]', 'prefers-reduced-motion', 'mark{', 'transition:', 'font-size:13px', 'dsh-mind-design']) {
+    assert(v42ClientSrc.includes(kw), `CSS/注入缺「${kw}」`)
+  }
+  return '浅/深色变量 + reduced-motion + mark 高亮 + 单次注入'
+})
+
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))

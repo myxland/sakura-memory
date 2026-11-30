@@ -206,6 +206,93 @@ linker.resolve({ channel: 'qq', senderId: '12345' })
 - 不按昵称自动合并（避免同名误并）；所有测试用假 sender，不写真实 QQ/微信账号。
 - 本轮只做库层，尚未接 `/api/dsh-mind/channels` 路由或客户端；接入方需要在 `index.js` 增加 op，并决定入站是否自动解析。
 
+## 通道 token 轮换（v42 D30，库层）
+
+文件：`lib/channels/token-rotation.js`。表 `channel_tokens` / `channel_token_events` 懒创建，不需要改 `lib/db/migrations.js`。
+
+```js
+import { createChannelTokenRotator } from './lib/channels/token-rotation.js'
+
+const rotator = createChannelTokenRotator({ db: mind.db })
+const r = rotator.rotate({ channel: 'qq', graceMs: 24 * 60 * 60 * 1000 })
+// { ok: true, version: 2, token: '...只出现这一次...', graceUntil: '...', retired: [...] }
+
+rotator.verify({ channel: 'qq', token })
+// active：{ ok: true, status: 'active', version: 2 }
+// 宽限期旧 token：{ ok: true, retired: true, status: 'retired', graceUntil, expiresInMs }
+// 过期 / 撤销：{ ok: false, reason: 'token_expired' | 'token_revoked' }
+```
+
+语义：
+
+- 表里只存 `sha256:<hex>` 与可展示前缀（`token_prefix`），明文只在 `rotate` 返回值里出现一次；审计事件也只记录动作、版本、前缀。
+- `rotateChannelToken` 默认宽限 24 小时（上限 30 天）；旧 active 变 `retired` 并写 `grace_until`。宽限期内旧 token 可用，过期后由 `verify` / `list` 惰性标为 `expired`。
+- `revokeChannelToken({ version })` 立即撤销单版本；不传 `version` 撤销该通道全部 `active` / `retired`。
+- 首次轮换会读取 `channels.<id>.webhookToken` 明文，把它的 hash 作为 v1 `legacy` 收编，然后清空配置明文字段，只留 `webhookTokenRotated` / `webhookTokenVersion` / `webhookTokenRotatedAt`。
+- `redactChannelConfig` 会把 `webhookToken` / `token` / `secret` / `password` / `apiKey` / `accessToken` 移除，只给 `webhookTokenSet` 布尔值；轮换后即使配置明文已清空，`webhookTokenSet` 仍为 `true`。
+- `webhook.js` 的鉴权顺序：环境变量 `DSH_MIND_NAPCAT_TOKEN` / `DSH_MIND_WEBHOOK_TOKEN` 最优先；其次只要该通道有轮换记录，就只认 hash 存储（不会回退到配置明文）；没有轮换记录时继续兼容 v41 明文配置。
+- 状态：`active`、`retired`、`expired`、`revoked`。
+- 本模块不发起网络请求；明文不会写进数据库、审计事件或控制台。
+- 本轮只做库层，未在 `lib/index.js` 增加 `rotateToken` 等 HTTP op；路由 / 客户端接入留给主 agent 集成。
+
+## 通道配置导入/导出（v42 D31，库层）
+
+文件：`lib/channels/config-transfer.js`。导出是版本化 JSON，默认脱敏：
+
+```json
+{
+  "kind": "dsh-mind.channels.config",
+  "version": 1,
+  "app": "dsh-mind",
+  "exportedAt": "2026-11-30T04:00:00.000Z",
+  "redacted": true,
+  "config": {
+    "enabled": false,
+    "channels": {
+      "qq": {
+        "enabled": true,
+        "dryRun": true,
+        "webhookTokenSet": true,
+        "webhookTokenRotated": true,
+        "webhookTokenVersion": 2
+      }
+    }
+  }
+}
+```
+
+```js
+import { exportChannelConfig, importChannelConfig, validateChannelConfigDocument } from './lib/channels/config-transfer.js'
+
+const ex = exportChannelConfig({ db: mind.db })
+const im = importChannelConfig({
+  db: mind.db,
+  input: ex.json,
+  conflict: 'merge',          // merge | replace | skip | error
+  unknownChannels: 'reject',  // reject | ignore
+  allowLive: false,           // 默认强制关闭外发 + dryRun
+  allowSecrets: false,        // 默认拒绝导入明文 webhookToken
+})
+```
+
+规则：
+
+- 导出永远不包含明文 token；`exportChannelConfig({ redact: false })` 直接返回 `plaintext_export_disabled`。token 迁移走上面的轮换流程。
+- 导入先校验，失败返回 `{ ok:false, reason:'invalid_config', errors:[...], warnings:[...] }`，不写库。校验项：`kind` / `version`（只支持 1）/ `config` / `channels` / 通道名 / 字段类型 / 数值范围（`maxReplyChars` 20–2000、`contextChars` 0–8000、`dailyCap` 1–1000）/ `quiet` 的 `HH:MM` / `allowlist` 字符串数组；未知字段进 `warnings` 后忽略。
+- 未知通道：`reject`（默认）整份拒绝并报 `unknown_channel`；`ignore` 跳过该通道并给 `unknown_channel_ignored` warning。
+- 安全默认：除非 `allowLive: true`，导入的全局 `enabled` 强制为 `false`，每个导入通道强制 `dryRun: true`，并记录在 `applied.forcedSafety`。导入明文 token 需要 `allowSecrets: true`，否则报 `secret_import_requires_opt_in`。
+- 冲突策略：
+
+| 策略 | 行为 |
+|---|---|
+| `merge`（默认） | 按通道深合并，incoming 覆盖同名字段 |
+| `replace` | 全量替换；导出里没有的通道回默认值 |
+| `skip` | 有差异的通道整条跳过，保留当前值，记录 `conflicts` / `skippedChannels` |
+| `error` | 有任何差异就返回 `config_conflict`，不写库 |
+
+- 脱敏导入不会覆盖已有 token：merge / replace 都会保留当前 `webhookToken` 及轮换元数据（除非导入文档显式带非空 `webhookToken` 且 `allowSecrets: true`）。
+- 本模块不发起网络请求；同样只做库层，未接 `lib/index.js` 路由或客户端。
+
 ## 真实联调顺序
 
 1. NapCat 只上报，不发

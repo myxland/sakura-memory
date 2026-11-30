@@ -27,12 +27,37 @@ export function setChannelConfig(db, patch = {}) {
   try { setMeta(db, KEY, JSON.stringify(next)); return { ok: true, config: next } } catch (error) { return { ok: false, reason: error.message } }
 }
 
+/** 全量替换（配置导入 replace 策略用）：未出现的通道回到默认值。 */
+export function replaceChannelConfig(db, next = {}) {
+  const def = base()
+  const channels = {}
+  const incoming = next && typeof next === 'object' ? next : {}
+  for (const id of CHANNEL_IDS) {
+    const value = incoming.channels?.[id]
+    channels[id] = { ...def.channels[id], ...(value && typeof value === 'object' ? value : {}) }
+  }
+  for (const [id, value] of Object.entries(incoming.channels ?? {})) {
+    if (!CHANNEL_IDS.includes(id) && value && typeof value === 'object') channels[id] = { ...value }
+  }
+  const out = { ...def, ...incoming, channels }
+  try { setMeta(db, KEY, JSON.stringify(out)); return { ok: true, config: out } } catch (error) { return { ok: false, reason: error.message } }
+}
+
+/** 可能承载密钥的通道字段；脱敏时统一移除，只保留是否已设置的布尔标记。 */
+const SECRET_FIELDS = Object.freeze(['webhookToken', 'token', 'secret', 'password', 'apiKey', 'accessToken'])
+
 /** 返回给前端/HTTP 的脱敏配置：不暴露 token 明文，只告诉是否已设置。 */
 export function redactChannelConfig(config) {
   const channels = {}
   for (const [id, c] of Object.entries(config?.channels ?? {})) {
-    const { webhookToken, ...rest } = c ?? {}
-    channels[id] = { ...rest, webhookTokenSet: Boolean(webhookToken) }
+    const rest = { ...(c ?? {}) }
+    let secretSet = false
+    for (const key of SECRET_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(rest, key)) continue
+      if (rest[key]) secretSet = true
+      delete rest[key]
+    }
+    channels[id] = { ...rest, webhookTokenSet: Boolean(secretSet || rest.webhookTokenRotated) }
   }
   return { ...config, channels }
 }

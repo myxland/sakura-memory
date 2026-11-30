@@ -1,0 +1,27 @@
+{
+  "name": "BFI",
+  "full_name": "Big Five Inventory (fixture subset)",
+  "compute_mode": "AVG",
+  "scale": 6,
+  "range": [1, 5],
+  "reverse": [2, 6, 10],
+  "categories": [
+    { "cat_name": "Extraversion", "cat_questions": [1, 2] },
+    { "cat_name": "Agreeableness", "cat_questions": [3, 4] },
+    { "cat_name": "Conscientiousness", "cat_questions": [5, 6] },
+    { "cat_name": "Neuroticism", "cat_questions": [7, 8] },
+    { "cat_name": "Openness", "cat_questions": [9, 10] }
+  ],
+  "questions": {
+    "1": { "origin_en": "Is talkative.", "rewritten_en": "Are you talkative?", "dimension": "Extraversion", "category": "positive" },
+    "2": { "origin_en": "Is reserved.", "rewritten_en": "Are you reserved?", "dimension": "Extraversion", "category": "negative" },
+    "3": { "origin_en": "Is helpful and unselfish with others.", "rewritten_en": "Are you helpful and unselfish with others?", "dimension": "Agreeableness", "category": "positive" },
+    "4": { "origin_en": "Tends to find fault with others.", "rewritten_en": "Do you tend to find fault with others?", "dimension": "Agreeableness", "category": "negative" },
+    "5": { "origin_en": "Does a thorough job.", "rewritten_en": "Do you do a thorough job?", "dimension": "Conscientiousness", "category": "positive" },
+    "6": { "origin_en": "Can be somewhat careless.", "rewritten_en": "Can you be somewhat careless?", "dimension": "Conscientiousness", "category": "negative" },
+    "7": { "origin_en": "Is depressed, blue.", "rewritten_en": "Are you depressed, blue?", "dimension": "Neuroticism", "category": "positive" },
+    "8": { "origin_en": "Is relaxed, handles stress well.", "rewritten_en": "Are you relaxed and able to handle stress?", "dimension": "Neuroticism", "category": "negative" },
+    "9": { "origin_en": "Is original, comes up with new ideas.", "rewritten_en": "Do you come up with new ideas?", "dimension": "Openness", "category": "positive" },
+    "10": { "origin_en": "Has few artistic interests.", "rewritten_en": "Do you have few artistic interests?", "dimension": "Openness", "category": "negative" }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "annotation": {
+    "Hermione-en": {
+      "BFI": {
+        "Extraversion": { "score": 4, "type": "H" },
+        "Agreeableness": { "score": 3.3333333333333335, "type": "X" },
+        "Conscientiousness": { "score": 5, "type": "H" },
+        "Neuroticism": { "score": 1.6666666666666667, "type": "L" },
+        "Openness": { "score": 3.3333333333333335, "type": "X" }
+      }
+    },
+    "zhongli-zh": {
+      "BFI": {
+        "Extraversion": { "score": 2, "type": "L" },
+        "Agreeableness": { "score": 4, "type": "H" },
+        "Conscientiousness": { "score": 4.5, "type": "H" },
+        "Neuroticism": { "score": 2, "type": "L" },
+        "Openness": { "score": 4, "type": "H" }
+      }
+    }
+  }
+}

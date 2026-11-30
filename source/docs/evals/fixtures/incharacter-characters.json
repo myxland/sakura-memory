@@ -1,0 +1,14 @@
+{
+  "Hermione-en": {
+    "alias": ["Hermione", "Hermione Granger"],
+    "agent": { "ChatHaruhi": "Hermione" },
+    "experimenter": "Harry",
+    "idx": 0
+  },
+  "zhongli-zh": {
+    "alias": ["钟离", "Zhong Li"],
+    "agent": { "ChatHaruhi": "zhongli" },
+    "experimenter": "旅行者",
+    "idx": 4
+  }
+}

@@ -7,6 +7,14 @@
  * - 按天回滚 `rollbackLearnedToDay`（以当天最后一条 persona_audit.after 为快照）；
  * - 30 天衰减只降权/归档，不再 DELETE；
  * - 活跃兴趣 ≤20 由 SQLite 触发器 + 写入路径双重保证。
+ *
+ * v42 15–20（批量 2）：
+ * - 15 同来源「连续」3 天可升级（`evaluatePromotionGate` / `longestConsecutiveRun`，纯函数）；
+ * - 16 来源权重配置（meta `learn.source_weights`）+ 白名单参与升级判定；
+ * - 17 候选审核/采纳后端（单条/批量 approve/reject，写 learn_audit + persona_audit）；
+ * - 18 `learned_stances` 列表 / 分页 / 摘要（供 UI）；
+ * - 19 自动发现多来源（`planDiscoverySources` / `discoverFromSources`，纯函数 + 可注入 fetch）；
+ * - 20 学习历史图表数据（按天/周聚合兴趣、表达、立场、候选、token）。
  */
 import { getMeta, setMeta } from '../db/db.js'
 import { sha256Hex } from '../util/hash.js'
@@ -14,7 +22,14 @@ import { localDate, resolveLocalPoint } from '../util/time.js'
 import { driftTrait, getTraits } from '../persona/traits.js'
 import { screenText, screenCandidate, screenCoreConflict } from './guard.js'
 import { sourceOf } from './sources.js'
-import { sourceWeight } from './discovery.js'
+import {
+  DEFAULT_DISCOVERY_SOURCES,
+  DEFAULT_SOURCE_WEIGHTS,
+  discoverFromSources,
+  normalizeSourceWeights,
+  planDiscoverySources,
+  resolveSourceWeight,
+} from './discovery.js'
 
 /** 学习审计 API 契约版本：字段只增不改，客户端按此判断兼容性。 */
 export const PERSONA_AUDIT_API_VERSION = 1
@@ -27,6 +42,22 @@ export const LEARN_DECAY_THRESHOLD = 0.05
 export const LEARN_DECAY_FACTOR = 0.5
 /** 「哪一天」默认按产品时区算；调用方可显式传 tz。 */
 export const LEARN_DEFAULT_TZ = 'Asia/Hong_Kong'
+/** 跨来源自动升级门槛：至少 3 个不同来源。 */
+export const PROMOTE_MIN_SOURCES = 3
+/** 同来源自动升级门槛：同一来源连续 3 天。 */
+export const PROMOTE_MIN_CONSECUTIVE_DAYS = 3
+/** 人工确认（force）且没有任何待审素材时的保底权重，避免刚采纳就被衰减归档。 */
+export const MANUAL_PROMOTE_WEIGHT = Object.freeze({ interest: 0.4, style: 0.3, stance: 0.25 })
+/** 来源权重/自动发现来源的 meta 键（库层配置，UI 只读写这两个键）。 */
+export const LEARN_SOURCE_WEIGHTS_META = 'learn.source_weights'
+export const LEARN_DISCOVERY_SOURCES_META = 'learn.discovery_sources'
+/** 候选审核动作与状态（UI 与后端共用，避免字符串漂移）。 */
+export const CANDIDATE_REVIEW_ACTIONS = Object.freeze(['approve', 'reject'])
+export const CANDIDATE_STATUS = Object.freeze({ pending: 'pending', promoted: 'promoted', rejected: 'rejected' })
+/** learned_stances 列表 API 契约版本：字段只增不改。 */
+export const LEARNED_STANCES_API_VERSION = 1
+/** 学习历史图表数据契约版本。 */
+export const LEARN_HISTORY_CHART_VERSION = 1
 
 export function ensureLearnTables(db) {
   db.exec(`
@@ -53,7 +84,10 @@ export function ensureLearnTables(db) {
       confidence REAL NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'pending',
       created_at TEXT NOT NULL,
-      promoted_at TEXT
+      promoted_at TEXT,
+      reviewed_at TEXT,
+      review_note TEXT,
+      review_actor TEXT
     );
     CREATE TABLE IF NOT EXISTS learned_interests (
       topic TEXT PRIMARY KEY,
@@ -126,7 +160,24 @@ export function ensureLearnTables(db) {
   ensureLearnedArchiveColumns(db)
   ensureArticleSourceKey(db)
   ensureQueueAttempts(db)
+  ensureCandidateReviewColumns(db)
   ensureInterestCapTrigger(db)
+}
+
+/** 旧库补列：候选审核元数据 reviewed_at / review_note / review_actor（幂等）。 */
+function ensureCandidateReviewColumns(db) {
+  const cols = (() => {
+    try { return new Set(db.prepare('PRAGMA table_info(learn_candidates)').all().map((r) => String(r.name))) } catch { return new Set() }
+  })()
+  if (!cols.size) return
+  for (const [name, ddl] of [
+    ['reviewed_at', 'reviewed_at TEXT'],
+    ['review_note', 'review_note TEXT'],
+    ['review_actor', 'review_actor TEXT'],
+  ]) {
+    if (cols.has(name)) continue
+    try { db.exec(`ALTER TABLE learn_candidates ADD COLUMN ${ddl}`) } catch { /* 只读/旧库不阻断读取 */ }
+  }
 }
 
 /** 旧库补列：archived / archived_at / archive_reason（幂等）。 */
@@ -191,6 +242,159 @@ export function enforceStyleCap(db, { limit = LEARNED_STYLE_LIMIT } = {}) {
   }
   return victims
 }
+
+/* ── 15 / 16：来源权重、白名单与升级门槛（纯函数 + 库层配置） ─────────────── */
+
+/**
+ * 来源权重配置写入（只存覆盖项，不重写默认表）。
+ * 接受 `{tieba:1.2}` / `[{source,weight}]` / `[[source,weight]]`；数值夹紧到 [0,2]。
+ */
+export function setLearnSourceWeights(db, weights) {
+  ensureLearnTables(db)
+  const normalized = normalizeSourceWeights(weights)
+  try {
+    setMeta(db, LEARN_SOURCE_WEIGHTS_META, JSON.stringify(normalized.weights))
+    return { ok: true, configured: normalized.weights, ignored: normalized.ignored, weights: learnSourceWeights(db) }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+function parseConfiguredSourceWeights(db) {
+  try {
+    const parsed = JSON.parse(getMeta(db, LEARN_SOURCE_WEIGHTS_META, '{}'))
+    return normalizeSourceWeights(parsed).weights
+  } catch { return {} }
+}
+
+/** 默认权重 + 配置覆盖（UI 展示用）。 */
+export function learnSourceWeights(db) {
+  return { ...DEFAULT_SOURCE_WEIGHTS, ...parseConfiguredSourceWeights(db) }
+}
+
+/**
+ * 某来源的生效权重：白名单外一律 0（不参与加权、也不计入升级来源），
+ * 白名单内按「配置 → 默认」两级解析（网页按域名 key，回退 source='web'）。
+ */
+export function effectiveSourceWeight(db, key, { source = '' } = {}) {
+  const k = String(key ?? '').trim().toLowerCase()
+  const s = String(source ?? '').trim().toLowerCase()
+  if (!k && !s) return 0
+  const allow = learnSourceAllow(db)
+  if (allow.length) {
+    const probes = [k, s].filter(Boolean)
+    if (!probes.some((p) => allow.includes(p))) return 0
+  }
+  return resolveSourceWeight(k || s, parseConfiguredSourceWeights(db), { source: s })
+}
+
+/** 白名单（空 = 不限）：来源键或域名任一命中即允许。 */
+export function sourceAllowed(db, row) {
+  const allow = learnSourceAllow(db)
+  if (!allow.length) return true
+  return [row?.source_key, row?.source]
+    .map((x) => String(x ?? '').trim().toLowerCase())
+    .filter(Boolean)
+    .some((x) => allow.includes(x))
+}
+
+/** 素材的「哪一天」：默认取 ISO 的 UTC 日期（与旧口径一致）；传 tz 时按本地日期。 */
+export function promotionDayOf(fetchedAt, tz = null) {
+  const s = String(fetchedAt ?? '').trim()
+  if (!s) return null
+  const ms = Date.parse(s)
+  if (!Number.isFinite(ms)) return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null
+  if (tz) { try { return localDate(ms, tz) } catch { /* 非法时区回退 UTC */ } }
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+/** 最长连续天数（输入 YYYY-MM-DD 列表，含重复也按天去重）。 */
+export function longestConsecutiveRun(days = []) {
+  const sorted = [...new Set((Array.isArray(days) ? days : []).map((d) => String(d ?? '').trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort()
+  let best = 0
+  let run = 0
+  let prev = null
+  for (const day of sorted) {
+    const ms = Date.parse(day + 'T00:00:00Z')
+    if (prev != null && ms - prev === 86400000) run += 1
+    else run = 1
+    prev = ms
+    if (run > best) best = run
+  }
+  return best
+}
+
+/**
+ * 升级门槛判定（纯函数）：
+ * - 跨来源：不同来源数 ≥ minSources；
+ * - 同来源：任一来源有 minConsecutiveDays 天**连续**的素材（不是「凑够 3 天」）；
+ * - force（人工确认）直接通过，但会把 forced 标记带回去写审计。
+ * @param {Array<{source?:string, source_key?:string, fetched_at?:string}>} rows 已过闸门与白名单的素材
+ */
+export function evaluatePromotionGate(rows = [], { force = false, minSources = PROMOTE_MIN_SOURCES, minConsecutiveDays = PROMOTE_MIN_CONSECUTIVE_DAYS, tz = null } = {}) {
+  const bySource = new Map()
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const key = String(row?.source_key ?? row?.source ?? '').trim().toLowerCase()
+    if (!key) continue
+    if (!bySource.has(key)) bySource.set(key, new Set())
+    const day = promotionDayOf(row?.fetched_at, tz)
+    if (day) bySource.get(key).add(day)
+  }
+  const sources = bySource.size
+  const sourceDays = {}
+  let maxConsecutiveDays = 0
+  let consecutiveSource = null
+  for (const [key, days] of bySource) {
+    sourceDays[key] = days.size
+    const run = longestConsecutiveRun([...days])
+    if (run > maxConsecutiveDays) { maxConsecutiveDays = run; consecutiveSource = key }
+  }
+  const ok = Boolean(force) || sources >= minSources || maxConsecutiveDays >= minConsecutiveDays
+  return {
+    ok,
+    reason: ok ? 'ok' : 'not_enough_sources',
+    forced: Boolean(force),
+    sources,
+    minSources,
+    minConsecutiveDays,
+    maxConsecutiveDays,
+    consecutiveSource,
+    sourceDays,
+  }
+}
+
+function promotionRows(db, kind, key) {
+  if (kind === 'style') return db.prepare("SELECT c.pattern, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(key)
+  if (kind === 'stance') return db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'stance' AND c.topic = ? AND c.status = 'pending'").all(key)
+  return db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(key)
+}
+
+/** 取「过闸门 + 过白名单」的素材；blocked 是白名单挡掉的条数（写审计用）。 */
+function promotionEvidence(db, kind, key) {
+  const rows = promotionRows(db, kind, key)
+  const allowed = rows.filter((row) => sourceAllowed(db, row))
+  const good = allowed.filter((row) => screenCandidate({ kind, topic: row.topic, pattern: row.pattern, example: row.example }, { source: row.source }).ok)
+  return { rows, good, blocked: rows.length - allowed.length }
+}
+
+/** 每个来源只算一次，按生效权重要平均。 */
+function averageSourceWeight(db, rows) {
+  const seen = new Set()
+  const values = []
+  for (const row of rows) {
+    const key = String(row?.source_key ?? row?.source ?? '').trim().toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    values.push(effectiveSourceWeight(db, key, { source: row?.source }))
+  }
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0
+}
+
+/** 升级权重：有素材按权重平均；人工确认且无素材时给保底权重，避免刚采纳就被衰减。 */
+function promoteWeightFor(kind, averageWeight, force, sources = 0) {
+  const base = (kind === 'stance' ? 0.2 : 0.3) * Math.max(0, Number(averageWeight) || 0)
+  const manual = force && sources === 0 ? Number(MANUAL_PROMOTE_WEIGHT[kind] ?? 0.3) : 0
+  return Math.max(0, Math.min(1, Math.max(base, manual)))
+}
+
 
 const nowIso = (ms) => new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString()
 const nid = (p, now) => `${p}_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`
@@ -308,28 +512,194 @@ export function listCandidates(db, { status = 'pending', kind = null, limit = 50
   } catch { return [] }
 }
 
-/** 升兴趣：同一 topic 至少 3 篇不同文章才自动采纳；force 供人工确认。 */
+/* ── 17. 学习候选审核/采纳后端（单条 + 批量，approve/reject 都写审计） ─────── */
+
+/** 候选的业务键：兴趣/观点用 topic，表达用 pattern。 */
+export function candidateKey(row) {
+  return String(row?.topic ?? row?.pattern ?? '').trim()
+}
+
+/** 稳定视图（UI 用；字段只增不改）。 */
+export function candidateView(row) {
+  return {
+    id: row?.id ?? null,
+    articleId: row?.article_id ?? null,
+    kind: row?.kind ?? null,
+    topic: row?.topic ?? null,
+    pattern: row?.pattern ?? null,
+    example: row?.example ?? null,
+    confidence: Number(row?.confidence ?? 0),
+    status: row?.status ?? CANDIDATE_STATUS.pending,
+    createdAt: row?.created_at ?? null,
+    promotedAt: row?.promoted_at ?? null,
+    reviewedAt: row?.reviewed_at ?? null,
+    reviewNote: row?.review_note ?? null,
+    reviewActor: row?.review_actor ?? null,
+  }
+}
+
+export function listCandidateViews(db, { status = 'pending', kind = null, limit = 50, offset = 0 } = {}) {
+  return listCandidates(db, { status, kind, limit, offset }).map(candidateView)
+}
+
+/** 单条决策（不写审计）：审核动作的公共路径，供单条/批量复用。 */
+function decideCandidate(db, row, { action, note = '', actor = 'ui', nowMs } = {}) {
+  ensureLearnTables(db)
+  const at = nowIso(nowMs)
+  const key = candidateKey(row)
+  if (!key) return { ok: false, id: row.id, kind: row.kind, reason: 'missing_key' }
+  if (row.status !== CANDIDATE_STATUS.pending) return { ok: false, id: row.id, kind: row.kind, key, reason: 'not_pending', status: row.status }
+  const safeNote = String(note ?? '').slice(0, 200)
+  const safeActor = String(actor ?? 'ui').slice(0, 40)
+  if (action === 'reject') {
+    const changed = db.prepare("UPDATE learn_candidates SET status = ?, reviewed_at = ?, review_note = ?, review_actor = ? WHERE id = ? AND status = 'pending'")
+      .run(CANDIDATE_STATUS.rejected, at, safeNote, safeActor, row.id).changes
+    if (!changed) return { ok: false, id: row.id, kind: row.kind, key, reason: 'not_pending' }
+    return { ok: true, id: row.id, action: 'reject', status: CANDIDATE_STATUS.rejected, kind: row.kind, key, note: safeNote, actor: safeActor }
+  }
+  const promoted = row.kind === 'style'
+    ? promoteStyle(db, { pattern: key, force: true, nowMs })
+    : row.kind === 'stance'
+      ? promoteStance(db, { topic: row.topic, view: row.example ?? key, force: true, nowMs })
+      : promoteInterest(db, { topic: key, force: true, nowMs })
+  if (!promoted?.ok) return { ok: false, id: row.id, action: 'approve', kind: row.kind, key, reason: promoted?.reason ?? 'promote_failed' }
+  // promote 已把同键 pending 全部标 promoted；这里补审核元数据（幂等）。
+  db.prepare('UPDATE learn_candidates SET reviewed_at = ?, review_note = ?, review_actor = ? WHERE id = ?').run(at, safeNote, safeActor, row.id)
+  return {
+    ok: true,
+    id: row.id,
+    action: 'approve',
+    status: CANDIDATE_STATUS.promoted,
+    kind: row.kind,
+    key,
+    sources: promoted.sources ?? 0,
+    weight: promoted.weight ?? null,
+    note: safeNote,
+    actor: safeActor,
+  }
+}
+
+/** 单条 approve/reject；审计写 learn_audit（reject 另写一条不可回滚的 persona_audit 记录）。 */
+export function reviewCandidate(db, { id, action = 'approve', note = '', actor = 'ui', nowMs } = {}) {
+  ensureLearnTables(db)
+  const act = String(action ?? '').trim().toLowerCase()
+  if (!CANDIDATE_REVIEW_ACTIONS.includes(act)) return { ok: false, reason: 'bad_action', action: String(action ?? '') }
+  let row = null
+  try { row = db.prepare('SELECT * FROM learn_candidates WHERE id = ?').get(String(id ?? '')) } catch { row = null }
+  if (!row) return { ok: false, reason: 'not_found', id: String(id ?? '') }
+  const item = decideCandidate(db, row, { action: act, note, actor, nowMs })
+  const safeNote = String(note ?? '').slice(0, 200)
+  const auditAction = act === 'approve' ? 'candidate_approve' : 'candidate_reject'
+  recordAudit(db, auditAction, { batch: false, ids: [row.id], action: act, kind: row.kind, key: candidateKey(row), note: safeNote, actor: String(actor ?? 'ui').slice(0, 40), result: item }, nowMs)
+  if (act === 'reject' && item.ok) {
+    recordPersonaAudit(db, {
+      action: 'candidate_reject',
+      before: {},
+      after: { rejected: [{ id: row.id, kind: row.kind, key: candidateKey(row), note: safeNote }] },
+      source: candidateKey(row),
+      nowMs,
+    })
+  }
+  return item
+}
+
+/**
+ * 批量 approve/reject。
+ * - `ids` 给定时按 id 逐条处理；不给则取最早的 `limit` 条 pending（人工「全部采纳/全部拒绝」）。
+ * - 只写一条批量 learn_audit；approve 的快照审计由 promote* 内部逐条写（可回滚）。
+ */
+export function reviewCandidates(db, { ids = null, action = 'approve', note = '', actor = 'ui', nowMs, limit = 200 } = {}) {
+  ensureLearnTables(db)
+  const act = String(action ?? '').trim().toLowerCase()
+  if (!CANDIDATE_REVIEW_ACTIONS.includes(act)) return { ok: false, reason: 'bad_action', action: String(action ?? '') }
+  const cap = Math.max(1, Math.min(200, Number(limit) || 200))
+  let rows = []
+  let requested = 0
+  try {
+    if (Array.isArray(ids) && ids.length) {
+      const unique = [...new Set(ids.map((x) => String(x ?? '').trim()).filter(Boolean))].slice(0, cap)
+      requested = unique.length
+      const stmt = db.prepare('SELECT * FROM learn_candidates WHERE id = ?')
+      rows = unique.map((cid) => stmt.get(cid)).filter(Boolean)
+      if (!rows.length) return { ok: false, reason: 'not_found', action: act, total: 0, requested, approved: 0, rejected: 0, skipped: 0, items: [] }
+    } else {
+      rows = db.prepare("SELECT * FROM learn_candidates WHERE status = 'pending' ORDER BY created_at ASC, rowid ASC LIMIT ?").all(cap)
+      requested = rows.length
+    }
+  } catch (error) { return { ok: false, reason: error.message, action: act, total: 0, requested, approved: 0, rejected: 0, skipped: 0, items: [] } }
+  const items = rows.map((row) => decideCandidate(db, row, { action: act, note, actor, nowMs }))
+  const approved = items.filter((x) => x.ok && x.action === 'approve').length
+  const rejected = items.filter((x) => x.ok && x.action === 'reject').length
+  const skipped = items.length - approved - rejected
+  const safeNote = String(note ?? '').slice(0, 200)
+  const auditAction = act === 'approve' ? 'candidate_approve' : 'candidate_reject'
+  recordAudit(db, auditAction, { batch: true, ids: items.map((x) => x.id), action: act, note: safeNote, actor: String(actor ?? 'ui').slice(0, 40), requested, approved, rejected, skipped }, nowMs)
+  if (act === 'reject' && rejected > 0) {
+    recordPersonaAudit(db, {
+      action: 'candidate_reject',
+      before: {},
+      after: { rejected: items.filter((x) => x.ok && x.action === 'reject').map((x) => ({ id: x.id, kind: x.kind, key: x.key })) },
+      source: 'batch',
+      nowMs,
+    })
+  }
+  return { ok: skipped === 0, action: act, total: rows.length, requested, approved, rejected, skipped, items }
+}
+
+/** 审核历史（learn_audit 里的 candidate_approve / candidate_reject 行）。 */
+export function listCandidateReviews(db, { action = null, limit = 50, offset = 0 } = {}) {
+  ensureLearnTables(db)
+  const lim = Math.max(1, Math.min(200, Number(limit) || 50))
+  const off = Math.max(0, Number(offset) || 0)
+  const acts = action ? [String(action)] : [...['candidate_approve', 'candidate_reject']]
+  try {
+    const marks = acts.map(() => '?').join(',')
+    const total = Number(db.prepare(`SELECT COUNT(*) c FROM learn_audit WHERE action IN (${marks})`).get(...acts)?.c ?? 0)
+    const rows = db.prepare(`SELECT * FROM learn_audit WHERE action IN (${marks}) ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`).all(...acts, lim, off)
+    return { ok: true, total, limit: lim, offset: off, items: rows.map((r) => ({ id: r.id, at: r.at, action: r.action, payload: safeJson(r.payload_json, {}) })) }
+  } catch (error) { return { ok: false, total: 0, limit: lim, offset: off, items: [], reason: error.message } }
+}
+
+/** 候选状态统计（UI 摘要用）。 */
+export function summarizeCandidates(db) {
+  ensureLearnTables(db)
+  const empty = { pending: 0, promoted: 0, rejected: 0, total: 0 }
+  try {
+    const out = { ...empty }
+    for (const row of db.prepare('SELECT status, COUNT(*) AS c FROM learn_candidates GROUP BY status').all()) {
+      const status = String(row.status ?? 'pending')
+      out[status] = Number(row.c ?? 0)
+      out.total += Number(row.c ?? 0)
+    }
+    return out
+  } catch { return empty }
+}
+
+/**
+ * 升兴趣：跨 3 来源，或同一来源连续 3 天；force 供人工确认（审核采纳走 reviewCandidate）。
+ * 升级权重按来源权重（可配置 + 白名单）平均，而不是按来源条数简单计数。
+ */
 export function promoteInterest(db, { topic, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const t = normalizeTopic(topic)
   if (!t) return { ok: false, reason: 'missing_topic' }
-  const rows = db.prepare("SELECT c.topic, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'interest' AND c.topic = ? AND c.status = 'pending'").all(t)
-  const good = rows.filter((r) => screenCandidate({ kind: 'interest', topic: r.topic, example: r.example }, { source: r.source }).ok)
+  const { good, blocked } = promotionEvidence(db, 'interest', t)
+  const gate = evaluatePromotionGate(good, { force })
   const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
-  const bySourceDays = new Map()
-  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
-  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
-  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  if (!gate.ok) {
+    return { ok: false, reason: 'not_enough_sources', sources: gate.sources, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, minSources: gate.minSources, minConsecutiveDays: gate.minConsecutiveDays, gate }
+  }
+  const weight = promoteWeightFor('interest', averageSourceWeight(db, good), force, sources.size)
   const at = nowIso(nowMs)
   const before = { ...snapshotLearned(db), traits: snapshotTraits(db) }
   try {
     db.prepare('INSERT INTO learned_interests(topic, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(topic) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen, archived = 0, archived_at = NULL, archive_reason = NULL')
-      .run(t, 0.3 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
+      .run(t, weight, JSON.stringify([...sources]), at, at)
     const evicted = enforceInterestCap(db)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'interest' AND topic = ? AND status = 'pending'").run(at, t)
-    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources], evicted }))
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_interest', JSON.stringify({ topic: t, sources: [...sources], evicted, weight, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, forced: gate.forced }))
     recordPersonaAudit(db, { action: 'promote_interest', before, after: { ...snapshotLearned(db), traits: snapshotTraits(db) }, source: t, nowMs })
-    return { ok: true, sources: sources.size, evicted }
+    return { ok: true, sources: sources.size, weight, evicted, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, gate }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
@@ -445,6 +815,195 @@ export function listLearnHistory(db, limit = 30) {
   try { return db.prepare('SELECT * FROM learn_history ORDER BY at DESC LIMIT ?').all(Math.max(1, Math.min(200, Number(limit) || 30))) } catch { return [] }
 }
 
+/* ── 20. 学习历史图表数据（按天/周聚合兴趣、表达、立场、候选、token） ─────── */
+
+export const LEARN_HISTORY_BUCKETS = Object.freeze(['day', 'week'])
+
+const DAY_MS = 86400000
+
+function addDay(day, n) {
+  const ms = Date.parse(day + 'T00:00:00Z')
+  return new Date(ms + n * DAY_MS).toISOString().slice(0, 10)
+}
+
+function dayGap(a, b) {
+  return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY_MS)
+}
+
+/** 周一作为一周起点（与「按周聚合」口径一致）。 */
+export function mondayOf(day) {
+  const ms = Date.parse(String(day) + 'T00:00:00Z')
+  if (!Number.isFinite(ms)) return null
+  const dow = (new Date(ms).getUTCDay() + 6) % 7
+  return new Date(ms - dow * DAY_MS).toISOString().slice(0, 10)
+}
+
+/** ISO 周标签 YYYY-Www（跨年周按 ISO 规则归到周四所在年）。 */
+export function isoWeekKey(day) {
+  const ms = Date.parse(String(day) + 'T00:00:00Z')
+  if (!Number.isFinite(ms)) return null
+  const dow = (new Date(ms).getUTCDay() + 6) % 7
+  const thursday = new Date(ms + (3 - dow) * DAY_MS)
+  const year = thursday.getUTCFullYear()
+  const week = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY_MS / 7) + 1
+  return `${year}-W${String(week).padStart(2, '0')}`
+}
+
+function chartDayOf(value, tz) {
+  if (typeof value === 'number' && Number.isFinite(value)) return localDate(value, tz)
+  const s = String(value ?? '').trim()
+  if (!s) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const ms = Date.parse(s)
+  if (!Number.isFinite(ms)) return null
+  return localDate(ms, tz)
+}
+
+function bumpDay(map, day, n = 1) {
+  if (!day) return
+  map.set(day, (map.get(day) ?? 0) + n)
+}
+
+/**
+ * 学习历史图表数据（UI 直接画折线/柱状）。
+ * - 兴趣/表达/立场：取 learn_history 当天的最后一条（状态型指标，缺失日沿用前一天）；
+ * - 候选：按 created_at / promoted_at 落到本地日期（流量型指标，按桶求和）；
+ * - token：读卡库 token_usage（按本地日期聚合过），按桶求和。
+ * - `bucket='week'` 时用周一 ~ 周日聚合成 ISO 周；状态取周末值，流量求和。
+ * @returns {{ok:true, version:number, bucket:string, tz:string, from:string, to:string, days:number, points:Array, totals:object}}
+ */
+export function learnHistoryChart(db, { bucket = 'day', from = null, to = null, tz = LEARN_DEFAULT_TZ, limit = 90, nowMs } = {}) {
+  ensureLearnTables(db)
+  const zone = tz || LEARN_DEFAULT_TZ
+  const kind = String(bucket ?? 'day').toLowerCase() === 'week' ? 'week' : 'day'
+  const cap = Math.max(1, Math.min(400, Number(limit) || 90))
+  const today = localDate(Number.isFinite(nowMs) ? nowMs : Date.now(), zone)
+  const emptyTotals = { interests: 0, styles: 0, stances: 0, candidates: 0, candidatesPromoted: 0, tokens: 0, tokensInput: 0, tokensOutput: 0 }
+  const historyByDay = new Map()
+  try {
+    for (const row of db.prepare('SELECT at, interests, styles, stances FROM learn_history ORDER BY at ASC, rowid ASC').all()) {
+      const ms = Date.parse(row.at)
+      if (!Number.isFinite(ms)) continue
+      // 同一天取最后一条：一天内的多次写审计不改变「当天结束状态」。
+      historyByDay.set(localDate(ms, zone), { interests: Number(row.interests) || 0, styles: Number(row.styles) || 0, stances: Number(row.stances) || 0 })
+    }
+  } catch { /* 旧库缺表：图表仍返回空 */ }
+  const candidatesCreated = new Map()
+  const candidatesPromoted = new Map()
+  try {
+    for (const row of db.prepare('SELECT created_at, promoted_at FROM learn_candidates').all()) {
+      bumpDay(candidatesCreated, chartDayOf(row.created_at, zone))
+      bumpDay(candidatesPromoted, chartDayOf(row.promoted_at, zone))
+    }
+  } catch { /* ignore */ }
+  const tokens = new Map()
+  try {
+    for (const row of db.prepare('SELECT day, input_tokens, output_tokens, total_tokens FROM token_usage').all()) {
+      const day = chartDayOf(row.day, zone)
+      if (!day) continue
+      const input = Number(row.input_tokens) || 0
+      const output = Number(row.output_tokens) || 0
+      const total = Number(row.total_tokens) || input + output
+      const prev = tokens.get(day) ?? { input: 0, output: 0, total: 0 }
+      tokens.set(day, { input: prev.input + input, output: prev.output + output, total: prev.total + total })
+    }
+  } catch { /* 未记过 token 的库没有这张表 */ }
+
+  const explicitFrom = chartDayOf(from, zone)
+  const explicitTo = chartDayOf(to, zone)
+  const dataDays = [...new Set([...historyByDay.keys(), ...candidatesCreated.keys(), ...candidatesPromoted.keys(), ...tokens.keys()])].sort()
+  const toDay = explicitTo ?? today
+  const fromDay = explicitFrom ?? dataDays[0] ?? toDay
+  if (!dataDays.length && !explicitFrom && !explicitTo) {
+    return { ok: true, version: LEARN_HISTORY_CHART_VERSION, bucket: kind, tz: zone, from: toDay, to: toDay, days: 0, points: [], totals: { ...emptyTotals } }
+  }
+  const end = dayGap(fromDay, toDay) < 0 ? fromDay : toDay
+  let start = fromDay
+  if (dayGap(start, end) + 1 > cap) start = addDay(end, -(cap - 1))
+  // 首日之前的状态值（carry-forward 的起点）。
+  let carry = { interests: 0, styles: 0, stances: 0 }
+  for (const [day, value] of historyByDay) {
+    if (day < start) carry = value
+    else break
+  }
+  const points = []
+  for (let day = start; dayGap(day, end) >= 0 && points.length < 4000; day = addDay(day, 1)) {
+    const hist = historyByDay.get(day)
+    if (hist) carry = hist
+    const token = tokens.get(day) ?? { input: 0, output: 0, total: 0 }
+    const startMs = resolveLocalPoint(day, 0, zone)
+    points.push({
+      bucket: day,
+      day,
+      weekStart: mondayOf(day),
+      label: day,
+      startMs: startMs ?? null,
+      interests: carry.interests,
+      styles: carry.styles,
+      stances: carry.stances,
+      candidates: candidatesCreated.get(day) ?? 0,
+      candidatesPromoted: candidatesPromoted.get(day) ?? 0,
+      tokens: token.total,
+      tokensInput: token.input,
+      tokensOutput: token.output,
+    })
+  }
+  const sum = (key) => points.reduce((n, p) => n + Number(p[key] ?? 0), 0)
+  const totals = {
+    interests: points.length ? points[points.length - 1].interests : 0,
+    styles: points.length ? points[points.length - 1].styles : 0,
+    stances: points.length ? points[points.length - 1].stances : 0,
+    candidates: sum('candidates'),
+    candidatesPromoted: sum('candidatesPromoted'),
+    tokens: sum('tokens'),
+    tokensInput: sum('tokensInput'),
+    tokensOutput: sum('tokensOutput'),
+  }
+  if (kind !== 'week') {
+    return { ok: true, version: LEARN_HISTORY_CHART_VERSION, bucket: 'day', tz: zone, from: start, to: end, days: points.length, points, totals }
+  }
+  // 按 ISO 周聚合：状态取本周末值，流量求和。
+  const groups = new Map()
+  for (const point of points) {
+    const week = isoWeekKey(point.day)
+    if (!groups.has(week)) groups.set(week, [])
+    groups.get(week).push(point)
+  }
+  const weeks = [...groups.entries()].map(([week, days]) => {
+    const last = days[days.length - 1]
+    const first = days[0]
+    return {
+      bucket: week,
+      day: first.weekStart ?? first.day,
+      weekStart: first.weekStart ?? first.day,
+      weekEnd: last.day,
+      label: week,
+      startMs: resolveLocalPoint(first.weekStart ?? first.day, 0, zone) ?? null,
+      days: days.length,
+      partial: days.length < 7,
+      interests: last.interests,
+      styles: last.styles,
+      stances: last.stances,
+      candidates: days.reduce((n, p) => n + p.candidates, 0),
+      candidatesPromoted: days.reduce((n, p) => n + p.candidatesPromoted, 0),
+      tokens: days.reduce((n, p) => n + p.tokens, 0),
+      tokensInput: days.reduce((n, p) => n + p.tokensInput, 0),
+      tokensOutput: days.reduce((n, p) => n + p.tokensOutput, 0),
+    }
+  })
+  const weekTotals = {
+    interests: weeks.length ? weeks[weeks.length - 1].interests : 0,
+    styles: weeks.length ? weeks[weeks.length - 1].styles : 0,
+    stances: weeks.length ? weeks[weeks.length - 1].stances : 0,
+    candidates: weeks.reduce((n, w) => n + w.candidates, 0),
+    candidatesPromoted: weeks.reduce((n, w) => n + w.candidatesPromoted, 0),
+    tokens: weeks.reduce((n, w) => n + w.tokens, 0),
+    tokensInput: weeks.reduce((n, w) => n + w.tokensInput, 0),
+    tokensOutput: weeks.reduce((n, w) => n + w.tokensOutput, 0),
+  }
+  return { ok: true, version: LEARN_HISTORY_CHART_VERSION, bucket: 'week', tz: zone, from: start, to: end, days: points.length, points: weeks, totals: weekTotals }
+}
+
 export function recordPersonaAudit(db, { action, before = {}, after = {}, source = '', nowMs } = {}) {
   ensureLearnTables(db)
   try { db.prepare('INSERT INTO persona_audit(id, at, action, before_json, after_json, source) VALUES(?,?,?,?,?,?)').run(nid('pa', Date.now()), nowIso(nowMs), String(action), JSON.stringify(before), JSON.stringify(after), String(source).slice(0, 200)); recordLearnHistory(db); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
@@ -465,53 +1024,53 @@ export function readLearned(db) {
   } catch { return { interests: [], styles: [], stances: [] } }
 }
 
-/** 升表达：同一 pattern 至少 3 篇不同文章才自动采纳。 */
+/** 升表达：跨 3 来源，或同一来源连续 3 天。 */
 export function promoteStyle(db, { pattern, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const ptn = String(pattern ?? '').trim()
   if (!ptn) return { ok: false, reason: 'missing_pattern' }
-  const rows = db.prepare("SELECT c.pattern, c.example, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'style' AND c.pattern = ? AND c.status = 'pending'").all(ptn)
-  const good = rows.filter((r) => screenCandidate({ kind: 'style', pattern: r.pattern, example: r.example }, { source: r.source }).ok)
+  const { good, blocked } = promotionEvidence(db, 'style', ptn)
+  const gate = evaluatePromotionGate(good, { force })
   const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
-  const bySourceDays = new Map()
-  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
-  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
-  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  if (!gate.ok) {
+    return { ok: false, reason: 'not_enough_sources', sources: gate.sources, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, minSources: gate.minSources, minConsecutiveDays: gate.minConsecutiveDays, gate }
+  }
+  const weight = promoteWeightFor('style', averageSourceWeight(db, good), force, sources.size)
   const at = nowIso(nowMs)
   const before = { ...snapshotLearned(db), traits: snapshotTraits(db) }
   try {
     db.prepare('INSERT INTO learned_styles(pattern, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?) ON CONFLICT(pattern) DO UPDATE SET weight = MIN(1, weight + 0.15), sources_json = excluded.sources_json, last_seen = excluded.last_seen, archived = 0, archived_at = NULL, archive_reason = NULL')
-      .run(ptn, 0.3 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
+      .run(ptn, weight, JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'style' AND pattern = ? AND status = 'pending'").run(at, ptn)
     // 上限 5：按权重淘汰最低的行。
     const evicted = enforceStyleCap(db)
-    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_style', JSON.stringify({ pattern: ptn, sources: [...sources], evicted }))
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_style', JSON.stringify({ pattern: ptn, sources: [...sources], evicted, weight, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, forced: gate.forced }))
     recordPersonaAudit(db, { action: 'promote_style', before, after: { ...snapshotLearned(db), traits: snapshotTraits(db) }, source: ptn, nowMs })
-    return { ok: true, sources: sources.size, evicted }
+    return { ok: true, sources: sources.size, weight, evicted, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, gate }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
-/** 30 天不用的兴趣/表达衰减；weight < 0.05 删除。 */
+/** 升立场：跨 3 来源，或同一来源连续 3 天；立场只记录，不进注入。 */
 export function promoteStance(db, { topic, view, force = false, nowMs } = {}) {
   ensureLearnTables(db)
   const t = normalizeTopic(topic)
   const v = String(view ?? '').trim().slice(0, 200)
   if (!t || !v) return { ok: false, reason: 'missing_topic_or_view' }
-  const rows = db.prepare("SELECT c.example, c.topic, a.source AS source, a.source_key, a.fetched_at FROM learn_candidates c JOIN learn_articles a ON a.id = c.article_id WHERE c.kind = 'stance' AND c.topic = ? AND c.status = 'pending'").all(t)
-  const good = rows.filter((r) => screenCandidate({ kind: 'stance', topic: r.topic, example: r.example }, { source: r.source }).ok)
+  const { good, blocked } = promotionEvidence(db, 'stance', t)
+  const gate = evaluatePromotionGate(good, { force })
   const sources = new Set(good.map((r) => r.source_key ?? r.source).filter(Boolean))
-  const bySourceDays = new Map()
-  for (const r of good) { const k = r.source_key ?? r.source; if (!bySourceDays.has(k)) bySourceDays.set(k, new Set()); bySourceDays.get(k).add(String(r.fetched_at ?? '').slice(0, 10)) }
-  const threeDays = [...bySourceDays.values()].some((s) => s.size >= 3)
-  if (!force && sources.size < 3 && !threeDays) return { ok: false, reason: 'not_enough_sources', sources: sources.size }
+  if (!gate.ok) {
+    return { ok: false, reason: 'not_enough_sources', sources: gate.sources, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, minSources: gate.minSources, minConsecutiveDays: gate.minConsecutiveDays, gate }
+  }
+  const weight = promoteWeightFor('stance', averageSourceWeight(db, good), force, sources.size)
   const at = nowIso(nowMs)
   const before = { ...snapshotLearned(db), traits: snapshotTraits(db) }
   try {
-    db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen, archived = 0, archived_at = NULL, archive_reason = NULL').run(t, v, 0.2 * ([...sources].reduce((n, s) => n + sourceWeight(s), 0) / Math.max(1, sources.size)), JSON.stringify([...sources]), at, at)
+    db.prepare('INSERT INTO learned_stances(topic, view, weight, sources_json, first_seen, last_seen) VALUES(?,?,?,?,?,?) ON CONFLICT(topic, view) DO UPDATE SET weight = MIN(1, weight + 0.1), sources_json = excluded.sources_json, last_seen = excluded.last_seen, archived = 0, archived_at = NULL, archive_reason = NULL').run(t, v, weight, JSON.stringify([...sources]), at, at)
     db.prepare("UPDATE learn_candidates SET status = 'promoted', promoted_at = ? WHERE kind = 'stance' AND topic = ? AND status = 'pending'").run(at, t)
-    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_stance', JSON.stringify({ topic: t, view: v, sources: [...sources] }))
+    db.prepare('INSERT INTO learn_audit(id, at, action, payload_json) VALUES(?,?,?,?)').run(nid('lau', Date.now()), at, 'promote_stance', JSON.stringify({ topic: t, view: v, sources: [...sources], weight, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, forced: gate.forced }))
     recordPersonaAudit(db, { action: 'promote_stance', before, after: { ...snapshotLearned(db), traits: snapshotTraits(db) }, source: t, nowMs })
-    return { ok: true, sources: sources.size }
+    return { ok: true, sources: sources.size, weight, blocked, maxConsecutiveDays: gate.maxConsecutiveDays, gate }
   } catch (error) { return { ok: false, reason: error.message } }
 }
 
@@ -572,12 +1131,60 @@ export function learnForum(db) {
   try { return String(getMeta(db, 'learn.forum', '')) } catch { return '' }
 }
 
+/* ── 19. 自动发现多来源（配置 + 可注入抓取） ─────────────────────────────── */
+
+/** 写「额外自动发现来源」（B 站 + 贴吧永远在内，额外来源只是追加）。 */
+export function setLearnDiscoverySources(db, list) {
+  ensureLearnTables(db)
+  try {
+    const clean = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean))].slice(0, 20)
+    setMeta(db, LEARN_DISCOVERY_SOURCES_META, JSON.stringify(clean))
+    return { ok: true, sources: learnDiscoverySources(db), plan: autoDiscoveryPlan(db) }
+  } catch (error) { return { ok: false, reason: error.message } }
+}
+
+export function learnDiscoverySources(db) {
+  try {
+    const v = JSON.parse(getMeta(db, LEARN_DISCOVERY_SOURCES_META, '[]'))
+    return Array.isArray(v) ? v.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean) : []
+  } catch { return [] }
+}
+
+/** 自动发现计划：默认 B 站 + 贴吧，再按配置追加；白名单只收窄已知来源键。 */
+export function autoDiscoveryPlan(db, { forum } = {}) {
+  const f = forum !== undefined ? forum : learnForum(db)
+  return planDiscoverySources({ configured: learnDiscoverySources(db), forum: f, allow: learnSourceAllow(db) })
+}
+
+/**
+ * 自动队列为空时的多来源发现入口（index.js 的自动队列可替换 discoverBili/discoverTieba 两段）。
+ * 抓取全部可注入：deps = { fetchImpl, fetchForum, adapters: { nga: fn, ... } }；
+ * 队列里缺来源时不会静默只发现 B 站，而是返回每个来源的 ok/reason 供日志与 UI。
+ */
+export async function discoverForAuto(db, { terms = [], limit = 5, forum, deps = {} } = {}) {
+  ensureLearnTables(db)
+  const f = forum !== undefined ? forum : learnForum(db)
+  const plan = autoDiscoveryPlan(db, { forum: f })
+  const found = await discoverFromSources({ sources: plan, terms, limit, forum: f, deps })
+  return { ok: found.ok, items: found.items, results: found.results, planned: found.planned, plan, sourceAllow: learnSourceAllow(db), discoverySources: learnDiscoverySources(db) }
+}
+
+/** 自动发现来源清单（UI 展示：默认项 + 可配置项）。 */
+export function discoverySourceCatalog(db) {
+  return {
+    defaults: [...DEFAULT_DISCOVERY_SOURCES],
+    configured: learnDiscoverySources(db),
+    known: [...Object.keys(DEFAULT_SOURCE_WEIGHTS)],
+    allow: learnSourceAllow(db),
+  }
+}
+
 export function setLearnSourceAllow(db, list) {
   try { setMeta(db, 'learn.source_allow', JSON.stringify((Array.isArray(list) ? list : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 50))); return { ok: true } } catch (error) { return { ok: false, reason: error.message } }
 }
 
 export function learnSourceAllow(db) {
-  try { const v = JSON.parse(getMeta(db, 'learn.source_allow', '[]')); return Array.isArray(v) ? v : [] } catch { return [] }
+  try { const v = JSON.parse(getMeta(db, 'learn.source_allow', '[]')); return Array.isArray(v) ? v.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean) : [] } catch { return [] }
 }
 
 export function markLearnScan(db, nowMs) {
@@ -929,6 +1536,127 @@ export function listLearnedAll(db) {
       stances: db.prepare('SELECT * FROM learned_stances ORDER BY archived ASC, weight DESC, last_seen DESC').all(),
     }
   } catch { return snapshotLearned(db) }
+}
+
+/* ── 18. learned_stances 列表 / 分页 / 摘要（UI 数据，只读） ───────────────── */
+
+function stanceFilter({ includeArchived = false, topic = null, status = null } = {}) {
+  const where = []
+  const args = []
+  if (status === 'archived') where.push('archived = 1')
+  else if (status === 'active') where.push('archived = 0')
+  else if (!includeArchived) where.push('archived = 0')
+  if (topic) { where.push('topic = ?'); args.push(normalizeTopic(topic)) }
+  return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', args }
+}
+
+function stanceView(row) {
+  let sources = []
+  try { const parsed = JSON.parse(row?.sources_json ?? '[]'); sources = Array.isArray(parsed) ? parsed : [] } catch { sources = [] }
+  return {
+    topic: row?.topic ?? null,
+    view: row?.view ?? null,
+    weight: Number(row?.weight ?? 0),
+    sources,
+    archived: Number(row?.archived ?? 0) === 1,
+    archivedAt: row?.archived_at ?? null,
+    archiveReason: row?.archive_reason ?? null,
+    firstSeen: row?.first_seen ?? null,
+    lastSeen: row?.last_seen ?? null,
+    schemaVersion: LEARNED_STANCES_API_VERSION,
+  }
+}
+
+/** 立场列表：默认只看活跃行；`includeArchived` / `status` 可看归档。 */
+export function listLearnedStances(db, { includeArchived = false, topic = null, status = null, limit = 50, offset = 0 } = {}) {
+  ensureLearnTables(db)
+  const lim = Math.max(1, Math.min(200, Number(limit) || 50))
+  const off = Math.max(0, Number(offset) || 0)
+  const filter = stanceFilter({ includeArchived, topic, status })
+  try {
+    const rows = db.prepare(`SELECT * FROM learned_stances ${filter.sql} ORDER BY archived ASC, weight DESC, last_seen DESC, topic ASC, view ASC LIMIT ? OFFSET ?`).all(...filter.args, lim, off)
+    return rows.map(stanceView)
+  } catch { return [] }
+}
+
+/** 带 total 的分页信封（UI 翻页用；字段只增不改）。 */
+export function learnedStancesPage(db, { includeArchived = false, topic = null, status = null, limit = 50, offset = 0 } = {}) {
+  ensureLearnTables(db)
+  const lim = Math.max(1, Math.min(200, Number(limit) || 50))
+  const off = Math.max(0, Number(offset) || 0)
+  const filter = stanceFilter({ includeArchived, topic, status })
+  try {
+    const total = Number(db.prepare(`SELECT COUNT(*) c FROM learned_stances ${filter.sql}`).get(...filter.args)?.c ?? 0)
+    return {
+      ok: true,
+      version: LEARNED_STANCES_API_VERSION,
+      total,
+      limit: lim,
+      offset: off,
+      items: listLearnedStances(db, { includeArchived, topic, status, limit: lim, offset: off }),
+    }
+  } catch (error) {
+    return { ok: false, version: LEARNED_STANCES_API_VERSION, total: 0, limit: lim, offset: off, items: [], reason: error.message }
+  }
+}
+
+/** 立场摘要：总数/活跃/归档、主题数、权重最高的主题、来源分布（UI 卡片用）。 */
+export function summarizeLearnedStances(db) {
+  ensureLearnTables(db)
+  const empty = { total: 0, active: 0, archived: 0, topics: 0, sources: [], topTopics: [], latestSeen: null }
+  try {
+    const rows = db.prepare('SELECT * FROM learned_stances').all()
+    if (!rows.length) return empty
+    const byTopic = new Map()
+    const bySource = new Map()
+    let active = 0
+    let latestSeen = null
+    for (const row of rows) {
+      const view = stanceView(row)
+      if (!view.archived) active += 1
+      if (view.lastSeen && (!latestSeen || view.lastSeen > latestSeen)) latestSeen = view.lastSeen
+      const topicKey = String(row.topic ?? '')
+      const prev = byTopic.get(topicKey) ?? { topic: topicKey, views: 0, activeViews: 0, weight: 0, lastSeen: null }
+      prev.views += 1
+      if (!view.archived) prev.activeViews += 1
+      prev.weight += view.weight
+      if (!prev.lastSeen || String(view.lastSeen ?? '') > prev.lastSeen) prev.lastSeen = view.lastSeen
+      byTopic.set(topicKey, prev)
+      for (const source of view.sources) bySource.set(String(source), (bySource.get(String(source)) ?? 0) + 1)
+    }
+    return {
+      total: rows.length,
+      active,
+      archived: rows.length - active,
+      topics: byTopic.size,
+      sources: [...bySource.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count).slice(0, 20),
+      topTopics: [...byTopic.values()].sort((a, b) => b.weight - a.weight || b.views - a.views).slice(0, 10).map((x) => ({ ...x, weight: Number(x.weight.toFixed(4)) })),
+      latestSeen,
+    }
+  } catch { return empty }
+}
+
+/** 学习层总体摘要（兴趣/表达/立场 + 候选状态），供 UI 顶栏与图表旁边用。 */
+export function learnedSummary(db) {
+  ensureLearnTables(db)
+  const count = (table) => {
+    try {
+      const row = db.prepare(`SELECT COUNT(*) AS c, COALESCE(SUM(CASE WHEN archived = 0 THEN 1 ELSE 0 END), 0) AS a FROM ${table}`).get()
+      const total = Number(row?.c ?? 0)
+      const active = Number(row?.a ?? 0)
+      return { total, active, archived: total - active }
+    } catch { return { total: 0, active: 0, archived: 0 } }
+  }
+  return {
+    ok: true,
+    version: LEARNED_STANCES_API_VERSION,
+    interests: count('learned_interests'),
+    styles: count('learned_styles'),
+    stances: count('learned_stances'),
+    stanceSummary: summarizeLearnedStances(db),
+    candidates: summarizeCandidates(db),
+    sources: { weights: learnSourceWeights(db), allow: learnSourceAllow(db), discovery: learnDiscoverySources(db) },
+  }
 }
 
 /** 注入用：只给已采纳的兴趣，带"最近看到"限定。 */

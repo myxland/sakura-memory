@@ -223,3 +223,8 @@ $ node test/accept/heartbench-hive.mjs
 5. **README 未同步**：授权范围不含 README，进度与未实现清单需要主 agent 统一更新。
 6. **judge 仍需模型**：离线判分只覆盖机械 rubric；语义 rubric 需要外部 `--judge` 结果，
    缺失时按 `unjudged` 剔除，不会假装 0 分。
+
+## 25–27
+
+CharacterEval / PersonaGym / InCharacter 与报告页后端的离线实现见
+[`V42-EVAL-OFFLINE-25-27.md`](V42-EVAL-OFFLINE-25-27.md)。

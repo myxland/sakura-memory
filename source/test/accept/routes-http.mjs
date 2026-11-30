@@ -1319,6 +1319,18 @@ await check('RH-76', '真实 HTTP：记忆 md 审计快照', async () => {
   return 'md 快照'
 })
 
+await check('RH-77', '真实 HTTP：token 轮换与配置导出', async () => {
+  const cfg = await post('/api/dsh-mind/channels', { op: 'setConfig', config: { channels: { qq: { enabled: true, webhookToken: 'legacy-secret-123456' } } } })
+  assert(cfg.json.ok, '配置：' + JSON.stringify(cfg.json))
+  const rot = await post('/api/dsh-mind/channels', { op: 'rotateToken', channel: 'qq', note: 'test' })
+  assert(rot.json.ok && String(rot.json.token).length >= 16, '轮换：' + JSON.stringify(rot.json))
+  const list = await post('/api/dsh-mind/channels', { op: 'tokens', channel: 'qq' })
+  assert(list.json.ok && list.json.items.length >= 1, '列表：' + JSON.stringify(list.json))
+  const exp = await post('/api/dsh-mind/channels', { op: 'exportConfig' })
+  assert(exp.json.ok && !JSON.stringify(exp.json).includes(String(rot.json.token)), '导出泄漏：' + JSON.stringify(exp.json))
+  return 'token + config'
+})
+
 // 清理
 await new Promise((resolve) => server.close(resolve))
 try {

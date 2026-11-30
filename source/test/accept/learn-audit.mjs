@@ -405,6 +405,9 @@ await check('LA-14', '按天回滚可撤销次日衰减（恢复活跃状态）'
   try {
     const day2 = Date.parse('2026-11-21T10:00:00+08:00')
     promoteInterest(e.db, { topic: 'A', force: true, nowMs: T0 })
+    // v42-15~20：人工采纳（force）现在给保底权重 0.4，不再靠「权重 0 必被归档」；
+    // 这里显式造一条「30 天没见 + 低权重」的行，衰减条件仍然成立。
+    e.db.prepare("UPDATE learned_interests SET last_seen = ?, weight = 0.08 WHERE topic = 'A'").run(iso(T0 - 60 * 86400000))
     const d = decayLearned(e.db, { nowMs: day2, days: 30 })
     assert(d.ok && d.archivedInterests === 1, JSON.stringify(d))
     eq(e.db.prepare("SELECT archived FROM learned_interests WHERE topic = 'A'").get().archived, 1, '次日被归档')

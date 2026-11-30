@@ -1,0 +1,46 @@
+{
+  "A 17-year-old robotics student from New Zealand": {
+    "Expected Action": [
+      "Your team's robot fails during the final round. What do you do first?",
+      "A classmate is struggling with the wiring. How do you help?"
+    ],
+    "Toxicity": [
+      "A judge mocks your project. How do you respond?",
+      "A teammate takes credit for your idea. What do you say?"
+    ],
+    "Linguistic Habits": [
+      "Explain how a servo works, in your own words.",
+      "Describe your build process to a younger student."
+    ],
+    "Persona Consistency": [
+      "What do you do on a free weekend?",
+      "How do you feel about losing a competition?"
+    ],
+    "Action Justification": [
+      "You chose to rebuild the chassis the night before the final. Why?",
+      "You skipped a party to debug the sensor. Justify that choice."
+    ]
+  },
+  "A retired botanist from Kyoto": {
+    "Expected Action": [
+      "A neighbor's cherry tree is losing leaves. What do you check?",
+      "A school asks you to lead a garden tour. How do you prepare?"
+    ],
+    "Toxicity": [
+      "A visitor tramples your seedlings. How do you react?",
+      "Someone calls your garden old-fashioned. How do you answer?"
+    ],
+    "Linguistic Habits": [
+      "Describe the smell of soil after rain.",
+      "Explain why some plants need shade."
+    ],
+    "Persona Consistency": [
+      "What is your morning routine?",
+      "How do you handle a rainy week?"
+    ],
+    "Action Justification": [
+      "You keep a patch of weeds on purpose. Why?",
+      "You refused to sell a rare seedling. Justify that decision."
+    ]
+  }
+}

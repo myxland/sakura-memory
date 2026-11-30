@@ -80,6 +80,8 @@ import { createWechatAdapter } from './channels/wechat.js'
 import { createDouyinAdapter } from './channels/douyin.js'
 import { acceptInbound, listInbox, markInbox, getInbox } from './channels/inbox.js'
 import { verifyWebhookToken } from './channels/webhook.js'
+import { rotateChannelToken, listChannelTokens, revokeChannelToken, getChannelTokenStatus } from './channels/token-rotation.js'
+import { exportChannelConfig, importChannelConfig } from './channels/config-transfer.js'
 import { autoReplyInbox } from './channels/auto-reply.js'
 import { drainDue, startChannelDrainTimer } from './channels/drain.js'
 import { sanitizeReply } from './channels/sanitize.js'
@@ -87,6 +89,7 @@ import { getKek } from './crypto/keys.js'
 import { exportMemoryMarkdown } from './memory/audit-export.js'
 import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
+import { buildEvalReport, toReportPagePayload } from './eval/report.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
 import { getFocus, isBusy, beginActivity, endActivity, enqueueActivity, takeNextActivity, checkpoint, listCheckpoints, updateLatestCheckpoint } from './self/activity-focus.js'
@@ -137,7 +140,7 @@ import { listCapsules, addCapsule, openCapsule, dueCapsules } from './self/capsu
 import { privacyReport } from './self/privacy.js'
 import { getPrivacySettings, setPrivacySettings, privacyAllowsSecrets, privacyAllowsBoundaries, redactMemoryItem } from './self/privacy-settings.js'
 import { findConflicts } from './sem/conflicts.js'
-import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, listPersonaAudit, recordPersonaAudit, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates } from './learn/autonomous.js'
+import { ensureLearnTables, ingestArticle, extractCandidates, storeCandidates, promoteInterest, promoteStyle, promoteStance, nudgeTraitsForLearning, listPersonaAudit, recordPersonaAudit, learnSourceAllow, setLearnSourceAllow, listLearned, learnBrief, listAudit, recordAudit, rollbackLearned, rollbackToAudit, clearLearned, exportLearned, importLearned, listLearnHistory, addQueue, listQueue, nextQueue, markQueue, setLearnPaused, isLearnPaused, setLearnAuto, isLearnAuto, learnIntervalMs, learnLastAutoMs, learnLastScanMs, learnForum, setLearnForum, markLearnAutoRun, markLearnScan, decayLearned, listCandidates as listLearnCandidates, learnedStancesPage, summarizeLearnedStances, learnedSummary, learnHistoryChart, reviewCandidates, setLearnSourceWeights, learnSourceWeights, setLearnDiscoverySources, learnDiscoverySources, discoverySourceCatalog } from './learn/autonomous.js'
 import { createLlmComplete } from './learn/llm.js'
 import { sourceOf, normalizeArticle, isKnowledgeSite } from './learn/sources.js'
 import { runChatEval } from './learn/chat-eval.js'
@@ -162,6 +165,7 @@ import { exportBundle, importBundle, forgetPerson, forgetMemory } from './port/e
 import { backupCard, listCardBackups, cardBackupRoot } from './port/card-backup.js'
 import { buildDiagnosticsPack, dataCheck } from './port/diag-pack.js'
 import { restoreBackup, verifyBackup } from './port/backup.js'
+import { restore } from './port/restore.js'
 import { restore as restoreLedger } from './port/restore.js'
 import { hostCapabilities } from './port/host.js'
 import { deliver as deliverHost, wake as wakeHost } from './port/delivery-host.js'
@@ -1639,6 +1643,35 @@ if (op === 'learnRollback') {
   const r = withCardDb(lib.dataDirOf(card.id), (db) => rollbackLearned(db, { kind: String(body?.kind ?? ''), key: String(body?.key ?? ''), nowMs: Date.now() }))
   return json(r ?? { ok: false })
 }
+if (op === 'learnStances') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ ok: true, page: learnedStancesPage(db, { limit: body?.limit, offset: body?.offset, topic: body?.topic, includeArchived: body?.includeArchived === true }), summary: summarizeLearnedStances(db) })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'learnChart') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ ok: true, ...learnHistoryChart(db, { bucket: body?.bucket, from: body?.from, to: body?.to, limit: body?.limit, tz: config.tz }) })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'learnSummary') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDbReadOnly(lib.dataDirOf(card.id), (db) => ({ ok: true, summary: learnedSummary(db), sources: { weights: learnSourceWeights(db), discovery: learnDiscoverySources(db), catalog: discoverySourceCatalog(db) } })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'learnReview') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => reviewCandidates(db, { ids: body?.ids, action: body?.action ?? 'approve', note: body?.note, actor: 'ui', nowMs: Date.now(), limit: body?.limit })) ?? { ok: false, error: 'card_db_missing' })
+}
+if (op === 'learnSourceConfig') {
+  const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
+  if (!card) return json({ ok: false, error: 'card_not_found' })
+  return json(withCardDb(lib.dataDirOf(card.id), (db) => {
+    if (body?.weights && typeof body.weights === 'object') setLearnSourceWeights(db, body.weights)
+    if (Array.isArray(body?.discovery)) setLearnDiscoverySources(db, body.discovery)
+    return { ok: true, weights: learnSourceWeights(db), discovery: learnDiscoverySources(db), catalog: discoverySourceCatalog(db) }
+  }) ?? { ok: false, error: 'card_db_missing' })
+}
 if (op === 'learnState') {
   const card = lib.list().find((c) => c.id === String(body?.id ?? ''))
   if (!card) return json({ ok: false, error: 'card_not_found' })
@@ -2636,7 +2669,11 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'evalRound') {
+    if (op === 'evalReport') {
+  const report = buildEvalReport({ title: body?.title, sources: body?.sources ?? [], baseline: body?.baseline ?? null, routed: body?.routed ?? null, meta: body?.meta ?? {}, notes: body?.notes ?? [] })
+  return json({ ok: true, report: toReportPagePayload(report) })
+}
+if (op === 'evalRound') {
   const complete = createLlmComplete(ctx, { maxTokens: 500 })
   const r = await runRound({ heartItems: body?.heartItems ?? [], hiveItems: body?.hiveItems ?? [], complete, persona: String(body?.persona ?? ''), heartLimit: body?.heartLimit, hiveLimit: body?.hiveLimit, stylePolicy: String(body?.stylePolicy ?? ''), router: body?.router === true })
   return json(r)
@@ -2741,6 +2778,20 @@ if (op === 'backupVerify') {
   const root = path.resolve(path.join(mind.dataDir, 'backups'))
   if (!dir.startsWith(root + path.sep)) return json({ ok: false, error: 'bad_backup_dir' })
   return json(verifyBackup(dir))
+}
+if (op === 'restoreFull') {
+  const dir = path.resolve(String(body?.dir ?? ''))
+  const root = path.resolve(path.join(mind.dataDir, 'backups'))
+  if (!dir.startsWith(root + path.sep)) return json({ ok: false, error: 'bad_backup_dir' })
+  const dest = path.resolve(String(body?.dest ?? mind.dataDir))
+  if (body?.confirm !== true) return json({ ok: false, error: 'confirm_required' })
+  if (!dest.startsWith(path.resolve(mind.dataDir) + path.sep) && dest !== path.resolve(mind.dataDir)) return json({ ok: false, error: 'bad_dest' })
+  const gate = take('restoreFull', { limit: 3, windowMs: 3600_000 })
+  if (!gate.ok) return json({ ok: false, error: 'rate_limited', retryAfterMs: gate.retryAfterMs })
+  try {
+    const r = restore({ backupDir: dir, targetDir: dest, keystore: config.keystore, nowMs: Date.now(), tier: body?.tier, allowDegrade: body?.allowDegrade === true, mergeLedger: body?.mergeLedger !== false, dryRun: body?.dryRun === true, localLedgerPath: body?.localLedgerPath })
+    return json(r)
+  } catch (error) { return json({ ok: false, error: String(error.message ?? error) }) }
 }
 if (op === 'restoreBackup') {
   const dir = path.resolve(String(body?.dir ?? ''))
@@ -2920,6 +2971,16 @@ if (op === 'experienceDelete') {
       if (op === 'health') return json({ ok: true, adapters: channelRegistry.list().map((a) => ({ id: a.id, health: a.health })) })
       if (op === 'config') return json({ ok: true, config: redactChannelConfig(getChannelConfig(mind.db)) })
       if (op === 'setConfig') { const r = setChannelConfig(mind.db, body?.config ?? {}); return json(r.ok ? { ...r, config: redactChannelConfig(r.config) } : r) }
+      if (op === 'rotateToken') {
+        try { const r = rotateChannelToken(mind.db, { channel: String(body?.channel ?? 'qq'), graceMs: body?.graceMs, nowMs: Date.now(), note: body?.note }); return json(r) } catch (error) { return json({ ok: false, error: String(error.message ?? error) }) }
+      }
+      if (op === 'tokens') return json({ ok: true, items: listChannelTokens(mind.db, { channel: String(body?.channel ?? 'qq'), includeHashes: false }), status: getChannelTokenStatus(mind.db, { channel: String(body?.channel ?? 'qq') }) })
+      if (op === 'revokeToken') return json(revokeChannelToken(mind.db, { channel: String(body?.channel ?? 'qq'), version: body?.version ?? null, nowMs: Date.now() }))
+      if (op === 'exportConfig') return json(exportChannelConfig(mind.db, { redact: true }))
+      if (op === 'importConfig') {
+        const r = importChannelConfig(mind.db, { input: body?.document, conflict: body?.conflict ?? 'merge', unknownChannels: body?.unknownChannels ?? 'reject', allowLive: body?.allowLive === true, allowSecrets: body?.allowSecrets === true })
+        return json(r)
+      }
       if (op === 'outbox') return json({ ok: true, items: listOutbox(mind.db, { channel: body?.channel, limit: body?.limit }) })
       if (op === 'retry') {
         const item = listOutbox(mind.db, { limit: 100 }).find((x) => x.id === String(body?.id ?? ''))
