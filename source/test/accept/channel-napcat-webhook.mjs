@@ -7,9 +7,9 @@ import { createMind } from '../../lib/api.js'
 import { setChannelConfig, getChannelConfig, redactChannelConfig, checkOutbound } from '../../lib/channels/policy.js'
 import { verifyWebhookToken } from '../../lib/channels/webhook.js'
 import { normalizeOneBot } from '../../lib/channels/qq.js'
-import { acceptInbound, listInbox } from '../../lib/channels/inbox.js'
+import { acceptInbound, listInbox, getInbox } from '../../lib/channels/inbox.js'
 import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.js'
-import { autoReplyInbox, conversationHistory } from '../../lib/channels/auto-reply.js'
+import { autoReplyInbox, conversationHistory, replyToInbox } from '../../lib/channels/auto-reply.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -167,6 +167,38 @@ check('NC-13 上下文预算', () => {
     const total = h.reduce((n, x) => n + x.text.length, 0)
     assert(total <= 120, 'total=' + total)
     assert(h[h.length - 1].text.includes('4'), JSON.stringify(h))
+  } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-14 跨重启历史', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const dir = path.join(root, 'd'); const ks = path.join(root, 'k')
+  const m1 = createMind({ dataDir: dir, keystore: ks, tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m1.db, { enabled: true, channels: { qq: { enabled: true, dryRun: true, autoReply: true, allowlist: [], quiet: { start: '00:00', end: '00:00' } } } })
+    acceptInbound(m1.db, normalizeOneBot({ message_type: 'private', user_id: 77, message_id: 501, raw_message: '跨重启', sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    m1.close?.()
+    const m2 = createMind({ dataDir: dir, keystore: ks, tz: 'Asia/Hong_Kong' })
+    try {
+      const h = conversationHistory(m2.db, { channel: 'qq', conversationId: 'private:77' })
+      assert(h.some((x) => x.text === '跨重启'), JSON.stringify(h))
+    } finally { m2.close?.() }
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+check('NC-15 真实失败回执整链路', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-'))
+  const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+  try {
+    setChannelConfig(m.db, { enabled: true, channels: { qq: { enabled: true, dryRun: false, allowlist: [], quiet: { start: '00:00', end: '00:00' }, dailyCap: 10 } } })
+    const inb = acceptInbound(m.db, normalizeOneBot({ message_type: 'private', user_id: 88, message_id: 502, raw_message: 'hi', sender: { nickname: 'A' } }), { nowMs: Date.now() })
+    const reg = { send: async () => ({ ok: false, error: 'napcat_http_500', status: 500 }) }
+    const r = await replyToInbox({ db: m.db, registry: reg, inboxId: inb.id, text: '回复', nowMs: Date.now() })
+    assert(r.ok === false && r.error === 'napcat_http_500', JSON.stringify(r))
+    const inbox = getInbox(m.db, inb.id)
+    assert(inbox.status === 'reply_failed', JSON.stringify(inbox))
+    const out = m.db.prepare('SELECT status, last_result_json FROM channels_outbox').get()
+    assert(out.status === 'retry' && JSON.parse(out.last_result_json).status === 500, JSON.stringify(out))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

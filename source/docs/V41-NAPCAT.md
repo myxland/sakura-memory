@@ -210,6 +210,8 @@ NapCat webhook 在以下条件同时满足时，后台触发一次 autoReply：
 - NC-11 单条长度上限（默认 500，可配 20–2000）
 - NC-12 自动回复带会话历史（同一会话第二条能看到第一条）
 - NC-13 上下文预算（超出预算只保留最近几条）
+- NC-14 跨重启历史（关闭后重开仍能读到）
+- NC-15 真实失败回执整链路（发送失败 → inbox reply_failed → outbox retry + last_result_json）
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 
