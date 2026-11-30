@@ -3,6 +3,7 @@ import { getInbox, listInbox, markInbox } from './inbox.js'
 import { checkOutbound } from './policy.js'
 import { enqueueOutbox, markOutbox, sentToday, recentOutboundTexts } from './outbox.js'
 import { sanitizeReply } from './sanitize.js'
+import { detectFabrication } from './fabrication.js'
 
 export function conversationHistory(db, { channel, conversationId, limit = 6, maxChars = 1200 } = {}) {
   try {
@@ -28,6 +29,7 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   if (inbox.status === 'replied') return { ok: true, duplicate: true, id: inbox.id }
   const body = sanitizeReply(text)
   if (!body) return { ok: false, reason: 'missing_text' }
+  const fabrication = detectFabrication(body)
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
   const gate = checkOutbound({ db, channel: inbox.channel, conversationId: inbox.conversation_id, text: body, nowMs: now, sentToday: sentToday(db, { channel: inbox.channel, nowMs: now }), recentTexts: recentOutboundTexts(db, { channel: inbox.channel }) })
   if (!gate.ok) return { ok: false, reason: gate.reason }
@@ -36,12 +38,12 @@ export async function replyToInbox({ db, registry, inboxId, text, nowMs } = {}) 
   if (gate.dryRun) {
     markOutbox(db, { id: q.id, status: 'dry_run', nowMs: now })
     markInbox(db, { id: inbox.id, status: 'dry_run', nowMs: now })
-    return { ok: true, dryRun: true, id: q.id, inboxId: inbox.id }
+    return { ok: true, dryRun: true, id: q.id, inboxId: inbox.id, fabrication }
   }
   const sent = await registry.send(inbox.channel, { conversationId: inbox.conversation_id, text: body })
   const mark = markOutbox(db, { id: q.id, status: sent.ok ? 'sent' : 'failed', error: sent.error, nowMs: now })
   markInbox(db, { id: inbox.id, status: sent.ok ? 'replied' : 'reply_failed', nowMs: now })
-  return { ...sent, id: q.id, inboxId: inbox.id, attempts: mark.attempts }
+  return { ...sent, id: q.id, inboxId: inbox.id, attempts: mark.attempts, fabrication }
 }
 
 /** 只处理 status=new 的入站；生成失败不标记已回，留给人工。 */

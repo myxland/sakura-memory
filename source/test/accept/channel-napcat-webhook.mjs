@@ -12,6 +12,7 @@ import { enqueueOutbox, markOutbox, dueOutbox } from '../../lib/channels/outbox.
 import { autoReplyInbox, conversationHistory, replyToInbox } from '../../lib/channels/auto-reply.js'
 import { drainDue, startChannelDrainTimer } from '../../lib/channels/drain.js'
 import { sanitizeReply } from '../../lib/channels/sanitize.js'
+import { detectFabrication } from '../../lib/channels/fabrication.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -261,6 +262,12 @@ check('NC-20 外发清洗舞台动作', () => {
   assert(sanitizeReply('（微微皱眉）那别人说没事，你自己觉得呢？') === '那别人说没事，你自己觉得呢？', 'paren')
   assert(sanitizeReply('*叹气* 我在') === '我在', 'star')
   assert(sanitizeReply('听起来很累') === '听起来很累', 'plain')
+})
+
+check('NC-21 编造/舞台动作检测', () => {
+  assert(detectFabrication('（微微皱眉）那别人说没事，你自己觉得呢？').risk === true, 'bracket')
+  assert(detectFabrication('*叹气* 我在').risk === true, 'star')
+  assert(detectFabrication('听起来很累，我在').risk === false, 'plain')
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

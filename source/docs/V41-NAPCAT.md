@@ -232,6 +232,24 @@ QQ 适配器记录：
 
 只处理开头，不删正文；手动 `inboxReply` 和自动回复都走清洗。
 
+## 编造检测
+
+`lib/channels/fabrication.js`
+
+标记：
+
+- 括号动作
+- 星号动作
+- 动作动词（微微/皱眉/叹气等）
+
+自动回复结果会带：
+
+```json
+{"fabrication":{"risk":true,"reasons":["bracket_action"]}}
+```
+
+只标记，不自动改写。
+
 ## 边界
 
 - 不使用真实 QQ 时只测骨架
@@ -273,6 +291,7 @@ QQ 适配器记录：
 - NC-18 定时器运行时（50ms 测试间隔）
 - NC-19 双通道故障隔离（QQ 抛错不影响微信 dry_run）
 - NC-20 外发清洗舞台动作（去掉开头括号/星号动作）
+- NC-21 编造/舞台动作检测
 - RH-74 真实 HTTP autoReply 干跑
 - RH-75 webhook 入站自动触发 autoReply（干跑）
 
