@@ -59,6 +59,7 @@ await check('HV-1 解析/三轮一致性', async () => {
   const p = parseHive(hive)
   assert(p.ok && p.total === 2, JSON.stringify(p))
   assert(buildHivePrompt(p.items[0]).includes('只回答一个数字'), 'prompt')
+  assert(!buildHivePrompt(p.items[0]).includes('鲸鱼小姐'), '不应注入题目自带 persona')
   let n = 0
   const seq = ['4', '4', '2']
   const complete = async () => seq[n++] ?? '4'

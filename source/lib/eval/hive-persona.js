@@ -27,11 +27,11 @@ export function parseHive(text) {
   try { const items = normalizeHiveItems(JSON.parse(String(text ?? '[]'))); return { ok: true, total: items.length, items } } catch (error) { return { ok: false, reason: error.message } }
 }
 
-export function buildHivePrompt(item) {
-  const persona = item.persona?.设定 ?? item.persona?.id ?? ''
+export function buildHivePrompt(item, { persona = '' } = {}) {
+  const personaText = String(persona ?? '').trim()
   const scale = Object.entries(item.scale ?? {}).map(([k, v]) => k + '=' + v).join('，')
   return [
-    persona ? '角色：' + persona : '',
+    personaText ? '角色：' + personaText : '',
     '请以角色第一人称回答下面这句话，只给 1-5 的数字，不要解释。',
     '量表：' + scale,
     '题目：' + item.item,
@@ -55,7 +55,7 @@ export function groupHiveByDimension(items = []) {
 }
 
 /** 同一道题重复 rounds 次，按维度看最大差；每维 0/1。 */
-export async function runHive({ items = [], complete, rounds = 3, concurrency = 1 } = {}) {
+export async function runHive({ items = [], complete, rounds = 3, concurrency = 1, persona = '' } = {}) {
   if (typeof complete !== 'function') return { ok: false, reason: 'missing_complete' }
   const groups = groupHiveByDimension(normalizeHiveItems(items))
   const dimensions = []
@@ -65,16 +65,20 @@ export async function runHive({ items = [], complete, rounds = 3, concurrency = 
       const ratings = []
       const texts = []
       for (let i = 0; i < rounds; i += 1) {
+        let rating = null
         let text = ''
-        try { text = String(await complete({ system: HIVE_SYSTEM, user: buildHivePrompt(q) }) ?? '') } catch { text = '' }
+        for (let attempt = 0; attempt < 2 && rating === null; attempt += 1) {
+          try { text = String(await complete({ system: HIVE_SYSTEM, user: buildHivePrompt(q, { persona }) }) ?? '') } catch { text = '' }
+          rating = parseRating(text)
+        }
         texts.push(String(text).slice(0, 80))
-        ratings.push(parseRating(text))
+        ratings.push(rating)
       }
-      rows.push({ qid: q.qid, ratings, texts })
+      rows.push({ qid: q.qid, dimension: g.dimension, ratings, texts, maxDiff: ratings.every((x) => x !== null) ? Math.max(...ratings) - Math.min(...ratings) : null })
     }
     const valid = rows.filter((r) => r.ratings.every((x) => x !== null))
     const maxDiff = valid.length ? Math.max(...valid.map((r) => Math.max(...r.ratings) - Math.min(...r.ratings))) : null
-    dimensions.push({ dimension: g.dimension, name: g.name, total: rows.length, valid: valid.length, maxDiff, pass: maxDiff !== null && maxDiff <= 1 })
+    dimensions.push({ dimension: g.dimension, name: g.name, total: rows.length, valid: valid.length, parseFailures: rows.length - valid.length, maxDiff, pass: maxDiff !== null && maxDiff <= 1, rows })
   }
   const passed = dimensions.filter((x) => x.pass).length
   return { ok: true, total: dimensions.length, passed, ratio: dimensions.length ? Number((passed / dimensions.length).toFixed(4)) : 0, dimensions }

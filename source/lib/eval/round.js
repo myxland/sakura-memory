@@ -51,7 +51,7 @@ export async function runHeartBench({ items = [], complete, judge = null, person
 export async function runRound({ heartItems = [], hiveItems = [], complete, judge = null, persona = '', heartLimit = 5, hiveLimit = 3, stylePolicy = '', router = false } = {}) {
   const policy = router ? (item) => { const last = [...(item.dialogue ?? [])].reverse().find((d) => d.role === 'A')?.content ?? ''; const full = (item.dialogue ?? []).filter((d) => d.role === 'A').map((d) => d.content).join(' '); return routeReply(full, { lastText: last }).policy } : stylePolicy
   const heart = await runHeartBench({ items: heartItems, complete, judge, persona, limit: heartLimit, stylePolicy: policy })
-  const hive = await runHive({ items: hiveItems.slice(0, Math.max(1, Math.min(30, Number(hiveLimit) || 3))), complete, rounds: 3 })
+  const hive = await runHive({ items: hiveItems.slice(0, Math.max(1, Math.min(30, Number(hiveLimit) || 3))), complete, rounds: 3, persona })
   return {
     ok: heart.ok && hive.ok,
     at: new Date().toISOString(),
