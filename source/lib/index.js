@@ -95,6 +95,7 @@ import { runEval } from './eval/persona-eval.js'
 import { runRound } from './eval/round.js'
 import { buildEvalReport, toReportPagePayload } from './eval/report.js'
 import { diagnoseDimension } from './persona/consistency.js'
+import { recordPersonaAnswer, personaPrior, personaAnchorText, summarizePersonaState } from './persona/state.js'
 import { suggestCalibration } from './learn/calibration.js'
 import { addMonologue, listMonologue, monologueBrief } from './self/inner-monologue.js'
 import { setPersonProactive, personProactiveStatus, notePersonContact } from './self/person-proactive.js'
@@ -2712,7 +2713,9 @@ if (op === 'statusSet') return json(setStatus(mind.db, { state: body?.state, not
 if (op === 'commands') return json({ ok: true, items: listCommands() })
 if (op === 'commandMatch') return json({ ok: true, command: matchCommand(body?.text) })
 if (op === 'privacyReport') return json(privacyReport(mind.db))
-    if (op === 'personaDiagnose') {
+    if (op === 'personaStateGet') return json({ ok: true, summary: summarizePersonaState(mind.db), anchor: personaAnchorText(mind.db), prior: body?.dim ? personaPrior(mind.db, { dim: body.dim, qid: body.qid }) : null })
+if (op === 'personaStateRecord') return json(recordPersonaAnswer(mind.db, body ?? {}))
+if (op === 'personaDiagnose') {
   const dims = body?.dimensions ?? {}
   const out = {}
   for (const [k, v] of Object.entries(dims)) out[k] = diagnoseDimension(v)
