@@ -55,3 +55,31 @@
 比 flash 基线 58.3% 更低。
 
 结论：v4-pro 不能解决人格自报一致性；在当前题目/人设下反而更差。
+
+## 本地人格模型下载与复测
+
+代理开启后，HuggingFace 可访问，已下载：
+
+- `Qwen/Qwen2.5-1.5B-Instruct` → `E:\WorkSpace\models\Qwen2.5-1.5B-Instruct`（3.1GB）
+- `Qwen/Qwen2.5-3B-Instruct` → `E:\WorkSpace\models\Qwen2.5-3B-Instruct`（6.2GB）
+
+108 题结果：
+
+| 模型 | 108 |
+|---|---:|
+| deepseek-flash（宿主） | **58.3%** |
+| deepseek-v4-pro | 18.2% |
+| Qwen2.5-1.5B + few-shot | 9.1% |
+| Qwen2.5-3B + few-shot | 18.2% |
+
+结论：
+
+- 通用指令模型在正反题上仍有“全同意”偏置
+- 本地 1.5B/3B 都不如 flash
+- 需要人格微调模型/偏好数据，通用模型不能解决 T1
+
+## 当前最佳
+
+```
+deepseek-flash：108 58.3% / 180 75.0%
+```
