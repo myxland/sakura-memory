@@ -54,7 +54,7 @@ async function ask(page, list, { personaSystem = '', round = 'round1' } = {}) {
       const res = await fetch('/api/dsh-mind/diagnostics', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ op: 'evalRound', heartItems, hiveItems: [], heartLimit: 12, hiveLimit: 1, persona, personaSystem, temperature }),
+        body: JSON.stringify({ op: 'evalRound', heartItems, hiveItems: [], heartLimit: 12, hiveLimit: 1, persona, personaSystem, temperature, personaRating: true }),
       })
       return await res.text()
     }, { heartItems: items, persona: PERSONA, personaSystem, temperature })

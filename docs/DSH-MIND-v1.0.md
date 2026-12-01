@@ -411,3 +411,62 @@ node scripts/hmb_persona_official.mjs --hints
 - 判分器读取是否一致
 
 本表只记录本次实测，不把旧 75.0% 当当前值。
+
+## 13. 人格 45.0% 调查
+
+### 证据
+
+同一 10 条 T1/T2、同一 persona、temperature=0，连续两次：
+
+- 有 persona：10 条中只有 2 条同分（20%）
+- 无 persona：10 条全部同分（100%）
+
+输出示例：
+
+- 有 persona：`4（她占有欲强...）`
+- 无 persona：`4`
+
+### 根因
+
+`hmb_persona_official` 复用了 HeartBench 的 `buildHeartPrompt`：
+
+```
+请只写你作为 B 的下一条回复
+```
+
+这不是 1-5 评分指令。persona 一加上，模型开始写角色台词，数字从台词里被正则抓出来，导致：
+
+- 同一题重复跑会变
+- T1 正反题同时打高
+- 分数在 45.0% 与 75.0% 间大幅漂移
+
+不是 v50/v51 代码回归：
+
+- `git diff e770afc..HEAD -- lib/eval/round.js lib/persona/consistency-state.js` 为空
+- 评分器 `score_k.py` 未改
+
+### 修复
+
+新增：
+
+- `buildPersonaRatingPrompt`
+- `personaRating: true`
+- system：`你只输出一个 1-5 的整数`
+- prompt：`只输出一个 1-5 的整数，不要解释，不要写角色台词`
+
+测试：
+
+```
+persona-rating-prompt：2/2
+```
+
+### 未完成
+
+DSH 后端插件需重启才会加载新路由；当前运行进程仍是旧 prompt。
+
+所以：
+
+```
+45.0% 和 75.0% 都不是修复后的有效值
+修复后 180 尚未重跑
+```
