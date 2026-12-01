@@ -1398,13 +1398,16 @@ function PersonaDiagView({ call }) {
 function DialogueImportPanel({ call, id }) {
   const [text, setText] = React.useState('')
   const [res, setRes] = React.useState(null)
-  const run = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'importDialogue', id, text }); setRes(r) } catch (e) { setRes({ ok: false, error: String(e.message ?? e) }) } }
+  const [lastIndex, setLastIndex] = React.useState(-1)
+  const run = async (startIndex = 0) => { try { const r = await call('api/dsh-mind/cards', { op: 'importDialogue', id, text, startIndex }); setRes(r); if (r.ok && Number.isFinite(Number(r.lastIndex))) setLastIndex(Number(r.lastIndex)) } catch (e) { setRes({ ok: false, error: String(e.message ?? e) }) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-dialogue-import': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '导入对话'),
-    h('div', { style: S.hint }, '粘贴“**我说：** / **DeepSeek说：**”格式的长对话，按轮次写入记忆。'),
+    h('div', { style: S.hint }, '粘贴“**我说：** / **DeepSeek说：**”格式的长对话，按轮次写入记忆。导入中断后可从上次块继续。'),
     h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 100, marginTop: 6, fontSize: 11 }, placeholder: '**我说：** …' }),
-    h('button', { style: S.primary, onClick: run, disabled: !text.trim() }, '导入'),
-    res ? h('div', { style: S.hint }, res.ok ? '导入 ' + (res.stored ?? 0) + ' 块，' + (res.turns ?? 0) + ' 轮' : '失败：' + (res.error ?? '未知')) : null)
+    h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } },
+      h('button', { style: S.primary, onClick: () => run(0), disabled: !text.trim() }, '导入'),
+      h('button', { style: S.ghost, onClick: () => run(lastIndex), disabled: !text.trim() || lastIndex < 0 }, '从断点继续' + (lastIndex >= 0 ? '（' + lastIndex + '）' : ''))),
+    res ? h('div', { style: S.hint }, res.ok ? '导入 ' + (res.stored ?? 0) + ' 块，' + (res.turns ?? 0) + ' 轮，断点 ' + (res.lastIndex ?? -1) : '失败：' + (res.error ?? '未知')) : null)
 }
 
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {

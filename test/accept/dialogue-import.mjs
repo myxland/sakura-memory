@@ -29,6 +29,8 @@ check('DLG-3 写入', () => {
   try {
     const r = importDialogue(m, { text: sample, sourceRef: 's1' })
     assert(r.ok && r.stored > 0, JSON.stringify(r))
+    const again = importDialogue(m, { text: sample, sourceRef: 's1', startIndex: r.lastIndex })
+    assert(again.ok && again.stored === 0, '断点续传应跳过已导入块：' + JSON.stringify(again))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
