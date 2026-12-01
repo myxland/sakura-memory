@@ -16,14 +16,11 @@
 ```
 PersonalMemory/
 ├─ 心智系统-总体设计-v4.0.md   ← 规格（不改）
-├─ 心智系统-总体设计-v3.2.8.md ← 历史（仅追溯）
 ├─ AGENTS.md                   ← 实现期硬约束（自动加载）
 ├─ README.md                   ← 本文件：布局 + 进度
 ├─ source/                     ← v4 实现
-└─ backup/                     ← 旧实现冻结区（mind-persona / core / 旧测试 / 旧 docs），只读
+└─ source/docs/DSH-MIND-v1.0.md ← 当前唯一总文档
 ```
-
-`backup/` 内容：`core/`(57) · `test/`(52) · `docs/`(38) · `scripts/`(47) · `models/`(15) · `content/`(5) · `.v4-build/` · `node_modules/` · 旧 `package.json`/`README.md`/`AGENTS.md`。
 
 ---
 

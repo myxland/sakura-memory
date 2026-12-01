@@ -91,14 +91,6 @@ for (const f of ENV_GATED) {
 run([path.join('test', 'accept', 'run.mjs'), '--tier', 'L1'], '§16.5 L1')
 run([path.join('test', 'accept', 'run.mjs'), '--tier', 'L2'], '§16.5 L2')
 
-// v45 验收矩阵：默认只报告；DSH_ACCEPTANCE_STRICT=1 时未完成即失败。
-const accArgs = ['scripts/acceptance-v45.mjs']
-if (process.env.DSH_ACCEPTANCE_STRICT === '1') accArgs.push('--strict')
-const acc = spawnSync(node, accArgs, { cwd: root, encoding: 'utf8' })
-if (acc.stdout) console.log(acc.stdout.trimEnd())
-if (acc.stderr) console.log(acc.stderr.trimEnd())
-if (process.env.DSH_ACCEPTANCE_STRICT === '1' && acc.status !== 0) failed += 1
-
 console.log(`\n## 全量（${ran}/${files.length + envFiles.length} 个文件，其中环境门禁 ${envFiles.length}）\npass ${pass} / fail ${fail} / skip ${skip}`)
 console.log(failed ? `\n结论：失败 ${failed} 项` : '\n结论：通过')
 process.exit(failed || fail ? 1 : 0)
