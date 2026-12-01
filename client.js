@@ -1410,6 +1410,21 @@ function DialogueImportPanel({ call, id }) {
     res ? h('div', { style: S.hint }, res.ok ? '导入 ' + (res.stored ?? 0) + ' 块，' + (res.turns ?? 0) + ' 轮，断点 ' + (res.lastIndex ?? -1) : '失败：' + (res.error ?? '未知')) : null)
 }
 
+function DeepSearchPanel({ call, id }) {
+  const [q, setQ] = React.useState('')
+  const [res, setRes] = React.useState(null)
+  const run = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'deepSearch', id, query: q, k: 20 }); setRes(r) } catch (e) { setRes({ ok: false, error: String(e.message ?? e) }) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-deep-search': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '深搜与回源'),
+    h('div', { style: S.hint }, '显式深搜不受自动召回额度限制；结果带关键句和原文摘要。'),
+    h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } },
+      h('input', { value: q, onChange: (e) => setQ(e.target.value), placeholder: '要查什么', style: { flex: 1, padding: '4px 6px' } }),
+      h('button', { style: S.primary, onClick: run, disabled: !q.trim() }, '深搜')),
+    res?.ok ? h('div', { style: { marginTop: 6 } },
+      (res.keySentences ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: { ...S.card, padding: '4px 6px', marginBottom: 3 } }, h('div', { style: { fontSize: 11 } }, '关键句：' + String(x.sentence ?? '').slice(0, 120)))),
+      (res.hits ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: { ...S.card, padding: '4px 6px', marginBottom: 3 } }, h('div', { style: { fontSize: 11 } }, String(x.detail ?? x.gist ?? '').slice(0, 160))))) : res ? h('div', { style: S.hint }, '失败：' + (res.error ?? '未知')) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -3907,6 +3922,7 @@ function MindPanel() {
           const settingsTab = h('div', null,
             h(PersonaDiagView, { call }),
             h(DialogueImportPanel, { call, id: c.id }),
+            h(DeepSearchPanel, { call, id: c.id }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),

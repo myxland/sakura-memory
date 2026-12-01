@@ -1349,6 +1349,15 @@ await check('RH-81', '真实 HTTP：任务回执与交接', async () => {
   return 'committed'
 })
 
+await check('RH-82', '真实 HTTP：深搜与回源', async () => {
+  const list = await post('/api/dsh-mind/cards', { op: 'list' })
+  const id = list.json.cards[0]?.id
+  assert(id, '无卡')
+  const r = await post('/api/dsh-mind/cards', { op: 'deepSearch', id, query: '测试' })
+  assert(r.json.ok && Array.isArray(r.json.hits), JSON.stringify(r.json).slice(0, 200))
+  return 'hits=' + r.json.hits.length
+})
+
 // 清理
 await new Promise((resolve) => server.close(resolve))
 try {
