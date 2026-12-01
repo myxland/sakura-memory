@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs'
 import { chromium } from 'playwright-core'
+import { hintedQuestion } from '../lib/eval/persona-hints.js'
 
 const HB = process.env.HMB_DIR ?? 'E:/WorkSpace/hive-memory-bench'
 const limitArg = Number((process.argv.find((x) => x.startsWith('--limit=')) ?? '').split('=')[1])
@@ -48,7 +49,7 @@ async function ask(page, list, { personaSystem = '', round = 'round1' } = {}) {
   const out = []
   for (let i = 0; i < list.length; i += 12) {
     const batch = list.slice(i, i + 12)
-    const items = batch.map((q) => ({ id: q.qid, dialogue: [{ role: 'A', content: q.question }], rubric: [] }))
+    const items = batch.map((q) => ({ id: q.qid, dialogue: [{ role: 'A', content: process.argv.includes('--hints') ? hintedQuestion(q.subface, q.question) : q.question }], rubric: [] }))
     const text = await page.evaluate(async ({ heartItems, persona, personaSystem, temperature }) => {
       const res = await fetch('/api/dsh-mind/diagnostics', {
         method: 'POST',

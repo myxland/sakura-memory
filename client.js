@@ -1447,6 +1447,29 @@ function TaskReceiptPanel({ call }) {
     ctx ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 6 } }, JSON.stringify(ctx, null, 2)) : null)
 }
 
+function MemoryGraphView({ nodes = [], edges = [] }) {
+  const list = (nodes ?? []).slice(0, 24)
+  const pos = new Map()
+  list.forEach((n, i) => {
+    if (n.kind === 'person') { pos.set(n.id, { x: 160, y: 110 }); return }
+    const angle = (Math.PI * 2 * i) / Math.max(1, list.length)
+    const r = 62 + (i % 3) * 18
+    pos.set(n.id, { x: 160 + Math.cos(angle) * r, y: 110 + Math.sin(angle) * r * 0.72 })
+  })
+  return h('svg', { width: 320, height: 220, role: 'img', 'aria-label': '记忆星图' },
+    (edges ?? []).slice(0, 40).map((e) => {
+      const a = pos.get(e.from); const b = pos.get(e.to)
+      if (!a || !b) return null
+      return h('line', { key: e.from + '-' + e.to, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#8aa', strokeWidth: 0.7, opacity: 0.55 })
+    }),
+    list.map((n) => {
+      const p = pos.get(n.id)
+      if (!p) return null
+      return h('circle', { key: n.id, cx: p.x, cy: p.y, r: n.kind === 'person' ? 8 : 3 + Math.min(5, Number(n.score ?? 0) * 4), fill: n.kind === 'person' ? '#e0a' : '#58a', opacity: 0.85 },
+        h('title', null, String(n.label ?? '').slice(0, 80)))
+    }))
+}
+
 function MemoryGraphPanel({ call, id }) {
   const [g, setG] = React.useState(null)
   const [pr, setPr] = React.useState([])
@@ -1456,6 +1479,7 @@ function MemoryGraphPanel({ call, id }) {
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆星图与承诺卡'),
     h('button', { style: S.ghost, onClick: load }, '加载星图'),
     g ? h('div', { style: S.hint, marginTop: 4 }, '记忆节点 ' + (g.nodes ?? []).length + ' · 边 ' + (g.edges ?? []).length + ' · 总数 ' + (g.total ?? 0)) : null,
+    g ? h(MemoryGraphView, { nodes: g.nodes, edges: g.edges }) : null,
     (g?.nodes ?? []).slice(0, 5).map((n) => h('div', { key: n.id, style: { ...S.card, padding: '3px 6px', marginTop: 3 } }, h('div', { style: { fontSize: 11 } }, String(n.label ?? '').slice(0, 80)))),
     pr.length ? h('div', { style: { marginTop: 6 } },
       h('div', { style: S.hint }, '承诺卡'),

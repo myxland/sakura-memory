@@ -341,3 +341,45 @@ npm install onnxruntime-node
 # 模型放到 models/bge-small-zh-onnx/onnx/model_quantized.onnx
 node scripts/check-embedding.mjs
 ```
+
+## 11b. v51 开发收尾
+
+| ID | 状态 | 交付 |
+|---|---|---|
+| D1 任务回执 UI | 完成 | `TaskReceiptPanel` |
+| D2 关键句 recall | 完成 | `keyRerank` |
+| D3 三路开关 | 完成 | `retrieval-config.js` |
+| D4 星图交互版 | 完成 | `MemoryGraphView` SVG |
+| D5 承诺卡操作 | 完成 | 兑现/未兑现 |
+| D6 深搜证据 | 完成 | 关键句 + 摘要 |
+| D7 人格逐维 | 代码完成 | `persona-hints.js` + `--hints` |
+| D8 八维标签 | 完成 | `affect-labels.js` |
+| D9 身体派生 | 完成 | `body-state.js` |
+| D10 embedding 安装 | 完成 | 本文安装段 |
+| D11 交接 E2E | 完成 | `task-handoff-e2e.mjs` |
+| D12 文档 | 完成 | 本节 |
+
+### 本地 embedding 安装
+
+```sh
+npm install onnxruntime-node
+# 模型放在 models/bge-small-zh-onnx/onnx/model_quantized.onnx
+node scripts/check-embedding.mjs
+```
+
+模型目录不入库；CI 缺模型时明确 skip。
+
+### D7 使用
+
+```sh
+node scripts/hmb_persona_official.mjs --hints
+```
+
+只对 K02/K06/K09/K13/K17 注入定向说明，不做全局强锚定。
+
+### 未完成/阻塞
+
+- F44：宿主无 `openSession`
+- F71：宿主单 bundle
+- 简单 150：缺 80 题原文
+- 外部账号通道
