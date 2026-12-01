@@ -253,3 +253,25 @@ balanced 46.2%
 | T08 | 记忆星图/承诺卡 | 节点/边/未了事项 |
 | T09 | 评测复测 | HMB 70/476/92、Heart、Hive、人格 180 |
 | T10 | 文档/打包/门禁 | 配置、体积、CI |
+
+## 10b. v50 执行进度
+
+| ID | 状态 | 证据 |
+|---|---|---|
+| T01 任务回执 | 完成 | `task-receipts` 4/4；RH-81 |
+| T02 实体/别名 | 完成 | `entity-recall` 2/2 |
+| T03 三路融合 | 完成模块 + 可选 recall | `hybrid-rerank` 3/3 |
+| T04 句子重排/多样性 | 完成模块 | `hybrid-rerank` 3/3 |
+| T05 离线 ONNX embedding | 完成本地接入 | `bge-small-zh-v1.5`，512 维 |
+| T06 关键句/话题 | 待做 | — |
+| T07 深搜/回源 UI | 待做 | — |
+| T08 星图/承诺卡 | 待做 | — |
+| T09 评测复测 | 待做 | — |
+| T10 文档/打包/门禁 | 待做 | — |
+
+### T05 本地模型
+
+- 模型：`models/bge-small-zh-onnx`
+- 大小：约 24MB
+- 运行时：`onnxruntime-node`
+- 验证：`embedding.init()` 返回 available=true / dim=512
