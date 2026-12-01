@@ -16,7 +16,7 @@
 
 ## 2. 设计依据
 
-- `../心智系统-总体设计-v4.0.md`
+- `./心智系统-总体设计-v4.0.md`
 - `../ACCEPTANCE.md`
 - `TEST-PLAN.md`
 - `THREAT-MODEL.md`
