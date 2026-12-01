@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const file = path.join(here, '..', 'docs', 'V45-ACCEPTANCE.json')
+const file = path.join(here, '..', 'docs', 'archive', 'reports', 'V45-ACCEPTANCE.json')
 const data = JSON.parse(fs.readFileSync(file, 'utf8'))
 const items = Array.isArray(data.items) ? data.items : []
 const counts = {}

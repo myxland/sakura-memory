@@ -1,0 +1,130 @@
+# dsh-mind v1.0 总文档
+
+> 本文是当前工程唯一现行总文档。历史 v29–v48 报告只作追溯，不再作为验收依据。
+
+## 1. 当前状态
+
+| 项 | 状态 |
+|---|---|
+| 核心记忆/召回/写入 | 已实现 |
+| 人物卡/人格/关系/房间 | 已实现 |
+| 学习/评测 | 已实现 |
+| 渠道库层 | 已实现；真实通道未联调 |
+| UI 36–71 | 已实现；F44/F71 受宿主限制 |
+| 评测 | 部分有效；人格/Hive 旧读数无效 |
+| CI | 184 文件，pass 1261 / fail 0 / skip 5 |
+
+## 2. 设计依据
+
+- `../心智系统-总体设计-v4.0.md`
+- `../source/ACCEPTANCE.md`
+- `TEST-PLAN.md`
+- `THREAT-MODEL.md`
+- `MEMORY-DISCIPLINE.md`
+- `CHANNELS.md`
+
+## 3. 设计 → 代码自查
+
+| 设计 | 代码 | 状态 |
+|---|---|---|
+| L0–L3 记忆分层 | `lib/sem/layers.js`、`memories` | 已实现 |
+| 写入前门禁/G-Write | `lib/api.js`、`checkWriteGate` | 已实现 |
+| 账本/撤销/删除 | `self/ledger.js` | 已实现 |
+| 加密/KEK | `lib/crypto` | 已实现 |
+| 备份/恢复 | `lib/port` | 已实现；L2 仍是故障桩 |
+| 章节定位 | migration v20 + `memories.chapter` | 已实现 |
+| 章节+邻接召回 | `lib/sem/store.js` `expandNeighbors` | 已实现 |
+| 六元素检索 | `lib/sem/elements.js` | 已实现 |
+| 人格 T1/T2/T3 | `lib/persona/consistency.js` | 已实现 |
+| 人格状态持久化 | `lib/persona/consistency-state.js` | 已实现 |
+| 学习/衰减/回滚 | `lib/learn` | 已实现 |
+| 渠道/身份/token | `lib/channels` | 已实现；真实外发未验证 |
+| UI 36–71 | `client.js` | 已实现；F44/F71 宿主阻塞 |
+| HMB runner | `lib/eval/hmb.js`、`scripts/hmb-run.mjs` | 已实现 |
+| UI 像素门禁 | `scripts/ui-baseline.mjs` | 只有哈希基线 |
+| 无障碍 | `scripts/a11y-audit.mjs` | 基础项通过 |
+
+## 4. 评测来源表
+
+| # | 测试 | 样本 | Harness | Persona | 判分 | 读数 | 有效性 |
+|---|---|---|---:|---|---|---|---|
+| 1 | HeartBench 296 | 296 | 自定义 `evalRound` | 无固定 | LLM rubric | 44.2% | 较可信 |
+| 2 | HeartBench 100 | 100 | v41 插件 | 无固定 | LLM rubric | 44.1% | 较可信 |
+| 3 | HeartBench 20 | 20 | 自定义 | 无固定 | LLM rubric | 51.6% | 样本重叠，仅参考 |
+| 4 | HMB 简单 蜂巢 38 | 38 | 自定义章节+邻接 | — | `pick==answer` | 84.2% | 有效子集 |
+| 5 | HMB 简单 对话 32 | 32 | 自定义 | — | `pick==answer` | 81.3% | 有效子集 |
+| 6 | HMB 简单 70 | 70 | 自定义 | — | `pick==answer` | 82.9% | 有效子集 |
+| 7 | HMB 简单 150 | 150 | 未完成 | — | `pick==answer` | 未跑 | 80 题无原文 |
+| 8 | HMB 六元素 476 | 476 | 自定义章节+邻接 | — | `pick==answer` | 82.8% | 较可信 |
+| 9 | HMB 多跳 92 | 92/552 点 | 自定义逐点 | — | `grade_rubric.py` | 88.1% | **可疑**：高于上限锚 |
+| 10 | HMB 多跳首跑 | 92 | 一次 6 判断 | — | 自算 | 13.4% | 无效，426 unknown |
+| 11 | Hive 108 首跑 | 108 | 自定义 `evalRound` | ❌ 未传 | 自算 | 3/12 | **无效** |
+| 12 | Hive 108 二跑 | 108 | 自定义 | ❌ 未传 | 自算 | 8/12 | **无效** |
+| 13 | Hive 108 终跑 | 108 | 自定义 | ❌ 未传 | 自算 | 6/12 | **无效** |
+| 14 | 人格 108 flash | 108 | 自定义 | ❌ 未传 | `score_k.py` | 58.3% | **无效** |
+| 15 | 人格 108 传 persona | 108 | 自定义 | ✅ | `score_k.py` | 33.3% | 协议仍不对 |
+| 16 | 人格 180 flash | 180 | 自定义 | ❌ 未传 | `score_k.py` | 75.0% | **无效** |
+| 17 | 人格 108 v4-pro | 108 | 自定义 | ✅ | `score_k.py` | 18.2% | 非同口径 |
+| 18 | 人格 108 Qwen1.5B | 108 | 本地 transformers | ✅ | `score_k.py` | 9.1% | 非同口径 |
+| 19 | 人格 108 Qwen3B | 108 | 本地 transformers | ✅ | `score_k.py` | 18.2% | 非同口径 |
+| 20 | RoleEval 25 | 25 | 自定义 MCQ | — | `pick==answer` | 2/25 | 有效但位置偏差 |
+| 21 | CharacterEval | fixture | 适配器 | — | fixture | 9/9 | 仅 fixture |
+| 22 | PersonaGym | fixture | 适配器 | — | fixture | 11/11 | 仅 fixture |
+| 23 | InCharacter | fixture | 适配器 | — | fixture | 11/11 | 仅 fixture |
+| 24 | UI 移动端 | 390×844 | Playwright | — | 无横向溢出 | 通过 | 真机 |
+| 25 | UI 深色 | 1280 | Playwright | — | portal 背景 | 通过 | 真机 |
+| 26 | CI | 184 文件 | `scripts/ci.mjs` | — | 测试 | 1261 pass | 代码路径 |
+
+### 结论
+
+- 可信：HMB 简单 70、HMB 476、HeartBench 296（较可信）
+- 可疑：HMB 多跳 92（高于上限锚）
+- 无效：所有 Hive、人格 108/180、v4-pro、Qwen 读数
+- 未完成：HMB 150、真实通道、真实 CharacterEval/PersonaGym/InCharacter
+
+## 5. 已知偏差/风险
+
+1. 人格 harness 最初未传 persona，旧 58.3% 无效。
+2. Hive 去掉了题目 persona，也未补被测 persona，6–8/12 无效。
+3. 多跳 88.1% 高于仓库上限锚 82.4%，需复核是否材料泄漏。
+4. L2 新鲜度是故障桩，未实现。
+5. UI 像素门禁只有哈希，不是像素阈值。
+6. HMB runner 仍需本地 CDP，未进 CI 自动跑。
+7. 长对话导入有整段 UI，没有文件选择/断点续传 UI。
+8. F44/F71 受宿主限制。
+9. 简单 150 缺 80 题原文。
+10. 真实 NapCat/微信/抖音/贴吧/NGA/知乎未联调。
+
+## 6. 未完成与阻塞
+
+### 可开发
+
+- 人格/Hive 官方 harness 重写
+- 多跳 92 复核
+- UI 像素阈值
+- HMB runner CI
+- 长对话断点续传 UI
+
+### 宿主/外部
+
+- F44：无 `openSession`
+- F71：单 bundle
+- 150：80 题无原文
+- 外部通道：无账号
+- 多模型：无第二端点
+
+## 7. 验证
+
+```
+node scripts/ci.mjs
+184 文件 / pass 1261 / fail 0 / skip 5
+```
+
+## 8. 结论
+
+```
+工程主体完成
+评测层只有机械判分可信
+人格/Hive 旧读数全部作废
+不能保证所有结论正确
+```
