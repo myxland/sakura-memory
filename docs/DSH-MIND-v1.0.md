@@ -294,3 +294,25 @@ balanced 46.2%
 - 新 embedding/entity/hybrid 还没有和 HMB harness 完全对齐
 - 不能把 73.7% 当作提升
 - 需要后续调权重复测
+
+## 10d. T10 打包/门禁
+
+- `scripts/check-embedding.mjs`
+- CI 增加「本地 embedding 门禁」：模型缺失明确 skip，不伪造可用
+- 本地模型路径：`models/bge-small-zh-onnx`
+- `models/` 不入库；新机器需放模型并安装 `onnxruntime-node`
+
+### v50 结果
+
+| ID | 状态 |
+|---|---|
+| T01 任务回执 | 完成 |
+| T02 实体/别名 | 完成 |
+| T03 三路融合 | 完成 |
+| T04 句子重排/多样性 | 完成 |
+| T05 离线 embedding | 完成 |
+| T06 关键句/话题 | 完成 |
+| T07 深搜/回源 | 完成 |
+| T08 星图/承诺卡 | 完成 |
+| T09 复测 | 完成（产品 38：73.7%，低于自定义 harness，未宣称提升） |
+| T10 打包/门禁 | 完成 |
