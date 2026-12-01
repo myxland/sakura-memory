@@ -275,3 +275,22 @@ balanced 46.2%
 - 大小：约 24MB
 - 运行时：`onnxruntime-node`
 - 验证：`embedding.init()` 返回 available=true / dim=512
+
+## 10c. v50 执行进度 2
+
+| ID | 状态 | 证据 |
+|---|---|---|
+| T07 深搜/回源 | 完成 | `deepSearch` 路由 + UI + RH-82 |
+| T08 星图/承诺卡 | 完成 | `memoryGraph` / `promiseCards` + UI + 测试 |
+| T09 单点复测 | 完成 | 产品召回 38：28/38 = 73.7% |
+| T10 文档/门禁 | 进行中 | 待收尾 |
+
+### T09 注意
+
+产品召回 38 题 73.7%，低于自定义 harness 的 84.2%。
+
+说明：
+
+- 新 embedding/entity/hybrid 还没有和 HMB harness 完全对齐
+- 不能把 73.7% 当作提升
+- 需要后续调权重复测
