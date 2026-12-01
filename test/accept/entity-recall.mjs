@@ -25,7 +25,7 @@ check('ENT-2 实体扩展到召回', () => {
     setPersonAliases(m.db, '小樱', ['小樱酱'])
     const mem = m.memory.remember({ text: '她喜欢在雨天读书', origin: 'imported' })
     linkMemory(m.db, rp.id, mem.data.id, 'about')
-    const r = m.memory.recall({ query: '小樱酱', k: 5, entityExpansion: true })
+    const r = m.memory.recall({ query: '小樱酱', k: 5, entityExpansion: true, hybrid: true })
     assert(r.data.hits.some((x) => x.id === mem.data.id), JSON.stringify(r.data.hits))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
