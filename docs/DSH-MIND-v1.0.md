@@ -316,3 +316,28 @@ balanced 46.2%
 | T08 星图/承诺卡 | 完成 |
 | T09 复测 | 完成（产品 38：73.7%，低于自定义 harness，未宣称提升） |
 | T10 打包/门禁 | 完成 |
+
+## 11. v51 开发进度
+
+| ID | 状态 | 证据 |
+|---|---|---|
+| D1 任务回执 UI | 完成 | `TaskReceiptPanel` + `taskRuns/taskContext` |
+| D2 关键句接入 recall | 完成 | `recall({ keyRerank: true })` + 测试 |
+| D3 三路开关 | 完成 | `lib/sem/retrieval-config.js` |
+| D4 星图交互版 | 部分 | 列表版；SVG 交互未做 |
+| D5 承诺卡操作 | 完成 | 兑现/未兑现按钮 + `settlePromise` |
+| D6 深搜证据 UI | 完成 | 关键句 + 摘要 + 原文注入 |
+| D7 人格逐维修复 | 代码完成 | `lib/eval/persona-hints.js`，未跑分 |
+| D8 八维情绪标签 | 完成 | `lib/persona/affect-labels.js` |
+| D9 身体派生层 | 完成 | `lib/self/body-state.js` |
+| D10 embedding 安装 | 进行中 | 模型本地可用；安装文档待补 |
+| D11 任务回执 E2E | 完成 | `scripts/task-handoff-e2e.mjs` |
+| D12 文档 | 进行中 | 本文更新 |
+
+### D10 本地 embedding 安装
+
+```sh
+npm install onnxruntime-node
+# 模型放到 models/bge-small-zh-onnx/onnx/model_quantized.onnx
+node scripts/check-embedding.mjs
+```
