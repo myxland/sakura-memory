@@ -1340,6 +1340,15 @@ await check('RH-80', '真实 HTTP：长对话导入', async () => {
   return 'stored=' + r.json.stored
 })
 
+await check('RH-81', '真实 HTTP：任务回执与交接', async () => {
+  await post('/api/dsh-mind/diagnostics', { op: 'taskRun', runId: 'rh81' })
+  await post('/api/dsh-mind/diagnostics', { op: 'taskDecision', runId: 'rh81', decisionId: 'd81', revision: 1, value: { targets: [{ resource: 'order', field: 'batch' }] } })
+  await post('/api/dsh-mind/diagnostics', { op: 'taskReceipt', runId: 'rh81', resource: 'order', field: 'batch', receiptId: 'rc81', revision: 1, status: 'committed', value: 'cyan' })
+  const r = await post('/api/dsh-mind/diagnostics', { op: 'taskContext', runId: 'rh81' })
+  assert(r.json.ok && r.json.evidence.value === 'cyan', JSON.stringify(r.json))
+  return 'committed'
+})
+
 // 清理
 await new Promise((resolve) => server.close(resolve))
 try {
