@@ -25,6 +25,8 @@ check('KS-2 写入/搜索/话题', () => {
     assert(r.length >= 1 && r[0].sentence.includes('信用点'), JSON.stringify(r))
     const t = topics(m.db)
     assert(t.some((x) => x.topic === '第一章'), JSON.stringify(t))
+    const re = m.memory.recall({ query: '信用点', k: 5, keyRerank: true })
+    assert(re.data.hits[0]?.keySentence?.sentence?.includes('信用点'), JSON.stringify(re.data.hits[0]?.keySentence))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 
