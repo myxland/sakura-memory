@@ -1425,6 +1425,18 @@ function DeepSearchPanel({ call, id }) {
       (res.hits ?? []).slice(0, 5).map((x) => h('div', { key: x.id, style: { ...S.card, padding: '4px 6px', marginBottom: 3 } }, h('div', { style: { fontSize: 11 } }, String(x.detail ?? x.gist ?? '').slice(0, 160))))) : res ? h('div', { style: S.hint }, '失败：' + (res.error ?? '未知')) : null)
 }
 
+function MemoryGraphPanel({ call, id }) {
+  const [g, setG] = React.useState(null)
+  const [pr, setPr] = React.useState([])
+  const load = async () => { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'memoryGraph', id, limit: 120 }), call('api/dsh-mind/cards', { op: 'promiseCards', id, limit: 10 })]); setG(a.ok ? a : null); setPr(b.ok ? (b.items ?? []) : []) } catch { setG(null) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-memory-graph': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆星图与承诺卡'),
+    h('button', { style: S.ghost, onClick: load }, '加载星图'),
+    g ? h('div', { style: S.hint, marginTop: 4 }, '记忆节点 ' + (g.nodes ?? []).length + ' · 边 ' + (g.edges ?? []).length + ' · 总数 ' + (g.total ?? 0)) : null,
+    (g?.nodes ?? []).slice(0, 5).map((n) => h('div', { key: n.id, style: { ...S.card, padding: '3px 6px', marginTop: 3 } }, h('div', { style: { fontSize: 11 } }, String(n.label ?? '').slice(0, 80)))),
+    pr.length ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, '承诺卡'), pr.map((x) => h('div', { key: x.id, style: { ...S.card, padding: '3px 6px', marginTop: 3 } }, h('div', { style: { fontSize: 11 } }, String(x.text ?? '').slice(0, 100) + ' · ' + String(x.state ?? ''))))) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -3923,6 +3935,7 @@ function MindPanel() {
             h(PersonaDiagView, { call }),
             h(DialogueImportPanel, { call, id: c.id }),
             h(DeepSearchPanel, { call, id: c.id }),
+            h(MemoryGraphPanel, { call, id: c.id }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
