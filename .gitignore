@@ -1,4 +1,5 @@
 ﻿# 依赖与产物
+.cache/
 node_modules/
 *.log
 *.pack
@@ -9,10 +10,10 @@ test/independent/archive/
 backup/
 
 # 本实现的运行产物
-source/test/accept/out/
-source/test/accept/last-run.json
-source/preview/
-source/_*.mjs
+test/accept/out/
+test/accept/last-run.json
+preview/
+_*.mjs
 *.bak*
 
 # 模型权重（体积大，按需下载）
@@ -44,5 +45,5 @@ coverage/
 .v5-build/
 .v51-build/
 .v4-build/
-source/_client_*.txt
-source/test-report/
+_client_*.txt
+test-report/

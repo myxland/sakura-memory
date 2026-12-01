@@ -5,9 +5,9 @@
 | 项 | 值 |
 |---|---|
 | 规格版本 | v4.0（`心智系统-总体设计-v4.0.md`，**唯一规格来源**） |
-| 实现版本 | 4.0.0（`source/package.json`） |
+| 实现版本 | 4.0.0（`package.json`） |
 | 运行时 | Node ≥ 22（用 `node:sqlite`），**零运行时依赖** |
-| 状态 | **实现中（收口）**：P0–P6 已实现；4 项平台/外部依赖阻塞，见 `source/BLOCKED.md` |
+| 状态 | **实现中（收口）**：P0–P6 已实现；4 项平台/外部依赖阻塞，见 `docs/DSH-MIND-v1.0.md` |
 
 ---
 
@@ -18,8 +18,7 @@ PersonalMemory/
 ├─ 心智系统-总体设计-v4.0.md   ← 规格（不改）
 ├─ AGENTS.md                   ← 实现期硬约束（自动加载）
 ├─ README.md                   ← 本文件：布局 + 进度
-├─ source/                     ← v4 实现
-└─ source/docs/DSH-MIND-v1.0.md ← 当前唯一总文档
+└─ docs/DSH-MIND-v1.0.md ← 当前唯一总文档
 ```
 
 ---
@@ -90,7 +89,7 @@ PersonalMemory/
 
 ## 验收进度（§16.5，实跑证据）
 
-**完整报告见 [`source/ACCEPTANCE.md`](source/ACCEPTANCE.md)**（含命令、原始输出、退出码）。
+**完整报告见 [`ACCEPTANCE.md`](ACCEPTANCE.md)**（含命令、原始输出、退出码）。
 
 运行：`node test/accept/run.mjs --tier L1`（L0 / L2 另跑）
 
@@ -294,7 +293,7 @@ exit=0
 
 ---
 
-## 与设计的三处已知张力（详见 `source/DEVIATIONS.md`）
+## 与设计的三处已知张力（详见 `docs/DSH-MIND-v1.0.md`）
 
 1. **D-001**：三种界面风格覆盖不了业务类错误码 → 已补第四类 `businessRefused`（D-080）。
 2. **D-002**：Node 无 `flock` → 用「`O_EXCL` 锁文件 + 心跳 + inode 复核」实现进程级互斥，网络盘直接拒绝多实例。
@@ -306,4 +305,4 @@ exit=0
 
 按用户 2026-11-17 授权：**先一次性实现全部功能，最后统一跑验收**。
 验收阶段将按 §16.5 的 25 项用例（按部署档位判 `适用 / not_applicable`）与附录 H 演练逐项执行，
-并在 `source/ACCEPTANCE.md` 中给出「命令 + 原始输出 + 退出码」。
+并在 `ACCEPTANCE.md` 中给出「命令 + 原始输出 + 退出码」。

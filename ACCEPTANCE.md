@@ -4,9 +4,9 @@
 > 未跑过的项标注为 `not_applicable` 或 `pending_impl`，**不计为通过**。
 
 - 报告时间：2026-11-17
-- 实现：`source/`（零运行时依赖，Node v22.23.4）
+- 实现：`./`（零运行时依赖，Node v22.23.4）
 - 规格：`心智系统-总体设计-v4.0.md`
-- 偏离登记：`source/DEVIATIONS.md`（D-001 ~ D-017）
+- 偏离登记：`docs/DSH-MIND-v1.0.md`（D-001 ~ D-017）
 
 ---
 
@@ -1070,12 +1070,12 @@ P0-A 要求的「14 方法契约表」现为 **18 方法**（D-014），数量�
 
 发布门：`node scripts/eval-gates.mjs` → pass 12 / fail 0 / blocked 7（缺 714 基线，如实阻断）。
 
-未完成项与证据：`source/BLOCKED.md`。
+未完成项与证据：`docs/DSH-MIND-v1.0.md`。
 
 ## 24 · 2026-11-19 增量验收（房间体验与人物档案）
 
 > 设计与审计：`PLAN-房间模式与人物档案-v5.md`、`AUDIT-v5-2026-11-19.md`。
-> 命令：在 `source/` 下 `Get-ChildItem test/accept -Filter *.mjs | % { node $_.FullName }`。
+> 命令：在 `./` 下 `Get-ChildItem test/accept -Filter *.mjs | % { node $_.FullName }`。
 
 ### 24.1 汇总（原始输出）
 
