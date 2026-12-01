@@ -232,3 +232,9 @@ balanced 46.2%
 | F08 像素阈值 | 完成工具 | `scripts/ui-pixel-gate.mjs` + `visual-diff.py`，默认阈值 0.25 |
 | F09 F44 | 阻塞 | 宿主无 openSession |
 | F10 F71 | 阻塞 | 单 bundle |
+
+## 9c. F06 HMB runner CI
+
+- `scripts/hmb-ci.mjs`：验证套件清单、runner 库测试、题库路径
+- 已接入 `scripts/ci.mjs`
+- 不依赖模型调用；只做配置/库门禁

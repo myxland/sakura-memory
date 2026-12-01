@@ -50,6 +50,8 @@ for (const [script, label] of [
   if (fs.existsSync(path.join(root, script))) run([script], label)
 }
 
+if (fs.existsSync(path.join(root, 'scripts', 'hmb-ci.mjs'))) run(['scripts/hmb-ci.mjs'], 'HMB runner 门禁')
+
 const dir = path.join(root, 'test', 'accept')
 const NON_TALLY = new Set(['embedding.mjs', 'golden-scenarios.mjs', 'golden.mjs', 'model-eval.mjs', 'real-session.mjs', 'run.mjs'])
 // 环境门禁单独跑：必须把 skip 原因原样打出来，不能被 tally 的汇总吞掉。
