@@ -6306,6 +6306,7 @@ function MindPanel() {
       const [cardName, setCardName] = React.useState(null)
       const [myCard, setMyCard] = React.useState(null)
       const [cardsAll, setCardsAll] = React.useState([])
+      const [citation, setCitation] = React.useState(null)
       const [room, setRoom] = React.useState(null)
       const [mode, setMode] = React.useState(null) // null=普通聊天（不显示）/ card / room
       const [roomName, setRoomName] = React.useState('')
@@ -6319,6 +6320,15 @@ function MindPanel() {
       const saveRoomSettings = async () => { setBusy(true); try { const r = await call('api/dsh-mind/rooms', { op: 'setOptions', id: room.id, auto: rf.auto, cap: Number(rf.cap) || 0, cooldownMs: Number(rf.cooldownMs) || 0, stopWords: String(rf.stopWords).split(/[，,]/).map((x) => x.trim()).filter(Boolean) }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setRoom(r.room); setSettingsOpen(false) } catch (e) { setCardName('房间设置失败：' + String(e.message ?? e)) } finally { setBusy(false) } }
       const saveMembers = async (ids) => { setBusy(true); try { const r = await call('api/dsh-mind/rooms', { op: 'setParticipants', id: room.id, participants: ids }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setRoom(r.room) } catch (e) { setCardName('加人失败：' + String(e.message ?? e)) } finally { setBusy(false) } }
       const clearRoomMessages = async () => { setBusy(true); try { const r = await call('api/dsh-mind/rooms', { op: 'clearMessages', id: room.id }); if (!r.ok) throw new Error(r.error ?? L('失败', 'Failed')); setSettingsOpen(false) } catch (e) { setCardName(L('清空失败：', 'Clear failed: ') + String(e.message ?? e)) } finally { setBusy(false) } }
+      React.useEffect(() => {
+        let alive = true
+        ;(async () => {
+          if (!myCard?.id) { setCitation(null); return }
+          try { const r = await call('api/dsh-mind/cards', { op: 'lastCitation', id: myCard.id }); if (alive && r.ok) setCitation(r.citation) } catch { /* ignore */ }
+        })()
+        return () => { alive = false }
+      }, [myCard?.id])
+
       React.useEffect(() => {
         let alive = true
         ;(async () => {
@@ -6418,6 +6428,7 @@ function MindPanel() {
                 cardName ? `本窗口：${cardName}` : mode === 'room' ? `房间：${roomName || ''}` : '本窗口暂无绑定人物卡'
               ),
               h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
+              citation?.used?.length ? h('div', { style: { marginTop: 4, fontSize: 10, opacity: 0.8 } }, '最近依据：' + citation.used.map((x) => String(x.text ?? x.label ?? x.id ?? '')).filter(Boolean).slice(0, 2).join(' · ').slice(0, 120)) : null,
               room ? h('button', { style: { ...S.ghost, marginTop: 6, width: '100%' }, onClick: () => setSettingsOpen(true) }, L('房间设置', 'Room settings')) : null,
               room && (room.participants ?? []).length > 1
                 ? h('div', { style: { marginTop: 4 } }, '同聊：' + (room.participants ?? []).map((id) => (cardsAll.find((c) => c.id === id)?.name ?? id)).join('、'))
