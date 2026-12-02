@@ -1518,7 +1518,7 @@ function MemoryTimelinePanel({ call, id }) {
 
 function OnboardingPanel({ call }) {
   const [info, setInfo] = React.useState(null)
-  const run = async () => { try { const [h, l, f] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'hostCaps' }), call('api/dsh-mind/diagnostics', { op: 'llmInfo' }), call('api/dsh-mind/diagnostics', { op: 'features' })]); setInfo({ host: h, llm: l, features: f }) } catch (e) { setInfo({ error: String(e.message ?? e) }) } }
+  const run = async () => { try { const [h, l, f, pf] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'hostCaps' }), call('api/dsh-mind/diagnostics', { op: 'llmInfo' }), call('api/dsh-mind/diagnostics', { op: 'features' }), call('api/dsh-mind/diagnostics', { op: 'profiles' })]); setInfo({ host: h, llm: l, features: f, profiles: pf }) } catch (e) { setInfo({ error: String(e.message ?? e) }) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-onboarding': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '安装与模型自检'),
     h('div', { style: S.hint }, '检查宿主能力、模型路由和功能开关；不通过不会阻止使用，只提示。'),
@@ -1567,6 +1567,32 @@ function NoticePanel({ call }) {
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知中心'),
     h('button', { style: S.ghost, onClick: load }, '刷新通知'),
     items.slice(0, 8).map((x, i) => h('div', { key: i, style: { fontSize: 10, marginTop: 3 } }, String(x.text ?? x.title ?? x.kind ?? '').slice(0, 140))))
+}
+
+function ScheduledTasksPanel({ call, id }) {
+  const [title, setTitle] = React.useState('')
+  const [due, setDue] = React.useState('')
+  const [items, setItems] = React.useState([])
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'scheduleTaskList', id }); setItems(r.items ?? []) } catch { setItems([]) } }
+  const add = async () => { if (!title.trim()) return; try { await call('api/dsh-mind/cards', { op: 'scheduleTaskAdd', id, title, dueAt: due || null }); setTitle(''); setDue(''); await load() } catch { /* ignore */ } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-scheduled': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '定时任务'),
+    h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+      h('input', { value: title, onChange: (e) => setTitle(e.target.value), placeholder: '任务', style: { flex: 1, padding: '4px 6px' } }),
+      h('input', { value: due, onChange: (e) => setDue(e.target.value), placeholder: 'ISO 时间', style: { width: 150, padding: '4px 6px' } }),
+      h('button', { style: S.primary, onClick: add }, '添加'),
+      h('button', { style: S.ghost, onClick: load }, '刷新')),
+    items.slice(0, 8).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 3 } }, String(x.title ?? '') + ' · ' + String(x.status ?? '') + (x.due_at ? ' · ' + x.due_at : ''))))
+}
+
+function BackupDiagPanel({ call }) {
+  const [msg, setMsg] = React.useState('')
+  const verify = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'backupVerify' }); setMsg(JSON.stringify(r).slice(0, 500)) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const diag = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'diagPack' }); setMsg(JSON.stringify(r).slice(0, 500)) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-backup-diag': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '备份与诊断'),
+    h('div', { style: { display: 'flex', gap: 4 } }, h('button', { style: S.ghost, onClick: verify }, '校验备份'), h('button', { style: S.ghost, onClick: diag }, '导出诊断')),
+    msg ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 9, marginTop: 4 } }, msg) : null)
 }
 
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
@@ -4074,6 +4100,8 @@ function MindPanel() {
             h(AffectBodyPanel, { call, id: c.id }),
             h(PersonaPackPanel, { call }),
             h(NoticePanel, { call }),
+            h(ScheduledTasksPanel, { call, id: c.id }),
+            h(BackupDiagPanel, { call }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
