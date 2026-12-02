@@ -14,9 +14,10 @@ check('RC-1 默认保守', () => {
   assert(f.entityExpansion && f.keyRerank && !f.hybrid, JSON.stringify(f))
 })
 check('PH-1 逐维提示', () => {
-  assert(hintForDimension('K02-表达直接性').includes('镜像'), 'k02')
+  assert(hintForDimension('K01-亲密需求').includes('镜像'), 'k01')
+  assert(hintForDimension('K17-金钱态度').includes('镜像'), 'k17')
   assert(hintForDimension('K99').length === 0, 'unknown')
-  assert(hintedQuestion('K13-安全感', '题').startsWith('安全感'), 'prefix')
+  assert(hintedQuestion('K06-冲突处理', '题').startsWith('冲突处理'), 'prefix')
 })
 
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
