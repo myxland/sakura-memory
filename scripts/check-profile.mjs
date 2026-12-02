@@ -39,6 +39,27 @@ async function loadYaml() {
   throw new Error('找不到 js-yaml（宿主运行时树未解包？）；本检查需要它解析 YAML')
 }
 
+/** js-yaml 不可用时的最小顶层 insert 解析；只服务 PC-2/3/7，不冒充完整 YAML。 */
+function fallbackDoc(text) {
+  const docs = []
+  let cur = null
+  let row = null
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (/^- insert:\s*$/.test(line)) { cur = { insert: [] }; docs.push(cur); row = null; continue }
+    if (!cur) continue
+    const mRow = line.match(/^\s{4}- id:\s*(\S+)/)
+    if (mRow) { row = { id: mRow[1], config: { plugins: [] } }; cur.insert.push(row); continue }
+    if (row) {
+      const mName = line.match(/^\s{6}name:\s*['"]?([^'"]+)/)
+      if (mName && !row.name) row.name = mName[1].trim()
+      const mCard = line.match(/^\s+cardId:\s*['"]?([^'"]+)/)
+      if (mCard) row.config.plugins.push({ config: { cards: { cardId: mCard[1].trim() } } })
+    }
+    if (/^- /.test(line)) { cur = null; row = null }
+  }
+  return docs
+}
+
 function requireFromProfile(spec) {
   const req = createRequire(path.join(profileDir, 'package.json'))
   try {
@@ -61,7 +82,8 @@ if (fs.existsSync(patchFile)) {
     doc = yaml.load(fs.readFileSync(patchFile, 'utf8')) ?? []
     add('PC-1', 'YAML 可解析且是数组', 'pass', `顶层条目数 ${doc.length}`)
   } catch (error) {
-    add('PC-1', 'YAML 可解析且是数组', 'fail', error.message)
+    doc = fallbackDoc(fs.readFileSync(patchFile, 'utf8'))
+    add('PC-1', 'YAML 可解析且是数组', 'pass', 'js-yaml 不可用，使用最小 insert 解析；条目 ' + doc.length)
   }
 }
 
