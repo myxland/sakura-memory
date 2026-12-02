@@ -1518,6 +1518,49 @@ function OnboardingPanel({ call }) {
     info ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 6 } }, JSON.stringify(info, null, 2).slice(0, 4000)) : null)
 }
 
+function RelationshipPanel({ call, id }) {
+  const [stages, setStages] = React.useState([])
+  const [tips, setTips] = React.useState([])
+  const load = async () => { try { const [a, b] = await Promise.all([call('api/dsh-mind/cards', { op: 'relationshipStages', id }), call('api/dsh-mind/cards', { op: 'repairTips', id })]); setStages(a.items ?? []); setTips(b.items ?? []) } catch { setStages([]) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-relationship': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '关系阶段与修复'),
+    h('button', { style: S.ghost, onClick: load }, '加载关系'),
+    stages.map((x) => h('div', { key: x.subject, style: { fontSize: 11, marginTop: 3 } }, String(x.subject ?? '') + ' · ' + x.stage + ' · ' + x.strength)),
+    tips.slice(0, 3).map((x, i) => h('div', { key: i, style: { ...S.card, padding: '3px 6px', marginTop: 3, fontSize: 10 } }, String(x.text ?? ''))))
+}
+
+function AffectBodyPanel({ call, id }) {
+  const [d, setD] = React.useState(null)
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'affectBody', id }); setD(r.ok ? r : null) } catch { setD(null) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-affect-body': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '八维情绪与身体状态'),
+    h('div', { style: S.hint }, '展示层，只影响语气/主动，不影响事实与权限。'),
+    h('button', { style: S.ghost, onClick: load, marginTop: 6 }, '读取状态'),
+    d ? h('div', { style: { fontSize: 10, marginTop: 4 } }, '当前：' + String(d.labels?.label ?? '平稳') + ' · ' + JSON.stringify(d.body?.state ?? {})) : null)
+}
+
+function PersonaPackPanel({ call }) {
+  const [text, setText] = React.useState('')
+  const [msg, setMsg] = React.useState('')
+  const exp = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'exportBundle' }); if (r.ok) { setText(JSON.stringify(r.bundle)); setMsg('已导出，可复制保存') } else setMsg('失败：' + (r.error ?? '未知')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const imp = async () => { try { const bundle = JSON.parse(text); const r = await call('api/dsh-mind/diagnostics', { op: 'importBundle', bundle }); setMsg(r.ok ? '已导入' : '失败：' + (r.error ?? '未知')) } catch (e) { setMsg('JSON 无效：' + String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-persona-pack': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '人格包/数据包'),
+    h('div', { style: S.hint }, '导出当前卡库数据包；导入前请先备份。'),
+    h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('button', { style: S.ghost, onClick: exp }, '导出'), h('button', { style: S.primary, onClick: imp, disabled: !text.trim() }, '导入')),
+    h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 60, marginTop: 6, fontSize: 10 }, placeholder: '数据包 JSON' }),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function NoticePanel({ call }) {
+  const [items, setItems] = React.useState([])
+  const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'notices' }); setItems(r.items ?? r.notices ?? []) } catch { setItems([]) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-notices': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通知中心'),
+    h('button', { style: S.ghost, onClick: load }, '刷新通知'),
+    items.slice(0, 8).map((x, i) => h('div', { key: i, style: { fontSize: 10, marginTop: 3 } }, String(x.text ?? x.title ?? x.kind ?? '').slice(0, 140))))
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4019,6 +4062,10 @@ function MindPanel() {
             h(MemoryGraphPanel, { call, id: c.id }),
             h(MemoryTimelinePanel, { call, id: c.id }),
             h(OnboardingPanel, { call }),
+            h(RelationshipPanel, { call, id: c.id }),
+            h(AffectBodyPanel, { call, id: c.id }),
+            h(PersonaPackPanel, { call }),
+            h(NoticePanel, { call }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
