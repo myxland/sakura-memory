@@ -1449,6 +1449,8 @@ function TaskReceiptPanel({ call }) {
 }
 
 function MemoryGraphView({ nodes = [], edges = [] }) {
+  const [zoom, setZoom] = React.useState(1)
+  const [focus, setFocus] = React.useState(null)
   const list = (nodes ?? []).slice(0, 24)
   const pos = new Map()
   list.forEach((n, i) => {
@@ -1457,18 +1459,24 @@ function MemoryGraphView({ nodes = [], edges = [] }) {
     const r = 62 + (i % 3) * 18
     pos.set(n.id, { x: 160 + Math.cos(angle) * r, y: 110 + Math.sin(angle) * r * 0.72 })
   })
-  return h('svg', { width: 320, height: 220, role: 'img', 'aria-label': '记忆星图' },
-    (edges ?? []).slice(0, 40).map((e) => {
-      const a = pos.get(e.from); const b = pos.get(e.to)
-      if (!a || !b) return null
-      return h('line', { key: e.from + '-' + e.to, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#8aa', strokeWidth: 0.7, opacity: 0.55 })
-    }),
-    list.map((n) => {
-      const p = pos.get(n.id)
-      if (!p) return null
-      return h('circle', { key: n.id, cx: p.x, cy: p.y, r: n.kind === 'person' ? 8 : 3 + Math.min(5, Number(n.score ?? 0) * 4), fill: n.kind === 'person' ? '#e0a' : '#58a', opacity: 0.85 },
-        h('title', null, String(n.label ?? '').slice(0, 80)))
-    }))
+  return h('div', { style: { marginTop: 4 } },
+    h('div', { style: { display: 'flex', gap: 4 } },
+      h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => setZoom((z) => Math.min(2, z + 0.2)) }, '放大'),
+      h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => setZoom((z) => Math.max(0.5, z - 0.2)) }, '缩小'),
+      focus ? h('span', { style: { fontSize: 10 } }, String(focus).slice(0, 60)) : null),
+    h('svg', { width: 320, height: 220, role: 'img', 'aria-label': '记忆星图' },
+      h('g', { transform: 'translate(160 110) scale(' + zoom + ') translate(-160 -110)' },
+        (edges ?? []).slice(0, 40).map((e) => {
+          const a = pos.get(e.from); const b = pos.get(e.to)
+          if (!a || !b) return null
+          return h('line', { key: e.from + '-' + e.to, x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#8aa', strokeWidth: 0.7, opacity: 0.55 })
+        }),
+        list.map((n) => {
+          const p = pos.get(n.id)
+          if (!p) return null
+          return h('circle', { key: n.id, cx: p.x, cy: p.y, r: n.kind === 'person' ? 8 : 3 + Math.min(5, Number(n.score ?? 0) * 4), fill: n.kind === 'person' ? '#e0a' : '#58a', opacity: 0.85, onClick: () => setFocus(n.label), style: { cursor: 'pointer' } },
+            h('title', null, String(n.label ?? '').slice(0, 80)))
+        }))))
 }
 
 function MemoryGraphPanel({ call, id }) {
