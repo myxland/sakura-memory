@@ -7,7 +7,8 @@ const p = b.contexts()[0].pages()[0]
 const out = await p.evaluate(async () => {
   const post = async (path, body) => {
     const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    return { status: r.status, json: await r.json() }
+    const text = await r.text()
+    try { return { status: r.status, json: JSON.parse(text) } } catch { return { status: r.status, json: { ok: false, error: text.slice(0, 80) } } }
   }
   const mcp = await post('api/dsh-mind/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' })
   const list = await post('api/dsh-mind/cards', { op: 'list' })
