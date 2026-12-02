@@ -93,7 +93,7 @@ if (Context) {
     ctx.plugin(plugin, config)
     await new Promise((r) => setTimeout(r, 120))
 
-    eq(routes.size, 16, `应注册 16 条路由，实际 ${routes.size}（${[...routes.keys()].join(',')}）`)
+    eq(routes.size, 17, `应注册 17 条路由，实际 ${routes.size}（${[...routes.keys()].join(',')}）`)
     assert(routes.has('/api/dsh-mind/cards'), '缺 cards 路由')
     assert(routes.has('/api/dsh-mind/params'), '缺 params 路由')
     eq(commands.size, 1, `应注册 1 个命令，实际 ${commands.size}`)
@@ -140,7 +140,7 @@ if (Context) {
       fetch: { register: (def) => { routes.set(def.path, def); return async () => {} } },
     })
     await new Promise((r) => setTimeout(r, 120))
-    eq(routes.size, 16, `服务补上后应通过 inject 注册 16 条路由，实际 ${routes.size}`)
+    eq(routes.size, 17, `服务补上后应通过 inject 注册 17 条路由，实际 ${routes.size}`)
     assert(routes.has('/api/dsh-mind/cards'), '缺 cards 路由')
     await ctx.dispose?.()
     try {
