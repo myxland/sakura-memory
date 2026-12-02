@@ -1403,6 +1403,7 @@ function DialogueImportPanel({ call, id }) {
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-dialogue-import': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '导入对话'),
     h('div', { style: S.hint }, '粘贴“**我说：** / **DeepSeek说：**”格式的长对话，按轮次写入记忆。导入中断后可从上次块继续。'),
+    h('input', { type: 'file', accept: '.txt,.md,.json,.jsonl', onChange: async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()) }, style: { marginTop: 6, fontSize: 10 } }),
     h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 100, marginTop: 6, fontSize: 11 }, placeholder: '**我说：** …' }),
     h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } },
       h('button', { style: S.primary, onClick: () => run(0), disabled: !text.trim() }, '导入'),
@@ -1441,7 +1442,7 @@ function TaskReceiptPanel({ call }) {
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '任务交接回执'),
     h('div', { style: S.hint }, 'run_id 绑定用户选择、版本和工具回执；新会话用同一个 run_id 接手。'),
     h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('input', { value: runId, onChange: (e) => setRunId(e.target.value), placeholder: 'run_id', style: { flex: 1, padding: '4px 6px' } }), h('button', { style: S.ghost, onClick: createRun }, '建 run'), h('button', { style: S.ghost, onClick: loadRuns }, '刷新')),
-    runs.length ? h('div', { style: S.hint, marginTop: 4 }, '已有 run：' + runs.slice(0, 5).map((x) => x.run_id).join(' · ')) : null,
+    runs.length ? h('div', { style: { marginTop: 4 } }, h('div', { style: S.hint }, '已有 run'), runs.slice(0, 6).map((x) => h('button', { key: x.run_id, style: { ...S.ghost, fontSize: 10, marginRight: 4, marginTop: 2 }, onClick: () => { setRunId(x.run_id); loadContext() } }, x.run_id))) : null,
     h('div', { style: { display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' } }, h('input', { value: resource, onChange: (e) => setResource(e.target.value), placeholder: 'resource', style: { width: 90, padding: '4px 6px' } }), h('input', { value: field, onChange: (e) => setField(e.target.value), placeholder: 'field', style: { width: 90, padding: '4px 6px' } }), h('input', { value: value, onChange: (e) => setValue(e.target.value), placeholder: '回执值', style: { flex: 1, padding: '4px 6px' } })),
     h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('button', { style: S.ghost, onClick: decide }, '记录选择'), h('button', { style: S.ghost, onClick: receipt }, '记录回执'), h('button', { style: S.primary, onClick: loadContext }, '接手')),
     ctx ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 6 } }, JSON.stringify(ctx, null, 2)) : null)
@@ -1488,6 +1489,33 @@ function MemoryGraphPanel({ call, id }) {
         x.state === 'open' ? h('div', { style: { display: 'flex', gap: 4, marginTop: 3 } },
           h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => settle(x.id, 'kept') }, '兑现'),
           h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => settle(x.id, 'broken') }, '未兑现')) : null))) : null)
+}
+
+function MemoryTimelinePanel({ call, id }) {
+  const [data, setData] = React.useState(null)
+  const [detail, setDetail] = React.useState(null)
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryTimeline', id, limit: 300 }); setData(r.ok ? r : null) } catch { setData(null) } }
+  const open = async (memoryId) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryDetail', id, memoryId }); setDetail(r.ok ? r : null) } catch { setDetail(null) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-memory-timeline': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆时间线与详情'),
+    h('button', { style: S.ghost, onClick: load }, '加载时间线'),
+    data ? h('div', { style: S.hint, marginTop: 4 }, '共 ' + (data.total ?? 0) + ' 条') : null,
+    (data?.days ?? []).slice(0, 10).map((d) => h('div', { key: d.day, style: { marginTop: 6 } },
+      h('div', { style: { fontSize: 11, opacity: 0.7 } }, d.day),
+      d.items.slice(0, 4).map((x) => h('button', { key: x.id, style: { ...S.ghost, display: 'block', textAlign: 'left', width: '100%', marginTop: 2, fontSize: 10 }, onClick: () => open(x.id) }, String(x.gist ?? x.title ?? '').slice(0, 90))))),
+    detail ? h('div', { style: { ...S.card, marginTop: 6, padding: 6 } },
+      h('div', { style: { fontSize: 11, fontWeight: 600 } }, '详情'),
+      h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10 } }, JSON.stringify({ gist: detail.memory?.gist, title: detail.memory?.title, detail: detail.memory?.detail, versions: (detail.versions ?? []).length, keySentences: (detail.keySentences ?? []).map((x) => x.sentence).slice(0, 3), persons: detail.persons }, null, 2))) : null)
+}
+
+function OnboardingPanel({ call }) {
+  const [info, setInfo] = React.useState(null)
+  const run = async () => { try { const [h, l, f] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'hostCaps' }), call('api/dsh-mind/diagnostics', { op: 'llmInfo' }), call('api/dsh-mind/diagnostics', { op: 'features' })]); setInfo({ host: h, llm: l, features: f }) } catch (e) { setInfo({ error: String(e.message ?? e) }) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-onboarding': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '安装与模型自检'),
+    h('div', { style: S.hint }, '检查宿主能力、模型路由和功能开关；不通过不会阻止使用，只提示。'),
+    h('button', { style: S.primary, onClick: run, marginTop: 6 }, '运行自检'),
+    info ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 6 } }, JSON.stringify(info, null, 2).slice(0, 4000)) : null)
 }
 
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
@@ -3989,6 +4017,8 @@ function MindPanel() {
             h(DialogueImportPanel, { call, id: c.id }),
             h(DeepSearchPanel, { call, id: c.id }),
             h(MemoryGraphPanel, { call, id: c.id }),
+            h(MemoryTimelinePanel, { call, id: c.id }),
+            h(OnboardingPanel, { call }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
