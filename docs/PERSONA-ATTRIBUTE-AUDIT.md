@@ -365,3 +365,20 @@
 - 注入：用 `searchContext` 取资料，不只是关键词触发
 - 测试：memory-audience、coref、card-context、client-dataflow
 - CI：204 文件，pass 1298 / fail 0 / skip 5
+
+## 13. 本地 embedding 接入
+
+`cardContextSearch` 现在：
+
+1. 优先本地 `bge-small-zh-onnx`
+2. query/doc 向量
+3. cosine 排序
+4. 模型不可用 → 关键词/意图回退
+
+模型：
+
+```
+models/bge-small-zh-onnx
+```
+
+仍需重启 DSH 后验证 `mode: vector`。
