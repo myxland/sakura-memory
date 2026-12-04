@@ -37,7 +37,7 @@ check('PS-1 卡关系写入人物库', () => {
     assert(amb.tail.includes('【指代】'), amb.tail)
     m.card = card
     const on = buildInjection(m, { identity: { name: '小樱' }, query: '现在几点了，你在干嘛' })
-    assert(on.tail.includes('【作息】'), on.tail)
+    assert(on.tail.includes('【资料】') && on.tail.includes('起床'), on.tail)
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 })
 

@@ -356,3 +356,12 @@
 - 已把小樱/知世的新版卡同步到活动卡库
 
 验收脚本：`scripts/v58-live-check.mjs`，结果 `ok: true`。
+
+## 12. v59 补强
+
+- 指代：会话级最近人物 + 唯一候选
+- 权限：audienceRole 过滤记忆敏感级
+- 世界/作息：`cardContextSearch` 关键词/意图检索 + UI
+- 注入：用 `searchContext` 取资料，不只是关键词触发
+- 测试：memory-audience、coref、card-context、client-dataflow
+- CI：204 文件，pass 1298 / fail 0 / skip 5

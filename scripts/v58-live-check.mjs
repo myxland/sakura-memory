@@ -16,12 +16,14 @@ const out = await p.evaluate(async () => {
   const world = await call('cardContext', { id, section: 'world' })
   const named = await call('cardExplain', { id, query: '知世姐今天来吗' })
   const pronoun = await call('cardExplain', { id, query: '她今天来吗' })
+  const ctxSearch = await call('cardContextSearch', { id, query: '现在几点了' })
   return {
-    ok: Boolean(world.ok && named.ok && pronoun.ok && named.tail.includes('【关于知世】') && pronoun.tail.includes('【关于知世】')),
+    ok: Boolean(world.ok && named.ok && pronoun.ok && ctxSearch.ok && named.tail.includes('【关于知世】') && pronoun.tail.includes('【关于知世】')),
     id,
     world,
     named: { ok: named.ok, hasPerson: named.tail?.includes('【关于知世】') },
     pronoun: { ok: pronoun.ok, hasPerson: pronoun.tail?.includes('【关于知世】') },
+    ctxSearch,
   }
 })
 console.log(JSON.stringify(out, null, 2))

@@ -1605,10 +1605,13 @@ function BackupDiagPanel({ call }) {
 function CardContextPanel({ call, id }) {
   const [section, setSection] = React.useState('world')
   const [data, setData] = React.useState(null)
+  const [q, setQ] = React.useState('')
   const load = async (s = section) => { try { setSection(s); const r = await call('api/dsh-mind/cards', { op: 'cardContext', id, section: s }); setData(r.ok ? r : null) } catch { setData(null) } }
+  const search = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'cardContextSearch', id, query: q }); setData(r.ok ? r : null) } catch { setData(null) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-card-context': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '卡片资料'),
     h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } }, ['world', 'routine', 'goals', 'fears', 'boundaries'].map((s) => h('button', { key: s, style: { ...S.ghost, fontSize: 10 }, onClick: () => load(s) }, ({ world: '世界', routine: '作息', goals: '目标', fears: '恐惧', boundaries: '底线' })[s]))),
+    h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } }, h('input', { value: q, onChange: (e) => setQ(e.target.value), placeholder: '查世界/作息/目标', style: { flex: 1, padding: '4px 6px' } }), h('button', { style: S.ghost, onClick: search, disabled: !q.trim() }, '查')),
     data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 4 } }, JSON.stringify(data, null, 2).slice(0, 2500)) : null)
 }
 
