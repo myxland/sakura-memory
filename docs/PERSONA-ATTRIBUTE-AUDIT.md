@@ -346,3 +346,13 @@
 - CF-1..4 指代消解 pass
 - CC-1 卡片资料 pass
 - CI：203 文件，pass 1297 / fail 0 / skip 5
+
+## 11. v58 运行验收
+
+- 重启 DSH 后 `/api/dsh-mind/cards op=cardContext` 可用
+- `cardContext` 返回世界/作息等
+- “知世姐”注入 `【关于知世】`
+- “她”按最近人物解析为知世
+- 已把小樱/知世的新版卡同步到活动卡库
+
+验收脚本：`scripts/v58-live-check.mjs`，结果 `ok: true`。
