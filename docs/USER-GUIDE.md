@@ -570,3 +570,13 @@ cards/ 是种子
 - [CHANNELS.md](CHANNELS.md)：通道
 - [TEST-PLAN.md](TEST-PLAN.md)：测试计划
 - [THREAT-MODEL.md](THREAT-MODEL.md)：威胁模型
+
+### 7.5 运行验证（2026-12-05）
+
+```
+cardContextSearch: ok
+mode: vector
+top: 23:00-07:00 睡觉 / 07:00-08:00 起床 / 18:00-20:00 回家
+```
+
+本地 embedding 已在真实 DSH 进程中生效。
