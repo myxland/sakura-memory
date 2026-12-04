@@ -312,7 +312,14 @@ const h = React.createElement
 .dsh-mind-page button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .15s ease}
 .dsh-mind-page button:hover:not(:disabled){border-color:var(--dsh-mind-accent)}
 .dsh-mind-page button:active:not(:disabled){transform:translateY(1px)}
-.dsh-mind-page .dsh-mind-card{transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease}
+.dsh-mind-page .dsh-mind-card{position:relative;border-radius:12px!important;transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease}
+.dsh-mind-page .dsh-mind-card{padding-right:156px!important}
+.dsh-mind-page .dsh-mind-card-actions{position:absolute!important;right:10px;top:10px;margin:0!important;max-width:142px;justify-content:flex-end;opacity:.72;transition:opacity .15s ease}
+.dsh-mind-page .dsh-mind-card:hover .dsh-mind-card-actions,.dsh-mind-page .dsh-mind-card:focus-within .dsh-mind-card-actions{opacity:1}
+.dsh-mind-page .dsh-mind-card-note{display:none!important}
+.dsh-mind-page[data-layout="narrow"] .dsh-mind-card{padding-right:9px!important}
+.dsh-mind-page[data-layout="narrow"] .dsh-mind-card-actions{position:static!important;max-width:none;opacity:1}
+.dsh-mind-page[data-layout="narrow"] .dsh-mind-card-note{display:block!important}
 .dsh-mind-page .dsh-mind-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.09);border-color:var(--dsh-mind-accent)}
 .dsh-mind-page .dsh-mind-enter{animation:dsh-mind-fade .18s ease-out}
 .dsh-mind-page mark{background:var(--dsh-mind-mark);color:inherit;border-radius:3px;padding:0 1px}
@@ -4714,7 +4721,7 @@ function MindPanel() {
             ),
             h(
               'div',
-              { style: { ...S.row, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: SPACE.sm } },
+              { className: 'dsh-mind-card-actions', style: { ...S.row, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: SPACE.sm } },
               h('button', { key: 'd', style: S.linkBtn, onClick: () => openCardDetail(c.id), disabled: busy }, L('详情', 'Details')),
               h('button', { key: 'e', style: S.linkBtn, onClick: () => openEdit(c), disabled: busy }, L('编辑', 'Edit')),
               h('button', { key: 'g', style: S.linkBtn, onClick: () => openWizard(c), disabled: busy }, L('用向导编辑', 'Edit with guide')),
@@ -4750,7 +4757,7 @@ function MindPanel() {
                   ),
             ),
             c.bound
-              ? h('div', { style: { ...S.hint, marginTop: 4 } }, L('已绑定到某个会话；删不了，只能先解绑。', 'Bound to a session; unbind before deleting.'))
+              ? h('div', { className: 'dsh-mind-card-note', style: { ...S.hint, marginTop: 4 } }, L('已绑定到某个会话；删不了，只能先解绑。', 'Bound to a session; unbind before deleting.'))
               : c.detachedSession
                 ? h(
                     'div',

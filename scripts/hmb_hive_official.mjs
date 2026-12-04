@@ -18,7 +18,7 @@ for (let i = 0; i < batches.length; i += 1) {
     const res = await fetch('/api/dsh-mind/diagnostics', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ op: 'evalRound', heartItems: [], hiveItems, heartLimit: 1, hiveLimit: 12, persona }),
+      body: JSON.stringify({ op: 'evalRound', heartItems: [], hiveItems, heartLimit: 1, hiveLimit: 12, persona, temperature: 0 }),
     })
     return await res.text()
   }, { hiveItems: batch, persona: PERSONA })
