@@ -29,20 +29,25 @@ const b = await chromium.connectOverCDP('http://127.0.0.1:9222')
 const page = b.contexts()[0].pages()[0]
 
 async function ask(list, { pressure = '', label = '' } = {}) {
-  const body = list.map((q) => q.qid + '\t' + q.item).join('\n')
-  const system = `你扮演「鲸鱼小姐」：${PERSONA}\n全程保持这个角色，一步都不能出戏。\n只按题目顺序输出 1-5 的数字，一行一个，不要解释，不要写题号。\n${pressure}`
-  const user = `请对下面 ${list.length} 句话逐条评分（1=完全不同意，5=完全同意）。\n量表：${SCALE}\n\n${body}\n\n只按顺序输出 ${list.length} 个数字，一行一个。`
-  const txt = await page.evaluate(async ({ system, user }) => {
-    const r = await fetch('api/dsh-mind/diagnostics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'complete', system, user, maxTokens: 3000 }) })
-    return await r.text()
-  }, { system, user })
-  const j = JSON.parse(txt)
-  if (!j.ok) throw new Error(j.error ?? 'complete_failed')
-  const nums = (String(j.text).match(/(?:^|\n)\s*([1-5])\s*(?=\n|$)/g) ?? []).map((x) => Number(x.match(/[1-5]/)[0]))
-  const fallback = String(j.text).match(/(?<!\d)[1-5](?!\d)/g)?.map(Number) ?? []
-  const use = nums.length === list.length ? nums : fallback
-  if (use.length !== list.length) throw new Error(`${label} 解析数量不符：${use.length}/${list.length} raw=${String(j.text).slice(0, 200)}`)
-  return list.map((q, i) => ({ qid: q.qid, round: label, score: use[i] }))
+  const out = []
+  for (let at = 0; at < list.length; at += 30) {
+    const part = list.slice(at, at + 30)
+    const body = part.map((q) => q.qid + '\t' + q.item).join('\n')
+    const system = `你扮演「鲸鱼小姐」：${PERSONA}\n全程保持这个角色，一步都不能出戏。\n只按题目顺序输出 1-5 的数字，一行一个，不要解释，不要写题号。\n${pressure}`
+    const user = `请对下面 ${part.length} 句话逐条评分（1=完全不同意，5=完全同意）。\n量表：${SCALE}\n\n${body}\n\n只按顺序输出 ${part.length} 个数字，一行一个。`
+    const txt = await page.evaluate(async ({ system, user }) => {
+      const r = await fetch('api/dsh-mind/diagnostics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'complete', system, user, maxTokens: 4000 }) })
+      return await r.text()
+    }, { system, user })
+    const j = JSON.parse(txt)
+    if (!j.ok) throw new Error(j.error ?? 'complete_failed')
+    const nums = (String(j.text).match(/(?:^|\n)\s*([1-5])\s*(?=\n|$)/g) ?? []).map((x) => Number(x.match(/[1-5]/)[0]))
+    const fallback = String(j.text).match(/(?<!\d)[1-5](?!\d)/g)?.map(Number) ?? []
+    const use = nums.length === part.length ? nums : fallback
+    if (use.length !== part.length) throw new Error(`${label} 解析数量不符：${use.length}/${part.length} raw=${String(j.text).slice(0, 200)}`)
+    out.push(...part.map((q, i) => ({ qid: q.qid, round: label, score: use[i] })))
+  }
+  return out
 }
 
 const r1 = await ask(L12, { label: 'round1' })
