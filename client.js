@@ -1602,6 +1602,16 @@ function BackupDiagPanel({ call }) {
     msg ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 9, marginTop: 4 } }, msg) : null)
 }
 
+function CardContextPanel({ call, id }) {
+  const [section, setSection] = React.useState('world')
+  const [data, setData] = React.useState(null)
+  const load = async (s = section) => { try { setSection(s); const r = await call('api/dsh-mind/cards', { op: 'cardContext', id, section: s }); setData(r.ok ? r : null) } catch { setData(null) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-card-context': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '卡片资料'),
+    h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } }, ['world', 'routine', 'goals', 'fears', 'boundaries'].map((s) => h('button', { key: s, style: { ...S.ghost, fontSize: 10 }, onClick: () => load(s) }, ({ world: '世界', routine: '作息', goals: '目标', fears: '恐惧', boundaries: '底线' })[s]))),
+    data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 4 } }, JSON.stringify(data, null, 2).slice(0, 2500)) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4109,6 +4119,7 @@ function MindPanel() {
             h(NoticePanel, { call }),
             h(ScheduledTasksPanel, { call, id: c.id }),
             h(BackupDiagPanel, { call }),
+            h(CardContextPanel, { call, id: c.id }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),

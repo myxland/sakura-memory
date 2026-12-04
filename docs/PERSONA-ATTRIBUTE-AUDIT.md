@@ -330,3 +330,19 @@
 - 关系阶段与角色权限
 - 真正的指代消解（当前只提示追问）
 - 世界/作息的独立检索入口
+
+## 10. v58 收尾
+
+- 关系角色/阶段从卡关系推导并注入
+- 角色权限表 `lib/self/person-access.js`
+- 指代消解 `lib/self/coref.js`：最近人物 / 唯一候选 / 多候选提示
+- 卡片资料独立查询：`cardContext` API + UI
+- `buildInjection` 优先用最近人物解析“她/他”
+
+测试：
+
+- PS-1 关系同步 pass
+- PA-1 角色权限 pass
+- CF-1..4 指代消解 pass
+- CC-1 卡片资料 pass
+- CI：203 文件，pass 1297 / fail 0 / skip 5

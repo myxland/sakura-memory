@@ -8,6 +8,7 @@ import { parseCard } from '../../lib/cards/card.js'
 import { syncCardPersons } from '../../lib/cards/person-sync.js'
 import { listPersons, getPerson, setPersonAliases } from '../../lib/self/persons.js'
 import { buildInjection } from '../../lib/index.js'
+import { setMeta } from '../../lib/db/db.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -29,6 +30,9 @@ check('PS-1 卡关系写入人物库', () => {
     setPersonAliases(m.db, z.id, ['知世', '知世姐'])
     const inj = buildInjection(m, { identity: { name: '小樱' }, query: '知世姐今天来吗' })
     assert(inj.tail.includes('【关于知世】') && inj.tail.includes('关系：'), inj.tail)
+    const resolved = buildInjection(m, { identity: { name: '小樱' }, query: '她今天来吗' })
+    assert(resolved.tail.includes('【关于知世】'), resolved.tail)
+    setMeta(m.db, 'last.person', '')
     const amb = buildInjection(m, { identity: { name: '小樱' }, query: '她今天来吗' })
     assert(amb.tail.includes('【指代】'), amb.tail)
     m.card = card
