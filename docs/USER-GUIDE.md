@@ -643,3 +643,17 @@ localStorage: dsh-mind.personaMode
 默认关闭，避免影响现有管理流程。
 
 这是插件内人物模式；不是独立 DSH profile。
+
+### 7.7 页面内配置
+
+卡片详情 →「Embedding 配置」面板：
+
+- URL
+- 模型名
+- 维度
+- API Key（password，留空保留原 key）
+- 本地优先 / 在线优先
+
+保存后写入 `embedding.txt`，需重启 DSH 生效。
+
+页面只显示 masked key。

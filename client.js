@@ -1615,6 +1615,30 @@ function CardContextPanel({ call, id }) {
     data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 4 } }, JSON.stringify(data, null, 2).slice(0, 2500)) : null)
 }
 
+function EmbeddingConfigPanel({ call }) {
+  const [cfg, setCfg] = React.useState(null)
+  const [key, setKey] = React.useState('')
+  const [url, setUrl] = React.useState('')
+  const [model, setModel] = React.useState('')
+  const [dim, setDim] = React.useState('')
+  const [prefer, setPrefer] = React.useState('local')
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }); setCfg(r); if (r.online?.url) { setUrl(r.online.url); setModel(r.online.model || ''); setDim(String(r.online.dim || '')); setPrefer(r.online.prefer || 'local') } } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const save = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfigSet', key, url, model, dim: Number(dim), prefer }); if (!r.ok) throw new Error(r.error || '保存失败'); setKey(''); setMsg('已保存；重启 DSH 后生效'); setCfg(r) } catch (e) { setMsg('保存失败：' + String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-embedding-config': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Embedding 配置'),
+    cfg ? h('div', { style: S.hint }, '本地：' + (cfg.local?.available ? '可用' : '不可用') + (cfg.local?.dir ? ' · ' + cfg.local.dir : '') + '；在线：' + (cfg.online?.configured ? '已配置 · ' + (cfg.online.keyMasked || '') : '未配置')) : null,
+    h('div', { style: { display: 'grid', gridTemplateColumns: '80px 1fr', gap: 4, marginTop: 6, fontSize: 11 } },
+      h('span', null, 'URL'), h('input', { value: url, onChange: (e) => setUrl(e.target.value), placeholder: 'https://.../v1', style: { padding: '4px 6px' } }),
+      h('span', null, '模型'), h('input', { value: model, onChange: (e) => setModel(e.target.value), placeholder: 'text-embedding-v2', style: { padding: '4px 6px' } }),
+      h('span', null, '维度'), h('input', { value: dim, onChange: (e) => setDim(e.target.value), placeholder: '1536', style: { padding: '4px 6px' } }),
+      h('span', null, 'Key'), h('input', { type: 'password', value: key, onChange: (e) => setKey(e.target.value), placeholder: cfg?.online?.keyMasked || '留空则保留原 key', style: { padding: '4px 6px' } }),
+      h('span', null, '优先'), h('select', { value: prefer, onChange: (e) => setPrefer(e.target.value), style: { padding: '4px 6px' } }, h('option', { value: 'local' }, '本地优先'), h('option', { value: 'online' }, '在线优先'))),
+    h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('button', { style: S.primary, onClick: save }, '保存'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4125,6 +4149,7 @@ function MindPanel() {
             h(ScheduledTasksPanel, { call, id: c.id }),
             h(BackupDiagPanel, { call }),
             h(CardContextPanel, { call, id: c.id }),
+            h(EmbeddingConfigPanel, { call }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
