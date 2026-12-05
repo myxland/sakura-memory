@@ -1872,6 +1872,8 @@ function MindPanel() {
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
+  const [personaMode, setPersonaMode] = React.useState(() => { try { return localStorage.getItem('dsh-mind.personaMode') === '1' } catch { return false } })
+  React.useEffect(() => { try { localStorage.setItem('dsh-mind.personaMode', personaMode ? '1' : '0') } catch { /* ignore */ } if (personaMode) { setAdvanced(false); if (!['cards', 'rooms', 'host'].includes(tab)) setTab('cards') } }, [personaMode])
       const [cards, setCards] = React.useState([])
         // v42 F46 卡列表筛选/排序（默认保持原有顺序，避免行为回退）
         const [listQ, setListQ] = React.useState('')
@@ -6267,8 +6269,8 @@ function MindPanel() {
               h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
               h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, L('房间模式', 'Rooms')),
               h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-              h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, L('参数', 'Settings')),
-              h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, L('高级', 'Advanced')),
+              personaMode ? null : h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, L('参数', 'Settings')),
+              personaMode ? null : h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, L('高级', 'Advanced')),
               h('span', { style: { display: advanced ? 'contents' : 'none' } },
               h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, L('运行状态', 'Status')),
               h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, L('体检', 'Checkup')),
