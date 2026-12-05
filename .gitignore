@@ -31,6 +31,7 @@ Thumbs.db
 
 # 凭据：**任何凭据都不得进仓库**
 *.credentials
+embedding.txt
 *credential*.txt
 .env
 .env.*

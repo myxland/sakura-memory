@@ -580,3 +580,49 @@ top: 23:00-07:00 睡觉 / 07:00-08:00 起床 / 18:00-20:00 回家
 ```
 
 本地 embedding 已在真实 DSH 进程中生效。
+
+### 7.6 在线 embedding（可选）
+
+配置文件：
+
+```
+E:\WorkSpace\PersonalMemory\embedding.txt
+```
+
+格式：
+
+```
+key: <api-key>
+openApi兼容url: https://.../v1
+模型名称: text-embedding-v2
+维度: 1536
+```
+
+已被 `.gitignore` 排除，不会提交。
+
+优先级：
+
+```sh
+# 默认本地优先
+# 想强制在线：
+DSH_MIND_EMBEDDING_PREFER=online
+```
+
+行为：
+
+```
+本地 BGE 优先
+在线可用时作为回退
+强制 online 时先在线
+失败 → 关键词/意图
+```
+
+在线维度 1536，只用于 `cardContextSearch` 的即时向量；不写入 512 维记忆向量库。
+
+已验证：
+
+```
+model: text-embedding-v2
+dim: 1536
+embedOne: 1536 维
+```
