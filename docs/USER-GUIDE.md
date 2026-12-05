@@ -646,7 +646,7 @@ localStorage: dsh-mind.personaMode
 
 ### 7.7 页面内配置
 
-卡片详情 →「Embedding 配置」面板：
+顶部「参数」页 →「Embedding 配置」面板（人物模式下先切回管理模式）：
 
 - URL
 - 模型名

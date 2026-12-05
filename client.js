@@ -4149,7 +4149,6 @@ function MindPanel() {
             h(ScheduledTasksPanel, { call, id: c.id }),
             h(BackupDiagPanel, { call }),
             h(CardContextPanel, { call, id: c.id }),
-            h(EmbeddingConfigPanel, { call }),
             h(TaskReceiptPanel, { call }),
             channelBox,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
@@ -4683,9 +4682,9 @@ function MindPanel() {
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
               h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
-              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing')), h('button', { style: S.tab(moreTab === 'embedding'), onClick: () => openMoreTab('embedding') }, L('Embedding', 'Embedding')), h('button', { style: S.tab(moreTab === 'settings'), onClick: () => openMoreTab('settings') }, L('设置', 'Settings'))),
+              h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing')), h('button', { style: S.tab(moreTab === 'settings'), onClick: () => openMoreTab('settings') }, L('设置', 'Settings'))),
             cardTab === 'album' ? albumPanel : cardTab === 'explain' ? replyExplainPanel : cardTab === 'memory' ? memoryTab : cardTab === 'relations' ? relPanel : cardTab === 'interest' ? interestPanel : cardTab === 'inner' ? innerPanel : cardTab === 'schedule' ? schedulePanel : cardTab === 'expression' ? expressionPanel : cardTab === 'more' ? h('div', null,
-              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : moreTab === 'embedding' ? h(EmbeddingConfigPanel, { call }) : moreTab === 'settings' ? settingsTab : outingPanel,
+              moreTab === 'persona' ? personaTab : moreTab === 'growth' ? growthTab : moreTab === 'learn' ? learnPanel : moreTab === 'settings' ? settingsTab : outingPanel,
               h('div', { style: { ...S.card, marginTop: 8 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '版本历史'), h('button', { style: S.ghost, onClick: () => loadVersions(c.id) }, '加载版本'), versions.length ? versions.slice(0, 5).map((v) => h('div', { key: v.file, style: S.row }, h('span', { style: S.hint }, String(v.at).slice(0, 16).replace('T', ' ')), h('button', { style: S.ghost, onClick: () => rollbackVersionUi(c.id, v.file) }, L('回滚', 'Rollback')))) : EmptyState({ title: '暂无保存过旧版本。', inline: true }))
             ) : h('div', null, infoTab, tokenTab, presencePanel),
           )
@@ -5102,6 +5101,7 @@ function MindPanel() {
         h(
           'div',
           null,
+          h(EmbeddingConfigPanel, { call }),
           h(
             'div',
             { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
