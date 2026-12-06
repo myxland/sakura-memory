@@ -6281,6 +6281,7 @@ function MindPanel() {
           h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
           h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, className: 'dsh-mind-search', placeholder: '搜索卡/记忆/人物（/）', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
           h('button', { style: S.iconBtn, 'aria-label': '命令面板', title: '命令面板 (Ctrl+K)', onClick: () => { setCommandOpen(true); setCommandQ('') } }, h(Icon, { name: 'command', size: 15, color: C.text })),
+          h('button', { style: { ...S.ghost, fontSize: 11 }, onClick: () => setPersonaMode((v) => !v), title: '隐藏/显示管理页签' }, personaMode ? '人物模式' : '管理模式'),
           h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, 'aria-label': '主题', title: '切换主题：自动 / 浅色 / 深色', onClick: cycleTheme },
             h(Icon, { name: 'theme', size: 13, color: C.dim }), '主题：' + THEME_LABEL[themeMode]),
           h('button', { style: S.iconBtn, 'aria-label': '快捷键与帮助', title: '快捷键与术语（?）', onClick: () => setHelpOpen(true) }, '?'),
