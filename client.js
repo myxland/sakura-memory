@@ -1897,6 +1897,8 @@ function MindPanel() {
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
   const [personaMode, setPersonaMode] = React.useState(() => { try { return localStorage.getItem('dsh-mind.personaMode') === '1' } catch { return false } })
+  const [embeddingStatus, setEmbeddingStatus] = React.useState(null)
+  React.useEffect(() => { call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }).then((r) => setEmbeddingStatus(r)).catch(() => {}) }, [])
   React.useEffect(() => { try { localStorage.setItem('dsh-mind.personaMode', personaMode ? '1' : '0') } catch { /* ignore */ } if (personaMode) { setAdvanced(false); if (!['cards', 'rooms', 'host'].includes(tab)) setTab('cards') } }, [personaMode])
       const [cards, setCards] = React.useState([])
         // v42 F46 卡列表筛选/排序（默认保持原有顺序，避免行为回退）
@@ -4676,10 +4678,11 @@ function MindPanel() {
               ),
             ),
             quickBar,
-            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('explain', '解释'), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('interest', L('兴趣', 'Interests')), tabBtn('inner', L('内心', 'Inner')), tabBtn('schedule', L('日程', 'Schedule')), tabBtn('expression', L('表达', 'Voice')), tabBtn('more', L('更多', 'More'))),
+            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
+              h('button', { style: S.tab(cardTab === 'explain'), onClick: () => setCardTab('explain') }, L('解释', 'Explain')), h('button', { style: S.tab(cardTab === 'interest'), onClick: () => setCardTab('interest') }, L('兴趣', 'Interests')), h('button', { style: S.tab(cardTab === 'inner'), onClick: () => setCardTab('inner') }, L('内心', 'Inner')), h('button', { style: S.tab(cardTab === 'schedule'), onClick: () => setCardTab('schedule') }, L('日程', 'Schedule')), h('button', { style: S.tab(cardTab === 'expression'), onClick: () => setCardTab('expression') }, L('表达', 'Voice')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
               h('button', { style: S.tab(moreTab === 'learn'), onClick: () => openMoreTab('learn') }, L('学习', 'Learning')),
               h('button', { style: S.tab(moreTab === 'outing'), onClick: () => openMoreTab('outing') }, L('外出', 'Outing')), h('button', { style: S.tab(moreTab === 'settings'), onClick: () => openMoreTab('settings') }, L('设置', 'Settings'))),
@@ -5110,6 +5113,7 @@ function MindPanel() {
         h(
           'div',
           null,
+          h('div', { style: S.sectionTitle }, 'Embedding'),
           h(EmbeddingConfigPanel, { call }),
           h(
             'div',
@@ -6179,6 +6183,7 @@ function MindPanel() {
             h('input', { style: { ...S.input, flex: 1, minWidth: 140 }, placeholder: '搜索设置：名称 / key / 说明', value: paramQ, onChange: (ev) => setParamQ(ev.target.value), 'aria-label': '搜索设置项' }),
             h('span', { style: S.hint, 'data-param-count': shown }, `${shown} / ${all.length} 项`),
             q ? h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') : null),
+          h('div', { style: S.sectionTitle }, '数据与导出'),
           h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, L('导出设置', 'Export settings')), h('button', { style: S.ghost, onClick: importSettings }, L('导入设置', 'Import settings'))),
           shown === 0
             ? EmptyState({ icon: 'search', title: '没有匹配的设置项', hint: '换个关键词，或清空搜索看全部参数。', action: h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') })
