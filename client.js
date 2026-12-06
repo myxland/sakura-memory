@@ -5113,8 +5113,6 @@ function MindPanel() {
         h(
           'div',
           null,
-          h('div', { style: S.sectionTitle }, 'Embedding'),
-          h(EmbeddingConfigPanel, { call }),
           h(
             'div',
             { style: { ...S.card, background: C.bg2, marginBottom: 12 } },
@@ -6183,6 +6181,8 @@ function MindPanel() {
             h('input', { style: { ...S.input, flex: 1, minWidth: 140 }, placeholder: '搜索设置：名称 / key / 说明', value: paramQ, onChange: (ev) => setParamQ(ev.target.value), 'aria-label': '搜索设置项' }),
             h('span', { style: S.hint, 'data-param-count': shown }, `${shown} / ${all.length} 项`),
             q ? h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') : null),
+          h('div', { style: S.sectionTitle }, 'Embedding'),
+          h(EmbeddingConfigPanel, { call }),
           h('div', { style: S.sectionTitle }, '数据与导出'),
           h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, L('导出设置', 'Export settings')), h('button', { style: S.ghost, onClick: importSettings }, L('导入设置', 'Import settings'))),
           shown === 0

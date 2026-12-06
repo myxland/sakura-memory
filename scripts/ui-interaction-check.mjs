@@ -11,6 +11,9 @@ await p.setViewportSize({ width: 1280, height: 900 })
 await check('打开人物卡管理', async () => {
   await p.getByText('人物卡管理', { exact: false }).first().click({ timeout: 5000 })
   await p.waitForTimeout(500)
+  const cardsTab = p.getByRole('button', { name: '人物卡', exact: true }).first()
+  if (await cardsTab.count()) await cardsTab.click()
+  await p.waitForTimeout(300)
 })
 await check('人物模式切换', async () => {
   const btn = p.getByText('人物模式', { exact: true }).first()
@@ -32,7 +35,7 @@ await check('打开卡片详情', async () => {
   if (!tabs) throw new Error('没有详情页签')
 })
 await check('全局参数页有 Embedding', async () => {
-  await p.getByText('参数', { exact: true }).first().click({ timeout: 5000 })
+  await p.getByRole('button', { name: '参数', exact: true }).first().click({ timeout: 5000 })
   await p.waitForTimeout(500)
   const n = await p.locator('[data-embedding-config]').count()
   if (!n) throw new Error('参数页没有 Embedding 配置')
