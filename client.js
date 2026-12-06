@@ -4822,6 +4822,15 @@ function MindPanel() {
                   h('button', { style: S.ghost, onClick: () => { setGuideOpen(true); setGuideStep(1) } }, '开始 4 步引导'),
                   h('button', { style: S.ghost, onClick: () => { try { localStorage.setItem('dsh-mind.onboarded', '1') } catch { /* ignore */ } setOnboarded(true) } }, '知道了')))
             : null,
+          personaMode && cards.length
+            ? h('div', { style: { ...S.card, marginBottom: 10, background: C.bg2 }, 'data-persona-home': '1' },
+                h('div', { style: { fontSize: 12, fontWeight: 650, marginBottom: 4 } }, '人物首页'),
+                h('div', { style: S.hint }, cards.find((x) => x.bound) ? '当前窗口已绑定：' + cards.find((x) => x.bound).name : '当前没有绑定人物；先选一张卡进入详情。'),
+                h('div', { style: { ...S.row, marginTop: 6, flexWrap: 'wrap' } },
+                  cards.slice(0, 6).map((x) => h('button', { key: x.id, style: S.ghost, onClick: () => openCardDetail(x.id) }, x.name)),
+                  h('button', { style: S.ghost, onClick: () => setTab('rooms') }, '房间'),
+                  h('button', { style: S.ghost, onClick: () => setPersonaMode(false) }, '管理模式')))
+            : null,
           guideOpen
             ? h('div', { style: { ...S.card, marginBottom: 8, borderColor: C.accent }, 'data-guide': 'steps' },
                 h('div', { style: { ...S.row } },
