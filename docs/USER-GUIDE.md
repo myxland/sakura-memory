@@ -657,3 +657,35 @@ localStorage: dsh-mind.personaMode
 保存后写入 `embedding.txt`，需重启 DSH 生效。
 
 页面只显示 masked key。
+
+### 1.5 人物聊天专用 profile
+
+生成：
+
+```sh
+node scripts/create-persona-profile.mjs --profile=dsh-persona
+```
+
+会创建：
+
+```
+~/.dsh/profiles/dsh-persona/
+```
+
+包含：
+
+- `@deepseek-ai/dsh-base`
+- `@deepseek-ai/dsh-web-app`
+- `dsh-mind`
+
+并生成所有活动卡的 preset。
+
+检查：
+
+```sh
+node scripts/check-profile.mjs "%USERPROFILE%\.dsh\profiles\dsh-persona"
+```
+
+启动时选择 `dsh-persona` profile（或 DSH 启动器的 profile 选择）。
+
+如果只想用默认 `desktop` profile，不需要创建这个。
