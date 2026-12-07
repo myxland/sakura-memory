@@ -388,3 +388,20 @@ memories: 1
 ```
 
 不覆盖现有卡。
+
+## 跨 profile 配置加载
+
+命令：
+
+```powershell
+& "D:\SoftWare\DeepSeek\resources\runtime\cli\bin\dsh.cmd" --profile dsh-persona --dump-config
+```
+
+结果：
+
+- 退出码 0
+- 输出含 `@deepseek-ai/dsh-base`
+- 输出含 `dsh-mind`
+- profile 可组合
+
+未做：实际启动第二个桌面实例。
