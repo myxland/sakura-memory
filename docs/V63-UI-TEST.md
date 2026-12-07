@@ -359,3 +359,32 @@ CI：210 文件，pass 1307 / fail 0 / skip 5。
 - skip 可用
 
 结果：pass。
+
+## 卡级恢复
+
+新增：
+
+```
+restoreCardBackupToNew
+```
+
+API：
+
+```
+cards op=restoreCard dir=<card-backups/...>
+```
+
+回归：
+
+```
+CR-1 备份恢复到新卡：pass
+```
+
+真实小樱备份恢复到临时库：
+
+```
+ok: true
+memories: 1
+```
+
+不覆盖现有卡。
