@@ -451,3 +451,25 @@ dsh --profile dsh-persona --no-open --port 0
 - 小樱/小澄/知世/小葵/澪 都在
 
 验证后已停止该临时进程。
+
+## 默认人物模式运行验证
+
+重启后清空个人偏好再打开插件：
+
+- 顶部显示「管理模式」→ 当前是人物模式
+- 人物首页可见
+- 参数/高级默认隐藏
+- 5 张卡可见
+
+截图：`docs/evals/screenshots/v63-default-persona.png`
+
+## pendingDelete
+
+`purge` 返回：
+
+```
+removed: 0
+failed: []
+```
+
+`E2E绑定卡` 目录已不存在。
