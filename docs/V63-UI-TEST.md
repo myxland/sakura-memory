@@ -201,3 +201,22 @@ presetSync 已写入 cordis.patch.yml
 - 临时卡已删除，卡库恢复 5 张
 
 这说明绑定 E2E 不是纯 UI 测试，必须跨一次进程重启。
+
+## 任务/性能补充
+
+- `task-receipts`：4/4
+- `scheduled-tasks`：1/1
+- `perf-deep`：2/2
+- `graph-performance`：1/1
+
+## 待重启绑定卡
+
+已创建并保留：
+
+```
+E2E绑定卡
+```
+
+用途：重启后验证 preset 绑定/聊天/记忆。
+
+测试完成后删除。
