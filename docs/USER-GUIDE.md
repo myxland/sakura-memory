@@ -689,3 +689,49 @@ node scripts/check-profile.mjs "%USERPROFILE%\.dsh\profiles\dsh-persona"
 启动时选择 `dsh-persona` profile（或 DSH 启动器的 profile 选择）。
 
 如果只想用默认 `desktop` profile，不需要创建这个。
+
+## 14. 上下文与压缩
+
+DSH 自带压缩能力，不需要插件自己重写聊天历史。
+
+- 自动压缩：`dsh-compaction-basic`
+- 手动压缩：`/compact`
+- 工具结果修剪：`dsh-compaction-tool-result-pruner`
+
+默认策略：
+
+- 约 80% 窗口压力时触发
+- 保留最近约 16% 逐字历史
+- 老历史由模型摘要替换
+- 溢出错误后先压缩再重试
+
+调参示例（profile patch）：
+
+```yaml
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    thresholdRatio: 0.75
+    retainRatio: 0.16
+    headroomTokens: 32768
+    maxTokens: 8192
+```
+
+插件侧建议：
+
+- 人物前缀保持稳定（利于缓存）
+- 记忆只注入 top-k，不把整库塞进去
+- 世界/作息按需注入
+- 工具输出尽量截断
+- 长会话用 `/compact`，不要靠新会话硬切
+- 重要事实落记忆，不依赖聊天历史
+
+当前人物卡注入：
+
+```
+小樱 brief ≈ 1264 字
+知世 brief ≈ 1309 字
+新增原作 ≈ 300 字
+```
+
+约 1–1.3k tokens，卡本身不是主要压力。
