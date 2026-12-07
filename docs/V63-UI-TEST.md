@@ -433,3 +433,21 @@ pass 1 / fail 0
 ```
 
 CI：212 文件，pass 1309 / fail 0 / skip 5。
+
+## 跨 profile 实际启动
+
+命令：
+
+```powershell
+dsh --profile dsh-persona --no-open --port 0
+```
+
+结果：
+
+- 启动 Web UI
+- URL 返回 200
+- 带 token 建立会话
+- `/api/dsh-mind/cards op=list` 返回 5 张卡
+- 小樱/小澄/知世/小葵/澪 都在
+
+验证后已停止该临时进程。
