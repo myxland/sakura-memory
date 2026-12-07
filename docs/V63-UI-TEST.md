@@ -111,3 +111,15 @@ UI 冒烟：通过
 视觉基线：未完成
 故障注入：未完成
 ```
+
+## 视觉基线（已捕获）
+
+`scripts/ui-baseline-v63.mjs` 生成：
+
+- `docs/evals/screenshots/v63-wide-light.png`
+- `docs/evals/screenshots/v63-wide-dark.png`
+- `docs/evals/screenshots/v63-mobile-dark.png`
+- `docs/evals/screenshots/v63-persona-home.png`
+- `docs/evals/screenshots/baseline-v63.json`
+
+当前只做基线捕获，未接入逐像素门禁。
