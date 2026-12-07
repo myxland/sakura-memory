@@ -414,3 +414,22 @@ memories: 1
 - 测试夹具显式切到管理模式，断言不变
 
 UI 冒烟仍为 5/5。
+
+## 100 轮稳定性
+
+新增：
+
+```
+test/accept/stability-100.mjs
+```
+
+结果：
+
+```
+100 轮 turn.end + remember + recall
+1842ms
+命中 1
+pass 1 / fail 0
+```
+
+CI：212 文件，pass 1309 / fail 0 / skip 5。
