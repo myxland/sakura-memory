@@ -281,3 +281,30 @@ QF-1 pass
 待重启后验证真实聊天记忆写入。
 
 `E2E绑定卡` 暂保留，用于重启后复测。
+
+## 记忆修复验证（2026-12-07）
+
+重启后在同一绑定会话发送：
+
+```
+记住：我喜欢下雨天。
+```
+
+结果：
+
+- `memoryGraph.total = 1`
+- `memories.fact_key = preference.like`
+- `memories.value = 下雨天`
+- 新队列不再因 `QUOTE_NOT_SUBSTRING` 失败
+
+旧失败队列仍保留 1 条历史记录，不影响新记忆。
+
+## 清理
+
+`E2E绑定卡` 已 release + delete：
+
+- 卡库恢复 5 张
+- 目录删除因会话仍占用返回 EPERM，进入 pendingDeletes
+- 重启或关闭会话后可 purge
+
+CI：209 文件，pass 1305 / fail 0 / skip 5。
