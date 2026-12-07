@@ -172,3 +172,32 @@ node test/accept/import-chat-alias.mjs
 IM-1 read=2
 pass 1 / fail 0
 ```
+
+## 绑定/聊天测试
+
+尝试路径：
+
+1. 新建临时卡 `E2E绑定卡`
+2. 打开新会话
+3. 打开 preset 选择器
+
+结果：
+
+```
+preset 列表没有新卡
+```
+
+原因：
+
+```
+presetSync 已写入 cordis.patch.yml
+但 DSH 的 preset 选择器不热加载
+```
+
+结论：
+
+- 新卡绑定需要重启 DSH 后才会出现在 preset 选择器
+- 本轮没有绑定，也没有写入聊天记忆
+- 临时卡已删除，卡库恢复 5 张
+
+这说明绑定 E2E 不是纯 UI 测试，必须跨一次进程重启。
