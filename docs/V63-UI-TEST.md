@@ -144,3 +144,19 @@ UI 冒烟：通过
 - 导入
 - 任务回执
 - 备份/恢复 UI
+
+## API 数据链路
+
+2026-12-07 实测：
+
+- 建临时卡：通过
+- `import mode=A`：read=2，seeds=2，outcome=imported
+- `backupCard`：ok
+- 删除临时卡：通过
+- 卡库恢复为 5 张：通过
+
+未通过：
+
+- `import mode=chat`：read=0，不写入
+  - 原因：`runImport` 只认 A/B1/B2，`CHAT` 落到本地抽取
+  - 待修：把 `chat` 映射到 A，或提供对话专用导入
