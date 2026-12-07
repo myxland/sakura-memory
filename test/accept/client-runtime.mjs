@@ -22,6 +22,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+if (typeof globalThis.localStorage === 'undefined') globalThis.localStorage = { getItem: (k) => (k === 'dsh-mind.personaMode' ? '0' : null), setItem: () => {}, removeItem: () => {} }
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
 const clientFile = path.join(repo, 'client.js')

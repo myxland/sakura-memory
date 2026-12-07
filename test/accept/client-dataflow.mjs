@@ -21,8 +21,14 @@ import * as plugin from '../../lib/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
+if (typeof globalThis.localStorage === 'undefined') {
+  const store = new Map([['dsh-mind.personaMode', '0']])
+  globalThis.localStorage = { getItem: (k) => (k === 'dsh-mind.personaMode' ? '0' : (store.has(k) ? store.get(k) : null)), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
+}
+
 const openAdvanced = (tree0) => {
-  const b = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '高级')
+  let b = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '高级')
+  if (!b) { const m = findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === '管理模式'); if (m) { m.props.onClick(); b = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '高级') } }
   if (b) b.props.onClick()
   renderer.renderAndFlush(page.component, {})
   return renderer.renderAndFlush(page.component, {})
@@ -2229,8 +2235,8 @@ await check('CD-112', '更多里有版本历史', async () => {
 })
 
 await check('CD-113', '记忆筛选切换后重开仍保留', async () => {
-  const store = new Map()
-  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
+  const store = new Map([['dsh-mind.personaMode', '0']])
+  globalThis.localStorage = { getItem: (k) => (k === 'dsh-mind.personaMode' ? '0' : (store.get(k) ?? null)), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
   const t0 = renderer.mount(page.component, {})
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
@@ -2273,7 +2279,10 @@ await check('CD-114', '参数页有设置导出/导入', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
   let tree = renderer.renderAndFlush(page.component, {})
-  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数').props.onClick()
+  let pbtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数')
+  if (!pbtn) { const m = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '管理模式'); if (m) { m.props.onClick(); tree = renderer.renderAndFlush(page.component, {}); pbtn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '参数') } }
+  assert(pbtn, '找不到参数按钮')
+  pbtn.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 300))
   const text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
@@ -2286,7 +2295,7 @@ await check('CD-115', '数据页备份可验证/恢复', async () => {
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 250))
   let tree = renderer.renderAndFlush(page.component, {})
-  findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '高级').props.onClick()
+  openAdvanced(tree)
   renderer.renderAndFlush(page.component, {})
   tree = renderer.renderAndFlush(page.component, {})
   findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '数据').props.onClick()
@@ -2599,9 +2608,9 @@ const v42ClientSrc = fs.readFileSync(path.join(repo, 'client.js'), 'utf8')
 const withLocalStorage = async (fn) => {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage')
   const prev = globalThis.localStorage
-  const store = new Map()
+  const store = new Map([['dsh-mind.personaMode', '0']])
   globalThis.localStorage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    getItem: (k) => (k === 'dsh-mind.personaMode' ? '0' : (store.has(k) ? store.get(k) : null)),
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
   }
@@ -2849,7 +2858,11 @@ const openCard = async (name) => {
   return tree
 }
 const clickText = (tree, text) => {
-  const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === text)
+  let btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === text)
+  if (!btn && (text === '高级' || text === '参数')) {
+    const manage = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '管理模式')
+    if (manage) { manage.props.onClick(); tree = renderer.renderAndFlush(page.component, {}); btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === text) }
+  }
   assert(btn, `找不到按钮「${text}」：${textOf(tree).join(' ').slice(0, 240)}`)
   btn.props.onClick()
   // 点完立刻渲染一次，让 onClick 里 setTab 触发的取数 effect 真的注册/执行。
