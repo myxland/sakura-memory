@@ -220,3 +220,64 @@ E2E绑定卡
 用途：重启后验证 preset 绑定/聊天/记忆。
 
 测试完成后删除。
+
+## 故障注入
+
+新增：
+
+```
+test/accept/fault-injection.mjs
+```
+
+- 配置缺失不崩
+- 非法 URL 被拒
+- 空导入返回验证错误
+
+结果：3/3。
+
+## 绑定/聊天实际结果
+
+2026-12-07：
+
+- 新会话选择 `E2E绑定卡` preset：通过
+- 会话标题变为 `E2E绑定卡的家`
+- 发消息并收到回复：通过
+- 卡片状态：`bound: true`
+
+绑定会话：
+
+```
+session-816ead53-ea67-410a-8a35-f12894b19d69
+```
+
+## 发现的新 bug
+
+聊天后 `memories=0`。
+
+数据库检查：
+
+```
+candidate_queue.state = failed
+last_error = QUOTE_NOT_SUBSTRING
+```
+
+原因：
+
+- 捕获的 `quote` 不是 `text` 的子串
+- `rememberAsync` 入队后永久失败
+
+已修：
+
+```
+quote 不是 text 子串时，丢弃 quote，不阻塞记忆写入
+```
+
+回归：
+
+```
+QF-1 pass
+```
+
+待重启后验证真实聊天记忆写入。
+
+`E2E绑定卡` 暂保留，用于重启后复测。
