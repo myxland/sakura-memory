@@ -160,3 +160,15 @@ UI 冒烟：通过
 - `import mode=chat`：read=0，不写入
   - 原因：`runImport` 只认 A/B1/B2，`CHAT` 落到本地抽取
   - 待修：把 `chat` 映射到 A，或提供对话专用导入
+
+## 修复
+
+`mode=chat` 已映射为 `A` 导入。
+
+回归：
+
+```
+node test/accept/import-chat-alias.mjs
+IM-1 read=2
+pass 1 / fail 0
+```
