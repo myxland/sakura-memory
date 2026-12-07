@@ -308,3 +308,43 @@ QF-1 pass
 - 重启或关闭会话后可 purge
 
 CI：209 文件，pass 1305 / fail 0 / skip 5。
+
+## 卡级备份校验
+
+新增：
+
+```
+verifyCardBackup
+```
+
+API：
+
+```
+diagnostics op=backupVerify dir=<card-backups/...>
+```
+
+回归：
+
+```
+CB-1 卡级备份可校验
+CB-2 篡改可发现
+pass 2 / fail 0
+```
+
+真实卡快照：
+
+```
+小樱 card-backups/card_mwlpvfib8whwt-20261207-065245-944
+```
+
+## Embedding 状态修正
+
+参数页本地状态之前误报不可用。
+
+已改为读取：
+
+```
+models/bge-small-zh-onnx
+```
+
+CI：210 文件，pass 1307 / fail 0 / skip 5。
