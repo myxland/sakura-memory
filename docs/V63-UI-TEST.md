@@ -348,3 +348,14 @@ models/bge-small-zh-onnx
 ```
 
 CI：210 文件，pass 1307 / fail 0 / skip 5。
+
+## 移动端自动审计
+
+390×844 下 a11y-audit：
+
+- unlabeledButtons 0
+- unlabeledInputs 0
+- imagesWithoutAlt 0
+- skip 可用
+
+结果：pass。
