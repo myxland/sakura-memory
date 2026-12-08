@@ -2124,6 +2124,7 @@ function MindPanel() {
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
         const [advanced, setAdvanced] = React.useState(false)
+        const [navCollapsed, setNavCollapsed] = React.useState({})
   const [personaMode, setPersonaMode] = React.useState(() => { try { return localStorage.getItem('dsh-mind.personaMode') !== '0' } catch { return true } })
   const [embeddingStatus, setEmbeddingStatus] = React.useState(null)
   React.useEffect(() => { call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }).then((r) => setEmbeddingStatus(r)).catch(() => {}) }, [])
@@ -6547,21 +6548,25 @@ function MindPanel() {
             'div',
             { style: S.tabs, className: 'dsh-mind-tabs', role: 'tablist', 'aria-label': '主页面切换' },
               h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+                h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠人物', onClick: () => setNavCollapsed((v) => ({ ...v, people: !v.people })) }, navCollapsed.people ? '▸' : '▾'),
                 h('span', { style: { ...S.hint, width: 34 } }, '人物'),
-                h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
-                h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式')),
+                h('span', { style: { display: navCollapsed.people ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
+                h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'))),
               h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+                h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠内心', onClick: () => setNavCollapsed((v) => ({ ...v, inner: !v.inner })) }, navCollapsed.inner ? '▸' : '▾'),
                 h('span', { style: { ...S.hint, width: 34 } }, '内心'),
-                h('button', { style: S.tab(tab === 'emotion'), onClick: () => setTab('emotion') }, '情绪'),
-                h('button', { style: S.tab(tab === 'style'), onClick: () => setTab('style') }, '风格')),
+                h('span', { style: { display: navCollapsed.inner ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'emotion'), onClick: () => setTab('emotion') }, '情绪'),
+                h('button', { style: S.tab(tab === 'style'), onClick: () => setTab('style') }, '风格'))),
               h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+                h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠记忆', onClick: () => setNavCollapsed((v) => ({ ...v, memory: !v.memory })) }, navCollapsed.memory ? '▸' : '▾'),
                 h('span', { style: { ...S.hint, width: 34 } }, '记忆'),
-                h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-                h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '学习')),
+                h('span', { style: { display: navCollapsed.memory ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
+                h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '学习'))),
               h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+                h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠频道', onClick: () => setNavCollapsed((v) => ({ ...v, channel: !v.channel })) }, navCollapsed.channel ? '▸' : '▾'),
                 h('span', { style: { ...S.hint, width: 34 } }, '频道'),
-                h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '频道配置'),
-                h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核')),
+                h('span', { style: { display: navCollapsed.channel ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '频道配置'),
+                h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核'))),
               h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
                 h('span', { style: { ...S.hint, width: 34 } }, '系统'),
                 h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, '高级')),
