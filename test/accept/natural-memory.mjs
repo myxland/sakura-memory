@@ -17,6 +17,7 @@ try {
   assert(extractExplicitMemoryCommands('这很重要。').length === 0, '“这很重要”不应被当成命令')
   assert(extractExplicitMemoryCommands('我记住了。').length === 0, '“我记住了”不应抽命令')
   assert(extractExplicitMemoryCommands('我记得你明天要考试。').length === 0, '“我记得”不是命令')
+  assert(extractExplicitMemoryCommands('你记得昨天吗？').length === 0, '问句不是命令')
   const fact = extractExplicitFacts('我超喜欢草莓。')[0]
   assert(fact && fact.factKey === 'preference.like', '自然偏好未识别：' + JSON.stringify(fact))
   m.memory.remember({ text: '我喜欢草莓。', gist: '喜欢草莓', sensitivity: 'personal' })
