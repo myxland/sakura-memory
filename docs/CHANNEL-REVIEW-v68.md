@@ -104,3 +104,9 @@ pass 1324 / fail 0 / skip 5
 - sent/failed
 
 API：`channelAudit`
+
+## 审核幂等
+
+同一 channel + conversation + text 的 pending 只保留一条。
+
+`enqueueReview` 返回 `duplicate: true`。

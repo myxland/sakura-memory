@@ -16,6 +16,8 @@ try {
   if (withAiLabel(a) !== a) throw new Error('double label')
   const q = enqueueReview(db, { channel: 'qq', conversationId: 'private:1', text: '在吗', source: 'test' })
   if (!q.ok || !q.text.includes('（AI）')) throw new Error(JSON.stringify(q))
+  const q2 = enqueueReview(db, { channel: 'qq', conversationId: 'private:1', text: '在吗', source: 'test' })
+  if (!q2.duplicate) throw new Error('duplicate not detected')
   if (listReviews(db, { status: 'pending' }).length !== 1) throw new Error('pending missing')
   if (!decideReview(db, { id: q.id, status: 'approved' }).ok) throw new Error('approve failed')
   if (getReview(db, q.id).status !== 'approved') throw new Error('status')
