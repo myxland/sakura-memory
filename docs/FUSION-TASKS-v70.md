@@ -56,7 +56,7 @@
 - [x] E-05 承诺账/边界账/拒绝账/和解账
 - [x] E-06 组合情绪 10 组（只影响语气，不给名字）
 - [ ] E-07 吵架触发与里程碑
-- [ ] E-08 fish-mood 的孤独≠抑郁、好感≠讨厌
+- [x] E-08 fish-mood 的孤独≠抑郁、好感≠讨厌
 - [ ] E-09 每轮事件 → 情绪更新
 - [x] E-10 情绪 brief 注入
 - [ ] E-11 情绪雷达/账本/时间线 UI
@@ -80,6 +80,12 @@
 - 账本：`lib/self/accounts.js` 复用 promises/boundaries/repair，不建新表。
 - 组合：`lib/self/emotion-combos.js` 只输出语气，不报组合名。
 - `affectBody` 返回 accounts/combos；测试 ACC-1、COMBO-1 pass。
+
+## P1 进度（内驱）
+
+- 孤独/抑郁分离：`lib/self/inner-drive.js`，孤独推主动，抑郁压主动。
+- `affectBody` 返回 inner/innerText；prompt 增 `inner_drive` 段。
+- 测试：DRIVE-1 pass。
 
 ## P2 人格与风格
 
