@@ -23,6 +23,8 @@ try {
   if (!p || p.samples !== 4) throw new Error('stored: ' + JSON.stringify(p))
   const inj = buildInjection(m, { identity: { name: '小樱' }, query: '今天怎么样' })
   if (!String(inj.tail).includes('说话习惯')) throw new Error('inject: ' + String(inj.tail).slice(0, 100))
+  const drift = learnStyle(m, { texts: ['这是一个非常非常长的句子，用来测试风格漂移保护，不应该直接覆盖原来的短句风格，因为差异太大了。', '这又是一个非常非常长的句子，用来测试风格漂移保护，不应该直接覆盖原来的短句风格，因为差异太大了。', '第三个非常非常长的句子，用来测试风格漂移保护，不应该直接覆盖原来的短句风格。'], source: 'test-long' })
+  if (drift.ok || drift.reason !== 'style_drift') throw new Error('drift guard: ' + JSON.stringify(drift).slice(0, 200))
   const rb = rollbackStyle(m, p.version)
   if (!rb.ok) throw new Error('rollback')
   pass += 1; console.log('- ✅ STY-1 风格画像/注入/回滚')

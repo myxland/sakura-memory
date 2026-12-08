@@ -114,3 +114,17 @@ styleFeedbackList
 ```
 
 测试：SF-1 pass。
+
+## v69 防漂移
+
+`styleDrift` 取特征最大偏移。
+
+如果已有画像样本 ≥3 且漂移 > 0.65：
+
+```
+learnStyle → ok:false, reason:'style_drift'
+```
+
+不会直接覆盖原风格。
+
+测试：STY-1 pass。
