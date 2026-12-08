@@ -94,3 +94,13 @@ pass 1324 / fail 0 / skip 5
 
 - 外发审核：待审/已通过，可通过/拒绝/发送
 - 风格反馈：太客服 / 短一点 / 别列清单 / 像你
+
+## v69 审核审计
+
+新增 `channel_audit`：
+
+- enqueue
+- decide:approved/rejected
+- sent/failed
+
+API：`channelAudit`
