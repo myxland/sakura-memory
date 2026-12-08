@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { appendArchive, readArchiveDay, archiveStats } from '../../lib/self/archive.js'
+import { appendArchive, readArchiveDay, archiveStats, findArchive } from '../../lib/self/archive.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arc-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
@@ -20,6 +20,8 @@ try {
   const raw = fs.readFileSync(path.join(m.dataDir, 'archive', rows[0].day + '.jsonl'), 'utf8')
   assert(raw.includes('enc:v1:'), '必须加密落盘')
   assert(archiveStats(m, { days: 1 })[0].count === 2, 'stats')
+  assert(findArchive(m, { sourceRef: 'session:s1', days: 1 }).length === 2, 'find by source')
+  assert(findArchive(m, { quote: '带伞', days: 1 }).length === 1, 'find by quote')
   pass += 1; console.log('- ✅ ARC-1 L0 原话归档')
 } catch (e) { fail += 1; console.log('- ❌ ARC-1：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)

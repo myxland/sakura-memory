@@ -2477,6 +2477,7 @@ function MindPanel() {
         const [memQuar, setMemQuar] = React.useState([])
         const [memPage, setMemPage] = React.useState(1)
         const [memQuery, setMemQuery] = React.useState('')
+        const [door, setDoor] = React.useState(null)
         const [memLoading, setMemLoading] = React.useState(false)
         const [cardLearn, setCardLearn] = React.useState(null)
         const [cardTeach, setCardTeach] = React.useState(null)
@@ -4885,7 +4886,7 @@ function MindPanel() {
                 { style: { ...S.hint, marginTop: 2 } },
                 `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`,
                 m.quote ? h('span', null, ' · 原文：', highlightText(String(m.quote).slice(0, 60), memQuery, 'q' + m.id)) : null,
-                        m.source_ref ? h('span', { style: S.hint }, ' · 门牌：' + String(m.source_ref).slice(0, 80)) : null,
+                        m.source_ref ? h('button', { style: { ...S.linkBtn, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveFind', sourceRef: m.source_ref, quote: m.quote, days: 30 }); setDoor({ ref: m.source_ref, items: r.items ?? [] }) } catch (e2) { setRelNotice('找原话失败：' + (e2.message ?? e2)) } } }, ' · 门牌：' + String(m.source_ref).slice(0, 60) + '（看原话）') : null,
               ),
               h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
                 h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => muteMemUi(c.id, m.id) }, '别再提'),
@@ -4909,6 +4910,7 @@ function MindPanel() {
               h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery) }, '搜索'),
             ),
             memQuery.trim() ? h('div', { style: { ...S.hint, marginBottom: 6 } }, `高亮命中：${memQuery.trim()}（未命中则不标）`) : null,
+            door ? h('div', { style: { ...S.card, marginBottom: 6 }, 'data-doorplate': '1' }, h('div', { style: { ...S.row } }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '门牌：' + door.ref), h('button', { style: S.ghost, onClick: () => setDoor(null) }, '关闭')), door.items.length ? door.items.map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 3 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 300))) : h('div', { style: S.hint }, '没有找到对应原话。')) : null,
             h('div', { style: { ...S.row, marginBottom: 6 } },
               h('button', { style: memView === 'all' ? S.primary : S.ghost, onClick: () => setMemView('all') }, '全部'),
               h('button', { style: memView === 'temp' ? S.primary : S.ghost, onClick: () => { setMemView('temp'); loadMemTemp(c.id) } }, L('温度', 'Temperature')),
