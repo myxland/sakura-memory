@@ -1871,6 +1871,21 @@ function WakeCheckPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function ActionLogPanel({ call }) {
+  const [items, setItems] = React.useState([])
+  const [note, setNote] = React.useState('')
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'actionLog', limit: 12 }); setItems(r.items ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const add = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'actionLogAdd', kind: 'note', note, target: '', rollback: '' }); setMsg(r.ok ? '已记一行' : '失败'); setNote(''); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-action-log': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '改动流水'),
+    h('div', { style: S.hint }, '一行一件事；只追加，不改历史。'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: note, placeholder: '做了什么 / 为什么 / 怎么退', onChange: (e) => setNote(e.target.value) }), h('button', { style: S.ghost, onClick: add, disabled: !note.trim() }, '记一行')),
+    items.length ? items.map((x) => h('div', { key: x.id, style: { ...S.hint, marginTop: 3 } }, String(x.at).slice(0, 16).replace('T', ' ') + ' · ' + (x.kind ?? '') + ' · ' + String(x.note ?? x.target ?? '').slice(0, 120))) : h('div', { style: S.hint }, '暂无记录'),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4423,6 +4438,7 @@ function MindPanel() {
             h(MemePanel, { call }),
             h(MemoryDigestPanel, { call }),
             h(WakeCheckPanel, { call }),
+            h(ActionLogPanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(TiebaPanel, { call }),
