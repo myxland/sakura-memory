@@ -2123,7 +2123,7 @@ function MindPanel() {
         const [lang, setLang] = React.useState('zh')
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
-        const [advanced, setAdvanced] = React.useState(true)
+        const [advanced, setAdvanced] = React.useState(false)
   const [personaMode, setPersonaMode] = React.useState(() => { try { return localStorage.getItem('dsh-mind.personaMode') !== '0' } catch { return true } })
   const [embeddingStatus, setEmbeddingStatus] = React.useState(null)
   React.useEffect(() => { call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }).then((r) => setEmbeddingStatus(r)).catch(() => {}) }, [])
@@ -6553,9 +6553,9 @@ function MindPanel() {
               h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '学习'),
               h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '频道'),
               h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核'),
-              h('button', { style: S.tab(advanced), onClick: () => setAdvanced(true) }, '高级'),
+              h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, '高级'),
             ),
-          advanced ? h('div', { style: { ...S.tabs, marginTop: 4 } },
+          h('div', { style: { ...S.tabs, marginTop: 4, display: advanced ? 'flex' : 'none' } },
             h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
             personaMode ? null : h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
             h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
@@ -6563,7 +6563,7 @@ function MindPanel() {
             h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
             h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
             h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
-          ) : null,
+          ),
           h('div', { style: { flex: 1 } }),
           h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy },
             h(Icon, { name: 'refresh', size: 13, color: C.dim }), L('刷新', 'Refresh')),
