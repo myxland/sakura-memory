@@ -226,6 +226,12 @@
 - API：`tiebaThread`、`tiebaSubReplies`、`tiebaLogin`。
 - 需要 `TIEBA_BDUSS` 或 `$DSH_HOME/tieba/BDUSS.txt`；测试 TIEBA-READ-1。
 
+## P5 进度（贴吧日报/UI）
+
+- 日报：`lib/channels/tieba-duty.js`，从列表生成 markdown 并落盘。
+- API：`tiebaReport`；设置页贴吧面板可读楼层/生成日报。
+- 签到/峰谷排班未做；测试 TIEBA-DUTY-1。
+
 ## P6 安全与审计
 
 - [ ] A-01 所有外发强制 AI 标注

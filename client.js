@@ -1827,6 +1827,22 @@ function MemoryDigestPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function TiebaPanel({ call }) {
+  const [forum, setForum] = React.useState('')
+  const [tid, setTid] = React.useState('')
+  const [data, setData] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const report = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaReport', forum, limit: 20 }); setData(r); setMsg(r.ok ? '日报已生成' : (r.reason ?? '失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const thread = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaThread', tid, limit: 20 }); setData(r); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-tieba-panel': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '贴吧'),
+    h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: forum, placeholder: '吧名', onChange: (e) => setForum(e.target.value) }), h('button', { style: S.ghost, onClick: report, disabled: !forum.trim() }, '日报')),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: tid, placeholder: '帖子链接或 tid', onChange: (e) => setTid(e.target.value) }), h('button', { style: S.ghost, onClick: thread, disabled: !tid.trim() }, '读楼层')),
+    data?.threads ? h('div', { style: { fontSize: 10, marginTop: 4 } }, data.threads.slice(0, 6).map((x) => h('div', { key: x.tid }, String(x.title).slice(0, 60) + ' · ' + (x.replies ?? 0)))) : null,
+    data?.text ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, maxHeight: 180, overflow: 'auto' } }, data.text.slice(0, 2000)) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4352,6 +4368,7 @@ function MindPanel() {
             h(MemoryDigestPanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
+            h(TiebaPanel, { call }),
             h(OnboardingPanel, { call }),
             h(RelationshipPanel, { call, id: c.id }),
             h(AffectBodyPanel, { call, id: c.id }),
