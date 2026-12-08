@@ -1908,8 +1908,9 @@ function ArchivePanel({ call }) {
   const [day, setDay] = React.useState('')
   const [sessions, setSessions] = React.useState([])
   const [sessionRows, setSessionRows] = React.useState([])
+  const [deleted, setDeleted] = React.useState([])
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); const d = await call('api/dsh-mind/cards', { op: 'archiveDeleted' }); setDeleted(d.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
   const open = async (d) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveDay', day: d }); setRows(r.items ?? []); setDay(d); setSessionRows([]) } catch (e) { setMsg(String(e.message ?? e)) } }
   const openSessions = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveSessions', days: 14 }); setSessions(r.items ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
@@ -1917,6 +1918,7 @@ function ArchivePanel({ call }) {
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-archive': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '原话归档'),
     h('div', { style: S.hint }, 'L0 原始日志：按天加密追加；这里只读，不改写。'),
+    deleted.length ? h('div', { style: S.hint }, '已删除 ' + deleted.length + ' 天（门牌会显示找不到原话）') : null,
     h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveGenerate', day: day || new Date().toISOString().slice(0, 10) }); setMsg(r.ok ? '已生成 L1 视图' : '生成失败') } catch (e) { setMsg(String(e.message ?? e)) } } }, '生成当日视图'),
     h('button', { style: S.ghost, onClick: openSessions }, '按会话'),
     h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archivePlan', keepDays: 30 }); setMsg('超过 30 天：' + (r.items ?? []).filter((x) => x.old).length + ' 天') } catch (e) { setMsg(String(e.message ?? e)) } } }, '保留计划'),
