@@ -1639,6 +1639,54 @@ function EmbeddingConfigPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function ChannelReviewPanel({ call }) {
+  const [items, setItems] = React.useState([])
+  const [msg, setMsg] = React.useState('')
+  const load = async () => {
+    try {
+      const [p, a] = await Promise.all([
+        call('api/dsh-mind/channels', { op: 'reviewList', status: 'pending', limit: 20 }),
+        call('api/dsh-mind/channels', { op: 'reviewList', status: 'approved', limit: 20 }),
+      ])
+      setItems([...(p.items ?? []), ...(a.items ?? [])])
+      setMsg(p.ok && a.ok ? '' : (p.error ?? a.error ?? '加载失败'))
+    } catch (e) { setMsg(String(e.message ?? e)) }
+  }
+  React.useEffect(() => { load() }, [])
+  const decide = async (id, status) => {
+    try { const r = await call('api/dsh-mind/channels', { op: 'reviewDecide', id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await load() } catch (e) { setMsg(String(e.message ?? e)) }
+  }
+  const send = async (id) => {
+    try { const r = await call('api/dsh-mind/channels', { op: 'reviewSend', id }); setMsg(r.ok ? '已发送' : (r.error ?? '发送失败')); await load() } catch (e) { setMsg(String(e.message ?? e)) }
+  }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-channel-review': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '外发审核'),
+    h('div', { style: S.hint }, '所有频道先草稿；通过后才发送；内容带 AI 标注。'),
+    items.length
+      ? items.map((x) => h('div', { key: x.id, style: { borderTop: '1px solid ' + C.border, paddingTop: 4, marginTop: 4 } },
+          h('div', { style: S.hint }, x.channel + ' · ' + (x.conversation_id || '') + ' · ' + String(x.created_at).slice(0, 16) + ' · ' + x.status),
+          h('div', { style: { fontSize: 11, whiteSpace: 'pre-wrap' } }, String(x.text || '').slice(0, 500)),
+          h('div', { style: { ...S.row, gap: 4, marginTop: 3 } },
+            x.status === 'pending'
+              ? h('button', { style: S.ghost, onClick: () => decide(x.id, 'approved') }, '通过')
+              : h('button', { style: S.ghost, onClick: () => send(x.id) }, '发送'),
+            x.status === 'pending'
+              ? h('button', { style: S.ghost, onClick: () => decide(x.id, 'rejected') }, '拒绝')
+              : null)))
+      : h('div', { style: S.hint }, '暂无待审核'),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function StyleFeedbackPanel({ call, id }) {
+  const [msg, setMsg] = React.useState('')
+  const send = async (label) => { try { const r = await call('api/dsh-mind/cards', { op: 'styleFeedback', id, label }); setMsg(r.ok ? '已记下风格反馈' : (r.error ?? '失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-style-feedback': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '风格反馈'),
+    h('div', { style: { ...S.row, gap: 4, flexWrap: 'wrap' } },
+      [['too_service', '太客服'], ['too_long', '短一点'], ['too_many_lists', '别列清单'], ['like', '像你']].map(([k, label]) => h('button', { key: k, style: S.ghost, onClick: () => send(k) }, label))),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4143,6 +4191,8 @@ function MindPanel() {
             h(DeepSearchPanel, { call, id: c.id }),
             h(MemoryGraphPanel, { call, id: c.id }),
             h(MemoryTimelinePanel, { call, id: c.id }),
+            h(StyleFeedbackPanel, { call, id: c.id }),
+            h(ChannelReviewPanel, { call }),
             h(OnboardingPanel, { call }),
             h(RelationshipPanel, { call, id: c.id }),
             h(AffectBodyPanel, { call, id: c.id }),
