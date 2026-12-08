@@ -1906,17 +1906,24 @@ function ArchivePanel({ call }) {
   const [stats, setStats] = React.useState([])
   const [rows, setRows] = React.useState([])
   const [day, setDay] = React.useState('')
+  const [sessions, setSessions] = React.useState([])
+  const [sessionRows, setSessionRows] = React.useState([])
   const [msg, setMsg] = React.useState('')
   const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
-  const open = async (d) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveDay', day: d }); setRows(r.items ?? []); setDay(d) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const open = async (d) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveDay', day: d }); setRows(r.items ?? []); setDay(d); setSessionRows([]) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const openSessions = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveSessions', days: 14 }); setSessions(r.items ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const openSession = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveSession', sessionId: id, days: 14 }); setSessionRows(r.items ?? []); setDay('') } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-archive': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '原话归档'),
     h('div', { style: S.hint }, 'L0 原始日志：按天加密追加；这里只读，不改写。'),
     h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveGenerate', day: day || new Date().toISOString().slice(0, 10) }); setMsg(r.ok ? '已生成 L1 视图' : '生成失败') } catch (e) { setMsg(String(e.message ?? e)) } } }, '生成当日视图'),
+    h('button', { style: S.ghost, onClick: openSessions }, '按会话'),
     h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archivePlan', keepDays: 30 }); setMsg('超过 30 天：' + (r.items ?? []).filter((x) => x.old).length + ' 天') } catch (e) { setMsg(String(e.message ?? e)) } } }, '保留计划'),
     h('button', { style: S.dangerBtn, onClick: async () => { if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('删除 30 天前的 L0 归档与视图？不可恢复。')) return; try { const r = await call('api/dsh-mind/cards', { op: 'archiveTrim', keepDays: 30, confirm: 'DELETE' }); setMsg(r.ok ? '已删除 ' + (r.removed ?? []).length + ' 天' : '删除失败'); await load() } catch (e) { setMsg(String(e.message ?? e)) } } }, '删除 30 天前'),
     stats.length ? stats.slice(0, 7).map((s) => h('button', { key: s.day, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginTop: 3 }, onClick: () => open(s.day) }, s.day + ' · ' + s.count + ' 条 · ' + s.chars + ' 字')) : h('div', { style: S.hint }, '暂无归档。'),
+    sessions.length ? h('div', { style: { marginTop: 6 } }, sessions.slice(0, 8).map((s) => h('button', { key: s.id, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left' }, onClick: () => openSession(s.id) }, String(s.id).slice(0, 24) + ' · ' + s.count + ' 条'))) : null,
+    sessionRows.length ? h('div', { style: { marginTop: 6 } }, sessionRows.slice(0, 80).map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 2 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 200)))) : null,
     day ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, day), rows.slice(0, 50).map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 2 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 200)))) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
