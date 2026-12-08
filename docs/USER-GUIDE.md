@@ -735,3 +735,34 @@ DSH 自带压缩能力，不需要插件自己重写聊天历史。
 ```
 
 约 1–1.3k tokens，卡本身不是主要压力。
+
+## 15. 记忆索引与预算
+
+新增 `memoryIndexBrief`：
+
+```
+【记忆索引】记忆 123 条；人：知世、妈妈；未了：…；目标：…；要细节用 mind_recall("关键词") 查
+```
+
+它只给目录，不塞正文。
+
+新增 Config：
+
+```yaml
+context:
+  memoryK: 8
+  recentMemories: 3
+  personLimit: 2
+  worldLimit: 3
+  indexChars: 300
+  stateChars: 600
+```
+
+`buildInjection` 会读 `config.context`，不再全部硬编码。
+
+测试：
+
+```
+node test/accept/memory-index.mjs
+MI-1 pass
+```
