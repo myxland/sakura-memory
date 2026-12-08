@@ -61,7 +61,7 @@ await check('JOURNAL-1', '角色日记：统计最近的事，不编造', async 
   const e = env()
   e.db.prepare("INSERT INTO memories(id, owner_id, scope_type, memory_type, gist, origin, epistemic_status, lifecycle, review, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run('j1', 'owner', 'user', 'episodic', '一起去书店', 'heard', 'observed', 'active', 'none', new Date(T0).toISOString())
   const r = generateJournal(e.db, { nowMs: T0, days: 7 })
-  assert(r.ok && r.entry.text.includes('记下了 1 件事'), '日记：' + JSON.stringify(r))
+  assert(r.ok && r.entry.text.includes('发生了什么') && r.entry.events.length === 1, '日记：' + JSON.stringify(r))
   eq(listJournals(e.db).length, 1, '列表')
   e.cleanup()
   return r.entry.text
