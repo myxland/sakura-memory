@@ -1548,10 +1548,10 @@ function AffectBodyPanel({ call, id }) {
   const [d, setD] = React.useState(null)
   const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'affectBody', id }); setD(r.ok ? r : null) } catch { setD(null) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-affect-body': '1' },
-    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '八维情绪与身体状态'),
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '十类情绪与身体状态'),
     h('div', { style: S.hint }, '展示层，只影响语气/主动，不影响事实与权限。'),
     h('button', { style: S.ghost, onClick: load, marginTop: 6 }, '读取状态'),
-    d ? h('div', { style: { fontSize: 10, marginTop: 4 } }, '当前：' + String(d.labels?.label ?? '平稳') + ' · ' + JSON.stringify(d.body?.state ?? {})) : null)
+    d ? h('div', { style: { fontSize: 10, marginTop: 4 } }, '当前：' + String(d.labels?.label ?? '平稳') + (Array.isArray(d.top) && d.top.length ? ' · ' + d.top.map((x) => x.zh).join(' / ') : '') + ' · ' + JSON.stringify(d.body?.state ?? {})) : null)
 }
 
 function PersonaPackPanel({ call }) {
