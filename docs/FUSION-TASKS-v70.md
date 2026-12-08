@@ -232,6 +232,12 @@
 - API：`tiebaReport`；设置页贴吧面板可读楼层/生成日报。
 - 签到/峰谷排班未做；测试 TIEBA-DUTY-1。
 
+## P5 进度（贴吧限制）
+
+- 四道限制：`lib/channels/tieba-limits.js`，复用 channel_reviews；每轮/每日/间隔/去重。
+- `outingPost` 与审核后发送都先过限制。
+- 测试：TIEBA-LIMIT-1 pass。
+
 ## P6 安全与审计
 
 - [ ] A-01 所有外发强制 AI 标注
