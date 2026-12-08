@@ -99,3 +99,26 @@ pass 1310 / fail 0 / skip 5
 - 压缩不会把未 capture 的聊天细节变回事实
 - 65% 是配置值，不是模型窗口的精确测量
 - 需要重启 DSH 让 profile patch 生效
+
+## 重要性判断
+
+现在不是纯规则，也不是每条都靠模型：
+
+- 显式「记住/别忘/重要」→ 0.9，pin
+- 身份/生日/城市/工作 → 0.7–0.85
+- 喜欢/讨厌 → 0.6
+- 普通抽取 → 0.55
+- `mind_remember` 可传 `importance`
+
+对应实现：
+
+- `lib/self/auto-facts.js`
+- `lib/index.js` 的捕获路径
+- `mind_remember` 工具参数
+
+测试：
+
+```
+node test/accept/importance.mjs
+IM-1 pass
+```
