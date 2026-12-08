@@ -1,0 +1,81 @@
+# v68 频道互动与外发审核
+
+日期：2026-12-08
+
+## 规则
+
+- 所有外发先草稿
+- 本地人工审核通过才发送
+- 所有外发强制 AI 标注
+- 贴吧/B站/QQ/微信统一走审核层
+- QQ/微信只允许用户已加入的群/联系人，禁止自动加群加人
+
+## 已实现
+
+### 通用审核
+
+`lib/channels/review.js`
+
+- `channel_reviews` 表
+- `pending → approved/rejected`
+- `withAiLabel`
+- `reviewList / reviewEnqueue / reviewDecide / reviewSend`
+
+API：
+
+```
+POST /api/dsh-mind/channels
+{ "op": "reviewEnqueue", "channel": "qq", "conversationId": "...", "text": "..." }
+{ "op": "reviewList", "status": "pending" }
+{ "op": "reviewDecide", "id": "...", "status": "approved" }
+{ "op": "reviewSend", "id": "..." }
+```
+
+### AI 标注
+
+所有经 `ChannelRegistry.send` 的外发自动追加：
+
+```
+（AI）
+```
+
+已有标注不会重复追加。
+
+### 贴吧
+
+新增：
+
+```
+outingDecide → approved
+outingSendDraft → 真正发送 → sent
+```
+
+发送前：
+
+- 检查已审核
+- 检查外出/发言开关
+- 检查 Cookie/登录
+- 检查内容
+- AI 标注
+- 写回执
+
+## 未完成
+
+- B站回复留言
+- QQ/微信白名单 UI
+- 审核中心 UI
+- 所有频道的统一发送回执 UI
+- 风格画像
+
+## 测试
+
+```
+REV-1 pass
+```
+
+CI：
+
+```
+221 文件
+pass 1324 / fail 0 / skip 5
+```
