@@ -214,3 +214,8 @@ FL-1 pass
 CS-1 pass
 PACE-2 pass
 ```
+
+
+## 1000 轮稳定性
+
+`test/accept/stability-1000.mjs`：1000 轮完成，18386ms，召回通过。
