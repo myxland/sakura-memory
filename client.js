@@ -2477,6 +2477,9 @@ function MindPanel() {
         const [memQuar, setMemQuar] = React.useState([])
         const [memPage, setMemPage] = React.useState(1)
         const [memQuery, setMemQuery] = React.useState('')
+        const [memPerson, setMemPerson] = React.useState('')
+        const [memFrom, setMemFrom] = React.useState('')
+        const [memTo, setMemTo] = React.useState('')
         const [door, setDoor] = React.useState(null)
         const [memLoading, setMemLoading] = React.useState(false)
         const [cardLearn, setCardLearn] = React.useState(null)
@@ -3437,10 +3440,10 @@ function MindPanel() {
         }
       }, [chartDays])
       const openCardDetail = React.useCallback((id) => { rememberRecent(id); return loadCardDetail(id) }, [loadCardDetail, rememberRecent])
-      const loadCardMemories = React.useCallback(async (id, page, q) => {
+      const loadCardMemories = React.useCallback(async (id, page, q, extra = {}) => {
         setMemLoading(true)
         try {
-          const r = await call('api/dsh-mind/cards', { op: 'memories', id, page: page ?? 1, size: 10, q: q ?? '' })
+          const r = await call('api/dsh-mind/cards', { op: 'memories', id, page: page ?? 1, size: 10, q: q ?? '', ...extra })
           if (!r.ok) throw new Error(r.error ?? L('载入失败', 'Load failed'))
           setMemData(r)
           setMemPage(r.page ?? 1)
@@ -4916,7 +4919,10 @@ function MindPanel() {
               'div',
               { style: { ...S.row, marginBottom: 8 } },
               h('input', { style: { ...S.input, flex: 1 }, placeholder: '搜记忆内容…', value: memQuery, onChange: (ev) => setMemQuery(ev.target.value), onKeyDown: (ev) => { if (ev.key === 'Enter') loadCardMemories(c.id, 1, memQuery) } }),
-              h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery) }, '搜索'),
+              h('button', { style: S.ghost, onClick: () => loadCardMemories(c.id, 1, memQuery, { person: memPerson, from: memFrom, to: memTo }) }, '搜索'),
+              h('input', { style: { ...S.input, width: 110 }, placeholder: '按人', value: memPerson, onChange: (ev) => setMemPerson(ev.target.value) }),
+              h('input', { style: { ...S.input, width: 130 }, type: 'date', value: memFrom, onChange: (ev) => setMemFrom(ev.target.value) }),
+              h('input', { style: { ...S.input, width: 130 }, type: 'date', value: memTo, onChange: (ev) => setMemTo(ev.target.value) }),
             ),
             memQuery.trim() ? h('div', { style: { ...S.hint, marginBottom: 6 } }, `高亮命中：${memQuery.trim()}（未命中则不标）`) : null,
             door ? h('div', { style: { ...S.card, marginBottom: 6 }, 'data-doorplate': '1' }, h('div', { style: { ...S.row } }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '门牌：' + door.ref), h('button', { style: S.ghost, onClick: () => setDoor(null) }, '关闭')), door.items.length ? door.items.map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 3 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 300))) : h('div', { style: S.hint }, '没有找到对应原话。')) : null,
