@@ -1,0 +1,101 @@
+# v64 上下文策略：自动压缩 + 记忆索引
+
+日期：2026-12-08
+
+## 目标
+
+同一个 session 长期聊，不做手动 `/compact`。
+
+```
+程序判断 → 自动压缩
+重要事实 → 落记忆
+细节 → 索引 + mind_recall
+```
+
+## 已配置
+
+profile patch：
+
+```yaml
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    auto: true
+    thresholdRatio: 0.65
+    retainRatio: 0.2
+    headroomTokens: 32768
+    maxTokens: 8192
+```
+
+含义：
+
+- 约 65% 上下文压力时，程序自动压缩
+- 最近约 20% 历史保留原文
+- 给输出留 32K 余量
+- 不需要用户输入 `/compact`
+
+已写入：
+
+```
+~/.dsh/profiles/desktop/cordis.patch.yml
+~/.dsh/profiles/dsh-persona/cordis.patch.yml
+```
+
+`dsh-persona --dump-config` 已验证能读到 `thresholdRatio: 0.65`。
+
+## 插件侧
+
+- `memoryIndexBrief`：每轮注入小目录
+- `mind_recall`：模型按需查细节
+- `context` 预算配置：控制注入量
+- 人物卡只注入 brief，不注入整卡
+- 重要事实持续 capture 到本地记忆库
+
+## 为什么不自己写摘要
+
+DSH 的 compaction：
+
+- 保留完整 session 日志
+- 只替换模型可见的旧表面
+- 有溢出恢复
+- 有工具结果修剪
+
+插件自己重写历史会破坏 replay/fork/恢复。
+
+## 压缩前后
+
+压缩前：
+
+- 重要事实应已 capture
+- 未了承诺/目标在索引里
+- 关键对话可导出
+
+压缩后：
+
+- 模型看到摘要 + 最近原文
+- 记忆索引仍注入
+- `mind_recall` 仍可查旧事实
+
+## 验收
+
+```sh
+node test/accept/memory-index.mjs
+```
+
+```
+MI-1 pass
+```
+
+全量：
+
+```
+213 文件
+pass 1310 / fail 0 / skip 5
+```
+
+## 限制
+
+- 摘要本身有损
+- 压缩不会把未 capture 的聊天细节变回事实
+- 65% 是配置值，不是模型窗口的精确测量
+- 需要重启 DSH 让 profile patch 生效
