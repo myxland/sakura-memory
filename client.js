@@ -1546,10 +1546,11 @@ function RelationshipPanel({ call, id }) {
     tips.slice(0, 3).map((x, i) => h('div', { key: i, style: { ...S.card, padding: '3px 6px', marginTop: 3, fontSize: 10 } }, String(x.text ?? ''))))
 }
 
-function AffectBodyPanel({ call, id }) {
+function AffectBodyPanel({ call, id, auto = false }) {
   const [d, setD] = React.useState(null)
   const [msg, setMsg] = React.useState('')
   const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'affectBody', id }); setD(r.ok ? r : null); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setD(null); setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { if (auto) load() }, [id, auto])
   const bars = d && d.ten ? Object.entries(d.ten).slice(0, 10) : []
   const zh = { curious: '好奇', happy: '开心', worry: '担心', sad: '难过', bored: '闷', spent: '累', sour: '吃醋', angry: '生气', surprise: '惊讶', stress: '压力' }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-affect-body': '1' },
@@ -2084,6 +2085,33 @@ function HubPicker({ title, hint, cards, actionLabel = '打开', onOpen }) {
           h('div', null, h('div', { style: { fontWeight: 600 } }, c.name ?? c.id), c.oneLine ? h('div', { style: S.hint }, String(c.oneLine).slice(0, 80)) : null),
           h('button', { style: S.ghost, onClick: () => onOpen(c) }, actionLabel)))
       : EmptyState({ title: '暂无人物卡。', hint: '先建一张人物卡，再进入这里。', inline: true }))
+}
+
+function CardSelect({ cards, value, onChange, label = '选择人物' }) {
+  return h('div', { style: { ...S.row, gap: 4, marginBottom: 6 } },
+    h('span', { style: S.hint }, label),
+    h('select', { style: { ...S.input, flex: 1 }, value: value ?? '', onChange: (e) => onChange(e.target.value) }, (cards ?? []).map((c) => h('option', { key: c.id, value: c.id }, c.name ?? c.id))))
+}
+
+function EmotionHubView({ call, cards }) {
+  const [id, setId] = React.useState('')
+  React.useEffect(() => { if (!id || !(cards ?? []).some((c) => c.id === id)) setId(cards?.[0]?.id ?? '') }, [cards])
+  return h('div', { style: { ...S.card, marginBottom: 6 } },
+    h('div', { style: { fontSize: 14, fontWeight: 700, marginBottom: 4 } }, '情绪'),
+    h('div', { style: S.hint }, '十类情绪、信任、账本、内驱、冲突都在这里直接看；不需要先进人物详情。'),
+    cards?.length ? h(CardSelect, { cards, value: id, onChange: setId, label: '人物' }) : EmptyState({ title: '暂无人物卡。', inline: true }),
+    id ? h(AffectBodyPanel, { call, id, auto: true }) : null)
+}
+
+function StyleHubView({ call, cards }) {
+  const [id, setId] = React.useState('')
+  React.useEffect(() => { if (!id || !(cards ?? []).some((c) => c.id === id)) setId(cards?.[0]?.id ?? '') }, [cards])
+  return h('div', null,
+    h('div', { style: { ...S.card, marginBottom: 6 } },
+      h('div', { style: { fontSize: 14, fontWeight: 700, marginBottom: 4 } }, '风格'),
+      h('div', { style: S.hint }, '画像、旋钮、声音、风格库、演化都在这里直接看；不需要先进人物详情。'),
+      cards?.length ? h(CardSelect, { cards, value: id, onChange: setId, label: '人物' }) : EmptyState({ title: '暂无人物卡。', inline: true })),
+    id ? h(StyleProfilePanel, { call, id }) : null)
 }
 
 function MindPanel() {
@@ -6616,7 +6644,7 @@ function MindPanel() {
                 h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
                   h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, L('取消', 'Cancel')),
                   h('button', { style: confirmBox.okLabel === '撤销' ? S.dangerBtn : S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, confirmBox.okLabel ?? L('确认删除', 'Confirm delete'))))) : null,
-          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'emotion' ? h(HubPicker, { title: '情绪', hint: '每张人物卡有自己的情绪状态。先选一张卡，再进入同一张卡的情绪/设置视图，避免两套状态。', cards, actionLabel: '打开情绪', onOpen: (c) => { setCardDetail(c.id); setCardTab('settings'); setTab('cards'); loadCardDetail(c.id) } }) : tab === 'style' ? h(HubPicker, { title: '风格', hint: '风格画像、反馈、演化与回滚都在人物卡的设置里；这里只做入口，不复制数据。', cards, actionLabel: '打开风格', onOpen: (c) => { setCardDetail(c.id); setCardTab('settings'); setTab('cards'); loadCardDetail(c.id) } }) : tab === 'review' ? h(ChannelReviewPanel, { call }) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'channel' ? channelView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'emotion' ? h(EmotionHubView, { call, cards }) : tab === 'style' ? h(StyleHubView, { call, cards }) : tab === 'review' ? h(ChannelReviewPanel, { call }) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'channel' ? channelView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }
