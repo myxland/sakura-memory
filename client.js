@@ -1859,6 +1859,18 @@ function DouyinPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function WakeCheckPanel({ call }) {
+  const [d, setD] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const run = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'wakeCheck' }); setD(r); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-wake-check': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '醒来自检'),
+    h('div', { style: S.hint }, '人格 / 昨天 / 承诺 / 备份；只读，不改任何东西。'),
+    h('button', { style: S.ghost, onClick: run, marginTop: 4 }, '运行自检'),
+    d?.text ? h('pre', { style: { fontSize: 11, whiteSpace: 'pre-wrap', marginTop: 4 } }, d.text) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4410,6 +4422,7 @@ function MindPanel() {
             h(EmojiPanel, { call }),
             h(MemePanel, { call }),
             h(MemoryDigestPanel, { call }),
+            h(WakeCheckPanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(TiebaPanel, { call }),
