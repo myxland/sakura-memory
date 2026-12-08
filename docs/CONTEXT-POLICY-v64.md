@@ -185,3 +185,18 @@ MI-1 pass
 ```
 MG-5 pass
 ```
+
+## v66 时间与事实查询
+
+- `parseTemporal`：今天/明天/下周/去年/每年/具体日期
+- 记忆写入带 `occurredAt`
+- `mind_fact`：按 fact_key/value 精确查
+- 不确定提示：“记不清就说记不清”
+- 工具数 10→11，测试期望同步
+
+测试：
+
+```
+TM-1..3 pass
+FL-1 pass
+```

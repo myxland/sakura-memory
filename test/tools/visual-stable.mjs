@@ -251,7 +251,7 @@ export async function stableScreenshot(page, { path = null, clip, ...options } =
   if (maskLocators.length > 0) shotOptions.mask = maskLocators
   const publicOptions = { ...shotOptions }
   delete publicOptions.mask
-  const target = path ? { ...shotOptions, path } : shotOptions
+  const target = path ? { ...shotOptions, path, timeout: 120000 } : { ...shotOptions, timeout: 120000 }
   const buffer = await page.screenshot(target)
   const bytes = buffer?.length ?? 0
   const sha256 = buffer ? crypto.createHash('sha256').update(buffer).digest('hex') : null

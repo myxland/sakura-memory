@@ -165,7 +165,7 @@ await check('W3', '新会话 → 领到一张卡，工具与人格段注册在 a
   assert(typeof onCreated === 'function', '应监听 agent/created')
   const a1 = makeAgentCtx()
   onCreated({ agent: { id: 'sess-1', ctx: a1.ctx } })
-  eq(a1.tools.length, 12, `应注册 12 个工具（8 记忆 + 2 卡 + 1 学习 + 1 token），实际 ${a1.tools.length}`)
+  eq(a1.tools.length, 13, `应注册 13 个工具（9 记忆 + 2 卡 + 1 学习 + 1 token），实际 ${a1.tools.length}`)
   eq(a1.sections.length, 2, `应注册 2 段（人格前缀 + 动态尾部），实际 ${a1.sections.length}`)
   const prefixSec = a1.sections.find((s) => s.name === plugin.SECTIONS.prefix)
   const tailSec = a1.sections.find((s) => s.name === plugin.SECTIONS.tail)
@@ -238,7 +238,7 @@ await check('W7', '关闭卡模式 → 回到 Host 级单一记忆', async () =>
   })
   fake.disposeAll()
   out.mind?.close?.()
-  eq(hostTools.length, 10, `应回到 Host 级 10 个工具，实际 ${hostTools.length}`)
+  eq(hostTools.length, 11, `应回到 Host 级 11 个工具，实际 ${hostTools.length}`)
   eq(hostSections.length, 2, `应回到 Host 级 2 个段，实际 ${hostSections.length}`)
   return `cards.enabled=false → Host 级 ${hostTools.length} 工具 / ${hostSections.length} 段`
 })
@@ -332,12 +332,12 @@ await check('W11', '模式实例用自己那张卡的目录，不碰全局库', 
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
   onCreated({ agent: { id: 'mode-sess', ctx: a.ctx } })
-  eq(a.tools.length, 12, `模式会话应拿到 12 个工具，实际 ${a.tools.length}`)
+  eq(a.tools.length, 13, `模式会话应拿到 13 个工具，实际 ${a.tools.length}`)
   const bound = lib.forSession('mode-sess')
   eq(bound?.id, card.id, '应绑定到指定那张卡')
   fake.disposeAll()
   out.mind?.close?.()
-  return `${card.name} → ${path.basename(path.dirname(expectDir))}/data；10 工具`
+  return `${card.name} → ${path.basename(path.dirname(expectDir))}/data；11 工具`
 })
 
 await check('W12', '两个模式实例并存：不抢写锁', async () => {
