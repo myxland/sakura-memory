@@ -238,6 +238,12 @@
 - `outingPost` 与审核后发送都先过限制。
 - 测试：TIEBA-LIMIT-1 pass。
 
+## P5 进度（QQ）
+
+- 硬规则：`lib/channels/qq-guard.js`，自动加好友/加群、拉群、邀请入群一律拒绝。
+- 会话必须白名单；空白名单拒绝。
+- 测试：QQ-GUARD-1 pass。
+
 ## P6 安全与审计
 
 - [ ] A-01 所有外发强制 AI 标注
