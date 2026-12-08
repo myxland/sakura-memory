@@ -1546,12 +1546,26 @@ function RelationshipPanel({ call, id }) {
 
 function AffectBodyPanel({ call, id }) {
   const [d, setD] = React.useState(null)
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'affectBody', id }); setD(r.ok ? r : null) } catch { setD(null) } }
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'affectBody', id }); setD(r.ok ? r : null); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setD(null); setMsg(String(e.message ?? e)) } }
+  const bars = d && d.ten ? Object.entries(d.ten).slice(0, 10) : []
+  const zh = { curious: '好奇', happy: '开心', worry: '担心', sad: '难过', bored: '闷', spent: '累', sour: '吃醋', angry: '生气', surprise: '惊讶', stress: '压力' }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-affect-body': '1' },
-    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '十类情绪与身体状态'),
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '十类情绪与关系状态'),
     h('div', { style: S.hint }, '展示层，只影响语气/主动，不影响事实与权限。'),
-    h('button', { style: S.ghost, onClick: load, marginTop: 6 }, '读取状态'),
-    d ? h('div', { style: { fontSize: 10, marginTop: 4 } }, '当前：' + String(d.labels?.label ?? '平稳') + (Array.isArray(d.top) && d.top.length ? ' · ' + d.top.map((x) => x.zh).join(' / ') : '') + (d.trustText ? ' · ' + d.trustText : '') + (d.accountsText ? ' · ' + d.accountsText : '') + (d.comboText ? ' · ' + d.comboText : '') + (d.innerText ? ' · ' + d.innerText : '') + (d.conflictText ? ' · ' + d.conflictText : '')) : null)
+    h('div', { style: { ...S.row, gap: 4, marginTop: 6 } }, h('button', { style: S.ghost, onClick: load }, '读取状态'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    msg ? h('div', { style: S.hint }, msg) : null,
+    d ? h('div', { style: { marginTop: 6 } },
+      h('div', { style: { fontSize: 11, fontWeight: 600, marginBottom: 3 } }, '情绪'),
+      bars.map(([k, v]) => h('div', { key: k, style: { marginBottom: 2 } },
+        h('div', { style: { ...S.row, justifyContent: 'space-between', fontSize: 10 } }, h('span', null, zh[k] ?? k), h('span', { style: { color: C.dim } }, Math.round(Number(v) || 0))),
+        h('div', { style: { height: 4, background: C.bg3, borderRadius: 2 } }, h('div', { style: { width: Math.max(0, Math.min(100, Number(v) || 0)) + '%', height: 4, background: C.accent, borderRadius: 2 } })))),
+      d.trustText ? h('div', { style: { ...S.hint, marginTop: 4 } }, d.trustText) : null,
+      d.accountsText ? h('div', { style: S.hint }, d.accountsText) : null,
+      d.innerText ? h('div', { style: S.hint }, d.innerText) : null,
+      d.comboText ? h('div', { style: S.hint }, d.comboText) : null,
+      d.conflictText ? h('div', { style: { ...S.hint, color: C.warn } }, d.conflictText) : null
+    ) : null)
 }
 
 function PersonaPackPanel({ call }) {
