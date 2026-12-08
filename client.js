@@ -327,7 +327,7 @@ const h = React.createElement
 @keyframes dsh-mind-fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.dsh-mind-page *,.dsh-mind-page *::before,.dsh-mind-page *::after{animation:none!important;transition:none!important}}
 /* v42 F57 骨架屏 */
-.dsh-mind-skeleton{background:linear-gradient(90deg,var(--dsh-mind-bg2),var(--dsh-mind-bg3),var(--dsh-mind-bg2));background-size:200% 100%;animation:dsh-mind-shimmer 1.2s infinite;border-radius:6px}
+.dsh-mind-page .dsh-mind-nav-group{flex-wrap:wrap!important}.dsh-mind-page .dsh-mind-nav-label{white-space:nowrap;flex:0 0 auto}@media (max-width:720px){.dsh-mind-page .dsh-mind-nav-group{flex-wrap:wrap!important;gap:4px!important}.dsh-mind-page .dsh-mind-nav-label{width:100%!important;display:block}}.dsh-mind-skeleton{background:linear-gradient(90deg,var(--dsh-mind-bg2),var(--dsh-mind-bg3),var(--dsh-mind-bg2));background-size:200% 100%;animation:dsh-mind-shimmer 1.2s infinite;border-radius:6px}
 @keyframes dsh-mind-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.dsh-mind-skeleton{animation:none}}
 .dsh-mind-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -6547,28 +6547,28 @@ function MindPanel() {
           h(
             'div',
             { style: S.tabs, className: 'dsh-mind-tabs', role: 'tablist', 'aria-label': '主页面切换' },
-              h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+              h('div', { className: 'dsh-mind-nav-group', style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
                 h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠人物', onClick: () => setNavCollapsed((v) => ({ ...v, people: !v.people })) }, navCollapsed.people ? '▸' : '▾'),
-                h('span', { style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '人物'),
+                h('span', { className: 'dsh-mind-nav-label', style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '人物'),
                 h('span', { style: { display: navCollapsed.people ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
                 h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'))),
-              h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+              h('div', { className: 'dsh-mind-nav-group', style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
                 h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠内心', onClick: () => setNavCollapsed((v) => ({ ...v, inner: !v.inner })) }, navCollapsed.inner ? '▸' : '▾'),
-                h('span', { style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '内心'),
+                h('span', { className: 'dsh-mind-nav-label', style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '内心'),
                 h('span', { style: { display: navCollapsed.inner ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'emotion'), onClick: () => setTab('emotion') }, '情绪'),
                 h('button', { style: S.tab(tab === 'style'), onClick: () => setTab('style') }, '风格'))),
-              h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+              h('div', { className: 'dsh-mind-nav-group', style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
                 h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠记忆', onClick: () => setNavCollapsed((v) => ({ ...v, memory: !v.memory })) }, navCollapsed.memory ? '▸' : '▾'),
-                h('span', { style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '记忆'),
+                h('span', { className: 'dsh-mind-nav-label', style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '记忆'),
                 h('span', { style: { display: navCollapsed.memory ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
                 h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '学习'))),
-              h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+              h('div', { className: 'dsh-mind-nav-group', style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
                 h('button', { style: { ...S.ghost, fontSize: 10, width: 18, padding: 0 }, 'aria-label': '折叠频道', onClick: () => setNavCollapsed((v) => ({ ...v, channel: !v.channel })) }, navCollapsed.channel ? '▸' : '▾'),
-                h('span', { style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '频道'),
+                h('span', { className: 'dsh-mind-nav-label', style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '频道'),
                 h('span', { style: { display: navCollapsed.channel ? 'none' : 'contents' } }, h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '频道配置'),
                 h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核'))),
-              h('div', { style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
-                h('span', { style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '系统'),
+              h('div', { className: 'dsh-mind-nav-group', style: { ...S.tabs, flexWrap: 'wrap', gap: 4, marginBottom: 2 } },
+                h('span', { className: 'dsh-mind-nav-label', style: { ...S.hint, width: narrow ? '100%' : 34, whiteSpace: 'nowrap' } }, '系统'),
                 h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, '高级')),
             ),
           h('div', { style: { ...S.tabs, marginTop: 4, display: advanced ? 'flex' : 'none' } },
