@@ -127,3 +127,19 @@ API：`channelAudit`
 - 看留言
 - 回复内容 → 入审核
 - 审核中心通过后发送
+
+## 自动回复必须先审核
+
+入站自动回复现在：
+
+```
+生成 → 质量/编造检查 → checkOutbound
+→ 非 dry-run → 入 channel_reviews
+→ inbox 状态 pending_review
+```
+
+审核发送后：
+
+```
+inbox → replied / reply_failed
+```
