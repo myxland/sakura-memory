@@ -134,3 +134,13 @@ learnStyle → ok:false, reason:'style_drift'
 - 卡片详情 → 更多 → 设置：风格画像
 - 从她的回复学习
 - `scripts/blind-pack.mjs` 生成 12 场景盲测包
+
+## v69 置信度
+
+风格画像新增 `confidence`：
+
+```
+min(1, samples / 20)
+```
+
+慢更新后按总样本重算。
