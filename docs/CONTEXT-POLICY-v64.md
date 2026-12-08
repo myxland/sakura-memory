@@ -200,3 +200,17 @@ MG-5 pass
 TM-1..3 pass
 FL-1 pass
 ```
+
+## v67 真人聊天
+
+- 新增 `humanChatBrief`：短句、少总结、不客服腔、不暴露系统、不知道就说记不清
+- 低电量/低心情自动短回
+- 短句提示优先级提高，避免被其他状态挤掉
+- 盲测集：[HUMAN-BLIND-v67.md](HUMAN-BLIND-v67.md)
+
+测试：
+
+```
+CS-1 pass
+PACE-2 pass
+```
