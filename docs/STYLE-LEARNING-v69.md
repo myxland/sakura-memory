@@ -89,3 +89,28 @@ pass 1325 / fail 0 / skip 5
 ```
 SC-1 pass
 ```
+
+## v69 用户反馈
+
+新增 `style_feedback`：
+
+- `too_long` / `too_short`
+- `too_service`
+- `too_many_lists`
+- `too_cold` / `too_warm`
+- `like`
+
+注入：
+
+```
+【最近的调整】别客服腔；短一点。
+```
+
+API：
+
+```
+styleFeedback
+styleFeedbackList
+```
+
+测试：SF-1 pass。
