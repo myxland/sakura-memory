@@ -621,7 +621,7 @@ await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
 
 ﻿await check('CD-19', '宿主档案可渲染；卡详情有成长状态/学习页签', async () => {
   const t0 = renderer.mount(page.component, {})
-  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   assert(people, '应有「宿主档案」页签')
   people.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -721,7 +721,7 @@ await check('CD-20', '人物卡表单：关系编辑器可加可删', async () =
 
 await check('CD-22', '宿主档案：进去直接看自己（事实/印象/经历/记忆）', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   assert(tab, '应有「宿主档案」页签')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -945,7 +945,7 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
 ﻿await check('CD-33', '宿主档案可就地加事实 / 记印象', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1000,7 +1000,7 @@ await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async
 ﻿await check('CD-36', '档案管理：删事实/设为/经历编辑入口在开关打开后可见', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1062,7 +1062,7 @@ await check('CD-38', '参数 0/1 项显示为开关', async () => {
 
 await check('CD-40', '宿主档案可导出', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1109,7 +1109,7 @@ await check('CD-40', '宿主档案可导出', async () => {
 ﻿await check('CD-43', '档案页含自省课程与模板入口', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1171,7 +1171,7 @@ await check('CD-48', '档案课程可改：出现「改/保存课程」', async 
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1183,7 +1183,7 @@ await check('CD-48', '档案课程可改：出现「改/保存课程」', async 
 
 await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1194,7 +1194,7 @@ await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
 
 await check('CD-50', '宿主档案可加经验/路子', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1417,7 +1417,7 @@ await check('CD-63', '课程删除走确认弹窗', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -2949,7 +2949,7 @@ await check('CD-148', 'v42 F54/F55：通道状态面板 + 令牌按需加载/轮
   let tree = renderer.renderAndFlush(page.component, {})
   clickText(tree, '高级')
   tree = renderer.renderAndFlush(page.component, {})
-  clickText(tree, '频道')
+  clickText(tree, '频道配置')
   await new Promise((r) => setTimeout(r, 450))
   tree = renderer.renderAndFlush(page.component, {})
   let text = textOf(tree).join(' ')
