@@ -1902,6 +1902,22 @@ function FavoritesPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function ArchivePanel({ call }) {
+  const [stats, setStats] = React.useState([])
+  const [rows, setRows] = React.useState([])
+  const [day, setDay] = React.useState('')
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const open = async (d) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveDay', day: d }); setRows(r.items ?? []); setDay(d) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-archive': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '原话归档'),
+    h('div', { style: S.hint }, 'L0 原始日志：按天加密追加；这里只读，不改写。'),
+    h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveGenerate', day: day || new Date().toISOString().slice(0, 10) }); setMsg(r.ok ? '已生成 L1 视图' : '生成失败') } catch (e) { setMsg(String(e.message ?? e)) } } }, '生成当日视图'),
+    stats.length ? stats.slice(0, 7).map((s) => h('button', { key: s.day, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginTop: 3 }, onClick: () => open(s.day) }, s.day + ' · ' + s.count + ' 条 · ' + s.chars + ' 字')) : h('div', { style: S.hint }, '暂无归档。'),
+    day ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, day), rows.slice(0, 50).map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 2 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 200)))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4456,6 +4472,7 @@ function MindPanel() {
             h(WakeCheckPanel, { call }),
             h(ActionLogPanel, { call }),
             h(FavoritesPanel, { call }),
+            h(ArchivePanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(TiebaPanel, { call }),
