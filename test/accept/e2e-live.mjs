@@ -13,7 +13,7 @@
  *   DSH_CDP_PORT         CDP 端口，默认 9222
  *   DSH_LIVE_E2E=0       显式关闭（skip 并说明，不计 pass）
  *   DSH_LIVE_E2E=1       显式要求运行（环境缺失仍 skip，不伪造）
- *   DSH_E2E_EXPECT_TEXT  期望出现的真实入口文案，默认「人物卡管理」
+ *   DSH_E2E_EXPECT_TEXT  期望出现的真实入口文案，默认「心智中心」
  *
  * 用法：
  *   node test/accept/e2e-live.mjs            # CI 用：只读
@@ -29,7 +29,7 @@ import { stableScreenshot } from '../tools/visual-stable.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const wantsFull = process.argv.includes('--full') || String(process.env.DSH_LIVE_E2E_FULL ?? '') === '1'
 const gate = readLiveGate('DSH_LIVE_E2E')
-const expectedText = String(process.env.DSH_E2E_EXPECT_TEXT ?? '人物卡管理')
+const expectedText = String(process.env.DSH_E2E_EXPECT_TEXT ?? '心智中心')
 const outDir = path.join(root, 'test-report', 'e2e-live')
 
 let pass = 0
