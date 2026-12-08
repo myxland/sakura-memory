@@ -1700,6 +1700,21 @@ function StyleProfilePanel({ call, id }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function BiliPanel({ call }) {
+  const [bvid, setBvid] = React.useState('')
+  const [data, setData] = React.useState(null)
+  const [text, setText] = React.useState('')
+  const [msg, setMsg] = React.useState('')
+  const read = async (kind) => { try { const r = await call('api/dsh-mind/channels', { op: 'read', channel: 'bili', request: { kind, url: bvid, limit: 10 } }); setData(r); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const reply = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'biliReply', bvid, text }); setMsg(r.ok ? '已加入审核：' + r.id : (r.error ?? '失败')); setText('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-bili-panel': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'B站'),
+    h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '视频链接或 BV 号', value: bvid, onChange: (e) => setBvid(e.target.value) }), h('button', { style: S.ghost, onClick: () => read('video'), disabled: !bvid.trim() }, '看视频'), h('button', { style: S.ghost, onClick: () => read('comments'), disabled: !bvid.trim() }, '看留言')),
+    data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, maxHeight: 180, overflow: 'auto' } }, JSON.stringify(data).slice(0, 3000)) : null,
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '回复内容（会先入审核，带 AI 标注）', value: text, onChange: (e) => setText(e.target.value) }), h('button', { style: S.ghost, onClick: reply, disabled: !text.trim() || !bvid.trim() }, '入审核')),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4210,6 +4225,7 @@ function MindPanel() {
             h(StyleProfilePanel, { call, id: c.id }),
             h(StyleFeedbackPanel, { call, id: c.id }),
             h(ChannelReviewPanel, { call }),
+            h(BiliPanel, { call }),
             h(OnboardingPanel, { call }),
             h(RelationshipPanel, { call, id: c.id }),
             h(AffectBodyPanel, { call, id: c.id }),

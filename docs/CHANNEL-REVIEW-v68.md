@@ -117,3 +117,13 @@ API：`channelAudit`
 - Cookie 作为 secret 脱敏
 - `biliLoginStatus` 优先 body，其次配置，再环境变量
 - `biliSendApproved` 用配置 Cookie
+
+## B站页面操作
+
+卡片详情 → 更多 → 设置 → B站：
+
+- 输入视频链接/BV号
+- 看视频
+- 看留言
+- 回复内容 → 入审核
+- 审核中心通过后发送
