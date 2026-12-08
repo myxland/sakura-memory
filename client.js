@@ -1752,6 +1752,37 @@ function BiliPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function EmojiPanel({ call }) {
+  const [s, setS] = React.useState(null)
+  const [catalog, setCatalog] = React.useState([])
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'emojiSettings' }); setS(r.settings ?? null); setCatalog(r.catalog ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const save = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'emojiSettingsSet', settings: s }); setMsg(r.ok ? '表情设置已保存' : '失败'); if (r.settings) setS(r.settings) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-emoji-panel': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '语义表情'),
+    h('div', { style: S.hint }, '40 个稳定语义 key；图片包可换，协议不变。'),
+    s ? h('div', { style: { ...S.row, gap: 4, marginTop: 4, flexWrap: 'wrap' } },
+      h('select', { value: s.mode, onChange: (e) => setS({ ...s, mode: e.target.value }), style: { ...S.input, width: 100 } }, h('option', { value: 'off' }, '关闭'), h('option', { value: 'smart' }, '智能'), h('option', { value: 'high' }, '高频')),
+      h('input', { type: 'number', min: 12, max: 64, value: s.size, onChange: (e) => setS({ ...s, size: Number(e.target.value) }), style: { ...S.input, width: 70 } }),
+      h('button', { style: S.ghost, onClick: save }, '保存')) : null,
+    catalog.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 } }, catalog.map((x) => h('span', { key: x.key, title: x.key, style: { fontSize: 18 } }, x.emoji))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function MemePanel({ call }) {
+  const [q, setQ] = React.useState('')
+  const [r, setR] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const search = async () => { try { const out = await call('api/dsh-mind/cards', { op: 'memeSearch', query: q }); setR(out); setMsg(out.ok ? '' : (out.reason ?? '没查到')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-meme-panel': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '梗百科'),
+    h('div', { style: S.hint }, '只查本地词库；命中才注入，不把整库塞进上下文。'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: q, placeholder: '梗 / 黑话 / 问法', onChange: (e) => setQ(e.target.value) }), h('button', { style: S.ghost, onClick: search, disabled: !q.trim() }, '查')),
+    r?.item ? h('div', { style: { marginTop: 4 } }, h('div', { style: { fontWeight: 600 } }, r.item.title), r.item.tags ? h('div', { style: S.hint }, r.item.tags) : null, h('div', { style: { fontSize: 11, whiteSpace: 'pre-wrap' } }, String(r.item.usage ?? r.item.summary ?? '').slice(0, 600))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4272,6 +4303,8 @@ function MindPanel() {
             h(MemoryTimelinePanel, { call, id: c.id }),
             h(StyleProfilePanel, { call, id: c.id }),
             h(StyleFeedbackPanel, { call, id: c.id }),
+            h(EmojiPanel, { call }),
+            h(MemePanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(OnboardingPanel, { call }),
