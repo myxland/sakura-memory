@@ -110,3 +110,10 @@ API：`channelAudit`
 同一 channel + conversation + text 的 pending 只保留一条。
 
 `enqueueReview` 返回 `duplicate: true`。
+
+## B站 Cookie 配置
+
+- 通道设置可填 B站 Cookie
+- Cookie 作为 secret 脱敏
+- `biliLoginStatus` 优先 body，其次配置，再环境变量
+- `biliSendApproved` 用配置 Cookie

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { getChannelConfig, setChannelConfig, checkOutbound } from '../../lib/channels/policy.js'
+import { getChannelConfig, setChannelConfig, checkOutbound, redactChannelConfig } from '../../lib/channels/policy.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pol-'))
 const db = new DatabaseSync(path.join(root, 'db.sqlite'))
@@ -19,6 +19,8 @@ try {
   const ok = checkOutbound({ db, channel: 'qq', conversationId: 'private:1', text: '你好', nowMs: Date.now() })
   if (!ok.ok) throw new Error(JSON.stringify(ok))
   if (!cfg.channels.qq) throw new Error('config')
+  const red = redactChannelConfig({ channels: { bili: { cookie: 'SESSDATA=x' } } })
+  if (red.channels.bili.cookie !== undefined) throw new Error('cookie leaked')
   pass += 1; console.log('- ✅ POL-1 QQ/微信必须白名单')
 } catch (e) { fail += 1; console.log('- ❌ POL-1：' + e.message) } finally { db.close(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
