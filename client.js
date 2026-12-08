@@ -1843,6 +1843,19 @@ function TiebaPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function DouyinPanel({ call }) {
+  const [url, setUrl] = React.useState('')
+  const [text, setText] = React.useState('')
+  const [msg, setMsg] = React.useState('')
+  const draft = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'douyinDraft', url, text }); setMsg(r.ok ? '已加入审核：' + r.id : (r.error ?? '失败')); setText('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-douyin-panel': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '抖音'),
+    h('div', { style: S.hint }, '只读 + 草稿 + 审核；不默认点赞/发视频。'),
+    h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: url, placeholder: '视频链接 / 视频 ID', onChange: (e) => setUrl(e.target.value) })),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: text, placeholder: '评论/回复草稿（会先入审核）', onChange: (e) => setText(e.target.value) }), h('button', { style: S.ghost, onClick: draft, disabled: !text.trim() }, '入审核')),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4369,6 +4382,7 @@ function MindPanel() {
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(TiebaPanel, { call }),
+            h(DouyinPanel, { call }),
             h(OnboardingPanel, { call }),
             h(RelationshipPanel, { call, id: c.id }),
             h(AffectBodyPanel, { call, id: c.id }),
