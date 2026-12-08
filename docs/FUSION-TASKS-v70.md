@@ -53,8 +53,8 @@
 - [x] E-02 半衰期衰减与上下限
 - [x] E-03 亲密度轴
 - [x] E-04 信任六档
-- [ ] E-05 承诺账/边界账/拒绝账/和解账
-- [ ] E-06 组合情绪 10 组（只影响语气，不给名字）
+- [x] E-05 承诺账/边界账/拒绝账/和解账
+- [x] E-06 组合情绪 10 组（只影响语气，不给名字）
 - [ ] E-07 吵架触发与里程碑
 - [ ] E-08 fish-mood 的孤独≠抑郁、好感≠讨厌
 - [ ] E-09 每轮事件 → 情绪更新
@@ -74,6 +74,12 @@
 - 亲密度轴与信任六档完成：`lib/self/trust.js`，从关系强度 + 现有情绪连接投影，不落新状态。
 - `affectBody` 返回 trust/trustText，人物卡面板显示。
 - 测试：TRUST-1 pass。
+
+## P1 进度（账本/组合）
+
+- 账本：`lib/self/accounts.js` 复用 promises/boundaries/repair，不建新表。
+- 组合：`lib/self/emotion-combos.js` 只输出语气，不报组合名。
+- `affectBody` 返回 accounts/combos；测试 ACC-1、COMBO-1 pass。
 
 ## P2 人格与风格
 
