@@ -122,3 +122,20 @@ pass 1310 / fail 0 / skip 5
 node test/accept/importance.mjs
 IM-1 pass
 ```
+
+## 自然聊天修正
+
+- 不再要求「记住：」这种规范写法
+- 识别「你别忘了…」「记得…」「帮我记着…」等自然说法
+- 「这很重要」「我记住了」不会被误判
+- 「我超喜欢…」等自然偏好能抽取
+- 记忆索引不再暴露 `mind_recall` 工具名
+- 最近想起解密后再注入，不再出现 `enc:v1`
+- 原作/资料标签改为「背景」
+
+测试：
+
+```
+node test/accept/natural-memory.mjs
+NAT-1 pass
+```

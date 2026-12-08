@@ -14,10 +14,10 @@ let pass = 0; let fail = 0
 try {
   resolvePerson(m.db, '知世', { create: true, nowMs: Date.now() })
   const idx = memoryIndexBrief(m, { maxChars: 200 })
-  if (!idx.includes('记忆索引') || !idx.includes('知世') || !idx.includes('mind_recall')) throw new Error(idx)
+  if (!idx.includes('她记得的事') || !idx.includes('知世') || !idx.includes('细节可以回想')) throw new Error(idx)
   m.contextConfig = { indexChars: 180, stateChars: 300, memoryK: 1 }
   const inj = buildInjection(m, { identity: { name: '小樱' }, query: '知世今天怎么样' })
-  if (!inj.tail?.includes('记忆索引')) throw new Error('tail missing index: ' + String(inj.tail).slice(0, 200))
+  if (!inj.tail?.includes('她记得的事')) throw new Error('tail missing index: ' + String(inj.tail).slice(0, 200))
   pass += 1; console.log('- ✅ MI-1 记忆索引注入')
 } catch (e) { fail += 1; console.log('- ❌ MI-1：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
