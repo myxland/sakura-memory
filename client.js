@@ -1666,7 +1666,7 @@ function ChannelReviewPanel({ call }) {
       setMsg(p.ok && a.ok ? '' : (p.error ?? a.error ?? '加载失败'))
     } catch (e) { setMsg(String(e.message ?? e)) }
   }
-  React.useEffect(() => { load() }, [])
+  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'memeSettings' }).then((x) => setTone(Number(x.tone) || 0)).catch(() => {}) }, [])
   const decide = async (id, status) => {
     try { const r = await call('api/dsh-mind/channels', { op: 'reviewDecide', id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await load() } catch (e) { setMsg(String(e.message ?? e)) }
   }
@@ -1773,13 +1773,29 @@ function EmojiPanel({ call }) {
 function MemePanel({ call }) {
   const [q, setQ] = React.useState('')
   const [r, setR] = React.useState(null)
+  const [tone, setTone] = React.useState(0)
   const [msg, setMsg] = React.useState('')
   const search = async () => { try { const out = await call('api/dsh-mind/cards', { op: 'memeSearch', query: q }); setR(out); setMsg(out.ok ? '' : (out.reason ?? '没查到')) } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-meme-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '梗百科'),
     h('div', { style: S.hint }, '只查本地词库；命中才注入，不把整库塞进上下文。'),
     h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: q, placeholder: '梗 / 黑话 / 问法', onChange: (e) => setQ(e.target.value) }), h('button', { style: S.ghost, onClick: search, disabled: !q.trim() }, '查')),
+    h('div', { style: { ...S.row, gap: 6, marginTop: 4 } }, h('span', { style: S.hint }, '串子尺度 ' + tone), h('input', { type: 'range', min: 0, max: 100, value: tone, onChange: (e) => setTone(Number(e.target.value)), style: { flex: 1 } }), h('button', { style: S.ghost, onClick: async () => { try { const x = await call('api/dsh-mind/cards', { op: 'memeSettingsSet', tone }); setMsg(x.ok ? '尺度已保存' : '失败') } catch (e) { setMsg(String(e.message ?? e)) } } }, '保存')),
     r?.item ? h('div', { style: { marginTop: 4 } }, h('div', { style: { fontWeight: 600 } }, r.item.title), r.item.tags ? h('div', { style: S.hint }, r.item.tags) : null, h('div', { style: { fontSize: 11, whiteSpace: 'pre-wrap' } }, String(r.item.usage ?? r.item.summary ?? '').slice(0, 600))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function MemoryDigestPanel({ call }) {
+  const [d, setD] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const load = async (rebuild = false) => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryDigest', rebuild }); setD(r); setMsg(r.ok ? '' : '失败') } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load(false) }, [])
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-memory-digest': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '每日记忆摘要'),
+    h('div', { style: S.hint }, '按天缓存，前缀稳定；跨天或手动重建才变。'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => load(false) }, '读取'), h('button', { style: S.ghost, onClick: () => load(true) }, '立即重建')),
+    d?.text ? h('div', { style: { fontSize: 11, whiteSpace: 'pre-wrap', marginTop: 4 } }, d.text) : h('div', { style: S.hint }, '暂无摘要'),
+    d ? h('div', { style: S.hint }, '条数 ' + (d.count ?? 0) + ' · ' + (d.cached ? '缓存' : '刚重建') + ' · ' + (d.at ?? '')) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
@@ -4305,6 +4321,7 @@ function MindPanel() {
             h(StyleFeedbackPanel, { call, id: c.id }),
             h(EmojiPanel, { call }),
             h(MemePanel, { call }),
+            h(MemoryDigestPanel, { call }),
             h(ChannelReviewPanel, { call }),
             h(BiliPanel, { call }),
             h(OnboardingPanel, { call }),
