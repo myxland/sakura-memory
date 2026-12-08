@@ -3837,7 +3837,7 @@ function MindPanel() {
             if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
             if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') }
           }
-          const tabBtn = (key, label) => h('button', { key, style: S.tab(cardTab === key), onClick: () => selectTab(key) }, label)
+          const tabBtn = (key, label) => h('button', { key, 'data-card-tab': key, style: S.tab(cardTab === key), onClick: () => selectTab(key) }, label)
           const openMoreTab = (key) => {
             setMoreTab(key)
             setCardTab('more')
@@ -4773,7 +4773,7 @@ function MindPanel() {
               ),
             ),
             quickBar,
-            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
+            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆册', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
             h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
@@ -6401,12 +6401,12 @@ function MindPanel() {
           h(
             'div',
             { style: S.tabs, className: 'dsh-mind-tabs', role: 'tablist', 'aria-label': '主页面切换' },
-              h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
+              h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物'),
               h('button', { style: S.tab(tab === 'emotion'), onClick: () => setTab('emotion') }, '情绪'),
               h('button', { style: S.tab(tab === 'style'), onClick: () => setTab('style') }, '风格'),
-              h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
-              h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '通道'),
+              h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '记忆'),
+              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '学习'),
+              h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '频道'),
               h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核'),
               h('button', { style: S.tab(advanced), onClick: () => setAdvanced(true) }, '高级'),
             ),

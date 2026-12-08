@@ -245,6 +245,7 @@ mod.apply({
   },
 })
 const page = registrations.find((r) => r.opts.name === 'main')
+const isCardMemory = (el) => el.type === 'button' && el.props?.['data-card-tab'] === 'memory'
 
 await check('CD-1', '首屏渲染：显示骨架屏，不抛错', async () => {
   const tree = renderer.mount(page.component, {})
@@ -351,7 +352,7 @@ await check('CD-7', '「运行状态」页能渲染成长/投影/账本概览', 
 
 await check('CD-8', '导入页：填内容 → 提交 → 显示导入报告', async () => {
   const tree0 = renderer.mount(page.component, {})
-  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '导入')
+  const tabBtn = findElement(openAdvanced(tree0), (el) => el.type === 'button' && textOf(el).join('').trim() === '学习')
   assert(tabBtn, '找不到「导入」页签')
   tabBtn.props.onClick()
   let tree = renderer.renderAndFlush(page.component, {})
@@ -440,7 +441,7 @@ await check('CD-11', '人物卡详情·记忆：可搜索、分页可见', async
   detailBtn.props.onClick()
   await new Promise((r) => setTimeout(r, 250))
   tree = renderer.renderAndFlush(page.component, {})
-  const memTab = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
+  const memTab = findElement(tree, (el) => isCardMemory(el))
   assert(memTab, '应有记忆页签')
   memTab.props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -515,7 +516,7 @@ await check('CD-14', '导入有预览；运行状态有待采集清单', async (
   const tree0 = renderer.mount(page.component, {})
   const tab = (name) => findElement(tree0, (el) => el.type === 'button' && textOf(el).join('').trim() === name)
   // 导入：「只看预览」按钮
-  tab('导入').props.onClick()
+  tab('学习').props.onClick()
   let view = renderer.renderAndFlush(page.component, {})
   assert(textOf(view).join(' ').includes('只看预览'), '导入页应有「只看预览」')
   const previewBtn = findElement(view, (el) => el.type === 'button' && textOf(el).join('').trim() === '只看预览')
@@ -620,7 +621,7 @@ await check('CD-18', '插件页渲染 + 数据页写文件', async () => {
 
 ﻿await check('CD-19', '宿主档案可渲染；卡详情有成长状态/学习页签', async () => {
   const t0 = renderer.mount(page.component, {})
-  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const people = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   assert(people, '应有「宿主档案」页签')
   people.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -720,7 +721,7 @@ await check('CD-20', '人物卡表单：关系编辑器可加可删', async () =
 
 await check('CD-22', '宿主档案：进去直接看自己（事实/印象/经历/记忆）', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   assert(tab, '应有「宿主档案」页签')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
@@ -880,7 +881,7 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
   detail.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
-  const labels = ['详情', '人格', '成长状态', '记忆', '学习', '外出']
+  const labels = ['详情', '人格', '成长状态', '记忆册', '学习', '外出']
   for (const label of labels) {
     const btn = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === label)
     assert(btn, `应有「${label}」页签`)
@@ -944,7 +945,7 @@ await check('CD-23', '说明图标只保留自定义浮层（不再有原生 tit
 ﻿await check('CD-33', '宿主档案可就地加事实 / 记印象', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -999,7 +1000,7 @@ await check('CD-34', '参数里有「编辑档案」开关（默认 0）', async
 ﻿await check('CD-36', '档案管理：删事实/设为/经历编辑入口在开关打开后可见', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1061,7 +1062,7 @@ await check('CD-38', '参数 0/1 项显示为开关', async () => {
 
 await check('CD-40', '宿主档案可导出', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1108,7 +1109,7 @@ await check('CD-40', '宿主档案可导出', async () => {
 ﻿await check('CD-43', '档案页含自省课程与模板入口', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1170,7 +1171,7 @@ await check('CD-48', '档案课程可改：出现「改/保存课程」', async 
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1182,7 +1183,7 @@ await check('CD-48', '档案课程可改：出现「改/保存课程」', async 
 
 await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1193,7 +1194,7 @@ await check('CD-49', '宿主档案显示看法、经验与路子', async () => {
 
 await check('CD-50', '宿主档案可加经验/路子', async () => {
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1315,7 +1316,7 @@ await check('CD-57', '导航减法：主入口 5 个，高级可展开', async (
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 200))
   let text = textOf(renderer.renderAndFlush(page.component, {})).join(' ')
-  for (const label of ['人物卡', '房间模式', '宿主档案', '参数', '高级']) assert(text.includes(label), '应有 ' + label)
+  for (const label of ['人物', '房间模式', '记忆', '参数', '高级']) assert(text.includes(label), '应有 ' + label)
   
   const adv = findElement(renderer.renderAndFlush(page.component, {}), (el) => el.type === 'button' && textOf(el).join('').trim() === '高级')
   adv.props.onClick()
@@ -1416,7 +1417,7 @@ await check('CD-63', '课程删除走确认弹窗', async () => {
   await fetch('api/dsh-mind/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'set', key: 'archive.allowEdit', value: 1 }) })
   await fetch('api/dsh-mind/persons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'lessonAdd', person: 'person_owner', text: '我琢磨明白，关心提醒一遍就够。' }) })
   const t0 = renderer.mount(page.component, {})
-  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '宿主档案')
+  const tab = findElement(t0, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆')
   tab.props.onClick()
   renderer.renderAndFlush(page.component, {})
   await new Promise((r) => setTimeout(r, 400))
@@ -1492,7 +1493,7 @@ await check('CD-67', '记忆页有温度与隔离区入口', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) tabs.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 200))
@@ -1603,7 +1604,7 @@ await check('CD-73', '记忆温度/隔离按钮真的能取数', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) tabs.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 200))
@@ -1745,7 +1746,7 @@ await check('CD-81', '隔离区有批量放行/忽略', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) tabs.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 200))
@@ -1826,7 +1827,7 @@ await check('CD-88', '记忆页有挂图与相册', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) tabs.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -2001,7 +2002,7 @@ await check('CD-98', '详情反复打开/切记忆不崩溃', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const tabs = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') tabs.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) tabs.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   tabs[tabs.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -2085,7 +2086,7 @@ await check('CD-103', '记忆页有记忆书', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const btns = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) btns.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   btns[btns.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -2189,7 +2190,7 @@ await check('CD-110', '记忆页有查冲突入口', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const btns = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') btns.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) btns.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   btns[btns.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -2245,7 +2246,7 @@ await check('CD-113', '记忆筛选切换后重开仍保留', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const memBtns = []
-  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') memBtns.push(el); for (const c of el.children ?? []) walk(c) }
+  const walk = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk(x); return }; if (isCardMemory(el)) memBtns.push(el); for (const c of el.children ?? []) walk(c) }
   walk(tree)
   memBtns[memBtns.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 250))
@@ -2264,7 +2265,7 @@ await check('CD-113', '记忆筛选切换后重开仍保留', async () => {
   await new Promise((r) => setTimeout(r, 300))
   tree = renderer.renderAndFlush(page.component, {})
   const mem2 = []
-  const walk2 = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk2(x); return }; if (el.type === 'button' && textOf(el).join('').trim() === '记忆') mem2.push(el); for (const c of el.children ?? []) walk2(c) }
+  const walk2 = (el) => { if (!el) return; if (Array.isArray(el)) { for (const x of el) walk2(x); return }; if (isCardMemory(el)) mem2.push(el); for (const c of el.children ?? []) walk2(c) }
   walk2(tree)
   mem2[mem2.length - 1].props.onClick()
   await new Promise((r) => setTimeout(r, 300))
@@ -2787,7 +2788,7 @@ await check('CD-141', 'v42 F47：卡内记忆搜索命中后真的高亮', async
     findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '详情').props.onClick()
     await new Promise((r) => setTimeout(r, 300))
     tree = renderer.renderAndFlush(page.component, {})
-    findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '记忆').props.onClick()
+    findElement(tree, (el) => isCardMemory(el)).props.onClick()
     await new Promise((r) => setTimeout(r, 300))
     tree = renderer.renderAndFlush(page.component, {})
     const input = findElement(tree, (el) => el.type === 'input' && String(el.props?.placeholder ?? '').includes('搜记忆'))
@@ -2948,7 +2949,7 @@ await check('CD-148', 'v42 F54/F55：通道状态面板 + 令牌按需加载/轮
   let tree = renderer.renderAndFlush(page.component, {})
   clickText(tree, '高级')
   tree = renderer.renderAndFlush(page.component, {})
-  clickText(tree, '通道')
+  clickText(tree, '频道')
   await new Promise((r) => setTimeout(r, 450))
   tree = renderer.renderAndFlush(page.component, {})
   let text = textOf(tree).join(' ')
@@ -3329,7 +3330,7 @@ await check('CD-166', 'v43 F60：记忆保护/取消保护可撤销（真实反�
       },
     })
     let tree = await openCard('小樱')
-    clickText(tree, '记忆')
+    clickText(tree, '记忆册')
     await new Promise((r) => setTimeout(r, 250))
     tree = renderer.renderAndFlush(page.component, {})
     const protect = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '保护')
@@ -3367,7 +3368,7 @@ await check('CD-167', 'v43 F61：忘记记忆/清空学习/回滚版本都有真
       },
     })
     let tree = await openCard('小樱')
-    clickText(tree, '记忆')
+    clickText(tree, '记忆册')
     await new Promise((r) => setTimeout(r, 250))
     tree = renderer.renderAndFlush(page.component, {})
     const forget = findElement(tree, (el) => el.type === 'button' && textOf(el).join('').trim() === '忘记')
