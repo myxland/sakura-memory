@@ -1755,17 +1755,45 @@ function BiliPanel({ call }) {
 function EmojiPanel({ call }) {
   const [s, setS] = React.useState(null)
   const [catalog, setCatalog] = React.useState([])
+  const [packs, setPacks] = React.useState([])
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'emojiSettings' }); setS(r.settings ?? null); setCatalog(r.catalog ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => {
+    try {
+      const r = await call('api/dsh-mind/cards', { op: 'emojiSettings' })
+      setS(r.settings ?? null)
+      setCatalog(r.catalog ?? [])
+      const p = await call('api/dsh-mind/cards', { op: 'emojiPacks' })
+      setPacks(p.items ?? [])
+    } catch (e) { setMsg(String(e.message ?? e)) }
+  }
   React.useEffect(() => { load() }, [])
-  const save = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'emojiSettingsSet', settings: s }); setMsg(r.ok ? '表情设置已保存' : '失败'); if (r.settings) setS(r.settings) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const save = async () => {
+    try { const r = await call('api/dsh-mind/cards', { op: 'emojiSettingsSet', settings: s }); setMsg(r.ok ? '表情设置已保存' : '失败'); if (r.settings) setS(r.settings) } catch (e) { setMsg(String(e.message ?? e)) }
+  }
+  const upload = async (ev) => {
+    try {
+      const files = [...(ev.target.files ?? [])]
+      const images = {}
+      for (const f of files) {
+        const key = String(f.name).replace(/\.png$/i, '')
+        if (!key) continue
+        images[key] = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(f) })
+      }
+      const out = await call('api/dsh-mind/cards', { op: 'emojiPackSave', id: 'custom', name: '我的表情', images })
+      setMsg(out.ok ? '已保存自定义包' : (out.reason ?? '失败'))
+      await load()
+    } catch (e) { setMsg(String(e.message ?? e)) }
+  }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-emoji-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '语义表情'),
     h('div', { style: S.hint }, '40 个稳定语义 key；图片包可换，协议不变。'),
     s ? h('div', { style: { ...S.row, gap: 4, marginTop: 4, flexWrap: 'wrap' } },
       h('select', { value: s.mode, onChange: (e) => setS({ ...s, mode: e.target.value }), style: { ...S.input, width: 100 } }, h('option', { value: 'off' }, '关闭'), h('option', { value: 'smart' }, '智能'), h('option', { value: 'high' }, '高频')),
       h('input', { type: 'number', min: 12, max: 64, value: s.size, onChange: (e) => setS({ ...s, size: Number(e.target.value) }), style: { ...S.input, width: 70 } }),
+      h('select', { value: s.pack, onChange: (e) => setS({ ...s, pack: e.target.value }), style: { ...S.input, width: 110 } }, h('option', { value: 'deepseek' }, '内置'), packs.map((x) => h('option', { key: x.id, value: x.id }, x.name || x.id))),
       h('button', { style: S.ghost, onClick: save }, '保存')) : null,
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4, flexWrap: 'wrap' } },
+      h('label', { style: { ...S.ghost, cursor: 'pointer' } }, '上传 PNG 包', h('input', { type: 'file', accept: 'image/png', multiple: true, style: { display: 'none' }, onChange: upload }))),
     catalog.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 } }, catalog.map((x) => h('span', { key: x.key, title: x.key, style: { fontSize: 18 } }, x.emoji))) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
