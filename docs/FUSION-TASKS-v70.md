@@ -220,6 +220,12 @@
 - BAPI-1、BW-1/BW-2 pass。
 - 评论/动态/私信草稿、贴吧/QQ/微信/抖音待做。
 
+## P5 进度（贴吧）
+
+- 已接入贴吧 protobuf 楼层/楼中楼读取：`lib/channels/tieba-read/`。
+- API：`tiebaThread`、`tiebaSubReplies`、`tiebaLogin`。
+- 需要 `TIEBA_BDUSS` 或 `$DSH_HOME/tieba/BDUSS.txt`；测试 TIEBA-READ-1。
+
 ## P6 安全与审计
 
 - [ ] A-01 所有外发强制 AI 标注
