@@ -152,7 +152,7 @@ await check('CR-5', '侧栏图标组件能渲染（不抛错）', async () => {
   const icon = registrations.find((r) => r.opts.name === 'sidebar.panellist')
   assert(icon, '缺少 sidebar.panellist 注册')
   eq(typeof icon.opts.label, 'function', 'label 必须是函数')
-  eq(icon.opts.label(), '人物卡管理', 'label 文案')
+  eq(icon.opts.label(), '心智中心', 'label 文案')
   let tree
   try {
     tree = icon.component({ size: 0.5 })
@@ -160,7 +160,7 @@ await check('CR-5', '侧栏图标组件能渲染（不抛错）', async () => {
     throw new Error(`图标组件渲染抛错：${error.message}`)
   }
   assert(textOf(tree).length > 0, '图标应产出内容')
-  return `label=「人物卡管理」；图标文本=${textOf(tree).join('')}`
+  return `label=「心智中心」；图标文本=${textOf(tree).join('')}`
 })
 
 await check('CR-6', '输入区面板：普通会话不显示，且渲染不抛错', async () => {

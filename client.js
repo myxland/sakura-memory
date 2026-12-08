@@ -1933,6 +1933,17 @@ function TokenPanelView({ channel = 'qq', channels = [], status = null, items = 
         x.status !== 'revoked' ? h('button', { style: S.linkBtn, onClick: () => onRevoke?.(x.version) }, '撤销此版本') : null))))
 }
 
+function HubPicker({ title, hint, cards, actionLabel = '打开', onOpen }) {
+  return h('div', { style: S.card },
+    h('div', { style: { fontSize: 14, fontWeight: 700, marginBottom: 4 } }, title),
+    h('div', { style: S.hint }, hint),
+    (cards ?? []).length
+      ? (cards ?? []).map((c) => h('div', { key: c.id, style: { ...S.row, justifyContent: 'space-between', padding: '7px 0', borderTop: '1px solid ' + C.border } },
+          h('div', null, h('div', { style: { fontWeight: 600 } }, c.name ?? c.id), c.oneLine ? h('div', { style: S.hint }, String(c.oneLine).slice(0, 80)) : null),
+          h('button', { style: S.ghost, onClick: () => onOpen(c) }, actionLabel)))
+      : EmptyState({ title: '暂无人物卡。', hint: '先建一张人物卡，再进入这里。', inline: true }))
+}
+
 function MindPanel() {
     React.useEffect(() => {
       if (typeof document === 'undefined') return undefined
@@ -1972,11 +1983,11 @@ function MindPanel() {
         const [lang, setLang] = React.useState('zh')
         React.useEffect(() => { UI_LANG = lang }, [lang])
         const L = (zh, en) => (lang === 'en' ? en : zh)
-        const [advanced, setAdvanced] = React.useState(false)
+        const [advanced, setAdvanced] = React.useState(true)
   const [personaMode, setPersonaMode] = React.useState(() => { try { return localStorage.getItem('dsh-mind.personaMode') !== '0' } catch { return true } })
   const [embeddingStatus, setEmbeddingStatus] = React.useState(null)
   React.useEffect(() => { call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }).then((r) => setEmbeddingStatus(r)).catch(() => {}) }, [])
-  React.useEffect(() => { try { localStorage.setItem('dsh-mind.personaMode', personaMode ? '1' : '0') } catch { /* ignore */ } if (personaMode) { setAdvanced(false); if (!['cards', 'rooms', 'host'].includes(tab)) setTab('cards') } }, [personaMode])
+  React.useEffect(() => { try { localStorage.setItem('dsh-mind.personaMode', personaMode ? '1' : '0') } catch { /* ignore */ } if (personaMode && !['cards', 'rooms', 'host', 'emotion', 'style', 'review', 'import', 'channel'].includes(tab)) setTab('cards') }, [personaMode])
       const [cards, setCards] = React.useState([])
         // v42 F46 卡列表筛选/排序（默认保持原有顺序，避免行为回退）
         const [listQ, setListQ] = React.useState('')
@@ -4927,7 +4938,7 @@ function MindPanel() {
                   [1, 2, 3, 4].map((n) => h('span', { key: n, 'aria-hidden': 'true', style: { width: 22, height: 5, borderRadius: 3, background: guideStep >= n ? C.accent : C.bg3 } })),
                   h('span', { style: { ...S.hint, marginLeft: 6 } }, ['认识面板', '建一张卡', '绑定会话', '隐私与数据'][guideStep - 1])),
                 guideStep === 1
-                  ? h('div', null, h('div', { style: S.hint }, '左侧「人物卡管理」是唯一入口；「高级」里才有运行状态、体检、数据、插件、导入、首启。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced((v) => !v) } }, '展开/收起高级页签')))
+                  ? h('div', null, h('div', { style: S.hint }, '左侧「心智中心」是唯一入口；「高级」里才有运行状态、体检、数据、插件、导入、首启。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced((v) => !v) } }, '展开/收起高级页签')))
                   : guideStep === 2
                     ? h('div', null, h('div', { style: S.hint }, '向导会用模板帮你补齐身份、说话方式与规则；也可以直接「新建」手填。'), h('div', { style: { ...S.row, marginTop: 6 } }, h('button', { style: S.primary, onClick: openWizard }, '打开向导'), h('button', { style: S.ghost, onClick: openCreate }, '手填新建')))
                     : guideStep === 3
@@ -6356,13 +6367,13 @@ function MindPanel() {
 
       return h(
         'div',
-{ id: 'dsh-mind-main', className: 'dsh-mind-page', 'data-theme': themeAttr, 'data-view': tab, 'data-layout': narrow ? 'narrow' : 'wide', 'data-breakpoint': 'js', role: 'region', 'aria-label': '人物卡管理', style: S.page },
+{ id: 'dsh-mind-main', className: 'dsh-mind-page', 'data-theme': themeAttr, 'data-view': tab, 'data-layout': narrow ? 'narrow' : 'wide', 'data-breakpoint': 'js', role: 'region', 'aria-label': '心智中心', style: S.page },
         // v42 F65：键盘用户可跳过的第一项
         h('a', { href: '#dsh-mind-main', className: 'dsh-mind-skip' }, '跳到主要内容'),
         h(
           'div',
           { style: S.header, className: 'dsh-mind-header' },
-          h('div', { style: S.title }, L('人物卡管理', 'Persona Cards')),
+          h('div', { style: S.title }, L('心智中心', 'Mind Center')),
           h('input', { ref: searchRef, style: { ...S.input, width: 180, marginLeft: 8 }, className: 'dsh-mind-search', placeholder: '搜索卡/记忆/人物（/）', value: searchQ, onChange: (e) => runSearch(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') rememberSearch(e.target?.value ?? searchQ) }, 'aria-label': '全局搜索' }),
           h('button', { style: S.iconBtn, 'aria-label': '命令面板', title: '命令面板 (Ctrl+K)', onClick: () => { setCommandOpen(true); setCommandQ('') } }, h(Icon, { name: 'command', size: 15, color: C.text })),
           h('button', { style: { ...S.ghost, fontSize: 11 }, onClick: () => setPersonaMode((v) => !v), title: '隐藏/显示管理页签' }, personaMode ? '管理模式' : '人物模式'),
@@ -6391,20 +6402,23 @@ function MindPanel() {
             'div',
             { style: S.tabs, className: 'dsh-mind-tabs', role: 'tablist', 'aria-label': '主页面切换' },
               h('button', { style: S.tab(tab === 'cards'), onClick: () => setTab('cards') }, '人物卡'),
-              h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, L('房间模式', 'Rooms')),
+              h('button', { style: S.tab(tab === 'emotion'), onClick: () => setTab('emotion') }, '情绪'),
+              h('button', { style: S.tab(tab === 'style'), onClick: () => setTab('style') }, '风格'),
               h('button', { style: S.tab(tab === 'host'), onClick: () => { setTab('host'); if (!hostPerson) loadHostArchive() } }, '宿主档案'),
-              personaMode ? null : h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, L('参数', 'Settings')),
-              personaMode ? null : h('button', { style: S.tab(advanced), onClick: () => setAdvanced((v) => !v) }, L('高级', 'Advanced')),
-              h('span', { style: { display: advanced ? 'contents' : 'none' } },
-              h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, L('运行状态', 'Status')),
-              h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, L('体检', 'Checkup')),
-              h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, L('数据', 'Data')),
-              h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, L('插件', 'Plugin')),
-              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, L('导入', 'Import')),
-              h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, L('首启', 'Onboard')),
+              h('button', { style: S.tab(tab === 'import'), onClick: () => setTab('import') }, '导入'),
               h('button', { style: S.tab(tab === 'channel'), onClick: () => { setTab('channel'); if (!channelStatus) loadChannelStatus() } }, '通道'),
-              ),
+              h('button', { style: S.tab(tab === 'review'), onClick: () => setTab('review') }, '审核'),
+              h('button', { style: S.tab(advanced), onClick: () => setAdvanced(true) }, '高级'),
             ),
+          advanced ? h('div', { style: { ...S.tabs, marginTop: 4 } },
+            h('button', { style: S.tab(tab === 'rooms'), onClick: () => setTab('rooms') }, '房间模式'),
+            personaMode ? null : h('button', { style: S.tab(tab === 'params'), onClick: () => setTab('params') }, '参数'),
+            h('button', { style: S.tab(tab === 'status'), onClick: () => setTab('status') }, '运行状态'),
+            h('button', { style: S.tab(tab === 'checkup'), onClick: () => setTab('checkup') }, '体检'),
+            h('button', { style: S.tab(tab === 'data'), onClick: () => setTab('data') }, '数据'),
+            h('button', { style: S.tab(tab === 'plugin'), onClick: () => setTab('plugin') }, '插件'),
+            h('button', { style: S.tab(tab === 'onboard'), onClick: () => setTab('onboard') }, '首启'),
+          ) : null,
           h('div', { style: { flex: 1 } }),
           h('button', { style: { ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 4 }, onClick: () => (tab === 'cards' ? loadCards() : tab === 'rooms' ? loadRooms() : loadParams()), disabled: busy },
             h(Icon, { name: 'refresh', size: 13, color: C.dim }), L('刷新', 'Refresh')),
@@ -6439,7 +6453,7 @@ function MindPanel() {
                 h('div', { style: { ...S.row, justifyContent: 'flex-end' } },
                   h('button', { style: S.ghost, onClick: () => setConfirmBox(null) }, L('取消', 'Cancel')),
                   h('button', { style: confirmBox.okLabel === '撤销' ? S.dangerBtn : S.dangerBtn, onClick: () => { const fn = confirmBox.onOk; setConfirmBox(null); try { fn?.() } catch { /* ignore */ } } }, confirmBox.okLabel ?? L('确认删除', 'Confirm delete'))))) : null,
-          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'channel' ? channelView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
+          tab === 'cards' ? (wizard ? wizardView() : form ? formView() : cardDetail ? cardDetailView() : listView()) : tab === 'emotion' ? h(HubPicker, { title: '情绪', hint: '每张人物卡有自己的情绪状态。先选一张卡，再进入同一张卡的情绪/设置视图，避免两套状态。', cards, actionLabel: '打开情绪', onOpen: (c) => { setCardDetail(c); setCardTab('settings'); setTab('cards') } }) : tab === 'style' ? h(HubPicker, { title: '风格', hint: '风格画像、反馈、演化与回滚都在人物卡的设置里；这里只做入口，不复制数据。', cards, actionLabel: '打开风格', onOpen: (c) => { setCardDetail(c); setCardTab('settings'); setTab('cards') } }) : tab === 'review' ? h(ChannelReviewPanel, { call }) : tab === 'params' ? paramsView() : tab === 'rooms' ? roomsView() : tab === 'checkup' ? diagCheckupView() : tab === 'data' ? diagDataView() : tab === 'plugin' ? diagPluginView() : tab === 'host' ? hostView() : tab === 'status' ? statusView() : tab === 'channel' ? channelView() : tab === 'recall' ? recallView() : tab === 'import' ? importView() : onboardView(),
         ),
       )
     }
@@ -6450,7 +6464,7 @@ function MindPanel() {
         'span',
         { 'aria-hidden': true, style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, color: C.dim } },
         h(Icon, { name: 'flower', size: 16, color: C.dim }),
-        h('span', { style: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } }, '人物卡管理'),
+        h('span', { style: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } }, '心智中心'),
       )
     }
 
@@ -6602,7 +6616,7 @@ function MindPanel() {
                 { style: { fontWeight: 600, marginBottom: 4 } },
                 cardName ? `本窗口：${cardName}` : mode === 'room' ? `房间：${roomName || ''}` : '本窗口暂无绑定人物卡'
               ),
-              h('div', null, '左侧「人物卡管理」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
+              h('div', null, '左侧「心智中心」面板可查看/新建/编辑/删除；一个窗口绑一张卡。'),
               citation?.used?.length ? h('div', { style: { marginTop: 4, fontSize: 10, opacity: 0.8 } }, '最近依据：' + citation.used.map((x) => String(x.text ?? x.label ?? x.id ?? '')).filter(Boolean).slice(0, 2).join(' · ').slice(0, 120)) : null,
               room ? h('button', { style: { ...S.ghost, marginTop: 6, width: '100%' }, onClick: () => setSettingsOpen(true) }, L('房间设置', 'Room settings')) : null,
               room && (room.participants ?? []).length > 1
@@ -6651,7 +6665,7 @@ function MindPanel() {
           : null
         ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'dsh-mind' }, Panel))
         ctx.slots.inject('sidebar.panellist', () =>
-          ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-mind', order: 21, label: () => '人物卡管理' }, MindIcon),
+          ctx.slots.register({ name: 'sidebar.panellist', id: 'dsh-mind', order: 21, label: () => '心智中心' }, MindIcon),
         )
         ctx.slots.inject('conversation.composer.dock', () =>
           ctx.slots.register(
