@@ -1749,8 +1749,14 @@ function BiliPanel({ call }) {
   const reply = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'biliReply', bvid, text }); setMsg(r.ok ? '已加入审核：' + r.id : (r.error ?? '失败')); setText('') } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-bili-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'B站'),
+    h('div', { style: S.hint }, '匿名只读：公开视频/评论不需要登录；不会发帖、回复、点赞。'),
     h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '视频链接或 BV 号', value: bvid, onChange: (e) => setBvid(e.target.value) }), h('button', { style: S.ghost, onClick: () => read('video'), disabled: !bvid.trim() }, '看视频'), h('button', { style: S.ghost, onClick: () => read('comments'), disabled: !bvid.trim() }, '看留言'), h('button', { style: S.ghost, onClick: login }, '登录状态')),
-    data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, maxHeight: 180, overflow: 'auto' } }, JSON.stringify(data).slice(0, 3000)) : null,
+    data ? h('div', { style: { fontSize: 10, marginTop: 4, maxHeight: 200, overflow: 'auto' } },
+      data.video ? h('div', { style: { fontWeight: 600 } }, String(data.video.title ?? data.video.bvid ?? '')) : null,
+      data.video?.owner?.name ? h('div', { style: S.hint }, 'UP：' + data.video.owner.name + ' · 播放 ' + (data.video.stats?.view ?? 0)) : null,
+      data.text ? h('div', { style: { whiteSpace: 'pre-wrap' } }, String(data.text).slice(0, 1500)) : null,
+      (data.items ?? []).slice(0, 6).map((x, i) => h('div', { key: i, style: S.hint }, '· ' + String(x.text ?? x.content ?? '').slice(0, 160))),
+      !data.video && !data.text && !(data.items ?? []).length ? h('pre', { style: { whiteSpace: 'pre-wrap' } }, JSON.stringify(data).slice(0, 1200)) : null) : null,
     h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '回复内容（会先入审核，带 AI 标注）', value: text, onChange: (e) => setText(e.target.value) }), h('button', { style: S.ghost, onClick: reply, disabled: !text.trim() || !bvid.trim() }, '入审核')),
     msg ? h('div', { style: S.hint }, msg) : null)
 }
@@ -1839,6 +1845,7 @@ function TiebaPanel({ call }) {
   const thread = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaThread', tid, limit: 20 }); setData(r); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-tieba-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '贴吧'),
+    h('div', { style: S.hint }, '只读。当前网络对匿名 HTML 返回 403；读楼层需要 BDUSS，不会发帖/回帖。'),
     h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: forum, placeholder: '吧名', onChange: (e) => setForum(e.target.value) }), h('button', { style: S.ghost, onClick: report, disabled: !forum.trim() }, '日报')),
     h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: tid, placeholder: '帖子链接或 tid', onChange: (e) => setTid(e.target.value) }), h('button', { style: S.ghost, onClick: thread, disabled: !tid.trim() }, '读楼层')),
     data?.threads ? h('div', { style: { fontSize: 10, marginTop: 4 } }, data.threads.slice(0, 6).map((x) => h('div', { key: x.tid }, String(x.title).slice(0, 60) + ' · ' + (x.replies ?? 0)))) : null,
