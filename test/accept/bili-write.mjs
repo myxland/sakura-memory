@@ -18,12 +18,12 @@ try {
     if (url.includes('/view?')) return { ok: true, json: async () => ({ code: 0, data: { aid: 42 } }) }
     return { ok: true, json: async () => ({ code: 0, data: { rpid: 9 } }) }
   }
-  const r = await postBiliReply({ bvid: 'BV1xx', message: '好耶（AI）', cookie, fetchImpl: fetchReply })
+  const r = await postBiliReply({ bvid: 'BV1xx', message: '好耶（AI）', cookie, root: '100', parent: '101', fetchImpl: fetchReply })
   assert(r.ok && r.aid === 42, JSON.stringify(r))
   const call = calls.find((c) => c.url.includes('/x/v2/reply/add'))
   assert(call, 'no reply call')
   const body = call.opts.body.toString()
-  assert(body.includes('csrf=csrf123') && body.includes('oid=42'), body)
+  assert(body.includes('csrf=csrf123') && body.includes('oid=42') && body.includes('root=100') && body.includes('parent=101'), body)
   pass += 1; console.log('- ✅ BW-2 B站回复')
 } catch (e) { fail += 1; console.log('- ❌ ' + e.message) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
