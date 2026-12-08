@@ -128,3 +128,9 @@ learnStyle → ok:false, reason:'style_drift'
 不会直接覆盖原风格。
 
 测试：STY-1 pass。
+
+## v69 画像 UI 与盲测包
+
+- 卡片详情 → 更多 → 设置：风格画像
+- 从她的回复学习
+- `scripts/blind-pack.mjs` 生成 12 场景盲测包

@@ -1687,6 +1687,19 @@ function StyleFeedbackPanel({ call, id }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+function StyleProfilePanel({ call, id }) {
+  const [p, setP] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleProfile', id }); setP(r.profile ?? null) } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const learn = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleLearn', id }); setMsg(r.ok ? '已从她的回复学习' : (r.reason ?? '学习失败')); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-style-profile': '1' },
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '风格画像'),
+    p ? h('div', { style: S.hint }, '样本 ' + p.samples + ' · 句长 ' + p.avgChars + ' · 问句 ' + Math.round((p.questionRate || 0) * 100) + '% · 语气词 ' + Math.round((p.particleRate || 0) * 100) + '%') : h('div', { style: S.hint }, '暂无画像'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('button', { style: S.ghost, onClick: learn }, '从她的回复学习'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4191,6 +4204,7 @@ function MindPanel() {
             h(DeepSearchPanel, { call, id: c.id }),
             h(MemoryGraphPanel, { call, id: c.id }),
             h(MemoryTimelinePanel, { call, id: c.id }),
+            h(StyleProfilePanel, { call, id: c.id }),
             h(StyleFeedbackPanel, { call, id: c.id }),
             h(ChannelReviewPanel, { call }),
             h(OnboardingPanel, { call }),
