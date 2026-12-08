@@ -1638,7 +1638,7 @@ function EmbeddingConfigPanel({ call }) {
   const [prefer, setPrefer] = React.useState('local')
   const [msg, setMsg] = React.useState('')
   const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }); setCfg(r); if (r.online?.url) { setUrl(r.online.url); setModel(r.online.model || ''); setDim(String(r.online.dim || '')); setPrefer(r.online.prefer || 'local') } } catch (e) { setMsg(String(e.message ?? e)) } }
-  React.useEffect(() => { load() }, [])
+  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'styleLibraryList', id }).then((r) => setSources(r.items ?? [])).catch(() => {}) }, [])
   const save = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfigSet', key, url, model, dim: Number(dim), prefer }); if (!r.ok) throw new Error(r.error || '保存失败'); setKey(''); setMsg('已保存；重启 DSH 后生效'); setCfg(r) } catch (e) { setMsg('保存失败：' + String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-embedding-config': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Embedding 配置'),
@@ -1703,14 +1703,27 @@ function StyleFeedbackPanel({ call, id }) {
 
 function StyleProfilePanel({ call, id }) {
   const [p, setP] = React.useState(null)
+  const [knobs, setKnobs] = React.useState(null)
+  const [sources, setSources] = React.useState([])
+  const [refs, setRefs] = React.useState([])
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleProfile', id }); setP(r.profile ?? null) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleProfile', id }); setP(r.profile ?? null); setKnobs(r.profile?.knobs ?? null) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
   const learn = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleLearn', id }); setMsg(r.ok ? '已从她的回复学习' : (r.reason ?? '学习失败')); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  const saveKnobs = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleKnobsSet', id, knobs }); setMsg(r.ok ? '旋钮已保存' : (r.reason ?? '保存失败')); if (r.profile) setP(r.profile) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const labels = { abstract: '抽象', sharp: '毒舌', gentle: '温柔', talkative: '话痨', imageBias: '发图' }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-style-profile': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '风格画像'),
     p ? h('div', { style: S.hint }, '样本 ' + p.samples + ' · 句长 ' + p.avgChars + ' · 问句 ' + Math.round((p.questionRate || 0) * 100) + '% · 语气词 ' + Math.round((p.particleRate || 0) * 100) + '%') : h('div', { style: S.hint }, '暂无画像'),
-    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('button', { style: S.ghost, onClick: learn }, '从她的回复学习'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    p?.voice ? h('div', { style: S.hint }, '声音：句长约 ' + p.voice.avgLen + ' 字 · 高频词 ' + (p.voice.topPhrases?.slice(0, 3).join(' / ') || '—') + ' · 语气词 ' + (p.voice.particles?.slice(0, 4).join(' / ') || '—')) : null,
+    knobs ? h('div', { style: { marginTop: 6 } }, Object.keys(labels).map((k) => h('div', { key: k, style: { ...S.row, gap: 6, marginBottom: 2 } },
+      h('span', { style: { ...S.hint, width: 42 } }, labels[k]),
+      h('input', { type: 'range', min: 0, max: 10, value: Number(knobs[k] ?? 0), onChange: (e) => setKnobs({ ...knobs, [k]: Number(e.target.value) }), style: { flex: 1 } }),
+      h('span', { style: { ...S.hint, width: 18 } }, String(Number(knobs[k] ?? 0)))))) : null,
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4, flexWrap: 'wrap' } }, h('button', { style: S.ghost, onClick: learn }, '从她的回复学习'), h('button', { style: S.ghost, onClick: saveKnobs, disabled: !knobs }, '保存旋钮'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    sources.length ? h('div', { style: S.hint }, '风格库：' + sources.slice(0, 4).map((x) => x.source + ' ' + x.count).join(' · ')) : null,
+    sources.length ? h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleRefs', id, source: sources[0].source, query: '', n: 3 }); setRefs(r.refs ?? []) } catch { /* ignore */ } } }, '看参考') : null,
+    refs.length ? h('div', { style: S.hint }, refs.map((x) => x.text).join(' / ')) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 

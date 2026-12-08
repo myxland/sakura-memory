@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { analyzeStyle, styleBrief } from '../../lib/self/style-profile.js'
-import { learnStyle, getStyleProfile, rollbackStyle } from '../../lib/self/style-store.js'
+import { learnStyle, getStyleProfile, rollbackStyle, setStyleKnobs } from '../../lib/self/style-store.js'
 import { buildInjection } from '../../lib/index.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'style-'))
@@ -27,6 +27,8 @@ try {
   if (drift.ok || drift.reason !== 'style_drift') throw new Error('drift guard: ' + JSON.stringify(drift).slice(0, 200))
   const rb = rollbackStyle(m, p.version)
   if (!rb.ok) throw new Error('rollback')
+  const k = setStyleKnobs(m, { talkative: 8, imageBias: 3 })
+  if (!k.ok || k.profile.knobs.talkative !== 8) throw new Error('knobs')
   pass += 1; console.log('- ✅ STY-1 风格画像/注入/回滚')
 } catch (e) { fail += 1; console.log('- ❌ STY-1：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
