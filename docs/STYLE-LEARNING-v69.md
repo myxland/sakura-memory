@@ -75,3 +75,17 @@ STY-1 pass
 CI：222 文件
 pass 1325 / fail 0 / skip 5
 ```
+
+## v69 语料入口
+
+新增：
+
+- `learnStyleFromBili`：公开评论 → 风格画像
+- `learnStyleFromTieba`：公开帖文本 → 风格画像
+- API：`styleLearnFrom`
+
+测试：
+
+```
+SC-1 pass
+```
