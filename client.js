@@ -1638,7 +1638,7 @@ function EmbeddingConfigPanel({ call }) {
   const [prefer, setPrefer] = React.useState('local')
   const [msg, setMsg] = React.useState('')
   const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }); setCfg(r); if (r.online?.url) { setUrl(r.online.url); setModel(r.online.model || ''); setDim(String(r.online.dim || '')); setPrefer(r.online.prefer || 'local') } } catch (e) { setMsg(String(e.message ?? e)) } }
-  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'styleLibraryList', id }).then((r) => setSources(r.items ?? [])).catch(() => {}) }, [])
+  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'styleLibraryList', id }).then((r) => setSources(r.items ?? [])).catch(() => {}); call('api/dsh-mind/cards', { op: 'styleEvolutionState', id }).then((r) => setEvo(r)).catch(() => {}) }, [])
   const save = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfigSet', key, url, model, dim: Number(dim), prefer }); if (!r.ok) throw new Error(r.error || '保存失败'); setKey(''); setMsg('已保存；重启 DSH 后生效'); setCfg(r) } catch (e) { setMsg('保存失败：' + String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-embedding-config': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Embedding 配置'),
@@ -1706,6 +1706,8 @@ function StyleProfilePanel({ call, id }) {
   const [knobs, setKnobs] = React.useState(null)
   const [sources, setSources] = React.useState([])
   const [refs, setRefs] = React.useState([])
+  const [evo, setEvo] = React.useState(null)
+  const [evoKnob, setEvoKnob] = React.useState('talkative')
   const [msg, setMsg] = React.useState('')
   const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleProfile', id }); setP(r.profile ?? null); setKnobs(r.profile?.knobs ?? null) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
@@ -1724,6 +1726,13 @@ function StyleProfilePanel({ call, id }) {
     sources.length ? h('div', { style: S.hint }, '风格库：' + sources.slice(0, 4).map((x) => x.source + ' ' + x.count).join(' · ')) : null,
     sources.length ? h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleRefs', id, source: sources[0].source, query: '', n: 3 }); setRefs(r.refs ?? []) } catch { /* ignore */ } } }, '看参考') : null,
     refs.length ? h('div', { style: S.hint }, refs.map((x) => x.text).join(' / ')) : null,
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4, flexWrap: 'wrap' } },
+      h('select', { value: evoKnob, onChange: (e) => setEvoKnob(e.target.value), style: { ...S.input, width: 90 } }, Object.keys(labels).map((k) => h('option', { key: k, value: k }, labels[k]))),
+      h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleEvolve', id, knob: evoKnob, step: 1 }); setMsg(r.ok ? '演化了' : (r.reason ?? '失败')); await load() } catch (e) { setMsg(String(e.message ?? e)) } } }, '演化 +1'),
+      h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleDrift', id }); setMsg(r.ok ? ('漂移 ' + r.score + ' / ' + r.level) : (r.reason ?? '失败')) } catch (e) { setMsg(String(e.message ?? e)) } } }, '漂移'),
+      h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleEvolutionPause', id, reason: '手动' }); setMsg(r.ok ? '已暂停演化' : '失败'); setEvo((x) => ({ ...(x ?? {}), ...r })) } catch (e) { setMsg(String(e.message ?? e)) } } }, evo?.paused ? '已暂停' : '暂停'),
+      h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'styleEvolutionResume', id }); setMsg(r.ok ? '已恢复演化' : '失败'); setEvo((x) => ({ ...(x ?? {}), ...r })) } catch (e) { setMsg(String(e.message ?? e)) } } }, '恢复')),
+    evo ? h('div', { style: S.hint }, '演化：' + (evo.paused ? '已暂停' : (evo.lastDate ? '今天已演化' : '今天可演化')) + (evo.log?.length ? ' · 记录 ' + evo.log.length : '')) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
