@@ -1741,15 +1741,20 @@ function StyleProfilePanel({ call, id }) {
 
 function BiliPanel({ call }) {
   const [bvid, setBvid] = React.useState('')
+  const [query, setQuery] = React.useState('')
+  const [results, setResults] = React.useState([])
   const [data, setData] = React.useState(null)
   const [text, setText] = React.useState('')
   const [msg, setMsg] = React.useState('')
+  const search = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'biliSearch', query, limit: 5 }); setResults(r.items ?? []); setMsg(r.ok ? '找到 ' + (r.items ?? []).length + ' 条' : (r.reason ?? '搜索失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   const read = async (kind) => { try { const r = await call('api/dsh-mind/channels', { op: 'read', channel: 'bili', request: { kind, url: bvid, limit: 10 } }); setData(r); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   const login = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'biliLoginStatus' }); setMsg(r.loggedIn ? ('已登录：' + (r.uname || '')) : ('未登录：' + (r.reason || ''))) } catch (e) { setMsg(String(e.message ?? e)) } }
   const reply = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'biliReply', bvid, text }); setMsg(r.ok ? '已加入审核：' + r.id : (r.error ?? '失败')); setText('') } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-bili-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'B站'),
     h('div', { style: S.hint }, '匿名只读：公开视频/评论不需要登录；不会发帖、回复、点赞。'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '匿名搜索关键词', value: query, onChange: (e) => setQuery(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && query.trim()) search() } }), h('button', { style: S.ghost, onClick: search, disabled: !query.trim() }, '搜索')),
+    results.length ? h('div', { style: { marginTop: 4 } }, results.map((x) => h('button', { key: x.tid, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', fontSize: 10 }, onClick: () => { setBvid(x.url); read('video') } }, (x.title ?? '').slice(0, 70)))) : null,
     h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: '视频链接或 BV 号', value: bvid, onChange: (e) => setBvid(e.target.value) }), h('button', { style: S.ghost, onClick: () => read('video'), disabled: !bvid.trim() }, '看视频'), h('button', { style: S.ghost, onClick: () => read('comments'), disabled: !bvid.trim() }, '看留言'), h('button', { style: S.ghost, onClick: login }, '登录状态')),
     data ? h('div', { style: { fontSize: 10, marginTop: 4, maxHeight: 200, overflow: 'auto' } },
       data.video ? h('div', { style: { fontWeight: 600 } }, String(data.video.title ?? data.video.bvid ?? '')) : null,
