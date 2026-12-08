@@ -4851,6 +4851,7 @@ function MindPanel() {
                 { style: { ...S.hint, marginTop: 2 } },
                 `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`,
                 m.quote ? h('span', null, ' · 原文：', highlightText(String(m.quote).slice(0, 60), memQuery, 'q' + m.id)) : null,
+                        m.source_ref ? h('span', { style: S.hint }, ' · 门牌：' + String(m.source_ref).slice(0, 80)) : null,
               ),
               h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
                 h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: () => muteMemUi(c.id, m.id) }, '别再提'),
