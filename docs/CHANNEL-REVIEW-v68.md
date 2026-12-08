@@ -79,3 +79,11 @@ CI：
 221 文件
 pass 1324 / fail 0 / skip 5
 ```
+
+## v69 B站与 QQ/微信硬规则
+
+- B站登录态：`biliLoginStatus`
+- B站回复：`biliReply` 入审核 → `biliSendApproved`
+- QQ/微信：非 dry-run 必须白名单，否则 `allowlist_required`
+- dry-run 不要求白名单，方便联调
+- 未提供加好友/加群 API，代码层不做自动加人
