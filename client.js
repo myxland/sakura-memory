@@ -1924,8 +1924,9 @@ function ArchivePanel({ call }) {
   const [sessionRows, setSessionRows] = React.useState([])
   const [deleted, setDeleted] = React.useState([])
   const [keepDays, setKeepDays] = React.useState(30)
+  const [capacity, setCapacity] = React.useState(null)
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); const d = await call('api/dsh-mind/cards', { op: 'archiveDeleted' }); setDeleted(d.items ?? []); const p = await call('api/dsh-mind/cards', { op: 'archiveRetention' }); if (p.ok) setKeepDays(p.keepDays ?? 30); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveStats', days: 7 }); setStats(r.items ?? []); const d = await call('api/dsh-mind/cards', { op: 'archiveDeleted' }); setDeleted(d.items ?? []); const p = await call('api/dsh-mind/cards', { op: 'archiveRetention' }); if (p.ok) setKeepDays(p.keepDays ?? 30); const hh = await call('api/dsh-mind/cards', { op: 'archiveHealth' }); setCapacity(hh.health?.capacity ?? null); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
   const open = async (d) => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveDay', day: d }); setRows(r.items ?? []); setDay(d); setSessionRows([]) } catch (e) { setMsg(String(e.message ?? e)) } }
   const openSessions = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveSessions', days: 14 }); setSessions(r.items ?? []) } catch (e) { setMsg(String(e.message ?? e)) } }
