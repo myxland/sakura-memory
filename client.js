@@ -1943,6 +1943,21 @@ function ArchivePanel({ call }) {
     day ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, day), rows.slice(0, 50).map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 2 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 200)))) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
+function SegmentsPanel({ call, sessionId }) {
+  const [items, setItems] = React.useState([])
+  const [detail, setDetail] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'segmentsList', sessionId: sessionId || '', limit: 50 }); setItems(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [sessionId])
+  const build = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'segmentBuild', sessionId: sessionId || '' }); setMsg(r.ok ? '已切 ' + (r.created ?? 0) + ' 段' : '切段失败'); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  const open = async (seg) => { try { const one = await call('api/dsh-mind/cards', { op: 'segmentGet', id: seg.id }); const s = one.item; const a = s ? await call('api/dsh-mind/cards', { op: 'archiveFind', sourceRef: s.start_ref }) : null; const b = s ? await call('api/dsh-mind/cards', { op: 'archiveFind', sourceRef: s.end_ref }) : null; setDetail({ seg: s, start: a?.items?.[0] ?? null, end: b?.items?.[0] ?? null }) } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-segments': '1' },
+    h('div', { style: { ...S.row } }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '片段'), h('button', { style: S.ghost, onClick: build }, '切段'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    h('div', { style: S.hint }, '按会话 + 20 分钟间隔 + 200 条/2 小时上限；只定位，不总结。'),
+    items.length ? items.slice(0, 12).map((x) => h('button', { key: x.id, style: { ...S.ghost, display: 'block', width: '100%', textAlign: 'left', marginTop: 3, fontSize: 10 }, onClick: () => open(x) }, String(x.day ?? '') + ' · ' + String(x.session_id ?? '').slice(0, 16) + ' · ' + String(x.start_ref ?? '').slice(0, 18) + ' → ' + String(x.end_ref ?? '').slice(0, 18))) : h('div', { style: S.hint }, '暂无片段。'),
+    detail ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, '开始：' + String(detail.start?.text ?? '—').slice(0, 160)), h('div', { style: S.hint }, '结束：' + String(detail.end?.text ?? '—').slice(0, 160))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
 function RelationGraphView({ nodes = [], edges = [], selected = '', zoom = 1, pan = { x: 0, y: 0 }, kindFilter = 'all', focusNode = 0, onFocusNode, pinchRef, onSelect, onZoom, onPan, onPanStart, onPanEnd, onKindFilter, onCopy, onRollback, onReload, onOpenRelations }) {
   const activeFocus = Math.max(0, Math.min(Number(focusNode) || 0, Math.max(0, nodes.length - 1)))
   const others = nodes.filter((n) => n.id !== 'self')
@@ -4936,7 +4951,8 @@ function MindPanel() {
               h(WakeCheckPanel, { call }),
               h(ActionLogPanel, { call }),
               h(FavoritesPanel, { call }),
-              h(ArchivePanel, { call })),
+              h(ArchivePanel, { call }),
+              h(SegmentsPanel, { call, sessionId: c.sessionId ?? c.session_id ?? '' })),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('记忆分层', 'Memory layers')), memLayers ? h('div', null, h('div', { style: S.hint }, '当前想起：' + (memLayers.current ?? []).slice(0, 3).map((x) => String(x.gist ?? '').slice(0, 12)).join('、')), h('div', { style: S.hint }, '重要：' + (memLayers.important ?? []).length + ' 条'), h('div', { style: S.hint }, '记得但没说：' + (memLayers.unspoken ?? []).length + ' 条'), h('div', { style: { marginTop: 4 } }, Heatmap({ days: memLayers.heatmap ?? [] })), (memLayers.current ?? []).slice(0, 3).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.gist ?? '').slice(0, 24)), h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryUnspoken', id: c.id, memoryId: x.id, note: '手动标记' }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemLayers(c.id) } catch (e2) { setRelNotice('标记失败：' + (e2.message ?? e2)) } } }, '标为没说')))) : SkeletonBlock({ rows: 2 }), h('button', { style: S.ghost, onClick: () => loadMemLayers(c.id) }, '刷新分层')),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, L('记忆书', 'Memory book'))),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => loadConflicts(c.id) }, '查冲突'), conflicts.length ? h('span', { style: S.hint }, '发现 ' + conflicts.length + ' 组矛盾') : null),
