@@ -122,7 +122,7 @@ export async function case19() {
 
   // 显式降级：标记 + 审计 + 非 A 级
   const target = path.join(env.root, 'r19-degrade')
-  const r2 = restore({ backupDir: bk.dir, targetDir: target, keystore: env.keystore, tier: 'L1', anchorPath: missingAnchor, allowDegrade: true, localLedgerPath: layout(env.dataDir).ledger })
+  const r2 = restore({ backupDir: bk.dir, targetDir: target, keystore: env.keystore, tier: 'L1', anchorPath: missingAnchor, allowDegrade: true, confirmDegrade: true, localLedgerPath: layout(env.dataDir).ledger })
   assert(r2.ok, `显式降级应完成：${r2.error ?? ''}`)
   assertEqual(r2.anchor_unverified, true, '降级必须标 anchor_unverified')
   assertEqual(r2.a_level, false, '降级不得给 A 级结论')
