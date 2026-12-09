@@ -13,8 +13,8 @@ let pass = 0; let fail = 0
 const assert = (c, msg) => { if (!c) throw new Error(msg) }
 try {
   const now = Date.now()
-  appendArchive(m, { role: 'user', text: '今天', nowMs: now })
-  appendArchive(m, { role: 'user', text: '上个月', nowMs: now - 40 * 86400000 })
+  appendArchive(m, { role: 'user', text: '今天', nowMs: now, allowHistorical: true })
+  appendArchive(m, { role: 'user', text: '上个月', nowMs: now - 40 * 86400000, allowHistorical: true })
   assert(setArchiveRetention(m, 10).ok && getArchiveRetention(m) === 10, 'retention set')
   const plan = archivePlan(m, { keepDays: 30, nowMs: now })
   assert(plan.length === 2 && plan.filter((x) => x.old).length === 1, JSON.stringify(plan))

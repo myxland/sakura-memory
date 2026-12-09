@@ -17,7 +17,7 @@ try {
   const base = Date.UTC(2026, 11, 9, 10, 0, 0)
   const ids = []
   for (const [i, at] of [[1, base], [2, base + 1000], [3, base + 31 * 60 * 1000], [4, base + 31 * 60 * 1000 + 1000]]) {
-    const r = appendEvent(m, { role: 'user', text: '第 ' + i + ' 句', sessionId: 's1', nowMs: at })
+    const r = appendEvent(m, { role: 'user', text: '第 ' + i + ' 句', sessionId: 's1', nowMs: at, allowHistorical: true })
     assert(r.ok, 'append')
     ids.push(r.id)
   }
@@ -32,8 +32,8 @@ try {
   assert(again.created === 0, '重复切段不应重复插入')
   assert(listExtractions(m, { stage: 'segment' }).length >= 1, '应有切段 extraction')
   // 跨月：12-31 23:59 → 01-01 00:01，2 分钟内应同段
-  const a = appendEvent(m, { role: 'user', text: '跨月前', sessionId: 's2', nowMs: Date.UTC(2026, 11, 31, 23, 59, 0) })
-  const b = appendEvent(m, { role: 'assistant', text: '跨月后', sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 1, 0) })
+  const a = appendEvent(m, { role: 'user', text: '跨月前', sessionId: 's2', nowMs: Date.UTC(2026, 11, 31, 23, 59, 0), allowHistorical: true })
+  const b = appendEvent(m, { role: 'assistant', text: '跨月后', sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 1, 0), allowHistorical: true })
   const cross = buildSegments(m, { sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 2, 0) })
   assert(cross.ok && cross.created === 1 && cross.segments[0].startRef === a.ref && cross.segments[0].endRef === b.ref, JSON.stringify(cross))
   deleteArchiveDay(m, '2026-12', { confirm: 'DELETE' })
