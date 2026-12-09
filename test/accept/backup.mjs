@@ -141,7 +141,7 @@ await check('BK-6', '恢复演练：L0 显式降级，dry-run 不切换', async 
   const b = createBackup({ dataDir: e.dataDir, freshnessTier: 'L0', nowMs: T0 })
   assert(b.ok, '备份应成功')
   const target = path.join(e.root, 'restored')
-  const r = restore({ backupDir: b.dir, targetDir: target, keystore: e.keystore, tier: 'L0', allowDegrade: true, dryRun: true, nowMs: T0 + 1000 })
+  const r = restore({ backupDir: b.dir, targetDir: target, keystore: e.keystore, tier: 'L0', allowDegrade: true, confirmDegrade: true, dryRun: true, nowMs: T0 + 1000 })
   assert(r.status === 'restored', `应进入 restored，实际 ${r.status}：${r.error ?? ''}`)
   assert(['pass', 'pass_with_quarantine'].includes(r.overall), `overall=${r.overall}`)
   eq(fs.existsSync(path.join(target, 'mind.db')), false, 'dry-run 不应切换目标')
