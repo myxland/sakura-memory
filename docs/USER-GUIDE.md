@@ -562,10 +562,8 @@ cards/ 是种子
 
 ## 13. 文档索引
 
-- [DSH-MIND-v1.0.md](DSH-MIND-v1.0.md)：状态、评测、自查
-- [RC-v1.0.md](RC-v1.0.md)：发布候选
-- [PERSONA-ATTRIBUTE-AUDIT.md](PERSONA-ATTRIBUTE-AUDIT.md)：人物属性审计
-- [V55-SELF-TEST-REPORT.md](V55-SELF-TEST-REPORT.md)：测试报告
+- [TODO.md](TODO.md)：唯一待办
+- [心智系统-总体设计-v4.0.md](心智系统-总体设计-v4.0.md)：设计规格
 - [V54-BATCH-PLAN.md](V54-BATCH-PLAN.md)：三批交付
 - [CHANNELS.md](CHANNELS.md)：通道
 - [TEST-PLAN.md](TEST-PLAN.md)：测试计划

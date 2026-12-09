@@ -206,7 +206,7 @@ FL-1 pass
 - 新增 `humanChatBrief`：短句、少总结、不客服腔、不暴露系统、不知道就说记不清
 - 低电量/低心情自动短回
 - 短句提示优先级提高，避免被其他状态挤掉
-- 盲测集：[HUMAN-BLIND-v67.md](HUMAN-BLIND-v67.md)
+- 盲测：待执行，见 [TODO.md](TODO.md)
 
 测试：
 
