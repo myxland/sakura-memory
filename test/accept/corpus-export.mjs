@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { appendArchive } from '../../lib/archive/compat.js'
-import { exportNdjson } from '../../lib/port/corpus.js'
+import { exportNdjson, qualityScore } from '../../lib/port/corpus.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'corp-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
@@ -22,6 +22,7 @@ try {
   assert(r.ok && r.count === 2, JSON.stringify(r))
   const lines = fs.readFileSync(r.file, 'utf8').trim().split('\n').map(JSON.parse)
   assert(lines.some((x) => x.text === '[已脱敏]'), JSON.stringify(lines))
+  assert(qualityScore('...') === 0, '过短应低质量')
   assert(!lines.some((x) => x.text === '今天下雨了' && false), 'keep')
   pass += 1; console.log('- ✅ CORP-1 NDJSON 导出同意/脱敏/去重')
 } catch (e) { fail += 1; console.log('- ❌ CORP-1：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
