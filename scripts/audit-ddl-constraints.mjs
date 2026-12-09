@@ -38,6 +38,8 @@ try {
     indexCount,
     statusColumnCount: statusCols.length,
     statusColumns: statusCols,
+    statusNotNullNoDefault: statusCols.filter((c) => c.notnull === 1 && c.dflt === null),
+    statusNullable: statusCols.filter((c) => c.notnull === 0),
   }, null, 2))
 } finally {
   mind.close?.()
