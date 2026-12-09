@@ -3517,6 +3517,11 @@ await check('CD-173', 'v43 F51/D29：逐轮记录与通道身份 UI', async () =
   return 'replyTrace + identity'
 })
 
+await check('CD-174', 'P-01/P-02 + 归档统一面板源码入口', async () => {
+  for (const kw of ['PersonaCausalityPanel', 'personaCausality', 'TraitCandidatePanel', 'traitCandidates', 'ArchiveUnifiedPanel', 'DoorLookup', 'data-persona-causality', 'data-archive-unified']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '因果链/候选/统一归档面板'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
