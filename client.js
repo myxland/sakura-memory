@@ -1949,6 +1949,24 @@ function ArchivePanel({ call }) {
     day ? h('div', { style: { marginTop: 6 } }, h('div', { style: S.hint }, day), rows.slice(0, 50).map((r, i) => h('div', { key: r.id ?? i, style: { ...S.hint, marginTop: 2 } }, String(r.at).slice(11, 16) + ' ' + (r.role === 'assistant' ? '她' : '你') + '：' + String(r.text ?? '').slice(0, 200)))) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
+function DoorLookup({ call }) {
+  const [ref, setRef] = React.useState('')
+  const [rows, setRows] = React.useState([])
+  const [msg, setMsg] = React.useState('')
+  const find = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveFind', sourceRef: ref.trim() }); setRows(r.items ?? []); setMsg((r.items ?? []).length ? '' : '没有找到，可能已删或未同步') } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-door-lookup': '1' },
+    h('div', { style: S.row }, h('input', { style: { ...S.input, flex: 1 }, placeholder: 'arc:... 或 session:...', value: ref, onChange: (e) => setRef(e.target.value) }), h('button', { style: S.ghost, onClick: find }, '回原话')),
+    rows.slice(0, 5).map((x, i) => h('div', { key: x.id ?? i, style: S.hint }, (x.deleted ? '［已删除］' : '') + String(x.text ?? '').slice(0, 160))),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function ArchiveUnifiedPanel({ call, sessionId }) {
+  return h('div', { 'data-archive-unified': '1' },
+    h(ArchivePanel, { call }),
+    h(DoorLookup, { call }),
+    h(SegmentsPanel, { call, sessionId }))
+}
+
 function SegmentsPanel({ call, sessionId }) {
   const [items, setItems] = React.useState([])
   const [detail, setDetail] = React.useState(null)
@@ -4988,8 +5006,7 @@ function TraitCandidatePanel({ call }) {
               h(WakeCheckPanel, { call }),
               h(ActionLogPanel, { call }),
               h(FavoritesPanel, { call }),
-              h(ArchivePanel, { call }),
-              h(SegmentsPanel, { call, sessionId: c.sessionId ?? c.session_id ?? '' })),
+              h(ArchiveUnifiedPanel, { call, sessionId: c.sessionId ?? c.session_id ?? '' })),
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, L('记忆分层', 'Memory layers')), memLayers ? h('div', null, h('div', { style: S.hint }, '当前想起：' + (memLayers.current ?? []).slice(0, 3).map((x) => String(x.gist ?? '').slice(0, 12)).join('、')), h('div', { style: S.hint }, '重要：' + (memLayers.important ?? []).length + ' 条'), h('div', { style: S.hint }, '记得但没说：' + (memLayers.unspoken ?? []).length + ' 条'), h('div', { style: { marginTop: 4 } }, Heatmap({ days: memLayers.heatmap ?? [] })), (memLayers.current ?? []).slice(0, 3).map((x) => h('div', { key: x.id, style: S.kv }, h('span', null, String(x.gist ?? '').slice(0, 24)), h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'memoryUnspoken', id: c.id, memoryId: x.id, note: '手动标记' }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadMemLayers(c.id) } catch (e2) { setRelNotice('标记失败：' + (e2.message ?? e2)) } } }, '标为没说')))) : SkeletonBlock({ rows: 2 }), h('button', { style: S.ghost, onClick: () => loadMemLayers(c.id) }, '刷新分层')),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => openMemoryBook(c.id) }, L('记忆书', 'Memory book'))),
             h('div', { style: { ...S.row, marginBottom: 6 } }, h('button', { style: S.ghost, onClick: () => loadConflicts(c.id) }, '查冲突'), conflicts.length ? h('span', { style: S.hint }, '发现 ' + conflicts.length + ' 组矛盾') : null),
