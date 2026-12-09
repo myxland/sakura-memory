@@ -5,8 +5,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { appendArchive } from '../../lib/archive/compat.js'
-import { archiveHealth } from '../../lib/archive/health.js'
+import { archiveHealth, rebuildArchiveFts } from '../../lib/archive/health.js'
 import { shardFile } from '../../lib/archive/month.js'
+import { DatabaseSync } from 'node:sqlite'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ahl-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
@@ -17,6 +18,13 @@ try {
   appendArchive(m, { role: 'user', text: '健康检查', nowMs: now })
   const ok = archiveHealth(m)
   assert(ok.ok && ok.issues.length === 0, JSON.stringify(ok))
+  const rawDb = new DatabaseSync(shardFile(m, '2026-12'))
+  rawDb.exec('DELETE FROM events_fts')
+  rawDb.close()
+  const badFts = archiveHealth(m)
+  assert(!badFts.ok && badFts.issues.some((x) => x.kind === 'fts_index_missing'), JSON.stringify(badFts))
+  assert(rebuildArchiveFts(m, { period: '2026-12' }).ok, 'rebuild')
+  assert(archiveHealth(m).ok, 'health after rebuild')
   fs.unlinkSync(shardFile(m, '2026-12'))
   const bad = archiveHealth(m)
   assert(!bad.ok && bad.issues.some((x) => x.kind === 'shard_file_missing'), JSON.stringify(bad))
