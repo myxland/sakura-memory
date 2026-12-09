@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { appendArchive } from '../../lib/self/archive.js'
-import { archivePlan, deleteArchiveDay, trimArchive, archiveTombstones } from '../../lib/self/archive-retention.js'
+import { appendArchive } from '../../lib/archive/compat.js'
+import { archivePlan, deleteArchiveDay, trimArchive, archiveTombstones } from '../../lib/archive/compat.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ret-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })

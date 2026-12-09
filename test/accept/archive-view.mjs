@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { appendArchive } from '../../lib/self/archive.js'
+import { appendArchive } from '../../lib/archive/compat.js'
 import { buildDayView, writeDayView } from '../../lib/self/archive-view.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'view-'))
