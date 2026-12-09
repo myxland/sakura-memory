@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { appendEvent } from '../../lib/archive/month.js'
 import { buildSegments, listSegmentsFor, getSegmentFor, segmentsForEvent } from '../../lib/archive/segments.js'
+import { listExtractions } from '../../lib/archive/catalog.js'
 import { deleteArchiveDay } from '../../lib/archive/compat.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seg-'))
@@ -29,6 +30,7 @@ try {
   assert(one?.start_id === ids[0] && one?.end_id === ids[1], JSON.stringify(one))
   const again = buildSegments(m, { sessionId: 's1', nowMs: base + 3600_000 })
   assert(again.created === 0, '重复切段不应重复插入')
+  assert(listExtractions(m, { stage: 'segment' }).length >= 1, '应有切段 extraction')
   // 跨月：12-31 23:59 → 01-01 00:01，2 分钟内应同段
   const a = appendEvent(m, { role: 'user', text: '跨月前', sessionId: 's2', nowMs: Date.UTC(2026, 11, 31, 23, 59, 0) })
   const b = appendEvent(m, { role: 'assistant', text: '跨月后', sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 1, 0) })
