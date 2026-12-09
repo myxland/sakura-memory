@@ -4509,7 +4509,34 @@ function MindPanel() {
             h('button', { style: S.ghost, onClick: async () => { const s = window.prompt('绑定格式：channel:senderId=personId'); if (!s) return; const [left, personId] = String(s).split('='); const [channel, senderId] = String(left ?? '').split(':'); try { const r = await call('api/dsh-mind/channels', { op: 'identityBind', channel, senderId, personId }); setRelNotice(r.ok ? '已绑定 ' + channel + ':' + senderId : '绑定失败：' + (r.reason ?? r.error ?? '未知')) } catch (e2) { setRelNotice('绑定失败：' + (e2.message ?? e2)) } } }, '绑定通道身份'),
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'identityList', limit: 50 }); setRelNotice('已绑定身份：' + (r.count ?? r.items?.length ?? 0) + ' 条') } catch (e2) { setRelNotice('身份查询失败：' + (e2.message ?? e2)) } } }, '查看身份'),
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retryDue' }); setRelNotice('重试到期：' + (r.ran ?? 0) + ' 条') } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试到期')) : null
+
+function PersonaCausalityPanel({ call }) {
+  const [data, setData] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'personaCausality', limit: 30 }); setData(r); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  return h('div', { style: { ...S.card, marginTop: 8 }, 'data-persona-causality': '1' },
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '人格因果链'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    h('div', { style: S.hint }, data?.coverage ? `共 ${data.coverage.total} 条，有证据 ${data.coverage.withEvidence} 条，缺证据 ${data.coverage.missing} 条` : '加载中'),
+    (data?.items ?? []).slice(0, 8).map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim, marginTop: 3 } }, (x.kind || '') + ' · ' + String(x.text || '').slice(0, 60) + ' · 证据 ' + (x.evidence_count ?? 0))),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
+function TraitCandidatePanel({ call }) {
+  const [items, setItems] = React.useState([])
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'traitCandidates', status: 'pending', limit: 10 }); setItems(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const commit = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'traitCommit', id }); setMsg(r.ok ? '已提交' : '提交失败：' + (r.reason ?? r.error ?? '未知')); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  return h('div', { style: { ...S.card, marginTop: 8 }, 'data-trait-candidates': '1' },
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '特质候选'), h('button', { style: S.ghost, onClick: load }, '刷新')),
+    items.length ? items.map((x) => h('div', { key: x.id, style: { ...S.row, gap: 4, marginTop: 3 } }, h('span', { style: { fontSize: 10, flex: 1 } }, x.dim + ' ' + x.delta + ' · ' + String(x.reason || '').slice(0, 30)), h('button', { style: S.ghost, onClick: () => commit(x.id) }, '提交'))) : h('div', { style: S.hint }, '没有待处理候选'),
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
           const settingsTab = h('div', null,
+            h(PersonaCausalityPanel, { call }),
+            h(TraitCandidatePanel, { call }),
             h(PersonaDiagView, { call }),
             h(DialogueImportPanel, { call, id: c.id }),
             h(DeepSearchPanel, { call, id: c.id }),
