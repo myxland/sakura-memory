@@ -36,7 +36,7 @@ await check('VOICE-2', '长回复可拆两条；深夜延迟更长', async () =>
 await check('VOICE-3', '节奏进注入', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'voice-'))
   const mind = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
-  const inj = buildInjection(mind, { identity: { name: '她' }, query: '嗯' })
+  const inj = buildInjection(mind, { identity: { name: '她' }, query: '嗯', context: { nowMs: new Date(2026, 11, 9, 12, 0, 0, 0).getTime() } })
   const blob = String(inj.tail) + String(inj.state)
   assert(blob.includes('【节奏】'), '注入：' + blob.slice(0, 160))
   mind.close?.()

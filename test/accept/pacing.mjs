@@ -39,7 +39,7 @@ await check('PACE-2', '时间感进注入；短句要求简短', async () => {
   recordSample(e.db, { assistantText: '在呢。', nowMs: T0 - 3 * 3600_000 })
   const sense = timeSense(e.db, { nowMs: T0 })
   assert(sense.gapMs >= 3 * 3600_000 - 1000, '间隔')
-  const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '嗯' })
+  const inj = buildInjection(e.mind, { identity: { name: '她' }, query: '嗯', context: { nowMs: T0 } })
   const blob = String(inj.tail) + ' ' + String(inj.state)
   assert(blob.includes('【时间感】'), '应注入时间感：' + blob.slice(0, 200))
   assert(blob.includes('【这轮】'), '短句提示')
