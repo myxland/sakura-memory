@@ -1,114 +1,111 @@
-# AGENTS.md · 心智系统 v4 实现期硬约束
+# AGENTS.md · 心智系统工程约束
 
-本文件每次会话**自动加载**。它只写**不可协商的规则**与**目录契约**；
-进度、待办、未实现清单一律看 `README.md`（那里是唯一进度真源），
-与设计不一致之处一律看 `docs/DSH-MIND-v1.0.md`。
+本文件每次会话自动加载，只写不可协商的规则和目录契约。  
+进度与待办只看 `docs/待办.md`；产品概览看 `README.md`；设计规格看 `docs/心智系统-总体设计-v4.0.md`。
 
----
+系统未上线，**只维护最新实现，不做旧版本兼容**。
 
-## 0 · 开工前必读（写给下一个会话）
+## 0. 开工前必读
 
-1. 读 `README.md` 的「当前进度」与「未实现清单」——**不要**凭印象假设某模块已存在。
-2. 读 `docs/DSH-MIND-v1.0.md`——凡与设计不符处都已登记，别把偏离当 bug 又改回去。
-3. 规格只看 `docs/心智系统-总体设计-v4.0.md`。
+1. 读 `docs/待办.md`：唯一待办，不要凭印象假设某模块已完成。
+2. 读 `README.md`：项目概览、命令、边界。
+3. 读 `docs/心智系统-总体设计-v4.0.md`：规格来源。
+4. 不要把已删除的旧版本报告、旧路线图当作当前依据。
 
----
-
-## 1 · 四条硬规则
+## 1. 硬规则
 
 ### R1 · 未跑即未完成
 
-任何「通过 / 已修复 / 可运行 / 与设计一致」的结论，**必须同时给出**：
-命令原文 + 该命令的原始输出 + 退出码。缺一项 → 视为**未验证**，不得写进任何文档或交付报告。
+任何「通过 / 已修复 / 可运行」的结论，必须给出：
 
-### R2 · 设计不写实现，实现不猜设计
+- 命令原文
+- 原始输出
+- 退出码
 
-- 设计文档只写「必须满足什么 + 怎么算通过」，不写参考实现。
-- 实现依据只有 v4.0 正文。文档没规定、或无法完全照做的 → 必须登记到 `docs/DSH-MIND-v1.0.md`：
-  写清「文档原文 / 实际做法 / 原因 / 风险 / 待验证」。
-- **禁止**把「文档没说」当成「可以随便定」，也禁止把偏离描述成符合设计。
+缺一项视为未验证，不得写进交付报告。
 
-### R3 · 平台语义先实验再断言
-
-涉及 `node:sqlite`、`node:crypto`、文件锁、时区/夏令时、`Intl`、FTS5 的行为，
-先跑 ≥10 行最小实验并贴输出；报告中每条技术断言须标 `实测` / `文档依据` / `未验证`。
-
-### R4 · 不越授权边界
-
-- 本次授权（2026-11-17）：**先一次性实现全部功能，最后统一验收**。
-- 不删除 `backup/`；不修改两份设计文档；不在 `` 之外写业务代码。
-- 不引入任何运行时依赖：`package.json` 的 `dependencies` 必须恒为 `{}`；
-  测试只用 `node:test` + `node:assert`（不装测试框架）。
-
-### R5 · 单一真源
-
-同一概念只允许一处定义，其余位置**引用**而非复述：
+### R2 · 单一真源
 
 | 概念 | 唯一真源 |
 |---|---|
-| 常量/预算/阈值/半衰期/能量参数 | `lib/constants.js`（可被 `lib/params.js` 覆盖层覆写） |
-| 错误码与用户话术 | `lib/errors.js`（附录 B 的实现） |
-| 事件类型白名单 | `lib/constants.js` 的 `EVENT_TYPES` |
-| 账本动作与归约 | `lib/self/ledger.js` |
-| 状态三轴与操作矩阵 | `lib/self/state.js`（§5.9） |
-| 恢复流程步骤 | `lib/port/restore.js`（§10.2 步骤 0–7） |
-| 进度与未实现清单 | `README.md` |
-| 偏离 | `docs/DSH-MIND-v1.0.md` |
+| 待办 | `docs/待办.md` |
+| 产品概览 | `README.md` |
+| 设计规格 | `docs/心智系统-总体设计-v4.0.md` |
+| 使用说明 | `docs/使用手册.md` |
+| 频道 | `docs/频道.md` |
+| 上下文策略 | `docs/上下文策略.md` |
+| 记忆纪律 | `docs/记忆纪律.md` |
+| 威胁模型 | `docs/威胁模型.md` |
+| 测试计划 | `docs/测试计划.md` |
+| 常量/阈值 | `lib/constants.js` |
+| 错误码 | `lib/errors.js` |
+| 账本 | `lib/self/ledger.js` |
+| 恢复流程 | `lib/port/restore.js` |
 
----
+同一能力只允许一套实现、一个入口、一个数据源。  
+原话、日记、记忆、归档之间只能是“源 → 视图/投影”关系，不能互相复制成第二真源。
 
-## 2 · 目录契约
+### R3 · 平台语义先实验再断言
 
-```
+涉及 `node:sqlite`、`node:crypto`、文件锁、时区/夏令时、`Intl`、FTS5 的行为，先跑最小实验并贴输出。  
+报告中每条技术断言标注：实测 / 文档依据 / 未验证。
 
-  package.json          零依赖；engines.node >= 22
-  DEVIATIONS.md         偏离登记（只增不改）
-  scripts/
-    syntax-check.mjs    语法自检（npm run check）
-  lib/
-    constants.js        常量与 8 个版本号（R5 真源）
-    errors.js           13 公共码 + 原因码 + 三风格映射
-    params.js           参数覆盖层（范围校验 + 版本）
-    api.js              14 个内部方法（附录 A）
-    index.js            入口 / 装配
-    util/               ids · time · atomic · hash · text
-    sys/                paths · lock · instance
-    crypto/             keys（KEK/DEK）· payload（载荷仓加密）
-    self/               eventlog · projection · ledger · state · capture · growth
-    db/                 db.js · schema.sql
-    sem/                store · scoring · retrieval · recall
-    persona/            traits · claims · assemble
-    presence/           schedule · energy · consent · notes
-    safety/             guard · privacy（G1/G2）· write-gate（G-Write）
-    port/               backup · restore · migrate · selfcheck · diagnostics
-    freshness/          L0/L1/L2 新鲜度来源（L2 仅接口与故障桩）
-  test/
-    unit/               单元判据（node --test）
-    accept/             §16.5 的 25 项验收（按档位判适用性）
-```
+### R4 · 不越授权边界
 
-`lib/` 下的目录若尚未创建，即为**未实现**——不要以为空目录表示已完成。
+- 不引入运行时依赖：`package.json` 的 `dependencies` 必须恒为 `{}`。
+- 不删除用户数据、`backup/`、活动人物卡。
+- 不把测试专用逻辑写进产品代码。
+- 不为了变绿而修改断言；需求变化时先改实现或文档，再改测试。
 
----
+### R5 · 文档规则
 
-## 3 · 提交前强制自查
+- 文档用中文；文件名用中文。
+- 不保留历史版本报告、旧路线图、旧截图。
+- 待办只维护 `docs/待办.md`，完成一项就更新，不再新建任务文档。
+- 技术名词可保留英文：SQLite、ULID、FTS5、DSH、B站、QQ、微信。
+
+## 2. 目录契约
 
 ```
-[ ] npm run check 退出码 0（语法层）
-[ ] 每个"通过"都附命令 + 原始输出 + 退出码（R1）
-[ ] 偏离已写入 DEVIATIONS.md，且未伪称符合设计（R2）
-[ ] dependencies 仍为 {}（R4）
-[ ] 未改 backup/ 与设计文档（R4）
-[ ] 同一概念未在多处重复定义（R5）
-[ ] README 的「当前进度 / 未实现清单」已同步
+client.js              唯一 React 客户端 bundle
+lib/                   后端
+  api.js               内部方法
+  index.js             入口/装配
+  db/                  SQLite 打开、schema、迁移
+  sem/                 记忆存储、召回、过滤
+  persona/             身份、特质、信念、装配
+  self/                情绪、关系、日记、归档、自检、风格
+  channels/            B站/贴吧/QQ/微信/抖音/审核
+  learn/               学习与语料
+  port/                备份/恢复/自检/诊断
+cards/                 种子人物卡
+test/                  验收与回归
+scripts/               CI、迁移、盲测包
+docs/                  当前设计/使用/待办
+desktop/               桌面壳（如使用）
+data/                  本地运行数据（不提交）
+models/                本地 embedding 模型（不提交）
 ```
 
----
+`lib/` 下没有的目录就是未实现，不要假设空目录代表完成。
 
-## 4 · 禁止事项（出现即视为本次任务失败）
+## 3. 提交前自查
 
-- 声称「测试通过」而无命令与输出。
-- 为了让用例变绿而修改断言（应改实现或登记偏离）。
-- 把 `impl_status` 写成 `done` 而无可复现证据。
-- 在 `backup/` 里修复旧实现（那是冻结区）。
-- 引入 npm 依赖来解决本可手写的问题。
+```
+[ ] npm run check 退出码 0
+[ ] 代码变更后跑 npm run ci，并贴输出
+[ ] docs/待办.md 已同步
+[ ] 新增文档链接可打开
+[ ] dependencies 仍为 {}
+[ ] 没有新增历史报告/旧截图
+[ ] 没有重复数据源
+```
+
+## 4. 禁止事项
+
+- 声称测试通过而无命令、输出、退出码。
+- 把旧版本报告、旧路线图重新加回仓库。
+- 新增第二套原话库、第二套日记、第二套风格真源。
+- 把附件/工具大输出塞进聊天正文。
+- 引入 npm 依赖解决本可手写的问题。
+- 把未验证的外部通道写成已通过。
