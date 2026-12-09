@@ -4932,6 +4932,7 @@ function MindPanel() {
                 { style: { ...S.hint, marginTop: 2 } },
                 `${String(m.created_at ?? '').slice(0, 16).replace('T', ' ')} · 来源 ${ORIGIN_LABEL[m.origin] ?? (m.origin ?? '—')} · 重要 ${Number(m.importance ?? 0).toFixed(1)} · 置信 ${Number(m.confidence ?? 0).toFixed(1)}${m.sensitivity && m.sensitivity !== 'normal' ? ' · ' + (SENSITIVITY_LABEL[m.sensitivity] ?? m.sensitivity) : ''}`,
                 m.quote ? h('span', null, ' · 原文：', highlightText(String(m.quote).slice(0, 60), memQuery, 'q' + m.id)) : null,
+                        m.evidence_missing ? h('span', { style: { ...S.hint, color: C.danger } }, ' · 原话已删除/无证据') : null,
                         m.source_ref ? h('button', { style: { ...S.linkBtn, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/cards', { op: 'archiveFind', sourceRef: m.source_ref, quote: m.quote, days: 30 }); setDoor({ ref: m.source_ref, items: r.items ?? [] }) } catch (e2) { setRelNotice('找原话失败：' + (e2.message ?? e2)) } } }, ' · 门牌：' + String(m.source_ref).slice(0, 60) + '（看原话）') : null,
               ),
               h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
