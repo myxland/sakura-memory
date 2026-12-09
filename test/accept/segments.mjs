@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { appendEvent } from '../../lib/archive/month.js'
-import { buildSegments, listSegmentsFor, getSegmentFor } from '../../lib/archive/segments.js'
+import { buildSegments, listSegmentsFor, getSegmentFor, segmentsForEvent } from '../../lib/archive/segments.js'
 import { deleteArchiveDay } from '../../lib/archive/compat.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seg-'))
@@ -24,6 +24,7 @@ try {
   assert(built.ok && built.segments.length === 2, JSON.stringify(built))
   const list = listSegmentsFor(m, { sessionId: 's1' })
   assert(list.length === 2 && list[0].start_ref.startsWith('arc:') && list[0].end_ref.startsWith('arc:'), JSON.stringify(list))
+  assert(segmentsForEvent(m, { eventId: ids[0], sessionId: 's1' }).length === 1, '记忆事件应命中片段')
   const one = getSegmentFor(m, list[0].id)
   assert(one?.start_id === ids[0] && one?.end_id === ids[1], JSON.stringify(one))
   const again = buildSegments(m, { sessionId: 's1', nowMs: base + 3600_000 })
