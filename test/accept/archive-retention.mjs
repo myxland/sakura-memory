@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { appendArchive } from '../../lib/archive/compat.js'
+import { appendArchive, getArchiveRetention, setArchiveRetention } from '../../lib/archive/compat.js'
 import { archivePlan, deleteArchiveDay, trimArchive, archiveTombstones } from '../../lib/archive/compat.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ret-'))
@@ -15,6 +15,7 @@ try {
   const now = Date.now()
   appendArchive(m, { role: 'user', text: '今天', nowMs: now })
   appendArchive(m, { role: 'user', text: '上个月', nowMs: now - 40 * 86400000 })
+  assert(setArchiveRetention(m, 10).ok && getArchiveRetention(m) === 10, 'retention set')
   const plan = archivePlan(m, { keepDays: 30, nowMs: now })
   assert(plan.length === 2 && plan.filter((x) => x.old).length === 1, JSON.stringify(plan))
   assert(!deleteArchiveDay(m, plan[0].day, { confirm: 'no' }).ok, '需确认')
