@@ -356,6 +356,7 @@ const h = React.createElement
 @media (max-width:720px){
   .dsh-mind-page{padding:8px}
   .dsh-mind-header{flex-wrap:wrap}
+  .dsh-mind-tabs{flex-wrap:wrap!important;overflow:visible!important}
   .dsh-mind-nav-group{flex:1 1 100%!important;width:100%!important;flex-wrap:wrap!important}
   .dsh-mind-nav-label{width:100%!important;display:block!important}
   .dsh-mind-tabs{order:9;width:100%;margin-left:0!important;overflow-x:auto;flex-wrap:nowrap}
