@@ -32,7 +32,13 @@ try {
   fs.writeFileSync(bad, [e1, e2].map((x) => JSON.stringify(x)).join('\n') + '\n')
   const bv = verifyLedger(readLedger(bad).entries)
   assert(!bv.ok && bv.errors.some((x) => x.includes('同链同序冲突')), JSON.stringify(bv))
-  pass += 1; console.log('- ✅ LEDGER-MULTI-1 多链并集/同链冲突/顺序无关')
+  const conflict = reduceLedger([
+    { id: 'm9', action: 'delete', domain: 'sem', chain_id: 'D', seq: 1, event_id: 'd1', payload_hash: 'h1' },
+    { id: 'm9', action: 'delete', domain: 'self', chain_id: 'E', seq: 1, event_id: 'd2', payload_hash: 'h2' },
+  ])
+  assert(conflict.get('m9')?.conflicts.length >= 2, JSON.stringify(conflict.get('m9')))
+  assert(conflict.get('m9')?.revoked.has('all'), '冲突应禁用全部用途')
+  pass += 1; console.log('- ✅ LEDGER-MULTI-1 多链并集/同链冲突/顺序无关/身份冲突')
 } catch (e) { fail += 1; console.log('- ❌ LEDGER-MULTI-1：' + e.message) } finally { fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
