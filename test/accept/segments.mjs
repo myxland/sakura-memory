@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { appendEvent } from '../../lib/archive/month.js'
 import { buildSegments, listSegmentsFor, getSegmentFor } from '../../lib/archive/segments.js'
+import { deleteArchiveDay } from '../../lib/archive/compat.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'seg-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
@@ -27,7 +28,14 @@ try {
   assert(one?.start_id === ids[0] && one?.end_id === ids[1], JSON.stringify(one))
   const again = buildSegments(m, { sessionId: 's1', nowMs: base + 3600_000 })
   assert(again.created === 0, '重复切段不应重复插入')
-  pass += 1; console.log('- ✅ SEG-1 片段切段/门牌/幂等')
+  // 跨月：12-31 23:59 → 01-01 00:01，2 分钟内应同段
+  const a = appendEvent(m, { role: 'user', text: '跨月前', sessionId: 's2', nowMs: Date.UTC(2026, 11, 31, 23, 59, 0) })
+  const b = appendEvent(m, { role: 'assistant', text: '跨月后', sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 1, 0) })
+  const cross = buildSegments(m, { sessionId: 's2', nowMs: Date.UTC(2027, 0, 1, 0, 2, 0) })
+  assert(cross.ok && cross.created === 1 && cross.segments[0].startRef === a.ref && cross.segments[0].endRef === b.ref, JSON.stringify(cross))
+  deleteArchiveDay(m, '2026-12', { confirm: 'DELETE' })
+  assert(listSegmentsFor(m, { sessionId: 's2' }).length === 0, '删月库后跨月片段应失效')
+  pass += 1; console.log('- ✅ SEG-1 片段切段/门牌/幂等/删除失效')
 } catch (e) { fail += 1; console.log('- ❌ SEG-1：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
