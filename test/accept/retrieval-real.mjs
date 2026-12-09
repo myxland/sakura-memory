@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** P2-04：10 条真实样本的 recall@5 / MRR / 误召回率。 */
+/** P2-04：20 条真实样本的 recall@5 / MRR / 误召回率。 */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -21,6 +21,16 @@ const fixtures = [
   ['生日', '她生日在下个月'],
   ['香菜', '讨厌香菜'],
   ['跑步', '早上跑步'],
+  ['雨伞', '包里放一把雨伞'],
+  ['咖啡', '下午喝咖啡'],
+  ['电影', '想看那部电影'],
+  ['地铁', '地铁二号线'],
+  ['加班', '今晚加班'],
+  ['考试', '下周考试'],
+  ['周杰伦', '喜欢周杰伦'],
+  ['冰淇淋', '想吃冰淇淋'],
+  ['散步', '饭后散步'],
+  ['钥匙', '钥匙放桌上'],
 ]
 try {
   const ids = []
@@ -31,12 +41,12 @@ try {
   }
   const cases = fixtures.map(([q], i) => ({ query: q, expected: [ids[i]] }))
   const report = runRetrievalBench(m, { cases, k: 5 })
-  assert(report.cases === 10, JSON.stringify(report))
+  assert(report.cases === 20, JSON.stringify(report))
   assert(report.recallAtK >= 0.8, JSON.stringify(report))
   assert(report.mrr >= 0.6, JSON.stringify(report))
   assert(report.falsePositiveRate <= 0.6, JSON.stringify(report))
   assert(report.betaZero === true || report.vectorEnabled === true, JSON.stringify({ betaZero: report.betaZero }))
-  pass += 1; console.log('- ✅ BENCH-2 10 样本 recall/MRR/误召回')
+  pass += 1; console.log('- ✅ BENCH-2 20 样本 recall/MRR/误召回')
 } catch (e) { fail += 1; console.log('- ❌ BENCH-2：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
