@@ -61,11 +61,11 @@ npm run ci         # 全量 CI
 
 ## 文档
 
-- [待办](docs/TODO.md)：唯一任务清单
-- [使用与组件](docs/USER-GUIDE.md)
+- [待办](docs/待办.md)：唯一任务清单
+- [使用与组件](docs/使用手册.md)
 - [总体设计](docs/心智系统-总体设计-v4.0.md)
-- [频道](docs/CHANNELS.md)
-- [上下文策略](docs/CONTEXT-POLICY.md)
-- [记忆纪律](docs/MEMORY-DISCIPLINE.md)
-- [威胁模型](docs/THREAT-MODEL.md)
-- [测试计划](docs/TEST-PLAN.md)
+- [频道](docs/频道.md)
+- [上下文策略](docs/上下文策略.md)
+- [记忆纪律](docs/记忆纪律.md)
+- [威胁模型](docs/威胁模型.md)
+- [测试计划](docs/测试计划.md)
