@@ -15,6 +15,7 @@ try {
   appendArchive(m, { role: 'user', text: '容量测试', nowMs: Date.now() })
   const h = archiveHealth(m, { softBytes: 1, warnRatio: 0.8 })
   assert(h.capacity && h.capacity.bytes > 0, JSON.stringify(h.capacity))
+  assert(h.features?.historicalSegments === false, JSON.stringify(h.features))
   assert(h.issues.some((x) => x.kind === 'capacity_full'), JSON.stringify(h.issues))
   assert(!h.ok, '超限不得 ok')
   pass += 1; console.log('- ✅ CAP-1 容量报告/告警')
