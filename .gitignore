@@ -3,7 +3,7 @@
 node_modules/
 *.log
 *.pack
-archive/
+/archive/
 test/independent/archive/
 
 # 旧版只读参考（v3.2.8，重复历史，不入库；需查历史用 git show）
