@@ -14,7 +14,10 @@ const assert = (c, msg) => { if (!c) throw new Error(msg) }
 try {
   recordAction(m.db, { kind: 'style', target: 'card:1', note: '调了话痨+1', rollback: 'styleRollback', nowMs: Date.now() })
   m.memory.remember({ text: '她说喜欢雨天', quote: '喜欢雨天', sourceRef: 'session:s1' })
+  const before = Number(m.db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
   const r = generateJournal(m.db, { nowMs: Date.now(), kek: m.kek, days: 1 })
+  const after = Number(m.db.prepare('SELECT COUNT(*) AS c FROM memories').get()?.c ?? 0)
+  assert(before === after, '日记不得写回记忆：' + before + '→' + after)
   assert(r.ok && r.entry, JSON.stringify(r))
   assert(r.entry.text.includes('发生了什么') && r.entry.text.includes('我做了什么'), r.entry.text)
   assert(r.entry.refs.some((x) => x.startsWith('session:')), JSON.stringify(r.entry.refs))
