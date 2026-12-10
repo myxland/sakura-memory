@@ -18,7 +18,7 @@ try {
   assert(e.ok && e.ref !== a.ref, JSON.stringify(e))
   const d = deleteArchiveEvent(m, { targetRef: a.ref, reason: 'test', nowMs: now + 2000 })
   assert(d.ok && isTombstoned(m, a.ref), JSON.stringify(d))
-  const rows = readArchiveDay(m)
+  const rows = readArchiveDay(m, '2026-12-09')
   assert(rows.length === 3, 'append-only ' + rows.length)
   assert(rows.some((x) => x.kind === 'edit' && x.text === '改后的话'), 'edit row')
   assert(rows.some((x) => x.kind === 'delete'), 'delete row')
