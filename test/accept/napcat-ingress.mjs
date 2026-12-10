@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** NapCat 原生入站：回环、token、只收消息；不依赖 DSH Web token。 */
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
@@ -20,9 +21,14 @@ try {
   const ok = await fetch(ing.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-token': ing.token }, body: JSON.stringify(event) })
   const body = await ok.json()
   assert(ok.status === 200 && body.ok === true, JSON.stringify(body))
-  const row = m.db.prepare("SELECT conversation_id, text, sender_id FROM channels_inbox WHERE channel='qq'").get()
-  assert(row?.conversation_id === 'private:35566392' && row.text === '收到' && row.sender_id === '35566392', JSON.stringify(row))
-  pass += 1; console.log('- ✅ NAPCAT-INGRESS-1 回环/token/入站')
+  const event2 = { post_type: 'message', message_type: 'private', user_id: 35566392, raw_message: '签名收到', sender: { nickname: '测试好友' }, message_id: 124 }
+  const body2 = JSON.stringify(event2)
+  const sig = 'sha1=' + crypto.createHash('sha1').update(ing.token).update(body2).digest('hex')
+  const signed = await fetch(ing.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-signature': sig }, body: body2 })
+  assert(signed.status === 200, 'signature accepted')
+  const row = m.db.prepare("SELECT conversation_id, text, sender_id FROM channels_inbox WHERE channel='qq' ORDER BY at DESC").get()
+  assert(row?.conversation_id === 'private:35566392' && row.text === '签名收到' && row.sender_id === '35566392', JSON.stringify(row))
+  pass += 1; console.log('- ✅ NAPCAT-INGRESS-1 回环/token+签名/入站')
 } catch (e) { fail += 1; console.log('- ❌ NAPCAT-INGRESS-1：' + e.message) } finally { try { await ing?.stop?.() } catch { /* ignore */ }; m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
 process.exit(fail ? 1 : 0)
