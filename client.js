@@ -1530,8 +1530,8 @@ function OnboardingPanel({ call }) {
   const [info, setInfo] = React.useState(null)
   const run = async () => { try { const [h, l, f, pf] = await Promise.all([call('api/dsh-mind/diagnostics', { op: 'hostCaps' }), call('api/dsh-mind/diagnostics', { op: 'llmInfo' }), call('api/dsh-mind/diagnostics', { op: 'features' }), call('api/dsh-mind/diagnostics', { op: 'profiles' })]); setInfo({ host: h, llm: l, features: f, profiles: pf }) } catch (e) { setInfo({ error: String(e.message ?? e) }) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-onboarding': '1' },
-    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '安装与模型自检'),
-    h('div', { style: S.hint }, '检查宿主能力、模型路由和功能开关；不通过不会阻止使用，只提示。'),
+    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '宿主与模型路由自检'),
+    h('div', { style: S.hint }, '只检查宿主能力、模型路由和功能开关；模型/依赖安装统一看能力中心。'),
     h('button', { style: S.primary, onClick: run, marginTop: 6 }, '运行自检'),
     info ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 6 } }, JSON.stringify(info, null, 2).slice(0, 4000)) : null)
 }
@@ -1633,29 +1633,6 @@ function CardContextPanel({ call, id }) {
     data ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, marginTop: 4 } }, JSON.stringify(data, null, 2).slice(0, 2500)) : null)
 }
 
-function EmbeddingConfigPanel({ call }) {
-  const [cfg, setCfg] = React.useState(null)
-  const [key, setKey] = React.useState('')
-  const [url, setUrl] = React.useState('')
-  const [model, setModel] = React.useState('')
-  const [dim, setDim] = React.useState('')
-  const [prefer, setPrefer] = React.useState('local')
-  const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfig' }); setCfg(r); if (r.online?.url) { setUrl(r.online.url); setModel(r.online.model || ''); setDim(String(r.online.dim || '')); setPrefer(r.online.prefer || 'local') } } catch (e) { setMsg(String(e.message ?? e)) } }
-  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'styleLibraryList', id }).then((r) => setSources(r.items ?? [])).catch(() => {}); call('api/dsh-mind/cards', { op: 'styleEvolutionState', id }).then((r) => setEvo(r)).catch(() => {}) }, [])
-  const save = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfigSet', key, url, model, dim: Number(dim), prefer }); if (!r.ok) throw new Error(r.error || '保存失败'); setKey(''); setMsg('已保存；重启 DSH 后生效'); setCfg(r) } catch (e) { setMsg('保存失败：' + String(e.message ?? e)) } }
-  return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-embedding-config': '1' },
-    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, 'Embedding 配置'),
-    cfg ? h('div', { style: S.hint }, '本地：' + (cfg.local?.available ? '可用' : '不可用') + (cfg.local?.dir ? ' · ' + cfg.local.dir : '') + '；在线：' + (cfg.online?.configured ? '已配置 · ' + (cfg.online.keyMasked || '') : '未配置')) : null,
-    h('div', { style: { display: 'grid', gridTemplateColumns: '80px 1fr', gap: 4, marginTop: 6, fontSize: 11 } },
-      h('span', null, 'URL'), h('input', { 'aria-label': 'Embedding URL', value: url, onChange: (e) => setUrl(e.target.value), placeholder: 'https://.../v1', style: { padding: '4px 6px' } }),
-      h('span', null, '模型'), h('input', { 'aria-label': 'Embedding 模型', value: model, onChange: (e) => setModel(e.target.value), placeholder: 'text-embedding-v2', style: { padding: '4px 6px' } }),
-      h('span', null, '维度'), h('input', { 'aria-label': 'Embedding 维度', value: dim, onChange: (e) => setDim(e.target.value), placeholder: '1536', style: { padding: '4px 6px' } }),
-      h('span', null, 'Key'), h('input', { 'aria-label': 'Embedding API Key', type: 'password', value: key, onChange: (e) => setKey(e.target.value), placeholder: cfg?.online?.keyMasked || '留空则保留原 key', style: { padding: '4px 6px' } }),
-      h('span', null, '优先'), h('select', { value: prefer, onChange: (e) => setPrefer(e.target.value), style: { padding: '4px 6px' } }, h('option', { value: 'local' }, '本地优先'), h('option', { value: 'online' }, '在线优先'))),
-    h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('button', { style: S.primary, onClick: save }, '保存'), h('button', { style: S.ghost, onClick: load }, '刷新')),
-    msg ? h('div', { style: S.hint }, msg) : null)
-}
 
 function ChannelReviewPanel({ call }) {
   const [items, setItems] = React.useState([])
@@ -2244,6 +2221,51 @@ function StyleHubView({ call, cards }) {
       h('div', { style: S.hint }, '画像、旋钮、声音、风格库、演化都在这里直接看；不需要先进人物详情。'),
       cards?.length ? h(CardSelect, { cards, value: id, onChange: setId, label: '人物' }) : EmptyState({ title: '暂无人物卡。', inline: true })),
     id ? h(StyleProfilePanel, { call, id }) : null)
+}
+
+function CapabilityCenterPanel({ call, onOpenChannels }) {
+  const [data, setData] = React.useState(null)
+  const [group, setGroup] = React.useState('runtime')
+  const [msg, setMsg] = React.useState('')
+  const [form, setForm] = React.useState({ key: '', url: '', model: '', dim: 512, prefer: 'local' })
+  const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'capabilities' }); setData(r.ok ? r : null); setMsg(r.ok ? '' : (r.error ?? '检测失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const labels = { runtime: '运行时', vector: '向量与模型', browser: '浏览器/贴吧', channel: '频道', storage: '存储/备份', security: '安全' }
+  const color = (s) => s === 'ready' ? C.ok : s === 'degraded' ? C.warn : s === 'missing' ? C.danger : s === 'error' ? C.danger : C.accent
+  const doAction = async (item) => {
+    if (!item.action) return
+    if (item.action.kind === 'copy') { try { await navigator.clipboard.writeText(String(item.action.text ?? '')); setMsg('已复制：' + String(item.action.text ?? '').slice(0, 60)) } catch { setMsg('复制失败，请手动复制：' + item.action.text) } return }
+    if (item.action.kind === 'config') {
+      if (item.id === 'online') { setGroup('vector'); setMsg('在下方填写在线向量配置'); return }
+      if (item.id === 'qq' && typeof onOpenChannels === 'function') { onOpenChannels(); return }
+      setMsg('请到对应设置页配置')
+    }
+  }
+  const saveOnline = async () => {
+    try {
+      const r = await call('api/dsh-mind/diagnostics', { op: 'embeddingConfigSet', key: form.key, url: form.url, model: form.model, dim: form.dim, prefer: form.prefer })
+      if (!r.ok) throw new Error(r.error ?? '保存失败')
+      setForm({ ...form, key: '' }); setMsg('在线向量配置已保存'); await load()
+    } catch (e) { setMsg('保存失败：' + (e.message ?? e)) }
+  }
+  const groups = data?.groups ?? []
+  const active = groups.filter((x) => x.group === group)
+  return h('div', { style: { ...S.card, marginTop: 8 }, 'data-capability-center': '1' },
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '能力中心'), h('button', { style: S.ghost, onClick: load }, '重新检测')),
+    data ? h('div', { style: S.hint }, `共 ${data.summary.total} 项：可用 ${data.summary.ready} · 降级 ${data.summary.degraded} · 缺失 ${data.summary.missing} · 错误 ${data.summary.error}`) : h('div', { style: S.hint }, msg || '检测中…'),
+    groups.length ? h('div', { style: { ...S.tabs, marginTop: 5, marginBottom: 5, flexWrap: 'wrap' } }, Object.keys(labels).filter((k) => groups.some((x) => x.group === k)).map((k) => h('button', { key: k, style: S.tab(group === k), onClick: () => setGroup(k) }, `${labels[k]} ${groups.filter((x) => x.group === k).length}`))) : null,
+    active.length ? active.map((item) => h('div', { key: item.id, style: { borderTop: '1px solid ' + C.border, paddingTop: 5, marginTop: 5 } },
+      h('div', { style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, item.title), h('span', { style: { ...S.hint, color: color(item.status) } }, item.status)),
+      h('div', { style: { fontSize: 11, marginTop: 2 } }, item.summary),
+      item.detail ? h('div', { style: { ...S.hint, marginTop: 2 } }, item.detail) : null,
+      item.path ? h('div', { style: { ...S.hint, marginTop: 2, wordBreak: 'break-all' } }, '路径：' + item.path) : null,
+      item.action ? h('button', { style: { ...S.ghost, marginTop: 3 }, onClick: () => doAction(item) }, item.action.label ?? '操作') : null)) : h('div', { style: S.hint }, msg || '这一组暂无检测项'),
+    group === 'vector' ? h('div', { style: { ...S.card, marginTop: 6, padding: 8 } },
+      h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '在线向量配置'),
+      h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, placeholder: 'OpenAI 兼容 URL', value: form.url, onChange: (e) => setForm({ ...form, url: e.target.value }) }), h('input', { style: { ...S.input, width: 150 }, placeholder: '模型名', value: form.model, onChange: (e) => setForm({ ...form, model: e.target.value }) })),
+      h('div', { style: { ...S.row, gap: 4, marginTop: 3 } }, h('input', { style: { ...S.input, flex: 1 }, type: 'password', placeholder: 'API key（留空不改）', value: form.key, onChange: (e) => setForm({ ...form, key: e.target.value }) }), h('input', { style: { ...S.input, width: 70 }, type: 'number', placeholder: '维度', value: form.dim, onChange: (e) => setForm({ ...form, dim: Number(e.target.value) }) }), h('select', { style: { ...S.input, width: 80 }, value: form.prefer, onChange: (e) => setForm({ ...form, prefer: e.target.value }) }, h('option', { value: 'local' }, '本地优先'), h('option', { value: 'online' }, '在线优先'))),
+      h('button', { style: { ...S.primary, marginTop: 4 }, onClick: saveOnline }, '保存在线配置')) : null,
+    msg ? h('div', { style: { ...S.hint, marginTop: 4 } }, msg) : null)
 }
 
 function MindPanel() {
@@ -4580,6 +4602,8 @@ function PersonaCausalityPanel({ call }) {
     items.length > 10 ? h('button', { style: { ...S.ghost, marginTop: 5 }, onClick: () => setShowAll((v) => !v) }, showAll ? '收起' : `显示全部 ${items.length} 条`) : null)
 }
 
+
+
 function TraitCandidatePanel({ call }) {
   const [items, setItems] = React.useState([])
   const [msg, setMsg] = React.useState('')
@@ -4611,7 +4635,6 @@ function TraitCandidatePanel({ call }) {
               h(TiebaPanel, { call, id: c.id }),
               h(DouyinPanel, { call }),
               channelBox,
-              h(OnboardingPanel, { call }),
               h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))))],
             ['relation', '关系与提醒', h('div', null,
               h(RelationshipPanel, { call, id: c.id }),
@@ -6091,12 +6114,14 @@ function TraitCandidatePanel({ call }) {
         }
 
       const diagPluginView = () => {
-        if (!diagPlugin) return diagError ? RetryNotice({ label: '插件诊断', error: diagError, onRetry: () => loadDiag('plugin'), testId: 'diag-plugin' }) : SkeletonBlock({ rows: 3 })
+        if (!diagPlugin) return h('div', null, h(CapabilityCenterPanel, { call, onOpenChannels: () => setTab('channel') }), diagError ? RetryNotice({ label: '插件诊断', error: diagError, onRetry: () => loadDiag('plugin'), testId: 'diag-plugin' }) : SkeletonBlock({ rows: 3 }))
         const i = diagPlugin
         return h(
           'div',
           null,
           h(Info, { text: '这里只展示本插件的挂载状态，不是宿主插件市场；装/卸插件请走宿主设置。' }),
+          h(CapabilityCenterPanel, { call, onOpenChannels: () => setTab('channel') }),
+          h(OnboardingPanel, { call }),
           h(
             'div',
             { style: { ...S.card, marginTop: 8 } },
@@ -6679,8 +6704,6 @@ function TraitCandidatePanel({ call }) {
             h('input', { style: { ...S.input, flex: 1, minWidth: 140 }, placeholder: '搜索设置：名称 / key / 说明', value: paramQ, onChange: (ev) => setParamQ(ev.target.value), 'aria-label': '搜索设置项' }),
             h('span', { style: S.hint, 'data-param-count': shown }, `${shown} / ${all.length} 项`),
             q ? h('button', { style: S.ghost, onClick: () => setParamQ('') }, '清空搜索') : null),
-          h('div', { style: S.sectionTitle }, 'Embedding'),
-          h(EmbeddingConfigPanel, { call }),
           h('div', { style: S.sectionTitle }, '数据与导出'),
           h('div', { style: { ...S.row, marginBottom: 8 } }, h('button', { style: S.ghost, onClick: exportSettings }, L('导出设置', 'Export settings')), h('button', { style: S.ghost, onClick: importSettings }, L('导入设置', 'Import settings'))),
           shown === 0

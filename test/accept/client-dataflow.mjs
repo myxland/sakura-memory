@@ -3532,6 +3532,12 @@ await check('CD-176', 'UI 打磨：设置懒加载/白名单 chips/收发筛选/
   return '设置/白名单/收发/回帖'
 })
 
+await check('CD-177', '能力中心唯一入口', async () => {
+  for (const kw of ['CapabilityCenterPanel', '能力中心', "op: 'capabilities'", 'embeddingConfigSet']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  assert(!v42ClientSrc.includes('function EmbeddingConfigPanel'), '不应保留重复 Embedding 面板')
+  return '能力中心/去重'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
