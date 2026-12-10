@@ -3522,6 +3522,11 @@ await check('CD-174', 'P-01/P-02 + 归档统一面板源码入口', async () => 
   return '因果链/候选/统一归档面板'
 })
 
+await check('CD-175', '更多子菜单常驻 + 设置分组 + 规则预载', async () => {
+  for (const kw of ['settingsGroups', 'settingsView', '人格与诊断', '频道与外出', '关系与提醒', '系统与数据', "key === 'more'", 'explain', 'persona']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '设置分组/子菜单/规则'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))

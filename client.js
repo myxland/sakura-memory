@@ -2701,6 +2701,7 @@ function MindPanel() {
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
         const [growthView, setGrowthView] = React.useState('long')
+        const [settingsView, setSettingsView] = React.useState('persona')
         const [digestData, setDigestData] = React.useState(null)
         const [collectionsData, setCollectionsData] = React.useState([])
         const [quizItems, setQuizItems] = React.useState([])
@@ -4133,7 +4134,7 @@ function MindPanel() {
             if (key === 'growth') { loadValues(); loadLife(); loadJournals(c.id); loadTimeline(c.id); loadLearn(c.id); loadFeed(c.id); loadQuestion(); loadStatus(); loadReminders(); loadDrafts(); loadOutbox(); loadCalendar(); loadCapsules(); loadCommands() }
             if (key === 'learn') loadStudy()
             if ((key === 'growth' || key === 'learn') && !goals.length) loadGoals()
-            if (key === 'persona') setCardRulesEdit([...(c.rules ?? [])])
+            if (key === 'persona' || key === 'more') setCardRulesEdit([...(c.rules ?? [])])
             if (key === 'relations') { setRelList([...(d.relations ?? [])]); if (!personsList) loadCardPersons(); setRelNotice('') }
           }
           const tabBtn = (key, label) => h('button', { key, 'data-card-tab': key, style: S.tab(cardTab === key), onClick: () => selectTab(key) }, label)
@@ -4558,36 +4559,45 @@ function TraitCandidatePanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
+          const settingsGroups = [
+            ['persona', '人格与诊断', h('div', null,
+              h(PersonaCausalityPanel, { call }),
+              h(TraitCandidatePanel, { call }),
+              h(PersonaDiagView, { call }),
+              h(DialogueImportPanel, { call, id: c.id }),
+              h(DeepSearchPanel, { call, id: c.id }),
+              h(MemoryGraphPanel, { call, id: c.id }),
+              h(MemoryTimelinePanel, { call, id: c.id }),
+              h(StyleProfilePanel, { call, id: c.id }),
+              h(StyleFeedbackPanel, { call, id: c.id }),
+              h(EmojiPanel, { call }),
+              h(MemePanel, { call }))],
+            ['channel', '频道与外出', h('div', null,
+              h(ChannelReviewPanel, { call }),
+              h(BiliPanel, { call }),
+              h(TiebaPanel, { call }),
+              h(DouyinPanel, { call }),
+              channelBox,
+              h(OnboardingPanel, { call }),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))))],
+            ['relation', '关系与提醒', h('div', null,
+              h(RelationshipPanel, { call, id: c.id }),
+              h(AffectBodyPanel, { call, id: c.id }),
+              h(NoticePanel, { call }),
+              h(ScheduledTasksPanel, { call, id: c.id }))],
+            ['system', '系统与数据', h('div', null,
+              h(PersonaPackPanel, { call }),
+              h(BackupDiagPanel, { call }),
+              h(CardContextPanel, { call, id: c.id }),
+              h(TaskReceiptPanel, { call }),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'), h('div', { style: S.hint }, '秘密访问：' + (privacySettings?.secretAccess ?? 'owner') + ' · 敏感脱敏：' + (privacySettings?.redactSensitive !== false ? '开' : '关'))),
+              h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))],
+          ]
           const settingsTab = h('div', null,
-            h(PersonaCausalityPanel, { call }),
-            h(TraitCandidatePanel, { call }),
-            h(PersonaDiagView, { call }),
-            h(DialogueImportPanel, { call, id: c.id }),
-            h(DeepSearchPanel, { call, id: c.id }),
-            h(MemoryGraphPanel, { call, id: c.id }),
-            h(MemoryTimelinePanel, { call, id: c.id }),
-            h(StyleProfilePanel, { call, id: c.id }),
-            h(StyleFeedbackPanel, { call, id: c.id }),
-            h(EmojiPanel, { call }),
-            h(MemePanel, { call }),
-            h(ChannelReviewPanel, { call }),
-            h(BiliPanel, { call }),
-            h(TiebaPanel, { call }),
-            h(DouyinPanel, { call }),
-            h(OnboardingPanel, { call }),
-            h(RelationshipPanel, { call, id: c.id }),
-            h(AffectBodyPanel, { call, id: c.id }),
-            h(PersonaPackPanel, { call }),
-            h(NoticePanel, { call }),
-            h(ScheduledTasksPanel, { call, id: c.id }),
-            h(BackupDiagPanel, { call }),
-            h(CardContextPanel, { call, id: c.id }),
-            h(TaskReceiptPanel, { call }),
-            channelBox,
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '通道状态与令牌'), h('div', { style: S.hint }, '配置/健康/收发箱/令牌版本在一个面板里；令牌明文只在轮换时显示一次。'), h('div', { style: { ...S.row, marginTop: 4 } }, h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel') } }, '打开通道状态面板'), h('button', { style: S.ghost, onClick: () => { setAdvanced(true); setTab('channel'); loadTokenPanel('qq') } }, '通道令牌'))),
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '记忆保留'), retentionBox),
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '隐私'), h('div', { style: S.hint }, '秘密访问：' + (privacySettings?.secretAccess ?? 'owner') + ' · 敏感脱敏：' + (privacySettings?.redactSensitive !== false ? '开' : '关'))),
-            h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))
+            h('div', { style: { ...S.tabs, marginBottom: 8 }, 'aria-label': '设置分组' }, settingsGroups.map(([key, label]) => h('button', { key, style: S.tab(settingsView === key), onClick: () => setSettingsView(key) }, label))),
+            settingsGroups.map(([key, label, body]) => h('div', { key, style: { display: settingsView === key ? 'contents' : 'none' } }, body)))
+
           const growthTab = h('div', null,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '这里是什么'), h('div', { style: S.hint }, '这个页面是她这段时间的变化。用下面的三个页签分开看，不用一屏翻到底。')),
             h('div', { style: { ...S.tabs, marginBottom: 8 } },
@@ -5135,7 +5145,7 @@ function TraitCandidatePanel({ call }) {
             quickBar,
             h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆册', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
-            h('div', { style: { display: cardTab === 'more' ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
+            h('div', { style: { display: (cardTab === 'more' || ['explain','interest','inner','schedule','expression'].includes(cardTab)) ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(cardTab === 'explain'), onClick: () => setCardTab('explain') }, L('解释', 'Explain')), h('button', { style: S.tab(cardTab === 'interest'), onClick: () => setCardTab('interest') }, L('兴趣', 'Interests')), h('button', { style: S.tab(cardTab === 'inner'), onClick: () => setCardTab('inner') }, L('内心', 'Inner')), h('button', { style: S.tab(cardTab === 'schedule'), onClick: () => setCardTab('schedule') }, L('日程', 'Schedule')), h('button', { style: S.tab(cardTab === 'expression'), onClick: () => setCardTab('expression') }, L('表达', 'Voice')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),
