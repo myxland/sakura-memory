@@ -4538,7 +4538,7 @@ function MindPanel() {
 function PersonaCausalityPanel({ call }) {
   const [data, setData] = React.useState(null)
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'personaCausality', limit: 30 }); setData(r); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => { try { let r = await call('api/dsh-mind/cards', { op: 'personaCausality', limit: 30 }); if (!r.ok && /unknown op/i.test(String(r.error ?? ''))) r = await call('api/dsh-mind/diagnostics', { op: 'personaCausality', limit: 30 }); setData(r); setMsg(r.ok ? '' : (r.error ?? '加载失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
   return h('div', { style: { ...S.card, marginTop: 8 }, 'data-persona-causality': '1' },
     h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '人格因果链'), h('button', { style: S.ghost, onClick: load }, '刷新')),
@@ -4550,9 +4550,9 @@ function PersonaCausalityPanel({ call }) {
 function TraitCandidatePanel({ call }) {
   const [items, setItems] = React.useState([])
   const [msg, setMsg] = React.useState('')
-  const load = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'traitCandidates', status: 'pending', limit: 10 }); setItems(r.items ?? []); setMsg('') } catch (e) { setMsg(String(e.message ?? e)) } }
+  const load = async () => { try { let r = await call('api/dsh-mind/cards', { op: 'traitCandidates', status: 'pending', limit: 10 }); if (!r.ok && /unknown op/i.test(String(r.error ?? ''))) r = await call('api/dsh-mind/diagnostics', { op: 'traitCandidates', status: 'pending', limit: 10 }); setItems(r.items ?? []); setMsg(r.ok ? '' : (r.error ?? '加载失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
-  const commit = async (id) => { try { const r = await call('api/dsh-mind/cards', { op: 'traitCommit', id }); setMsg(r.ok ? '已提交' : '提交失败：' + (r.reason ?? r.error ?? '未知')); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
+  const commit = async (id) => { try { let r = await call('api/dsh-mind/cards', { op: 'traitCommit', id }); if (!r.ok && /unknown op/i.test(String(r.error ?? ''))) r = await call('api/dsh-mind/diagnostics', { op: 'traitCommit', id }); setMsg(r.ok ? '已提交' : '提交失败：' + (r.reason ?? r.error ?? '未知')); await load() } catch (e) { setMsg(String(e.message ?? e)) } }
   return h('div', { style: { ...S.card, marginTop: 8 }, 'data-trait-candidates': '1' },
     h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '特质候选'), h('button', { style: S.ghost, onClick: load }, '刷新')),
     items.length ? items.map((x) => h('div', { key: x.id, style: { ...S.row, gap: 4, marginTop: 3 } }, h('span', { style: { fontSize: 10, flex: 1 } }, x.dim + ' ' + x.delta + ' · ' + String(x.reason || '').slice(0, 30)), h('button', { style: S.ghost, onClick: () => commit(x.id) }, '提交'))) : h('div', { style: S.hint }, '没有待处理候选'),
