@@ -13,7 +13,8 @@ let ing = null
 let pass = 0; let fail = 0
 const assert = (c, msg) => { if (!c) throw new Error(msg) }
 try {
-  ing = await startNapcatIngress({ dataDir: m.dataDir, db: m.db, port: 0, configProvider: () => ({ enabled: true, allowlist: ['private:35566392'] }) })
+  let seen = null
+  ing = await startNapcatIngress({ dataDir: m.dataDir, db: m.db, port: 0, configProvider: () => ({ enabled: true, allowlist: ['private:35566392'] }), onInbound: (n, r) => { seen = { n, r } } })
   assert(ing.ok && ing.url.startsWith('http://127.0.0.1:'), JSON.stringify(ing))
   const bad = await fetch(ing.url, { method: 'POST', headers: { 'x-dsh-token': 'bad' }, body: '{}' })
   assert(bad.status === 403, 'bad token')
@@ -33,6 +34,7 @@ try {
   const groupJson = await group.json()
   assert(group.status === 200 && groupJson.ignored === 'not_allowlisted', JSON.stringify(groupJson))
   assert(!m.db.prepare("SELECT 1 FROM channels_inbox WHERE conversation_id='group:700583832'").get(), '群消息不应入站')
+  assert(seen?.n?.conversationId === 'private:35566392' && seen?.r?.ok === true, 'onInbound 未触发')
   const row = m.db.prepare("SELECT conversation_id, text, sender_id FROM channels_inbox WHERE channel='qq' ORDER BY at DESC").get()
   assert(row?.conversation_id === 'private:35566392' && row.text === '签名收到' && row.sender_id === '35566392', JSON.stringify(row))
   pass += 1; console.log('- ✅ NAPCAT-INGRESS-1 回环/token+签名/入站')
