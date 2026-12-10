@@ -1661,16 +1661,18 @@ function ChannelReviewPanel({ call }) {
   const [items, setItems] = React.useState([])
   const [msg, setMsg] = React.useState('')
   const load = async () => {
+    setMsg('')
     try {
       const [p, a] = await Promise.all([
         call('api/dsh-mind/channels', { op: 'reviewList', status: 'pending', limit: 20 }),
         call('api/dsh-mind/channels', { op: 'reviewList', status: 'approved', limit: 20 }),
       ])
       setItems([...(p.items ?? []), ...(a.items ?? [])])
-      setMsg(p.ok && a.ok ? '' : (p.error ?? a.error ?? '加载失败'))
-    } catch (e) { setMsg(String(e.message ?? e)) }
+      const err = p.ok && a.ok ? '' : (p.error ?? a.error ?? '加载失败')
+      setMsg(/返回 400|empty body|空正文/i.test(String(err)) ? '' : err)
+    } catch (e) { const s = String(e.message ?? e); setMsg(/400|empty body/i.test(s) ? '' : s) }
   }
-  React.useEffect(() => { load(); call('api/dsh-mind/cards', { op: 'memeSettings' }).then((x) => setTone(Number(x.tone) || 0)).catch(() => {}) }, [])
+  React.useEffect(() => { load() }, [])
   const decide = async (id, status) => {
     try { const r = await call('api/dsh-mind/channels', { op: 'reviewDecide', id, status }); if (!r.ok) throw new Error(r.error ?? '失败'); await load() } catch (e) { setMsg(String(e.message ?? e)) }
   }
@@ -1678,7 +1680,7 @@ function ChannelReviewPanel({ call }) {
     try { const r = await call('api/dsh-mind/channels', { op: 'reviewSend', id }); setMsg(r.ok ? '已发送' : (r.error ?? '发送失败')); await load() } catch (e) { setMsg(String(e.message ?? e)) }
   }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-channel-review': '1' },
-    h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '外发审核'),
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '外发审核'), h('button', { style: S.ghost, onClick: load }, '刷新')),
     h('div', { style: S.hint }, '所有频道先草稿；通过后才发送；内容带 AI 标注。'),
     items.length
       ? items.map((x) => h('div', { key: x.id, style: { borderTop: '1px solid ' + C.border, paddingTop: 4, marginTop: 4 } },
@@ -1692,7 +1694,7 @@ function ChannelReviewPanel({ call }) {
               ? h('button', { style: S.ghost, onClick: () => decide(x.id, 'rejected') }, '拒绝')
               : null)))
       : h('div', { style: S.hint }, '暂无待审核'),
-    msg ? h('div', { style: S.hint }, msg) : null)
+    msg ? h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('span', { style: { ...S.hint, color: C.warn } }, msg), h('button', { style: S.ghost, onClick: load }, '重试')) : null)
 }
 
 function StyleFeedbackPanel({ call, id }) {
@@ -1842,21 +1844,28 @@ function MemoryDigestPanel({ call }) {
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
-function TiebaPanel({ call }) {
+function TiebaPanel({ call, id }) {
   const [forum, setForum] = React.useState('')
   const [tid, setTid] = React.useState('')
+  const [replyText, setReplyText] = React.useState('')
+  const [replyBusy, setReplyBusy] = React.useState(false)
   const [data, setData] = React.useState(null)
   const [msg, setMsg] = React.useState('')
   const report = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaReport', forum, limit: 20 }); setData(r); setMsg(r.ok ? '日报已生成' : (r.reason ?? '失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   const login = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaLogin' }); setMsg(r.ok ? '贴吧已登录' : ('贴吧未登录：' + (r.reason ?? r.error ?? '需要 BDUSS'))) } catch (e) { setMsg(String(e.message ?? e)) } }
   const thread = async () => { try { const r = await call('api/dsh-mind/channels', { op: 'tiebaThread', tid, limit: 20 }); setData(r); setMsg(r.ok ? '' : (r.error ?? '读取失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  const reply = async () => { if (!replyText.trim() || replyBusy) return; setReplyBusy(true); try { const r = await call('api/dsh-mind/cards', { op: 'outingPost', id, forum: data?.forum?.name ?? forum, tid: data?.tid ?? tid, content: replyText.trim() }); setMsg(r.ok ? '已提交回帖' : ('回帖失败：' + (r.error ?? r.reason ?? '未知'))); if (r.ok) setReplyText('') } catch (e) { setMsg(String(e.message ?? e)) } finally { setReplyBusy(false) } }
   return h('div', { style: { ...S.card, marginBottom: 6 }, 'data-tieba-panel': '1' },
     h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '贴吧'),
-    h('div', { style: S.hint }, '只读浏览。读楼层需要 BDUSS；回帖走「外出」页，需开启发言并关闭审核。'),
+    h('div', { style: S.hint }, '可读、可回帖。读楼层需要 BDUSS；回帖需在「外出」开启发言并关闭审核。'),
     h('div', { style: { ...S.row, gap: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: forum, placeholder: '吧名', onChange: (e) => setForum(e.target.value) }), h('button', { style: S.ghost, onClick: report, disabled: !forum.trim() }, '日报')),
     h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('input', { style: { ...S.input, flex: 1 }, value: tid, placeholder: '帖子链接或 tid', onChange: (e) => setTid(e.target.value) }), h('button', { style: S.ghost, onClick: thread, disabled: !tid.trim() }, '读楼层'), h('button', { style: S.ghost, onClick: login }, '登录状态')),
     data?.threads ? h('div', { style: { fontSize: 10, marginTop: 4 } }, data.threads.slice(0, 6).map((x) => h('div', { key: x.tid }, String(x.title).slice(0, 60) + ' · ' + (x.replies ?? 0)))) : null,
+    (data?.posts ?? []).length ? h('div', { style: { marginTop: 4 } }, data.posts.slice(0, 5).map((p, i) => h('div', { key: p.id ?? i, style: { fontSize: 10, color: C.dim, borderTop: '1px solid ' + C.border, paddingTop: 3 } }, String(p.author ?? p.user?.name ?? '') + '：' + String(p.content ?? p.text ?? '').slice(0, 160)))) : null,
     data?.text ? h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 10, maxHeight: 180, overflow: 'auto' } }, data.text.slice(0, 2000)) : null,
+    (data?.posts ?? []).length || data?.tid ? h('div', { style: { marginTop: 6 } },
+      h('textarea', { style: { ...S.input, width: '100%', minHeight: 60 }, 'aria-label': '回帖内容', placeholder: '回帖内容（会走语气检查/限频）', value: replyText, onChange: (e) => setReplyText(e.target.value) }),
+      h('div', { style: { ...S.row, gap: 4, marginTop: 3 } }, h('span', { style: S.hint }, replyText.length + ' 字'), h('button', { style: S.primary, onClick: reply, disabled: replyBusy || !replyText.trim() }, replyBusy ? '提交中…' : '回帖'))) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
@@ -2413,6 +2422,10 @@ function MindPanel() {
         const [outingReading, setOutingReading] = React.useState(null)
         const [outingRepliesData, setOutingRepliesData] = React.useState(null)
         const [cardRulesEdit, setCardRulesEdit] = React.useState(null)
+        const [allowDraft, setAllowDraft] = React.useState('')
+        const [channelBoxFilter, setChannelBoxFilter] = React.useState('all')
+        const [channelInboxFilter, setChannelInboxFilter] = React.useState('all')
+        const [channelExpand, setChannelExpand] = React.useState('')
         const [versions, setVersions] = React.useState([])
         const [bookHtml, setBookHtml] = React.useState('')
         const [sysNotify, setSysNotify] = React.useState('default')
@@ -2701,7 +2714,10 @@ function MindPanel() {
         const [bdText, setBdText] = React.useState('')
         const [journals, setJournals] = React.useState([])
         const [growthView, setGrowthView] = React.useState('long')
-        const [settingsView, setSettingsView] = React.useState('persona')
+        const initialSettingsView = (() => { try { return localStorage.getItem('dsh-mind.settingsView') || 'persona' } catch { return 'persona' } })()
+        const [settingsView, setSettingsView] = React.useState(initialSettingsView)
+        const [settingsSeen, setSettingsSeen] = React.useState(() => ({ [initialSettingsView]: true }))
+        React.useEffect(() => { try { localStorage.setItem('dsh-mind.settingsView', settingsView) } catch { /* ignore */ } }, [settingsView])
         const [digestData, setDigestData] = React.useState(null)
         const [collectionsData, setCollectionsData] = React.useState([])
         const [quizItems, setQuizItems] = React.useState([])
@@ -4114,7 +4130,8 @@ function MindPanel() {
             .join(' ')
           const openMemoryTab = (id) => { loadMemLayers(id); let v = 'all'; try { v = localStorage.getItem('dsh-mind.memView.' + id) || 'all' } catch { v = 'all' } setMemView(v); if (v === 'temp') loadMemTemp(id); else if (v === 'quar') loadMemQuar(id); else loadCardMemories(id, 1, memQuery) }
           async function loadMemLayers(id) { try { const r = await call('api/dsh-mind/cards', { op: 'memoryLayers', id }); if (r.ok) setMemLayers(r) } catch { /* ignore */ } }
-          async function loadChannels() { try { const [l, h, o, i] = await Promise.all([call('api/dsh-mind/channels', { op: 'list' }), call('api/dsh-mind/channels', { op: 'health' }), call('api/dsh-mind/channels', { op: 'outbox', limit: 5 }), call('api/dsh-mind/channels', { op: 'inbox', limit: 5 })]); if (l.ok) setChannelData({ ...l, health: h.adapters ?? [], outbox: o.items ?? [], inbox: i.items ?? [] }) } catch { /* ignore */ } }
+          async function loadChannels() { try { const [l, h, o, i] = await Promise.all([call('api/dsh-mind/channels', { op: 'list' }), call('api/dsh-mind/channels', { op: 'health' }), call('api/dsh-mind/channels', { op: 'outbox', limit: 10 }), call('api/dsh-mind/channels', { op: 'inbox', limit: 10 })]); if (l.ok) setChannelData({ ...l, health: h.adapters ?? [], outbox: o.items ?? [], inbox: i.items ?? [] }) } catch { /* ignore */ } }
+          async function saveQqAllow(list) { try { const c = channelData.config?.channels?.qq ?? {}; const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { qq: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); setAllowDraft(''); await loadChannels() } catch (e2) { setRelNotice('白名单保存失败：' + (e2.message ?? e2)) } }
           async function loadRetention(id) { try { const r = await call('api/dsh-mind/cards', { op: 'retentionPlan', id }); if (r.ok) setRetentionPlan(r) } catch { /* ignore */ } }
           async function loadExpression(id) { try { const r = await call('api/dsh-mind/cards', { op: 'expression', id }); if (r.ok) setExpressionData(r) } catch { /* ignore */ } }
           async function loadSchedule(id) { try { const r = await call('api/dsh-mind/cards', { op: 'schedule', id }); if (r.ok) setScheduleData(r) } catch { /* ignore */ } }
@@ -4498,7 +4515,12 @@ function MindPanel() {
                 h('span', { style: { ...S.hint, marginLeft: 6 } }, c.dryRun !== false ? '干跑' : '真发'),
                 h('span', { style: { ...S.hint, marginLeft: 6 } }, adapter?.capabilities?.send ? '可发' : '只读'),
                 h('input', { style: { ...S.input, width: 46 }, type: 'number', min: 0, title: '每日上限', value: c.dailyCap ?? 20, onChange: async (e) => { try { const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, dailyCap: Number(e.target.value) } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }),
-                h('input', { style: { ...S.input, width: 90 }, placeholder: '白名单，逗号', value: (c.allowlist ?? []).join(','), onBlur: async (e) => { try { const list = String(e.target.value).split(/[,，\s]+/).filter(Boolean); const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } }))
+                (id === 'qq'
+                  ? h('div', { style: { ...S.row, gap: 3, flexWrap: 'wrap', maxWidth: 280 } },
+                    (c.allowlist ?? []).map((x) => h('span', { key: x, style: { ...S.hint, border: '1px solid ' + C.border, borderRadius: 10, padding: '1px 6px', display: 'inline-flex', gap: 3, alignItems: 'center' } }, String(x).replace(/^(private|group):/, ''), h('button', { style: { ...S.ghost, fontSize: 10, padding: '0 2px' }, title: '移除', onClick: () => saveQqAllow((c.allowlist ?? []).filter((v) => v !== x)) }, '×'))),
+                    h('input', { style: { ...S.input, width: 110 }, placeholder: '加 private:/group:', value: allowDraft, onChange: (e) => setAllowDraft(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && allowDraft.trim()) saveQqAllow([...(c.allowlist ?? []), allowDraft.trim()]) } }),
+                    h('button', { style: S.ghost, onClick: () => { if (allowDraft.trim()) saveQqAllow([...(c.allowlist ?? []), allowDraft.trim()]) } }, '加'))
+                  : h('input', { style: { ...S.input, width: 90 }, placeholder: '白名单，逗号', value: (c.allowlist ?? []).join(','), onBlur: async (e) => { try { const list = String(e.target.value).split(/[,，\s]+/).filter(Boolean); const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, allowlist: list } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('通道设置失败：' + (e2.message ?? e2)) } } })))
             }),
             h('div', { style: { ...S.row, gap: 4, marginTop: 4 } },
               h('span', { style: { ...S.hint, width: 90 } }, 'B站 Cookie'),
@@ -4526,10 +4548,10 @@ function MindPanel() {
                 h('input', { style: { ...S.input, width: 110 }, value: (c.quiet?.start ?? '') + '-' + (c.quiet?.end ?? ''), onBlur: async (e) => { try { const parts = String(e.target.value).split('-'); if (parts.length !== 2) return; const r = await call('api/dsh-mind/channels', { op: 'setConfig', config: { channels: { [id]: { ...c, quiet: { start: parts[0].trim(), end: parts[1].trim() } } } } }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('静默设置失败：' + (e2.message ?? e2)) } } }))
             }),
             h('div', { style: { ...S.hint, marginTop: 4 } }, '健康：' + (channelData.health ?? []).map((x) => x.id + (x.health?.ok ? '✓' : '×')).join(' ')),
-            h('div', { style: { ...S.hint } }, '发件箱：'),
-            (channelData.outbox ?? []).length ? channelData.outbox.map((x) => h('div', { key: x.id, style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 10 } }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 18)), (x.status === 'failed' || x.status === 'dry_run') ? h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retry', id: x.id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试') : null)) : h('div', { style: S.hint }, '空'),
-            h('div', { style: { ...S.hint } }, '收件箱：'),
-            (channelData.inbox ?? []).length ? channelData.inbox.map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim } }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 24))) : h('div', { style: S.hint }, '空'),
+            h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('div', { style: { ...S.hint, flex: 1 } }, '发件箱：'), ['all', 'sent', 'dry_run', 'failed'].map((k) => h('button', { key: k, style: { ...S.ghost, fontSize: 10, ...(channelBoxFilter === k ? { color: C.accent, borderColor: C.accent } : {}) }, onClick: () => setChannelBoxFilter(k) }, k === 'all' ? '全部' : k))),
+            (channelData.outbox ?? []).filter((x) => channelBoxFilter === 'all' || x.status === channelBoxFilter).length ? (channelData.outbox ?? []).filter((x) => channelBoxFilter === 'all' || x.status === channelBoxFilter).map((x) => h('div', { key: x.id, style: { paddingTop: 3, borderTop: '1px solid ' + C.border } }, h('div', { style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 10, flex: 1, cursor: 'pointer' }, onClick: () => setChannelExpand(channelExpand === x.id ? '' : x.id) }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 32)), (x.status === 'failed' || x.status === 'dry_run') ? h('button', { style: { ...S.ghost, fontSize: 10 }, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'retry', id: x.id }); if (!r.ok) throw new Error(r.error ?? '失败'); await loadChannels() } catch (e2) { setRelNotice('重试失败：' + (e2.message ?? e2)) } } }, '重试') : null), channelExpand === x.id ? h('div', { style: { fontSize: 10, color: C.dim, whiteSpace: 'pre-wrap', marginTop: 2 } }, String(x.text ?? '')) : null)) : h('div', { style: S.hint }, '空'),
+            h('div', { style: { ...S.row, gap: 4, marginTop: 4 } }, h('div', { style: { ...S.hint, flex: 1 } }, '收件箱：'), ['all', 'new', 'replied', 'dry_run', 'failed'].map((k) => h('button', { key: k, style: { ...S.ghost, fontSize: 10, ...(channelInboxFilter === k ? { color: C.accent, borderColor: C.accent } : {}) }, onClick: () => setChannelInboxFilter(k) }, k === 'all' ? '全部' : k))),
+            (channelData.inbox ?? []).filter((x) => channelInboxFilter === 'all' || x.status === channelInboxFilter).length ? (channelData.inbox ?? []).filter((x) => channelInboxFilter === 'all' || x.status === channelInboxFilter).map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim, paddingTop: 3, borderTop: '1px solid ' + C.border } }, h('div', { style: { cursor: 'pointer' }, onClick: () => setChannelExpand(channelExpand === x.id ? '' : x.id) }, x.channel + ' / ' + x.status + ' / ' + String(x.text).slice(0, 32)), channelExpand === x.id ? h('div', { style: { fontSize: 10, color: C.dim, whiteSpace: 'pre-wrap', marginTop: 2 } }, String(x.text ?? '')) : null)) : h('div', { style: S.hint }, '空'),
             h('button', { style: S.ghost, onClick: () => loadChannels() }, '刷新通道'),
             h('button', { style: S.ghost, onClick: async () => { const s = window.prompt('绑定格式：channel:senderId=personId'); if (!s) return; const [left, personId] = String(s).split('='); const [channel, senderId] = String(left ?? '').split(':'); try { const r = await call('api/dsh-mind/channels', { op: 'identityBind', channel, senderId, personId }); setRelNotice(r.ok ? '已绑定 ' + channel + ':' + senderId : '绑定失败：' + (r.reason ?? r.error ?? '未知')) } catch (e2) { setRelNotice('绑定失败：' + (e2.message ?? e2)) } } }, '绑定通道身份'),
             h('button', { style: S.ghost, onClick: async () => { try { const r = await call('api/dsh-mind/channels', { op: 'identityList', limit: 50 }); setRelNotice('已绑定身份：' + (r.count ?? r.items?.length ?? 0) + ' 条') } catch (e2) { setRelNotice('身份查询失败：' + (e2.message ?? e2)) } } }, '查看身份'),
@@ -4538,13 +4560,24 @@ function MindPanel() {
 function PersonaCausalityPanel({ call }) {
   const [data, setData] = React.useState(null)
   const [msg, setMsg] = React.useState('')
+  const [filter, setFilter] = React.useState('all')
+  const [expanded, setExpanded] = React.useState('')
+  const [showAll, setShowAll] = React.useState(false)
   const load = async () => { try { let r = await call('api/dsh-mind/cards', { op: 'personaCausality', limit: 30 }); if (!r.ok && /unknown op/i.test(String(r.error ?? ''))) r = await call('api/dsh-mind/diagnostics', { op: 'personaCausality', limit: 30 }); setData(r); setMsg(r.ok ? '' : (r.error ?? '加载失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { load() }, [])
+  const fmt = (text) => String(text ?? '').replace(/\d+\.\d{4,}/g, (m) => Number(m).toFixed(2))
+  const all = data?.items ?? []
+  const kinds = [...new Set(all.map((x) => String(x.kind || '其他')))]
+  const items = filter === 'all' ? all : all.filter((x) => String(x.kind || '其他') === filter)
+  const visible = showAll ? items : items.slice(0, 10)
   return h('div', { style: { ...S.card, marginTop: 8 }, 'data-persona-causality': '1' },
     h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '人格因果链'), h('button', { style: S.ghost, onClick: load }, '刷新')),
-    h('div', { style: S.hint }, data?.coverage ? `共 ${data.coverage.total} 条，有证据 ${data.coverage.withEvidence} 条，缺证据 ${data.coverage.missing} 条` : '加载中'),
-    (data?.items ?? []).slice(0, 8).map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim, marginTop: 3 } }, (x.kind || '') + ' · ' + String(x.text || '').slice(0, 60) + ' · 证据 ' + (x.evidence_count ?? 0))),
-    msg ? h('div', { style: S.hint }, msg) : null)
+    h('div', { style: S.hint }, data?.coverage ? `共 ${data.coverage.total} 条，有证据 ${data.coverage.withEvidence} 条，缺证据 ${data.coverage.missing} 条` : (msg || '加载中')),
+    kinds.length > 1 ? h('div', { style: { ...S.row, gap: 4, flexWrap: 'wrap', marginTop: 4 } }, ['all', ...kinds].map((k) => h('button', { key: k, 'aria-pressed': filter === k, style: { ...S.ghost, fontSize: 10, ...(filter === k ? { borderColor: C.accent, color: C.accent } : {}) }, onClick: () => { setFilter(k); setShowAll(false) } }, k === 'all' ? '全部' : k))) : null,
+    visible.length ? visible.map((x) => h('div', { key: x.id, style: { borderTop: '1px solid ' + C.border, paddingTop: 5, marginTop: 5, cursor: 'pointer' }, onClick: () => setExpanded(expanded === x.id ? '' : x.id) },
+      h('div', { style: { ...S.row, gap: 4 } }, h('span', { style: { fontSize: 10, color: C.faint } }, String(x.kind || '其他')), h('span', { style: { fontSize: 12, flex: 1 } }, fmt(x.text).slice(0, 100)), h('span', { style: { ...S.hint, fontSize: 10 } }, '证据 ' + (x.evidence_count ?? 0) + (expanded === x.id ? ' ▲' : ' ▼'))),
+      expanded === x.id ? h('div', { style: { ...S.hint, marginTop: 3 } }, (Array.isArray(x.evidence) && x.evidence.length ? x.evidence : ['没有逐条证据']).slice(0, 5).map((e, i) => h('div', { key: i }, '· ' + fmt(e).slice(0, 140)))) : null)) : h('div', { style: S.hint }, msg || (data ? '没有符合条件的记录' : '加载中')),
+    items.length > 10 ? h('button', { style: { ...S.ghost, marginTop: 5 }, onClick: () => setShowAll((v) => !v) }, showAll ? '收起' : `显示全部 ${items.length} 条`) : null)
 }
 
 function TraitCandidatePanel({ call }) {
@@ -4575,7 +4608,7 @@ function TraitCandidatePanel({ call }) {
             ['channel', '频道与外出', h('div', null,
               h(ChannelReviewPanel, { call }),
               h(BiliPanel, { call }),
-              h(TiebaPanel, { call }),
+              h(TiebaPanel, { call, id: c.id }),
               h(DouyinPanel, { call }),
               channelBox,
               h(OnboardingPanel, { call }),
@@ -4595,8 +4628,8 @@ function TraitCandidatePanel({ call }) {
               h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '注意力'), h('div', { style: S.hint }, '单线程：一次只做一件；忙时暂停自动任务。')))],
           ]
           const settingsTab = h('div', null,
-            h('div', { style: { ...S.tabs, marginBottom: 8 }, 'aria-label': '设置分组' }, settingsGroups.map(([key, label]) => h('button', { key, style: S.tab(settingsView === key), onClick: () => setSettingsView(key) }, label))),
-            settingsGroups.map(([key, label, body]) => h('div', { key, style: { display: settingsView === key ? 'contents' : 'none' } }, body)))
+            h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '设置分组' }, settingsGroups.map(([key, label]) => h('button', { key, style: S.tab(settingsView === key), onClick: () => { setSettingsView(key); setSettingsSeen((xs) => ({ ...xs, [key]: true })) } }, label))),
+            settingsGroups.map(([key, label, body]) => settingsSeen[key] ? h('div', { key, style: { display: settingsView === key ? 'contents' : 'none' } }, body) : null))
 
           const growthTab = h('div', null,
             h('div', { style: { ...S.card, marginBottom: 6 } }, h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 4 } }, '这里是什么'), h('div', { style: S.hint }, '这个页面是她这段时间的变化。用下面的三个页签分开看，不用一屏翻到底。')),
@@ -5145,7 +5178,7 @@ function TraitCandidatePanel({ call }) {
             quickBar,
             h('div', { style: { ...S.tabs, marginBottom: 8 }, role: 'tablist', 'aria-label': '人物卡详情页签' }, tabBtn('info', L('概览', 'Overview')), tabBtn('memory', L('记忆册', 'Memory')), tabBtn('relations', L('关系', 'Relations')), tabBtn('more', L('更多', 'More'))),
             h('div', { style: { display: 'none' } }, tabBtn('info', L('详情', 'Details'))),
-            h('div', { style: { display: (cardTab === 'more' || ['explain','interest','inner','schedule','expression'].includes(cardTab)) ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' } },
+            h('div', { style: { display: (cardTab === 'more' || ['explain','interest','inner','schedule','expression'].includes(cardTab)) ? 'flex' : 'none', gap: 6, marginBottom: 8, flexWrap: 'wrap' }, role: 'tablist', 'aria-label': '更多子页签' },
               h('button', { style: S.tab(moreTab === 'persona'), onClick: () => openMoreTab('persona') }, L('人格', 'Persona')),
               h('button', { style: S.tab(cardTab === 'explain'), onClick: () => setCardTab('explain') }, L('解释', 'Explain')), h('button', { style: S.tab(cardTab === 'interest'), onClick: () => setCardTab('interest') }, L('兴趣', 'Interests')), h('button', { style: S.tab(cardTab === 'inner'), onClick: () => setCardTab('inner') }, L('内心', 'Inner')), h('button', { style: S.tab(cardTab === 'schedule'), onClick: () => setCardTab('schedule') }, L('日程', 'Schedule')), h('button', { style: S.tab(cardTab === 'expression'), onClick: () => setCardTab('expression') }, L('表达', 'Voice')),
               h('button', { style: S.tab(moreTab === 'growth'), onClick: () => openMoreTab('growth') }, L('成长状态', 'Growth')),

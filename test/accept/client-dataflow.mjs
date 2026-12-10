@@ -3527,6 +3527,11 @@ await check('CD-175', '更多子菜单常驻 + 设置分组 + 规则预载', asy
   return '设置分组/子菜单/规则'
 })
 
+await check('CD-176', 'UI 打磨：设置懒加载/白名单 chips/收发筛选/回帖', async () => {
+  for (const kw of ['settingsSeen', 'dsh-mind.settingsView', 'saveQqAllow', 'channelInboxFilter', 'channelBoxFilter', '回帖内容', 'aria-pressed']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '设置/白名单/收发/回帖'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
