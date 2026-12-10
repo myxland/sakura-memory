@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+/** NapCat 原生入站：回环、token、只收消息；不依赖 DSH Web token。 */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createMind } from '../../lib/api.js'
+import { startNapcatIngress } from '../../lib/channels/napcat-ingress.js'
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ingress-'))
+const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
+let ing = null
+let pass = 0; let fail = 0
+const assert = (c, msg) => { if (!c) throw new Error(msg) }
+try {
+  ing = await startNapcatIngress({ dataDir: m.dataDir, db: m.db, port: 0 })
+  assert(ing.ok && ing.url.startsWith('http://127.0.0.1:'), JSON.stringify(ing))
+  const bad = await fetch(ing.url, { method: 'POST', headers: { 'x-dsh-token': 'bad' }, body: '{}' })
+  assert(bad.status === 403, 'bad token')
+  const event = { post_type: 'message', message_type: 'private', user_id: 35566392, raw_message: '收到', sender: { nickname: '测试好友' }, message_id: 123 }
+  const ok = await fetch(ing.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-token': ing.token }, body: JSON.stringify(event) })
+  const body = await ok.json()
+  assert(ok.status === 200 && body.ok === true, JSON.stringify(body))
+  const row = m.db.prepare("SELECT conversation_id, text, sender_id FROM channels_inbox WHERE channel='qq'").get()
+  assert(row?.conversation_id === 'private:35566392' && row.text === '收到' && row.sender_id === '35566392', JSON.stringify(row))
+  pass += 1; console.log('- ✅ NAPCAT-INGRESS-1 回环/token/入站')
+} catch (e) { fail += 1; console.log('- ❌ NAPCAT-INGRESS-1：' + e.message) } finally { try { await ing?.stop?.() } catch { /* ignore */ }; m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
+console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
+process.exit(fail ? 1 : 0)
