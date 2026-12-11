@@ -3543,6 +3543,11 @@ await check('CD-178', '心智状态面板', async () => {
   return '心智状态/试选/重建'
 })
 
+await check('CD-179', '真实模型评测入口', async () => {
+  for (const kw of ['smrEval', '真实模型评测', 'deepseek-flash']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return 'deepseek-flash/真实生成'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
