@@ -12,7 +12,7 @@ const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 
 let pass = 0; let fail = 0
 const assert = (c, msg) => { if (!c) throw new Error(msg) }
 try {
-  const now = Date.now()
+  const now = Date.UTC(2026, 11, 10, 12, 0, 0)
   appendArchive(m, { role: 'user', text: '今天', nowMs: now, allowHistorical: true })
   appendArchive(m, { role: 'user', text: '上个月', nowMs: now - 40 * 86400000, allowHistorical: true })
   assert(setArchiveRetention(m, 10).ok && getArchiveRetention(m) === 10, 'retention set')
