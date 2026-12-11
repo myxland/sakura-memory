@@ -1584,7 +1584,7 @@ function PersonaPackPanel({ call }) {
     h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 60, marginTop: 6, fontSize: 10 }, placeholder: '数据包 JSON' }),
     smr ? h('div', { style: { ...S.card, marginTop: 5, padding: 6 } },
       h('div', { style: { fontSize: 11, fontWeight: 600 } }, '真实模型 ' + (smr.provider ?? '') + '/' + (smr.model ?? '') + ' · ' + (smr.pass ?? 0) + '/' + (smr.total ?? 0)),
-      (smr.rows ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 3, color: x.score?.ok ? C.dim : C.danger } }, x.id + ' · ' + x.reply + (x.score?.ok ? '' : ' · ' + (x.score?.reasons ?? []).join(',')))) ) : null,
+      (smr.rows ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 3, color: x.score?.ok ? C.dim : C.danger } }, x.id + ' · ' + x.reply + (x.judged ? ' · ' + (x.judged.score ?? '?') + '/4 ' + (x.judged.reason ?? '') : (x.score?.ok ? '' : ' · ' + (x.score?.reasons ?? []).join(','))))) ) : null,
     msg ? h('div', { style: S.hint }, msg) : null)
 }
 
