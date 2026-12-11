@@ -15,14 +15,16 @@ const assert = (c, msg) => { if (!c) throw new Error(msg) }
 try {
   const now = Date.now()
   MULTI_CASES.forEach((c, i) => upsertMentalState(m.db, { slotKey: c.slotKey, subjectId: 'm' + i, summary: c.summary, sourceRefs: ['arc:' + c.id], confidence: 0.8, nowMs: now + i }))
+  const historySizes = []
   const result = await runSMRMulti({
     limit: 5,
     select: ({ case: c, turn }) => selectMentalState({ db: m.db, query: turn.query, scene: turn.scene, personId: 'm' + MULTI_CASES.findIndex((x) => x.id === c.id), nowMs: now }),
-    generate: async ({ states, history }) => (history.length ? '嗯，我记得。' : '') + (states[0]?.summary ?? ''),
+    generate: async ({ states, history }) => { historySizes.push(history.length); return (history.length ? '嗯，我记得。' : '') + (states[0]?.summary ?? '') },
     judge: async () => ({ pass: true, score: 4, reason: 'stub' }),
   })
   assert(result.total === 5 && result.pass === 5, JSON.stringify(result))
   assert(result.rows.every((x) => x.turns.length === 2), '每例两轮')
+  assert(historySizes.slice(0, 2).join(',') === '0,2', JSON.stringify(historySizes.slice(0, 2)))
   pass += 1; console.log('- ✅ MS-14 多轮 SMR/上下文/独立 judge 接口')
 } catch (e) { fail += 1; console.log('- ❌ MS-14：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
