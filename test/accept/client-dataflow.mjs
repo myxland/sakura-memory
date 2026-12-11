@@ -3548,6 +3548,11 @@ await check('CD-179', '真实模型评测入口', async () => {
   return 'deepseek-flash/真实生成'
 })
 
+await check('CD-180', '多轮 SMR 入口', async () => {
+  for (const kw of ['smrMultiEval', '多轮 SMR', 'deepseek-v4-pro']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '多轮/独立 judge'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))

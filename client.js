@@ -1582,6 +1582,9 @@ function PersonaPackPanel({ call }) {
     h('div', { style: S.hint }, '导出当前卡库数据包；导入前请先备份。'),
     h('div', { style: { display: 'flex', gap: 4, marginTop: 6 } }, h('button', { style: S.ghost, onClick: exp }, '导出'), h('button', { style: S.primary, onClick: imp, disabled: !text.trim() }, '导入')),
     h('textarea', { value: text, onChange: (e) => setText(e.target.value), style: { width: '100%', minHeight: 60, marginTop: 6, fontSize: 10 }, placeholder: '数据包 JSON' }),
+    multi ? h('div', { style: { ...S.card, marginTop: 5, padding: 6 } },
+      h('div', { style: { fontSize: 11, fontWeight: 600 } }, '多轮 SMR ' + (multi.pass ?? 0) + '/' + (multi.total ?? 0) + ' · ' + (multi.model ?? '') + ' → ' + (multi.judgeModel ?? '')),
+      (multi.rows ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 2, color: x.score?.ok ? C.dim : C.danger } }, x.id + ' · ' + (x.judged?.score ?? '?') + '/4 · ' + (x.judged?.reason ?? x.score?.reasons?.join(','))))) : null,
     smr ? h('div', { style: { ...S.card, marginTop: 5, padding: 6 } },
       h('div', { style: { fontSize: 11, fontWeight: 600 } }, '真实模型 ' + (smr.provider ?? '') + '/' + (smr.model ?? '') + ' · ' + (smr.pass ?? 0) + '/' + (smr.total ?? 0)),
       (smr.rows ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 3, color: x.score?.ok ? C.dim : C.danger } }, x.id + ' · ' + x.reply + (x.judged ? ' · ' + (x.judged.score ?? '?') + '/4 ' + (x.judged.reason ?? '') : (x.score?.ok ? '' : ' · ' + (x.score?.reasons ?? []).join(','))))) ) : null,
@@ -2280,16 +2283,18 @@ function MentalStatePanel({ call }) {
   const [sel, setSel] = React.useState(null)
   const [msg, setMsg] = React.useState('')
   const [smr, setSmr] = React.useState(null)
+  const [multi, setMulti] = React.useState(null)
   const loadCards = async () => { try { const r = await call('api/dsh-mind/cards', { op: 'list' }); const list = r.cards ?? []; setCards(list); if (!cardId && list[0]) setCardId(list[0].id) } catch { /* cards optional */ } }
   const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStates', cardId }); setItems(r.items ?? []); setMsg(r.ok ? '' : (r.error ?? '加载失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
   React.useEffect(() => { loadCards() }, [])
   React.useEffect(() => { if (cardId) load() }, [cardId])
   const rebuild = async () => { if (!window.confirm('从这张卡现有事件/记忆重建状态？当前 active 状态会被替换。')) return; try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStateRebuild', cardId }); setMsg(r.ok ? '已重建 ' + (r.created ?? []).length + ' 个状态' : (r.error ?? '重建失败')); await load() } catch (e) { setMsg('重建失败：' + (e.message ?? e)) } }
+  const runMulti = async () => { if (!window.confirm('跑 5 个多轮 SMR？deepseek-flash 生成，deepseek-v4-pro 判分。')) return; setMsg('多轮 SMR 运行中…'); try { const r = await call('api/dsh-mind/diagnostics', { op: 'smrMultiEval', confirm: 'YES', provider: 'deepseek-official', model: 'deepseek-flash', judgeProvider: 'deepseek-official', judgeModel: 'deepseek-v4-pro', limit: 5 }); setMulti(r); setMsg(r.ok ? '多轮 SMR 完成' : (r.error ?? '多轮 SMR 失败')) } catch (e) { setMsg('多轮 SMR 失败：' + (e.message ?? e)) } }
   const select = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStateSelect', cardId, query: q, scene }); if (!r.ok) throw new Error(r.error ?? '选择失败'); setSel(r); setMsg('') } catch (e) { setMsg('试选失败：' + (e.message ?? e)) } }
   const runSmr = async () => { if (!window.confirm('用 deepseek-flash 跑 20 个真实生成场景？会调用模型。')) return; setMsg('真实模型评测中…'); try { const r = await call('api/dsh-mind/diagnostics', { op: 'smrEval', confirm: 'YES', provider: 'deepseek-official', model: 'deepseek-flash', limit: 20 }); setSmr(r); setMsg(r.ok ? '真实模型评测完成' : (r.error ?? '评测失败')) } catch (e) { setMsg('评测失败：' + (e.message ?? e)) } }
   const grouped = items.reduce((acc, x) => { (acc[x.slotKey] ??= []).push(x); return acc }, {})
   return h('div', { style: { ...S.card, marginTop: 8 }, 'data-mental-states': '1' },
-    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '心智状态'), h('button', { style: S.ghost, onClick: load }, '刷新'), h('button', { style: S.ghost, onClick: rebuild }, '重建'), h('button', { style: S.ghost, onClick: runSmr }, '真实模型评测')),
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '心智状态'), h('button', { style: S.ghost, onClick: load }, '刷新'), h('button', { style: S.ghost, onClick: rebuild }, '重建'), h('button', { style: S.ghost, onClick: runSmr }, '真实模型评测'), h('button', { style: S.ghost, onClick: runMulti }, '多轮 SMR')),
     h('div', { style: { ...S.row, gap: 4, marginTop: 3 } },
       h('select', { style: { ...S.input, width: 150 }, value: cardId, onChange: (e) => { setCardId(e.target.value); setSel(null) } }, cards.map((c) => h('option', { key: c.id, value: c.id }, c.name))),
       h('span', { style: S.hint }, items.length + ' 条 active 状态；每条都必须能回源。')),
