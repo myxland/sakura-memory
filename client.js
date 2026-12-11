@@ -2268,6 +2268,35 @@ function CapabilityCenterPanel({ call, onOpenChannels }) {
     msg ? h('div', { style: { ...S.hint, marginTop: 4 } }, msg) : null)
 }
 
+function MentalStatePanel({ call }) {
+  const [items, setItems] = React.useState([])
+  const [q, setQ] = React.useState('今天好累')
+  const [scene, setScene] = React.useState('comfort')
+  const [sel, setSel] = React.useState(null)
+  const [msg, setMsg] = React.useState('')
+  const load = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStates' }); setItems(r.items ?? []); setMsg(r.ok ? '' : (r.error ?? '加载失败')) } catch (e) { setMsg(String(e.message ?? e)) } }
+  React.useEffect(() => { load() }, [])
+  const rebuild = async () => { if (!window.confirm('从现有事件/记忆重建状态？当前 active 状态会被替换。')) return; try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStateRebuild' }); setMsg(r.ok ? '已重建 ' + (r.created ?? []).length + ' 个状态' : (r.error ?? '重建失败')); await load() } catch (e) { setMsg('重建失败：' + (e.message ?? e)) } }
+  const select = async () => { try { const r = await call('api/dsh-mind/diagnostics', { op: 'mentalStateSelect', query: q, scene }); if (!r.ok) throw new Error(r.error ?? '选择失败'); setSel(r); setMsg('') } catch (e) { setMsg('试选失败：' + (e.message ?? e)) } }
+  const grouped = items.reduce((acc, x) => { (acc[x.slotKey] ??= []).push(x); return acc }, {})
+  return h('div', { style: { ...S.card, marginTop: 8 }, 'data-mental-states': '1' },
+    h('div', { style: S.row }, h('div', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, '心智状态'), h('button', { style: S.ghost, onClick: load }, '刷新'), h('button', { style: S.ghost, onClick: rebuild }, '重建')),
+    h('div', { style: S.hint }, items.length + ' 条 active 状态；每条都必须能回源。'),
+    h('div', { style: { ...S.row, gap: 4, marginTop: 4 } },
+      h('input', { style: { ...S.input, flex: 1 }, value: q, onChange: (e) => setQ(e.target.value), placeholder: '试选话语' }),
+      h('select', { style: { ...S.input, width: 96 }, value: scene, onChange: (e) => setScene(e.target.value) }, ['comfort', 'conflict', 'work', 'private', 'group'].map((x) => h('option', { key: x, value: x }, x))),
+      h('button', { style: S.primary, onClick: select }, '试选')),
+    Object.keys(grouped).length ? Object.entries(grouped).map(([k, list]) => h('div', { key: k, style: { borderTop: '1px solid ' + C.border, paddingTop: 4, marginTop: 4 } },
+      h('div', { style: { fontSize: 11, fontWeight: 600 } }, k + ' · ' + list.length),
+      list.slice(0, 6).map((x) => h('div', { key: x.id, style: { fontSize: 10, color: C.dim, marginTop: 2 } }, String(x.summary).slice(0, 100) + ' · ' + x.epistemic + ' · ' + (x.sourceRefs ?? []).length + ' 源')))) : h('div', { style: S.hint }, '暂无状态；重建后才会出现。'),
+    sel ? h('div', { style: { ...S.card, marginTop: 5, padding: 6 } },
+      h('div', { style: { fontSize: 11, fontWeight: 600 } }, '本次选择 · ' + sel.scene),
+      (sel.states ?? []).map((x) => h('div', { key: x.id, style: { fontSize: 10, marginTop: 2 } }, '[' + x.role + '] ' + x.slotKey + '：' + x.summary)),
+      (sel.episodes ?? []).map((x) => h('div', { key: x.ref, style: { fontSize: 10, color: C.dim } }, '原话：' + String(x.text).slice(0, 80))),
+      h('div', { style: { ...S.hint, marginTop: 2 } }, '证据：' + (sel.trace?.evidenceRefs ?? []).join(', '))) : null,
+    msg ? h('div', { style: S.hint }, msg) : null)
+}
+
 function MindPanel() {
     React.useEffect(() => {
       if (typeof document === 'undefined') return undefined
@@ -6121,6 +6150,7 @@ function TraitCandidatePanel({ call }) {
           null,
           h(Info, { text: '这里只展示本插件的挂载状态，不是宿主插件市场；装/卸插件请走宿主设置。' }),
           h(CapabilityCenterPanel, { call, onOpenChannels: () => setTab('channel') }),
+          h(MentalStatePanel, { call }),
           h(OnboardingPanel, { call }),
           h(
             'div',

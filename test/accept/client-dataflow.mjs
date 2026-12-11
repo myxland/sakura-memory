@@ -3538,6 +3538,11 @@ await check('CD-177', '能力中心唯一入口', async () => {
   return '能力中心/去重'
 })
 
+await check('CD-178', '心智状态面板', async () => {
+  for (const kw of ['MentalStatePanel', 'data-mental-states', 'mentalStateRebuild', 'mentalStateSelect']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '心智状态/试选/重建'
+})
+
 globalThis.fetch = realFetch
 delete globalThis.window
 await new Promise((r) => server.close(r))
