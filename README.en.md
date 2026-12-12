@@ -242,6 +242,60 @@ commitments / open loops / trust / boundaries / current needs
 
 ## Architecture
 
+### Component overview
+
+```mermaid
+flowchart TB
+    U["User / DSH session"] --> H["DSH host"]
+    H --> A["dsh-mind adapter<br/>routes / tools / prompt"]
+    A --> C["Shared core"]
+    C --> L0["L0 raw events<br/>monthly shards + arc"]
+    C --> M["L-Sem memories<br/>FTS / vectors / segments"]
+    C --> P["Persona / relationships<br/>scene / turn plan"]
+    C --> S["Mental states<br/>12 universal + 6 group"]
+    L0 --> M
+    M --> SEL["Turn selector<br/>2 states + 2 episodes"]
+    S --> SEL
+    SEL --> E["Evidence check<br/>source / support / visibility"]
+    E --> G["Reply generation"]
+```
+
+### One chat turn
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant H as DSH host
+    participant M as dsh-mind
+    participant L as L0 / arc
+    participant S as State / selector
+    participant G as Model
+
+    U->>H: message
+    H->>M: session event
+    M->>L: raw text + arc
+    M->>M: extract facts/preferences/events
+    M->>S: incremental state projection
+    M->>S: select states + episodes
+    S-->>M: selection + trace + evidence
+    M->>G: scene/relationship/state/evidence
+    G-->>U: reply
+```
+
+### State selection and blocking
+
+```mermaid
+flowchart LR
+    Q["Query + scene"] --> F["Visibility / relevance filter"]
+    F --> R["Rank states"]
+    R --> B["Budget: 2 states + 2 episodes"]
+    B --> V["Evidence check"]
+    V -->|pass| P["Build prompt"]
+    V -->|fail| D["Drop / fallback"]
+```
+
+
+
 ```text
 DSH host
   sessions / models / tools / client slots / routes

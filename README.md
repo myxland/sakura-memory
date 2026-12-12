@@ -242,6 +242,60 @@ deepseek-v4-pro 独立 judge
 
 ## 架构
 
+### 组件总览
+
+```mermaid
+flowchart TB
+    U["用户 / DSH 会话"] --> H["DSH 宿主"]
+    H --> A["dsh-mind 适配层<br/>routes / tools / prompt"]
+    A --> C["共享核心"]
+    C --> L0["L0 原话事件<br/>月库 + arc 门牌"]
+    C --> M["L-Sem 记忆<br/>FTS / 向量 / 片段"]
+    C --> P["人格 / 关系 / 场景 / 回合"]
+    C --> S["心智状态<br/>12 通用 + 6 群体"]
+    L0 --> M
+    M --> SEL["回合选择器<br/>2 状态 + 2 原话"]
+    S --> SEL
+    SEL --> E["证据检查<br/>来源 / 支撑 / 可见性"]
+    E --> G["回复生成"]
+```
+
+### 一次聊天的装配流程
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant H as DSH 宿主
+    participant M as dsh-mind
+    participant L as L0 / arc
+    participant S as 状态 / 选择器
+    participant G as 模型
+
+    U->>H: 发消息
+    H->>M: 会话事件
+    M->>L: 写入原话 + arc
+    M->>M: 自动事实/偏好/事件抽取
+    M->>S: 增量更新心智状态
+    M->>S: 选择状态 + 原话
+    S-->>M: 选择结果 + trace + 证据
+    M->>G: 场景/关系/状态/证据
+    G-->>U: 回复
+```
+
+### 状态选择与阻断
+
+```mermaid
+flowchart LR
+    Q["当前话语 + 场景"] --> F["可见性 / 相关性过滤"]
+    F --> R["状态排序"]
+    R --> B["预算：2 状态 + 2 原话"]
+    B --> V["证据检查"]
+    V -->|通过| P["进入装配"]
+    V -->|不通过| D["丢弃 / 回退"]
+```
+
+
+
 ```text
 ┌──────────────────────────────────────────────┐
 │                  DSH 宿主                     │

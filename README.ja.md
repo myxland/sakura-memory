@@ -240,6 +240,60 @@ deepseek-v4-pro が独立評価
 
 ## アーキテクチャ
 
+### コンポーネント概要
+
+```mermaid
+flowchart TB
+    U["ユーザー / DSH セッション"] --> H["DSH ホスト"]
+    H --> A["dsh-mind アダプタ<br/>routes / tools / prompt"]
+    A --> C["共有コア"]
+    C --> L0["L0 原話イベント<br/>月別シャード + arc"]
+    C --> M["L-Sem 記憶<br/>FTS / ベクトル / セグメント"]
+    C --> P["人格 / 関係 / 場面 / ターン"]
+    C --> S["メンタル状態<br/>12 汎用 + 6 グループ"]
+    L0 --> M
+    M --> SEL["ターン選択器<br/>状態 2 + 原話 2"]
+    S --> SEL
+    SEL --> E["根拠チェック<br/>出典 / 支持 / 可視性"]
+    E --> G["返答生成"]
+```
+
+### 1 ターンの流れ
+
+```mermaid
+sequenceDiagram
+    participant U as ユーザー
+    participant H as DSH ホスト
+    participant M as dsh-mind
+    participant L as L0 / arc
+    participant S as 状態 / 選択器
+    participant G as モデル
+
+    U->>H: メッセージ
+    H->>M: セッションイベント
+    M->>L: 原話 + arc を保存
+    M->>M: 事実/好み/出来事を抽出
+    M->>S: 状態を増分投影
+    M->>S: 状態 + 原話を選択
+    S-->>M: 選択結果 + trace + 根拠
+    M->>G: 場面/関係/状態/根拠
+    G-->>U: 返答
+```
+
+### 状態選択とブロック
+
+```mermaid
+flowchart LR
+    Q["現在の発話 + 場面"] --> F["可視性 / 関連性でフィルタ"]
+    F --> R["状態をランキング"]
+    R --> B["予算: 状態 2 + 原話 2"]
+    B --> V["根拠チェック"]
+    V -->|通過| P["プロンプトへ"]
+    V -->|不通過| D["破棄 / フォールバック"]
+```
+
+
+
 ```text
 DSH ホスト
   セッション / モデル / ツール / クライアント slots / ルート
