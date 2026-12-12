@@ -7,6 +7,7 @@ import { createMind } from '../../lib/api.js'
 import { createRoom, postMessage, viewForUser } from '../../lib/world/rooms.js'
 import { archiveRoomMessage } from '../../lib/world/room-archive.js'
 import { readArchiveDay } from '../../lib/archive/compat.js'
+import { listMentalStates } from '../../lib/persona/mental-state.js'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'room-arc-'))
 const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k'), tz: 'Asia/Hong_Kong' })
@@ -29,6 +30,7 @@ try {
   assert(privRow && String(privRow.meta_json).includes('private_between'), String(privRow.meta_json))
   const view = viewForUser({ ...room.room, messages: [pub.message, priv.message] })
   assert(view.messages[1].masked === true && view.messages[1].text === '***', JSON.stringify(view.messages))
+  assert(listMentalStates(m.db, { nowMs: now + 2 }).some((x) => x.slotKey === 'group.roles'), 'group state auto update')
   pass += 1; console.log('- ✅ MS-07 房间进 L0/私密标记')
 } catch (e) { fail += 1; console.log('- ❌ MS-07：' + e.message) } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
 console.log(`\n合计 ${pass + fail} 项：pass ${pass} / fail ${fail}`)
