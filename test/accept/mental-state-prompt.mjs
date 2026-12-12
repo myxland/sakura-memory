@@ -19,6 +19,7 @@ try {
   const inj = buildInjection(m, { identity: { name: '小樱' }, query: '今天好累，想哭', audienceRole: 'owner' })
   const text = String(inj.state ?? '') + String(inj.tail ?? '')
   assert(text.includes('【心智状态】') && text.includes('今天很累'), text.slice(0, 900))
+  assert(text.includes('【还缺】'), 'missing slots hint: ' + text.slice(0, 900))
   const trace = JSON.parse(getMeta(m.db, 'last.mental', '{}') || '{}')
   assert(trace.states?.includes('user.current_needs'), JSON.stringify(trace))
   assert(trace.trace?.evidenceRefs?.includes('arc:a1'), JSON.stringify(trace.trace))
