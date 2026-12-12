@@ -1,5 +1,7 @@
 # dsh-mind
 
+[中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
+
 **给人物卡以长期记忆、人格状态、关系与房间的 DSH 本地插件。**
 
 `dsh-mind` 不是另一个通用向量数据库，也不是“把聊天记录塞进提示词”的套壳。  
