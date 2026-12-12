@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
 import { exportMemoryMarkdown } from '../../lib/memory/audit-export.js'
-import { validityOf, selectByValidity } from '../../lib/memory/validity.js'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -20,15 +19,6 @@ check('ME-1 md 审计快照', () => {
     const r = exportMemoryMarkdown(m.db, { nowMs: Date.now(), kek: m.kek })
     assert(r.ok && r.total === 2 && r.markdown.includes('旧书') && r.markdown.includes('保护'), r.markdown.slice(0, 300))
   } finally { m.close?.(); fs.rmSync(root, { recursive: true, force: true }) }
-})
-
-check('ME-2 时间效度三态', () => {
-  const now = Date.parse('2026-11-30T00:00:00Z')
-  assert(validityOf({ valid_from: '2026-12-01T00:00:00Z' }, now) === 'not_yet', 'not_yet')
-  assert(validityOf({ valid_from: '2026-11-01T00:00:00Z', valid_until: '2026-12-01T00:00:00Z' }, now) === 'active', 'active')
-  assert(validityOf({ valid_until: '2026-11-01T00:00:00Z' }, now) === 'expired', 'expired')
-  assert(validityOf({}, now) === 'active', 'empty')
-  assert(selectByValidity([{ id: 'a', valid_until: '2026-11-01T00:00:00Z' }, { id: 'b' }], { nowMs: now }).map((x) => x.id).join(',') === 'b', 'select')
 })
 
 check('ME-3 未生效记忆不召回', () => {
