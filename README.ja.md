@@ -1,10 +1,10 @@
-# dsh-mind
+# sakura-memory
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
 **DSH の人物カードに、長期の関係を与えるローカルファーストなプラグイン。共有した記憶を覚え、今は近づくべきか、距離を保つべきかを分かっています。**
 
-`dsh-mind` は DSH 上で動く、人物記憶・人格・関係のためのプラグインです。  
+`sakura-memory` は DSH 上で動く、人物記憶・人格・関係のためのプラグインです。  
 1 ターンだけ「それっぽく演じる」のではなく、会話を重ねる中で記憶・関係・境界・口調が育っていきます。
 
 > あなたが何を怖がるかを知っていて、約束を覚えていて、今は聞くべきか、黙っているべきかも分かっている。
@@ -28,7 +28,7 @@
 それは彼女が本当に言いそうなことか
 ```
 
-`dsh-mind` は「もっと覚える」ためではありません。
+`sakura-memory` は「もっと覚える」ためではありません。
 
 ```text
 覚える → 理解する → 選ぶ → 自然に話す
@@ -137,7 +137,7 @@
 
 ## 普通の AI 記憶との違い
 
-| 普通の記憶 | dsh-mind |
+| 普通の記憶 | sakura-memory |
 |---|---|
 | 事実検索が中心 | 長期の関係と現在の表現が中心 |
 | 類似で召回 | 使うべきか判断し、状態と原話を選ぶ |
@@ -157,7 +157,7 @@
 ```mermaid
 flowchart TB
     U["あなた / DSH セッション"] --> H["DSH ホスト"]
-    H --> A["dsh-mind"]
+    H --> A["sakura-memory"]
     A --> M["長期記憶<br/>原話 · セグメント · 事実 · 好み"]
     A --> P["人物と関係<br/>人格 · 感情 · 約束 · 修復"]
     A --> S["現在の状態<br/>欲求 · 境界 · 距離 · 未完了"]
@@ -174,7 +174,7 @@ flowchart TB
 sequenceDiagram
     participant U as あなた
     participant H as DSH
-    participant M as dsh-mind
+    participant M as sakura-memory
     participant G as モデル
 
     U->>H: メッセージ
@@ -190,7 +190,7 @@ sequenceDiagram
 
 ## 評価
 
-`dsh-mind` は検索精度だけで自分を測りません。
+`sakura-memory` は検索精度だけで自分を測りません。
 
 ### 単ターン SMR
 
@@ -240,7 +240,7 @@ DSH ホスト
 
 ### DSH プラグインとして
 
-`dsh.profile.bundles` に `dsh-mind` を追加、または：
+`dsh.profile.bundles` に `sakura-memory` を追加、または：
 
 ```bash
 dsh --profile <name> --patch ./cordis.patch.yml
@@ -266,7 +266,7 @@ node lib/cli.js backup
 
 ```text
 DSH → 心智中心
-  → 人物カード
+  → 人物カード（名前 + 一言でクイック作成。詳細はガイド）
   → ルーム
   → 関係 / 感情 / 記憶
   → 学習 / チャンネル / レビュー
@@ -380,4 +380,4 @@ Douyin 実アカウント
 
 MIT。[LICENSE](LICENSE) を参照。
 
-`cards/` のサンプル人物カードはデモ用です。公開配布・商用前にキャラクター IP とライセンスを確認してください。
+`cards/` のサンプル人物カードはリポジトリに含まれません。必要な場合はローカルバックアップから読み込むか、オリジナルのカードを使用してください。

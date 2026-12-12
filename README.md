@@ -1,10 +1,10 @@
-# dsh-mind
+# sakura-memory
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
 **给 DSH 人物卡一段真正会留下来的关系：记得共同经历，也懂得此刻该靠近还是退后。**
 
-`dsh-mind` 是一个运行在 DSH 里的本地人物记忆插件。  
+`sakura-memory` 是一个运行在 DSH 里的本地人物记忆插件。  
 它让角色不只是“这一轮演得像”，而是随着一次次聊天，形成自己的记忆、关系、边界和说话方式。
 
 > 她知道你怕什么，记得答应过什么，也分得清什么时候该问、什么时候该沉默。
@@ -28,7 +28,7 @@
 这句话，是她自己会说的吗？
 ```
 
-`dsh-mind` 关心的不是“记住更多”，而是：
+`sakura-memory` 关心的不是“记住更多”，而是：
 
 ```text
 记得 → 理解 → 选择 → 自然地说出来
@@ -137,7 +137,7 @@
 
 ## 它和普通 AI 记忆有什么不同
 
-| 普通记忆系统 | dsh-mind |
+| 普通记忆系统 | sakura-memory |
 |---|---|
 | 以“检索事实”为中心 | 以“长期关系与当下表达”为中心 |
 | 相似就召回 | 先判断该不该用，再选状态和原话 |
@@ -157,7 +157,7 @@
 ```mermaid
 flowchart TB
     U["你 / DSH 会话"] --> H["DSH 宿主"]
-    H --> A["dsh-mind"]
+    H --> A["sakura-memory"]
     A --> M["长期记忆<br/>原话 · 片段 · 事实 · 偏好"]
     A --> P["人物与关系<br/>人格 · 情绪 · 承诺 · 修复"]
     A --> S["当下状态<br/>需要 · 边界 · 距离 · 未完话题"]
@@ -174,7 +174,7 @@ flowchart TB
 sequenceDiagram
     participant U as 你
     participant H as DSH
-    participant M as dsh-mind
+    participant M as sakura-memory
     participant G as 模型
 
     U->>H: 发消息
@@ -190,7 +190,7 @@ sequenceDiagram
 
 ## 当前评测
 
-`dsh-mind` 不只用“回忆准确率”衡量自己。
+`sakura-memory` 不只用“回忆准确率”衡量自己。
 
 ### 单轮 SMR
 
@@ -240,7 +240,7 @@ DSH 宿主
 
 ### 作为 DSH 插件
 
-在 profile 的 `dsh.profile.bundles` 中加入 `dsh-mind`，或：
+在 profile 的 `dsh.profile.bundles` 中加入 `sakura-memory`，或：
 
 ```bash
 dsh --profile <name> --patch ./cordis.patch.yml
@@ -266,7 +266,7 @@ node lib/cli.js backup
 
 ```text
 DSH → 心智中心
-  → 人物卡
+  → 人物卡（名字 + 一句话即可快速新建；完整设定用向导）
   → 房间
   → 关系 / 情绪 / 记忆
   → 学习 / 频道 / 审核
@@ -277,7 +277,7 @@ DSH → 心智中心
 
 ## 研究参考
 
-`dsh-mind` 的问题意识和部分机制来自以下工作。  
+`sakura-memory` 的问题意识和部分机制来自以下工作。  
 **参考不等于复现代码，也不代表使用其数据集或训练权重。**
 
 ### 核心启发
@@ -390,4 +390,4 @@ QQ 官方 Bot 凭据
 
 MIT。见 [LICENSE](LICENSE)。
 
-`cards/` 中的示例人物卡仅用于演示。公开发布/商用前请确认角色素材版权；也可以替换成你自己的原创人物卡。
+`cards/` 示例人物卡已移出仓库，不随项目分发。需要示例时从本地备份导入，或使用自己的原创人物卡。

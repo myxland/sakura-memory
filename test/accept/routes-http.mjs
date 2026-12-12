@@ -20,8 +20,10 @@ import { fileURLToPath } from 'node:url'
 import { createMind } from '../../lib/api.js'
 import * as plugin from '../../lib/index.js'
 import { VERSIONS } from '../../lib/constants.js'
+import { makeSeedCards } from './fixtures/seed-cards.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const SEED_DIR = makeSeedCards(fs.mkdtempSync(path.join(os.tmpdir(), 'routes-seed-')))
 const rows = []
 async function check(id, name, fn) {
   try {
@@ -107,7 +109,7 @@ const fakeCtx = {
 const applied = await plugin.apply(fakeCtx, {
   dataDir: path.join(root, 'd'),
   keystore: path.join(root, 'k'),
-  cards: { profilePatch: path.join(root, 'patch.yml') },
+  cards: { seedDir: SEED_DIR, profilePatch: path.join(root, 'patch.yml') },
 })
 
 const { server, port } = await startServer(routes)

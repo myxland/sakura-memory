@@ -15,10 +15,11 @@ import { fileURLToPath } from 'node:url'
 import { createCardLibrary } from '../../lib/cards/library.js'
 import { parseCard, renderCardBrief } from '../../lib/cards/card.js'
 import { migrateCardSections } from '../../lib/cards/markdown.js'
+import { makeSeedCards } from './fixtures/seed-cards.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
-const seedDir = path.join(repo, 'cards')
+const seedDir = makeSeedCards(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'seed-')), 'cards'))
 
 const rows = []
 async function check(id, name, fn) {

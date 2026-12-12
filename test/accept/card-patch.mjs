@@ -17,11 +17,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { patchCardMarkdown } from '../../lib/cards/markdown.js'
+import { sampleCardMarkdown, makeSeedCards } from './fixtures/seed-cards.mjs'
 import * as plugin from '../../lib/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
-const seed = fs.readFileSync(path.join(repo, 'cards', '小樱.md'), 'utf8')
+const seed = sampleCardMarkdown('小樱')
 
 const rows = []
 async function check(id, name, fn) {
@@ -107,10 +108,11 @@ await check('CP-6', '端到端：通过 update 路由只改称呼，其它字段
     effect: () => () => {},
     set: () => {},
   }
+  const seedDir = makeSeedCards(path.join(root, 'seed-cards'))
   const applied = await plugin.apply(ctx, {
     dataDir: path.join(root, 'd'),
     keystore: path.join(root, 'k'),
-    cards: { profilePatch: path.join(root, 'patch.yml') },
+    cards: { seedDir, profilePatch: path.join(root, 'patch.yml') },
   })
   const req = (o) => ({ json: async () => o })
   const call = async (op, extra = {}) => (await routes.get('/api/dsh-mind/cards').fetch(req({ op, ...extra }))).json()

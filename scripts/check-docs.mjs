@@ -84,8 +84,8 @@ eq('D-13', '§7.1 每日 / 每周额度 2 / 10', [C.PRESENCE.dailyDefault, C.PRE
   const pkg = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'))
   const client = fs.readFileSync(path.join(repo, 'client.js'), 'utf8')
   const idm = /window\.__ModuleLoader__\.load\(\{\s*id:\s*'([^']+)'/.exec(client)
-  const same = idm && idm[1] === pkg.name && pkg.name === 'dsh-mind'
-  rows.push({ id: 'D-17', doc: '包名 = 客户端模块 id = dsh-mind', actual: `${pkg.name} / ${idm?.[1] ?? '(无)'}`, expected: 'dsh-mind / dsh-mind', ok: Boolean(same) })
+  const same = idm && idm[1] === pkg.name && pkg.name === 'sakura-memory'
+  rows.push({ id: 'D-17', doc: '包名 = 客户端模块 id = sakura-memory', actual: `${pkg.name} / ${idm?.[1] ?? '(无)'}`, expected: 'sakura-memory / sakura-memory', ok: Boolean(same) })
 }
 
 // ── 事件类型（附录 E.1）──────────────────────────────────

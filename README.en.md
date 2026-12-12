@@ -1,10 +1,10 @@
-# dsh-mind
+# sakura-memory
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
 **A long-term relationship layer for DSH character cards: she remembers your shared history, and knows when to move closer or step back.**
 
-`dsh-mind` is a local-first memory and persona plugin for DSH.  
+`sakura-memory` is a local-first memory and persona plugin for DSH.  
 It helps a character feel consistent across conversations — not just “in character for one turn,” but shaped by memory, relationship, boundaries, and voice over time.
 
 > She knows what you fear, remembers what she promised, and understands when to ask or when to stay quiet.
@@ -28,7 +28,7 @@ Should she move closer, or keep distance?
 Does this sound like something she would actually say?
 ```
 
-`dsh-mind` is not about remembering more. It is about:
+`sakura-memory` is not about remembering more. It is about:
 
 ```text
 remember → understand → choose → say it naturally
@@ -137,7 +137,7 @@ These are not fixed scripts. They come from the character’s remembered state, 
 
 ## How it differs from ordinary AI memory
 
-| Ordinary memory | dsh-mind |
+| Ordinary memory | sakura-memory |
 |---|---|
 | Fact retrieval first | Long-term relationship and present expression first |
 | Retrieve on similarity | Decide whether to use it, then select state and source |
@@ -157,7 +157,7 @@ One sentence:
 ```mermaid
 flowchart TB
     U["You / DSH session"] --> H["DSH host"]
-    H --> A["dsh-mind"]
+    H --> A["sakura-memory"]
     A --> M["Long-term memory<br/>raw dialogue · segments · facts · preferences"]
     A --> P["Persona and relationship<br/>identity · emotion · promises · repair"]
     A --> S["Present state<br/>needs · boundaries · distance · open loops"]
@@ -174,7 +174,7 @@ flowchart TB
 sequenceDiagram
     participant U as You
     participant H as DSH
-    participant M as dsh-mind
+    participant M as sakura-memory
     participant G as Model
 
     U->>H: message
@@ -190,7 +190,7 @@ sequenceDiagram
 
 ## Evaluation
 
-`dsh-mind` does not measure itself only by recall accuracy.
+`sakura-memory` does not measure itself only by recall accuracy.
 
 ### Single-turn SMR
 
@@ -240,7 +240,7 @@ Runtime dependencies:
 
 ### As a DSH plugin
 
-Add `dsh-mind` to `dsh.profile.bundles`, or:
+Add `sakura-memory` to `dsh.profile.bundles`, or:
 
 ```bash
 dsh --profile <name> --patch ./cordis.patch.yml
@@ -266,7 +266,7 @@ node lib/cli.js backup
 
 ```text
 DSH → Mind Center
-  → character cards
+  → character cards (quick create with name + one line; use the guide for full setup)
   → rooms
   → relationships / emotion / memory
   → learning / channels / review
@@ -380,4 +380,4 @@ real channel peers
 
 MIT. See [LICENSE](LICENSE).
 
-Sample cards under `cards/` are for demonstration. Check character IP and licensing before public distribution or commercial use.
+Sample cards are no longer bundled with this repository. Import them from your local backup when needed, or use your own original cards.

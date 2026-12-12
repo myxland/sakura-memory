@@ -9,7 +9,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-mind',
+  id: 'sakura-memory',
   factory(require) {
     const React = require('react')
     // 浮层必须 portal 到 document.body：dock 在输入区里，fixed 会被 transform 祖先当参照系（导致偏移）
@@ -2849,6 +2849,9 @@ function MindPanel() {
       const [tokenBusy, setTokenBusy] = React.useState(false)
       const [tokenError, setTokenError] = React.useState(null)
       const [listLimit, setListLimit] = React.useState(24)
+      const [quickName, setQuickName] = React.useState('')
+      const [quickOne, setQuickOne] = React.useState('')
+      const [quickBusy, setQuickBusy] = React.useState(false)
         // v43 F65：列表 roving tabindex（只有当前卡可 Tab 到，方向键在卡间移动）。
         const [rovingCard, setRovingCard] = React.useState(0)
         const [quickFocus, setQuickFocus] = React.useState(0)
@@ -3508,6 +3511,20 @@ function MindPanel() {
         } catch (e) { setNotice('创建失败：' + (e.message ?? e)) }
         finally { setBusy(false) }
       }
+      const quickCreate = async () => {
+        const name = String(quickName ?? '').trim()
+        if (!name) { setNotice('先给人物起个名字'); return }
+        setQuickBusy(true)
+        try {
+          const spec = { name, one_line: String(quickOne ?? '').trim() }
+          const r = await call('api/dsh-mind/cards', { op: 'create', spec })
+          if (!r.ok) throw new Error(r.error ?? '创建失败')
+          setQuickName(''); setQuickOne('')
+          setNotice('已创建「' + name + '」。先聊一轮，细节可以之后再补。')
+          await loadCards()
+        } catch (e) { setNotice('创建失败：' + (e.message ?? e)) } finally { setQuickBusy(false) }
+      }
+
       const openCreate = () => {
         setNotice(null)
         setFormErrors({})
@@ -5429,6 +5446,14 @@ function TraitCandidatePanel({ call }) {
             h('div', { style: S.hint }, '外出：让她去贴吧看帖、写回复（默认只存草稿）。'),
             h('div', { style: S.hint }, '绑定：一个窗口一张卡；解绑后才能删。'),
             h('div', { style: { ...S.hint, marginTop: 4 } }, '记忆温度：热=最近常想起，冷=很久没提；隔离=来源可疑，先不用；L-Sem=她自己的分层记忆。')),
+          h('div', { style: { ...S.card, marginBottom: 10, borderColor: C.accent }, 'data-quick-create': '1' },
+            h('div', { style: { ...S.h2, marginBottom: 3 } }, '快速新建'),
+            h('div', { style: S.hint }, '只填名字也能开始；一句话描述可后补。完整设定再用「向导」。'),
+            h('div', { style: { ...S.row, gap: 4, marginTop: 6, flexWrap: 'wrap' } },
+              h('input', { style: { ...S.input, flex: '1 1 160px' }, value: quickName, onChange: (e) => setQuickName(e.target.value), placeholder: '名字，例如 小澄', 'data-quick-field': 'name' }),
+              h('input', { style: { ...S.input, flex: '2 1 240px' }, value: quickOne, onChange: (e) => setQuickOne(e.target.value), placeholder: '一句话，例如 话少，句短，只说自己确定的事', 'data-quick-field': 'one_line' }),
+              h('button', { style: S.primary, disabled: quickBusy || !quickName.trim(), onClick: quickCreate }, quickBusy ? '创建中…' : '创建')),
+            h('div', { style: { ...S.hint, marginTop: 3 } }, '想控制语气、规则、世界和关系？用下面的「向导」。')),
           h(
             'div',
             { style: { ...S.row, marginBottom: 10 } },

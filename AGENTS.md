@@ -78,7 +78,7 @@ lib/                   后端
   channels/            B站/贴吧/QQ/微信/抖音/审核
   learn/               学习与语料
   port/                备份/恢复/自检/诊断
-cards/                 种子人物卡
+cards/                 本地人物卡（不提交；测试用 fixture 生成）
 test/                  验收与回归
 scripts/               CI、迁移、盲测包
 docs/                  当前设计/使用/待办

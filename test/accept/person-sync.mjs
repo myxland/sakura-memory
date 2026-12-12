@@ -9,6 +9,7 @@ import { syncCardPersons } from '../../lib/cards/person-sync.js'
 import { listPersons, getPerson, setPersonAliases } from '../../lib/self/persons.js'
 import { buildInjection } from '../../lib/index.js'
 import { setMeta } from '../../lib/db/db.js'
+import { sampleCardMarkdown } from './fixtures/seed-cards.mjs'
 
 let pass = 0; let fail = 0
 const check = (name, fn) => { try { fn(); pass += 1; console.log(`- ✅ ${name}`) } catch (e) { fail += 1; console.log(`- ❌ ${name}：${e.message}`) } }
@@ -18,7 +19,7 @@ check('PS-1 卡关系写入人物库', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-'))
   const m = createMind({ dataDir: path.join(root, 'd'), keystore: path.join(root, 'k') })
   try {
-    const card = parseCard(fs.readFileSync('cards/小樱.md', 'utf8'))
+    const card = parseCard(sampleCardMarkdown('小樱'))
     const r = syncCardPersons(m.db, { card, cardId: 'card_x' })
     assert(r.ok && r.linked >= 3, JSON.stringify(r))
     const names = listPersons(m.db).map((p) => p.name)

@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const plugin = await import('../../lib/index.js')
+import { makeSeedCards } from './fixtures/seed-cards.mjs'
+const SEED_DIR = makeSeedCards(fs.mkdtempSync(path.join(os.tmpdir(), 'wiring-seed-')))
 
 const rows = []
 async function check(id, name, fn) {
@@ -125,14 +127,14 @@ function fresh() {
   }
 }
 
-await check('W1', '卡模式默认开启，并从 package 的 cards/ 播种三张', async () => {
+await check('W1', '卡模式默认开启，并从测试 fixture 播种三张', async () => {
   env = fresh()
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'data'),
     keystore: path.join(env.root, 'keys'),
     // 绝不能写真实 profile：所有用例都必须显式给临时 patch 路径
-    cards: { profilePatch: path.join(env.root, 'patch-w1.yml') },
+    cards: { profilePatch: path.join(env.root, 'patch-w1.yml'), seedDir: SEED_DIR },
   })
   fake.disposeAll()
   out.mind?.close?.()
@@ -150,7 +152,7 @@ await check('W2', 'Host 级不再注册工具与人格段（改为 per-agent）'
   const hostSections = []
   fake.services.tools = { register: (d) => { hostTools.push(d.name); return () => {} } }
   fake.services.systemPrompt = { getSectionOrder: () => 0, section: (s) => { hostSections.push(s.name); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd2'), keystore: path.join(env.root, 'k2'), cards: { profilePatch: path.join(env.root, 'patch-2.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd2'), keystore: path.join(env.root, 'k2'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-2.yml'), autoClaim: true } })
   fake.disposeAll()
   out.mind?.close?.()
   eq(hostTools.length, 0, `Host 级不应注册工具，实际 ${hostTools.join(',')}`)
@@ -160,7 +162,7 @@ await check('W2', 'Host 级不再注册工具与人格段（改为 per-agent）'
 
 await check('W3', '新会话 → 领到一张卡，工具与人格段注册在 agent 作用域', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd3'), keystore: path.join(env.root, 'k3'), cards: { profilePatch: path.join(env.root, 'patch-3.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd3'), keystore: path.join(env.root, 'k3'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-3.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   assert(typeof onCreated === 'function', '应监听 agent/created')
   const a1 = makeAgentCtx()
@@ -179,7 +181,7 @@ await check('W3', '新会话 → 领到一张卡，工具与人格段注册在 a
 
 await check('W4', '不同会话拿到不同的卡（一卡一会话）', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd4'), keystore: path.join(env.root, 'k4'), cards: { profilePatch: path.join(env.root, 'patch-4.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd4'), keystore: path.join(env.root, 'k4'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-4.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   const agents = ['s1', 's2', 's3'].map((id) => ({ id, a: makeAgentCtx() }))
   for (const { id, a } of agents) onCreated({ agent: { id, ctx: a.ctx } })
@@ -197,7 +199,7 @@ await check('W4', '不同会话拿到不同的卡（一卡一会话）', async (
 
 await check('W5', '卡用完了：第四个会话什么都不注册（B 方案）', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd5'), keystore: path.join(env.root, 'k5'), cards: { profilePatch: path.join(env.root, 'patch-5.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd5'), keystore: path.join(env.root, 'k5'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-5.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   for (const id of ['a', 'b', 'c']) onCreated({ agent: { id, ctx: makeAgentCtx().ctx } })
   const d = makeAgentCtx()
@@ -212,7 +214,7 @@ await check('W5', '卡用完了：第四个会话什么都不注册（B 方案�
 
 await check('W6', '同一会话重复触发：不重复注册', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd6'), keystore: path.join(env.root, 'k6'), cards: { profilePatch: path.join(env.root, 'patch-6.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd6'), keystore: path.join(env.root, 'k6'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-6.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
   onCreated({ agent: { id: 'same', ctx: a.ctx } })
@@ -234,7 +236,7 @@ await check('W7', '关闭卡模式 → 回到 Host 级单一记忆', async () =>
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd7'),
     keystore: path.join(env.root, 'k7'),
-    cards: { enabled: false },
+    cards: { seedDir: SEED_DIR, enabled: false },
   })
   fake.disposeAll()
   out.mind?.close?.()
@@ -245,7 +247,7 @@ await check('W7', '关闭卡模式 → 回到 Host 级单一记忆', async () =>
 
 await check('W8', 'mind_card_create 造卡：落库、未绑定、可预览', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd8'), keystore: path.join(env.root, 'k8'), cards: { profilePatch: path.join(env.root, 'patch-8.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd8'), keystore: path.join(env.root, 'k8'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-8.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
   onCreated({ agent: { id: 'maker', ctx: a.ctx } })
@@ -277,7 +279,7 @@ await check('W8', 'mind_card_create 造卡：落库、未绑定、可预览', as
 
 await check('W9', 'mind_card_list 能看到新卡，且未绑定', async () => {
   const fake = makeCtx()
-  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd8'), keystore: path.join(env.root, 'k8'), cards: { profilePatch: path.join(env.root, 'patch-8.yml'), autoClaim: true } })
+  const out = await plugin.apply(fake.ctx, { dataDir: path.join(env.root, 'd8'), keystore: path.join(env.root, 'k8'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-8.yml'), autoClaim: true } })
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
   onCreated({ agent: { id: 'maker2', ctx: a.ctx } })
@@ -299,7 +301,7 @@ await check('W10', '默认不自动领卡（只有选中的模式才领）', asy
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd10'),
     keystore: path.join(env.root, 'k10'),
-    cards: { profilePatch: path.join(env.root, 'patch-10.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-10.yml') },
   })
   const onCreated = fake.handlers.get('agent/created')
   const a = makeAgentCtx()
@@ -315,7 +317,7 @@ await check('W11', '模式实例用自己那张卡的目录，不碰全局库', 
   const root = path.join(env.root, 'd11')
   // 先播种（host 级实例只做管理）
   const seedRun = await plugin.apply(makeCtx().ctx, {
-    dataDir: root, keystore: path.join(env.root, 'k11'), cards: { profilePatch: path.join(env.root, 'patch-11.yml') },
+    dataDir: root, keystore: path.join(env.root, 'k11'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-11.yml') },
   })
   seedRun.mind?.close?.()
   const { createCardLibrary } = await import('../../lib/cards/library.js')
@@ -325,7 +327,7 @@ await check('W11', '模式实例用自己那张卡的目录，不碰全局库', 
   const fake = makeCtx()
   const out = await plugin.apply(fake.ctx, {
     keystore: path.join(env.root, 'k11'),
-    cards: { root, cardId: card.id, profilePatch: path.join(env.root, 'patch-11.yml') },
+    cards: { seedDir: SEED_DIR, root, cardId: card.id, profilePatch: path.join(env.root, 'patch-11.yml') },
   })
   const expectDir = lib.dataDirOf(card.id)
   eq(path.resolve(out.mind.dataDir), path.resolve(expectDir), '模式实例的数据目录应指向那张卡')
@@ -343,7 +345,7 @@ await check('W11', '模式实例用自己那张卡的目录，不碰全局库', 
 await check('W12', '两个模式实例并存：不抢写锁', async () => {
   const root = path.join(env.root, 'd12')
   const seedRun = await plugin.apply(makeCtx().ctx, {
-    dataDir: root, keystore: path.join(env.root, 'k12'), cards: { profilePatch: path.join(env.root, 'patch-12.yml') },
+    dataDir: root, keystore: path.join(env.root, 'k12'), cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-12.yml') },
   })
   seedRun.mind?.close?.()
   const { createCardLibrary } = await import('../../lib/cards/library.js')
@@ -352,8 +354,8 @@ await check('W12', '两个模式实例并存：不抢写锁', async () => {
   assert(c1 && c2, '应有两张空闲卡')
   const f1 = makeCtx()
   const f2 = makeCtx()
-  const o1 = await plugin.apply(f1.ctx, { keystore: path.join(env.root, 'k12'), cards: { root, cardId: c1.id, profilePatch: path.join(env.root, 'patch-12.yml') } })
-  const o2 = await plugin.apply(f2.ctx, { keystore: path.join(env.root, 'k12'), cards: { root, cardId: c2.id, profilePatch: path.join(env.root, 'patch-12.yml') } })
+  const o1 = await plugin.apply(f1.ctx, { keystore: path.join(env.root, 'k12'), cards: { seedDir: SEED_DIR, root, cardId: c1.id, profilePatch: path.join(env.root, 'patch-12.yml') } })
+  const o2 = await plugin.apply(f2.ctx, { keystore: path.join(env.root, 'k12'), cards: { seedDir: SEED_DIR, root, cardId: c2.id, profilePatch: path.join(env.root, 'patch-12.yml') } })
   assert(o1.mind && o2.mind, '两个实例都应成功挂载')
   assert(path.resolve(o1.mind.dataDir) !== path.resolve(o2.mind.dataDir), '数据目录应不同')
   f1.disposeAll(); f2.disposeAll()
@@ -366,7 +368,7 @@ await check('W13', '/card 命令：list 与 new 可用', async () => {
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd13'),
     keystore: path.join(env.root, 'k13'),
-    cards: { profilePatch: path.join(env.root, 'patch-13.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-13.yml') },
   })
   const cmd = fake.commands.get('card')
   assert(cmd, '/card 应被注册')
@@ -390,7 +392,7 @@ await check('W14', 'HTTP 路由：cards(list/create) 与 params 可用', async (
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd14'),
     keystore: path.join(env.root, 'k14'),
-    cards: { profilePatch: path.join(env.root, 'patch-14.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-14.yml') },
   })
   eq(out.mounted.cards.routes, 18, `应注册 18 条路由，实际 ${out.mounted.cards.routes}`)
   assert(fake.routes.has('/api/dsh-mind/cards'), '应有 cards 路由')
@@ -418,7 +420,7 @@ await check('W15', '字段契约：客户端读取的字段在 Host 响应里都
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd15'),
     keystore: path.join(env.root, 'k15'),
-    cards: { profilePatch: path.join(env.root, 'patch-15.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-15.yml') },
   })
   const req = (obj) => ({ json: async () => obj })
   const list = await (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op: 'list' }))).json()
@@ -445,7 +447,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
     dataDir: path.join(env.root, 'd16'),
     keystore: path.join(env.root, 'k16'),
     // 这条用例要验"绑定后拒删"，所以显式开自动领卡（默认是模式专属才领）
-    cards: { profilePatch: path.join(env.root, 'patch-16.yml'), autoClaim: true },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-16.yml'), autoClaim: true },
   })
   const req = (o) => ({ json: async () => o })
   const call = async (op, extra2 = {}) => (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op, ...extra2 }))).json()
@@ -483,7 +485,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd23'),
     keystore: path.join(env.root, 'k23'),
-    cards: { profilePatch: patchPath, autoClaim: true },
+    cards: { seedDir: SEED_DIR, profilePatch: patchPath, autoClaim: true },
   })
   const req = (o) => ({ json: async () => o })
   const call = async (op, extra2 = {}) => (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op, ...extra2 }))).json()
@@ -535,7 +537,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd25'),
     keystore: path.join(env.root, 'k25'),
-    cards: { profilePatch: patchPath },
+    cards: { seedDir: SEED_DIR, profilePatch: patchPath },
   })
   const text = fs.readFileSync(patchPath, 'utf8')
   assert(text.includes('preset-room-mode'), '预设块应包含房间模式')
@@ -552,7 +554,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: dir,
     keystore: path.join(env.root, 'k26'),
-    cards: { profilePatch: path.join(env.root, 'patch-26.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-26.yml') },
     roomMode: true,
   })
   const onCreated = fake.handlers.get('agent/created')
@@ -576,7 +578,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd27'),
     keystore: path.join(env.root, 'k27'),
-    cards: { profilePatch: path.join(env.root, 'patch-27.yml'), autoClaim: true },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-27.yml'), autoClaim: true },
   })
   const req = (o) => ({ json: async () => o })
   const list = await (await fake.routes.get('/api/dsh-mind/cards').fetch(req({ op: 'list' }))).json()
@@ -595,7 +597,7 @@ await check('W16', 'CRUD：get / update / delete / release / 已绑定拒删', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd28'),
     keystore: path.join(env.root, 'k28'),
-    cards: { profilePatch: patchPath },
+    cards: { seedDir: SEED_DIR, profilePatch: patchPath },
   })
   const txt = fs.readFileSync(patchPath, 'utf8')
   assert(txt.includes('- id: mind-card-'), '插件 id 应带卡后缀')
@@ -612,7 +614,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k29'),
-    cards: { profilePatch: path.join(env.root, 'patch-29.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-29.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
@@ -637,7 +639,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k30'),
-    cards: { profilePatch: path.join(env.root, 'patch-30.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-30.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
@@ -658,7 +660,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k31'),
-    cards: { profilePatch: path.join(env.root, 'patch-31.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-31.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { createRoom, roomOfSession } = await import('../../lib/world/rooms.js')
@@ -671,7 +673,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k31'),
-    cards: { profilePatch: path.join(env.root, 'patch-31.yml'), cardId: card.id },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-31.yml'), cardId: card.id },
   })
   const onCreated = fake.handlers.get('agent/created')
   onCreated({ agent: { id: 'sess-room-card', session: { id: 'sess-room-card' } } })
@@ -689,7 +691,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k32'),
-    cards: { profilePatch: path.join(env.root, 'patch-32.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-32.yml') },
     roomMode: true,
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
@@ -712,7 +714,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k33'),
-    cards: { profilePatch: path.join(env.root, 'patch-33.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-33.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
@@ -720,7 +722,7 @@ await check('W29', '指定的卡已被别处占用 → 不随机领别的卡', a
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k33'),
-    cards: { profilePatch: path.join(env.root, 'patch-33.yml'), cardId, presetId: 'card-' + cardId.replace(/^card_/, '') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-33.yml'), cardId, presetId: 'card-' + cardId.replace(/^card_/, '') },
   })
   const onCreated = fake.handlers.get('agent/created')
   // 新会话的预设是 standard，不应被卡实例认领
@@ -740,7 +742,7 @@ await check('W34', '房间实例：非 room-mode 会话不建房', async () => {
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k34'),
-    cards: { profilePatch: path.join(env.root, 'patch-34.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-34.yml') },
     roomMode: true,
     presetId: 'room-mode',
   })
@@ -762,7 +764,7 @@ await check('W34', '房间实例：非 room-mode 会话不建房', async () => {
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k35'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-35.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-35.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
@@ -771,7 +773,7 @@ await check('W34', '房间实例：非 room-mode 会话不建房', async () => {
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k35'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-35.yml'), cardId, presetId },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-35.yml'), cardId, presetId },
   })
   active = presetId
   const onCreated = fake.handlers.get('agent/created')
@@ -794,7 +796,7 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k36'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-36.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-36.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
@@ -803,7 +805,7 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k36'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-36.yml'), cardId, presetId },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-36.yml'), cardId, presetId },
   })
   active = presetId
   const onSelected = fake.handlers.get('agent-preset/selected')
@@ -825,7 +827,7 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k37'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-37.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-37.yml') },
     roomMode: true,
     presetId: 'room-mode',
   })
@@ -844,7 +846,7 @@ await check('W36', '切换预设事件：agent-preset/selected 后补认领', as
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k38'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-38.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-38.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { createRoom, roomOfSession } = await import('../../lib/world/rooms.js')
@@ -877,7 +879,7 @@ await check('W39', '关系简报注入卡前缀', async () => {
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k39'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-39.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-39.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { writeRelations } = await import('../../lib/cards/relations.js')
@@ -887,7 +889,7 @@ await check('W39', '关系简报注入卡前缀', async () => {
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k39'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-39.yml'), cardId: card.id },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-39.yml'), cardId: card.id },
   })
   const onCreated = fake.handlers.get('agent/created')
   onCreated({ agent: { id: 'sess-rel-39', ctx: fake.ctx } })
@@ -913,7 +915,7 @@ await check('W41', '卡级反应表/示例对话/世界注入前缀', async () =
   const out = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k41'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-41.yml') },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-41.yml') },
   })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
@@ -922,7 +924,7 @@ await check('W41', '卡级反应表/示例对话/世界注入前缀', async () =
   const out2 = await plugin.apply(fake.ctx, {
     dataDir: root,
     keystore: path.join(env.root, 'k41'),
-    cards: { root, profilePatch: path.join(env.root, 'patch-41.yml'), cardId: made.id },
+    cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-41.yml'), cardId: made.id },
   })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-41', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
@@ -942,13 +944,13 @@ await check('W45', '三段注入受 sectionBudget 限制', async () => {
   const fake = makeCtx()
   const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { root, profilePatch: path.join(env.root, 'patch-45.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-45.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
   const lib = createCardLibrary({ root })
   const long = 'x'.repeat(500)
   const made = lib.create({ markdown: buildCardMarkdown({ name: '预算卡', reactions: Array.from({ length: 8 }, (_, i) => ({ scene: '场景' + i, reaction: long })), world: 'W'.repeat(500) }) })
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { root, profilePatch: path.join(env.root, 'patch-45.yml'), cardId: made.id, sectionBudget: 300 } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k45'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-45.yml'), cardId: made.id, sectionBudget: 300 } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-45', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【反应参考】'), '应有反应参考')
@@ -962,12 +964,12 @@ await check('W46', '判断框架/矛盾点进前缀', async () => {
   const fake = makeCtx()
   const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { root, profilePatch: path.join(env.root, 'patch-46.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-46.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
   const lib = createCardLibrary({ root })
   const made = lib.create({ markdown: buildCardMarkdown({ name: '框架卡', oneLine: '先看人', judgment: '先看人，再看事', contradictions: ['嘴硬但心软'] }) })
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { root, profilePatch: path.join(env.root, 'patch-46.yml'), cardId: made.id } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k46'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-46.yml'), cardId: made.id } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-46', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【她怎么看事】'), '应注入判断框架')
@@ -980,12 +982,12 @@ await check('W47', '关系分层/反例进前缀', async () => {
   const root = path.join(env.root, 'd47')
   const fake = makeCtx(); const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { root, profilePatch: path.join(env.root, 'patch-47.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-47.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { buildCardMarkdown } = await import('../../lib/cards/markdown.js')
   const lib = createCardLibrary({ root })
   const made = lib.create({ markdown: buildCardMarkdown({ name: '分层卡', relationClose: '熟了会吐槽', relationStranger: '保持礼貌', antiDialogues: [{ user: '在吗', bad: '您好，请问有什么可以帮您' }] }) })
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { root, profilePatch: path.join(env.root, 'patch-47.yml'), cardId: made.id } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k47'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-47.yml'), cardId: made.id } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-47', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【对熟人】'), '对熟人')
@@ -999,11 +1001,11 @@ await check('W48', '原作锚点进前缀', async () => {
   const root = path.join(env.root, 'd48')
   const fake = makeCtx(); const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { root, profilePatch: path.join(env.root, 'patch-48.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-48.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
   const made = lib.create({ markdown: '# 锚点卡 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 锚点卡 |\n\n## 原作锚点\n\n- 会使用封印之杖\n' })
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { root, profilePatch: path.join(env.root, 'patch-48.yml'), cardId: made.id } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k48'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-48.yml'), cardId: made.id } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-48', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【原作锚点】'), '应注入原作锚点')
@@ -1016,7 +1018,7 @@ await check('W49', '最近开头进前缀，避免重复', async () => {
   const root = path.join(env.root, 'd49')
   const fake = makeCtx(); const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { root, profilePatch: path.join(env.root, 'patch-49.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-49.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const { createMind } = await import('../../lib/api.js')
   const { recordSample } = await import('../../lib/cards/samples.js')
@@ -1027,7 +1029,7 @@ await check('W49', '最近开头进前缀，避免重复', async () => {
   recordSample(cm.db, { assistantText: '确实是这样。', nowMs: Date.now() })
   recordSample(cm.db, { assistantText: '其实我觉得也行。', nowMs: Date.now() })
   cm.close?.()
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { root, profilePatch: path.join(env.root, 'patch-49.yml'), cardId: made.id } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k49'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-49.yml'), cardId: made.id } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-49', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【避免重复】'), '应有避免重复')
@@ -1040,11 +1042,11 @@ await check('W50', '卡前缀有今天的离线生活', async () => {
   const root = path.join(env.root, 'd50')
   const fake = makeCtx(); const sections = []
   fake.services.systemPrompt = { section: (def) => { sections.push(def); return () => {} } }
-  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { root, profilePatch: path.join(env.root, 'patch-50.yml') } })
+  const out = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-50.yml') } })
   const { createCardLibrary } = await import('../../lib/cards/library.js')
   const lib = createCardLibrary({ root })
   const made = lib.create({ markdown: '# 生活卡 · 测试\n\n## 1. 身份卡\n\n| 项 | 值 |\n|---|---|\n| 名字 | 生活卡 |\n' })
-  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { root, profilePatch: path.join(env.root, 'patch-50.yml'), cardId: made.id } })
+  const out2 = await plugin.apply(fake.ctx, { dataDir: root, keystore: path.join(env.root, 'k50'), cards: { seedDir: SEED_DIR, root, profilePatch: path.join(env.root, 'patch-50.yml'), cardId: made.id } })
   fake.handlers.get('agent/created')({ agent: { id: 'sess-card-50', ctx: fake.ctx } })
   const text = sections.map((s) => (typeof s.text === 'string' ? s.text : '')).join('\n')
   assert(text.includes('【今天】'), '应有今天：' + text.slice(0, 200))
@@ -1057,7 +1059,7 @@ await check('W17', '参数描述清单：每条都有 label / desc / 范围 / �
   const out = await plugin.apply(fake.ctx, {
     dataDir: path.join(env.root, 'd17'),
     keystore: path.join(env.root, 'k17'),
-    cards: { profilePatch: path.join(env.root, 'patch-17.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-17.yml') },
   })
   const req = () => ({ json: async () => ({}) })
   const params = await (await fake.routes.get('/api/dsh-mind/params').fetch(req())).json()
@@ -1080,7 +1082,7 @@ await check('W18', '单例边界：全局实例注册路由/命令，卡模式�
   const gOut = await plugin.apply(g.ctx, {
     dataDir: path.join(env.root, 'd18'),
     keystore: path.join(env.root, 'k18'),
-    cards: { profilePatch: path.join(env.root, 'patch-18.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-18.yml') },
   })
   eq(g.routes.size, 18, '全局实例应注册 18 条路由')
   eq(g.commands.size, 1, '全局实例应注册 1 个命令')
@@ -1091,7 +1093,7 @@ await check('W18', '单例边界：全局实例注册路由/命令，卡模式�
   const aOut = await plugin.apply(a.ctx, {
     dataDir: path.join(env.root, 'd18'),
     keystore: path.join(env.root, 'k18'),
-    cards: { cardId: 'card_mwlpvfib8whwt', root: path.join(env.root, 'home18'), profilePatch: path.join(env.root, 'patch-18b.yml') },
+    cards: { seedDir: SEED_DIR, cardId: 'card_mwlpvfib8whwt', root: path.join(env.root, 'home18'), profilePatch: path.join(env.root, 'patch-18b.yml') },
   })
   eq(a.routes.size, 0, '卡模式实例不应注册路由')
   eq(a.commands.size, 0, '卡模式实例不应注册命令')
@@ -1132,7 +1134,7 @@ await check('W19', 'connection/commands 晚就绪时仍能注册（走 ctx.injec
   const out = await plugin.apply(lateCtx, {
     dataDir: path.join(env.root, 'd19'),
     keystore: path.join(env.root, 'k19'),
-    cards: { profilePatch: path.join(env.root, 'patch-19.yml') },
+    cards: { seedDir: SEED_DIR, profilePatch: path.join(env.root, 'patch-19.yml') },
   })
   assert(injected.length >= 2, `应通过 inject 等两个服务，实际 ${JSON.stringify(injected)}`)
   eq(routes.size, 18, '应注册 18 条路由')

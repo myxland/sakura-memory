@@ -9,6 +9,9 @@ test/independent/archive/
 # 旧版只读参考（v3.2.8，重复历史，不入库；需查历史用 git show）
 backup/
 
+# 本地人物卡不随仓库分发
+/cards/
+
 # 本实现的运行产物
 test/accept/out/
 test/accept/last-run.json

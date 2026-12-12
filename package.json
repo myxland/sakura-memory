@@ -1,9 +1,9 @@
 {
-  "name": "dsh-mind",
+  "name": "sakura-memory",
   "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "心智系统 v4.0 实现：L-Sem / L-Self / L-Persona / L-Presence / L-Port / L2 协调服务",
+  "description": "Sakura Memory：DSH 本地人物记忆、关系与心智状态插件",
   "main": "lib/index.js",
   "engines": {
     "node": ">=22"
@@ -77,7 +77,6 @@
   },
   "files": [
     "lib",
-    "cards",
     "cordis.patch.yml",
     "client.js",
     "docs"

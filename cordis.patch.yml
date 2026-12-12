@@ -1,15 +1,15 @@
-# dsh-mind bundle patch：把心智系统挂进 profile。
+# sakura-memory bundle patch：把心智系统挂进 profile。
 #
 # 与其他 bundle 一样，本文件是**一个 insert**，行按 id 被后续 bundle / 用户 patch 覆盖。
 # 只放**部署字段**（v4.0 E7：不给运行时数值旋钮）；行为参数在 lib/constants.js。
 #
 # 用法（三选一）：
-#   1) 装成 bundle：package.json 的 dsh.profile.bundles 里加 "dsh-mind"
+#   1) 装成 bundle：package.json 的 dsh.profile.bundles 里加 "sakura-memory"
 #   2) 临时覆盖：dsh --profile <name> --patch <本文件路径或副本>
 #   3) 直接改 profile 的 cordis.patch.yml
 - insert:
     - id: mind
-      name: 'dsh-mind'
+      name: 'sakura-memory'
       config:
         tz: Asia/Hong_Kong
         # dataDir / keystore 留空 → 用数据目录与密钥库的默认位置

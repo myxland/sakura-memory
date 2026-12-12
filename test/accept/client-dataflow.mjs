@@ -18,6 +18,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as plugin from '../../lib/index.js'
+import { buildCardMarkdown } from '../../lib/cards/markdown.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
@@ -62,10 +63,15 @@ const fakeCtx = {
   effect: () => () => {},
   set: () => {},
 }
+const seedDir = path.join(root, 'seed-cards')
+fs.mkdirSync(seedDir, { recursive: true })
+for (const [name, one] of [['小樱', '话少，句短，只说自己确定的事。'], ['小澄', '慢热，先听，再说。'], ['知世', '温和，会接住情绪。']]) {
+  fs.writeFileSync(path.join(seedDir, name + '.md'), buildCardMarkdown({ name, oneLine: one, rules: ['不替对方做决定', '不编造没有发生的事'], traits: { warmth: 60, rationality: 55, initiative: 45, humor: 40, patience: 70, verbosity: 30 }, reactions: [{ scene: '被夸', reaction: '会不好意思' }], dialogues: [{ user: '在吗', reply: '在。' }] }))
+}
 const applied = await plugin.apply(fakeCtx, {
   dataDir: path.join(root, 'd'),
   keystore: path.join(root, 'k'),
-  cards: { profilePatch: path.join(root, 'patch.yml') },
+  cards: { profilePatch: path.join(root, 'patch.yml'), seedDir },
 })
 
 const server = http.createServer(async (req, res) => {
@@ -3551,6 +3557,11 @@ await check('CD-179', '真实模型评测入口', async () => {
 await check('CD-180', '多轮 SMR 入口', async () => {
   for (const kw of ['smrMultiEval', '多轮 SMR', 'deepseek-v4-pro']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
   return '多轮/独立 judge'
+})
+
+await check('CD-181', '快速新建人物卡', async () => {
+  for (const kw of ['data-quick-create', 'quickCreate', '快速新建']) assert(v42ClientSrc.includes(kw), '缺：' + kw)
+  return '名字 + 一句话即可创建'
 })
 
 globalThis.fetch = realFetch

@@ -18,9 +18,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { makeSeedCards } from './fixtures/seed-cards.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
+const SEED_DIR = makeSeedCards(fs.mkdtempSync(path.join(os.tmpdir(), 'host-seed-')))
 const HOST = path.join(process.env.TEMP ?? os.tmpdir(), 'dsh-host-real', 'dsh', 'node_modules', '@deepseek-ai')
 
 const rows = []
@@ -87,7 +89,7 @@ if (Context) {
     const config = {
       dataDir: path.join(root, 'd'),
       keystore: path.join(root, 'k'),
-      cards: { profilePatch: path.join(root, 'patch.yml') },
+      cards: { seedDir: SEED_DIR, profilePatch: path.join(root, 'patch.yml') },
     }
     // 正常加载：cordis 负责注入与生命周期
     ctx.plugin(plugin, config)
@@ -129,7 +131,7 @@ if (Context) {
     ctx.plugin(plugin, {
       dataDir: path.join(root, 'd'),
       keystore: path.join(root, 'k'),
-      cards: { profilePatch: path.join(root, 'patch.yml') },
+      cards: { seedDir: SEED_DIR, profilePatch: path.join(root, 'patch.yml') },
     })
     await new Promise((r) => setTimeout(r, 80))
     eq(routes.size, 0, '服务未就绪时不应有路由（这一步应当为空）')
