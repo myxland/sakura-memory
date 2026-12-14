@@ -3,6 +3,7 @@
   "version": "4.0.0",
   "private": true,
   "type": "module",
+  "author": "风中幻铃",
   "description": "Sakura Memory：DSH 本地人物记忆、关系与心智状态插件",
   "main": "lib/index.js",
   "engines": {
