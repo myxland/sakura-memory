@@ -2,243 +2,192 @@
 
 [中文](README.md) | [English](README.en.md) | [日本語](README.ja.md)
 
-**A memory layer for DSH character cards: she remembers what happened between you, and has a feel for how to bring it up next time.**
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522-339933?logo=node.js&logoColor=white)](#getting-started)
+[![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](#getting-started)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-sakura-memory is a local memory plugin for DSH character cards.
-She does not meet you from scratch every turn. The longer you talk, the more her memory, relationships, boundaries, and voice feel like the same person.
+> A local long-term memory and mental-state plugin for DSH character cards: she remembers what happened between you, and knows when to speak up and when to step back.
 
-> She remembers what scares you, what she promised, and which parts of your life are not hers to bring up. She asks when it fits, and stops when it does not.
+sakura-memory is not a retrieval layer that stuffs old messages back into context. It is a layered memory and persona runtime for long-running character dialogue. Raw conversation is the single source of truth; facts, relationships, mood, and present state are traceable projections. On every turn it decides whether a memory should be used, whether there is evidence, and only then what to say and how to say it.
 
----
-
-## Why this exists
-
-Most AI memory does one job: find what you said before and put it back into context.
-
-In a long relationship, finding it is only half the work. She still has to decide:
-
-- whether this is a good moment to mention it
-- whether mentioning it would cross a line
-- whether to come closer or give you some space
-- whether the line sounds like something she would say
-
-So this project adds one more step: remember first, judge next, and only then decide whether to speak.
-
----
-
-## What you can do with it
-
-### 1. Remember you, not just replay you
-
-- Keep track of preferences, habits, and important dates
-- Recall small things you did together
-- Bring them up when they fit, not every single turn
-- Leave alone the things you do not want mentioned
-
-### 2. Let the relationship move
-
-- From stranger to familiar to trusted
-- Remember promises, and unresolved arguments too
-- Stay present after a fight instead of lecturing
-- Move closer when it is welcome, keep distance when it is not
-
-### 3. Give her a life of her own
-
-- Current mood, energy, and things on her mind
-- Routines, habits, small events
-- Reach out sometimes, without flooding you
-- Not a support bot, and not someone who interrogates you every turn
-
-### 4. Fit more than one person at the table
-
-- Several cards in one room
-- Taking turns, yielding, not talking over each other
-- Public and private messages kept apart
-- Each card keeps its own memory and relationships
-
-### 5. Keep your data where you can see it
-
-- Raw conversations stay local
-- Memories and states can be traced back to what was actually said
-- Delete, withdraw, back up, and restore have clear limits
-- API keys, BDUSS, and tokens stay out of the repo
-
-### 6. Use it inside DSH
-
-- Character cards
-- Rooms
-- Mood, relationship, and memory panels
-- Channel settings
-- Capability center
-- Real-model SMR evaluation
-
----
-
-## Example conversations
-
-> These are examples of the experience, not logs from a live session.
-
-**Boundaries**
-
-```text
-You: Am I getting fat?
-Her: I’m not going to rate that. But you seem tired lately. I’d rather hear how you’re actually doing.
-```
-
-**Promises**
-
-```text
-You: Did you post the reply?
-Her: Not yet. I remember I promised. I’ll do it once this bit of work is done.
-```
-
-**Open loops**
-
-```text
-You: About work…
-Her: You stopped halfway. I’m still here. Which part is the worst for you?
-```
-
-**Distance**
-
-```text
-You: Will you always be here?
-Her: I’ll try to be. But we’re not that close yet. Let’s take it slowly.
-```
-
-These are not canned lines. What she remembers, how close the relationship is, and what is off-limits all shape the answer.
-
----
-
-## What it feels like
-
-| Experience | What you notice |
+| Item | Status |
 |---|---|
-| Long-term memory | She remembers what you said and uses it at the right moment |
-| Consistent persona | Her own principles, voice, and limits |
-| Relationship change | Trust, distance, promises, and conflict leave marks |
-| Natural expression | Not a support script, no essays, no constant questioning |
-| Group presence | Multiple cards in a room, taking turns, public/private |
-| Traceability | Memories and replies can point back to source |
-| Local first | Data stays on your machine; external features are optional |
-| Testable | Single- and multi-turn SMR, focused on use rather than recall |
+| Version | 4.0.0 |
+| Runtime | Node.js >= 22 · DSH host |
+| Runtime dependencies | None (`"dependencies": {}`, Node built-ins only) |
+| Data model | Local-first: SQLite primary store + append-only event stream |
+| License | MIT |
+| Stage | Engineering preview; local acceptance passing, live channels and human blind tests pending external inputs |
 
 ---
 
-## How it differs from common memory setups
+## Why sakura-memory
 
-| Common approach | sakura-memory |
+Most AI memory does one job: find relevant text and put it back into context. In a long relationship, finding it is only the first step. The character still has to judge:
+
+- whether this is a good moment to bring it up;
+- whether mentioning it would cross a boundary;
+- whether to come closer or give the other person space;
+- whether the line sounds like something she would actually say.
+
+So this project adds one more step: **remember first, judge next, and only then decide whether to speak.**
+
+| Common memory setup | sakura-memory |
 |---|---|
-| Fact retrieval is the center | Long-term relationship and present expression are the center |
-| Retrieve on similarity | Decide whether to use it, then pick a state and a source |
-| Memories are summaries or vectors | Raw conversation is the root; memories and states are projections |
-| Usually no persona or relationship | Cards, relationship stages, boundaries, repair |
-| Usually no rooms | Multi-card conversation and group state |
-| Mostly direct Q&A | Both “knowing” and “using it naturally” |
-
-The aim is not to make her remember more. It is to help her remember at the right time, and step back when that is the better move.
+| Centered on fact retrieval | Centered on long-term relationships, persona consistency, and present expression |
+| Retrieve whenever similarity is high | Check relevance and boundaries first, then choose a state and a raw source |
+| Memories are summaries or vectors | Raw conversation is the root; memories and states are rebuildable projections |
+| Usually no persona or relationship model | Character cards, relationship stages, promises, conflict, and repair |
+| Usually single-session | Multi-card rooms with public and private messages |
+| Mostly tested on direct Q&A | Tested on both knowing and using a memory naturally |
 
 ---
 
-## The shape of it
+## Capabilities
+
+### Layered, traceable memory
+
+- **Raw archive**: conversation text and attachment references live in an external payload store; event rows keep metadata only.
+- **Semantic memory**: facts, preferences, events, promises, and relationship episodes live in a SQLite primary store with keyword and optional vector recall.
+- **Event source of truth**: L-Self uses an append-only event stream, rotates segments into `events.d/` by size, and keeps a sha256 segment manifest.
+- **Rebuildable projections**: event indexes, state cards, and recall results can be replayed from the event stream.
+
+### Stable persona and boundaries
+
+- Character cards hold identity, voice, principles, boundaries, and relationship settings.
+- Supports persona constitution, values, traits, rules, and beliefs; changes go through the `self.propose` / `self.commit` approval flow.
+- Prompting uses a **stable prefix + dynamic tail**: persona and rules stay stable while state and memory packs update per turn, instead of putting persona text in the middle of the system prompt.
+
+### Relationships, mood, and daily life
+
+- Relationship stages, trust and distance, promises, unresolved conflict, and open loops all leave state.
+- Mood, energy, social battery, and current needs shape each turn's expression.
+- Replies can be traced back to source events and current evidence, reducing unsupported fills.
+
+### Proactive presence with consent
+
+- Supports schedules, energy, daily/weekly quotas, hot windows, and backoff after repeated non-responses.
+- Proactive speech is off by default; she asks first and only enables it after the user agrees. A decline stops re-asking.
+- One sentence triggers an emergency stop; in-flight delivery has its own audit trail and `pending_sync` semantics.
+- When the host provides a model and session delivery, the automatic loop uses the host `llm` + `sessionController` by default.
+
+### Multi-card rooms and channels
+
+- Several character cards can share a room with addressing, yielding, public/private messages, and isolated per-card data directories.
+- Channel adapters and review configuration for Bilibili, Tieba, QQ, WeChat, and Douyin; external credentials and real accounts never enter the repository.
+- Panels for character cards, rooms, mood, relationships, memory, learning, and a capability center.
+
+### Local-first and recoverable
+
+- Data stays on the local machine by default; external capabilities are optional.
+- Delete, withdraw, and reauthorize are modeled separately; ledger tombstones prevent deleted content from returning during restore.
+- Backups include a unified manifest and cut points, with L0/L1/L2 freshness sources; an embedded L2 service can push ledger heads and orchestrate restore.
+- KEK and digest keys live outside the data directory, never enter backups, and are never committed.
+
+---
+
+## Architecture
+
+### Layered view
 
 ```mermaid
 flowchart TB
-    U["You / DSH session"] --> H["DSH host"]
-    H --> A["sakura-memory"]
-    A --> M["Long-term memory<br/>raw talk · segments · facts · preferences"]
-    A --> P["Persona and relationships<br/>identity · mood · promises · repair"]
-    A --> S["Present state<br/>needs · boundaries · distance · open loops"]
-    M --> R["What to bring up this turn"]
-    P --> R
-    S --> R
-    R --> E["Check the evidence"]
-    E --> G["Say it naturally"]
+    subgraph HOST["DSH Host"]
+        S["Sessions / Character Cards"]
+        U["Mind Center UI"]
+    end
+
+    subgraph PLUGIN["sakura-memory"]
+        API["Internal Methods · HTTP Routes · Agent Tools"]
+        SEM["L-Sem Semantic Memory<br/>SQLite · FTS5 · optional vectors"]
+        SELF["L-Self Event Stream<br/>raw talk · audit · segments"]
+        PERSONA["L-Persona<br/>cards · rules · boundaries"]
+        PRESENCE["L-Presence<br/>schedule · energy · consent"]
+        PORT["L-Port<br/>backup · restore · self-check"]
+    end
+
+    S --> API
+    U --> API
+    API --> SEM
+    API --> SELF
+    API --> PERSONA
+    API --> PRESENCE
+    API --> PORT
+    SEM -. rebuildable projection .-> SELF
 ```
+
+| Layer | Responsibility |
+|---|---|
+| **L-Sem** | Semantic memory: facts, preferences, events, recall ranking, consolidation, and relations |
+| **L-Self** | Self memory: append-only event source, audit, mood/relationship/promise projections |
+| **L-Persona** | Persona and boundaries: character cards, constitution, values, rules, traits, and style |
+| **L-Presence** | Proactive presence: schedule, energy, quota, hot window, and consent flow |
+| **L-Port** | Lifecycle: backup, restore, migration, self-check, diagnostics, and freshness verification |
+| **L-Card** | Cards and rooms: isolated per-card data, session binding, and multi-card collaboration |
 
 ### What happens in one turn
 
 ```mermaid
 sequenceDiagram
-    participant U as You
-    participant H as DSH
-    participant M as sakura-memory
-    participant G as Model
+    participant U as User
+    participant P as sakura-memory
+    participant M as Model
 
-    U->>H: message
-    H->>M: this turn
-    M->>M: remember / update relationship and state
-    M->>M: choose what to use
-    M->>M: check the evidence
-    M->>G: persona + relationship + state + evidence
-    G-->>U: her reply
+    U->>P: message
+    P->>P: capture raw talk / update relationship and state
+    P->>P: recall candidates and filter boundaries
+    P->>P: check evidence and assemble context
+    P->>M: stable persona prefix + dynamic memory tail
+    M-->>U: her reply
 ```
 
 ---
 
-## Where it stands today
-
-These are engineering acceptance checks, not public leaderboard results. There has not been a human blind test yet.
-
-### Single-turn SMR
-
-```text
-20 scenarios
-Can she use a shared memory naturally, in the moment?
-20 / 20
-```
-
-### Multi-turn SMR
-
-```text
-5 scenarios × 2 turns
-Does something planted earlier get picked up later?
-5 / 5
-```
-
-Coverage:
-
-```text
-promises
-open loops
-trust and distance
-boundaries
-current needs
-```
-
----
-
-## Getting started
+## Getting Started
 
 ### Requirements
 
-```text
-Node >= 22
-DSH host
-optional: local embedding model / Playwright
-```
+| Dependency | Requirement |
+|---|---|
+| Node.js | >= 22 |
+| DSH | Host plugin environment |
+| Optional | Local embedding model (BGE) or online embedding; Playwright (UI acceptance) |
 
-Runtime dependencies:
+Runtime dependencies stay empty:
 
 ```json
 "dependencies": {}
 ```
 
-### As a DSH plugin
+### Install as a DSH plugin
 
-Add `sakura-memory` to `dsh.profile.bundles`, or:
+Add `sakura-memory` to `dsh.profile.bundles`, or start with a patch:
 
 ```bash
 dsh --profile <name> --patch ./cordis.patch.yml
 ```
 
+For a local linked install, make sure:
+
+- the package name in `package.json` is `sakura-memory`;
+- `node_modules/sakura-memory` points to the repository root;
+- after changing host code, fully quit and restart DSH; refreshing the page does not load new host code.
+
 ### Local checks
 
 ```bash
-npm run check
-npm run test:l1
-npm run ci
+npm run check      # syntax and file checks
+npm run test:l1    # L1 acceptance tests
+npm run ci         # full CI (docs, contract, inventory, and tests)
 ```
+
+Current baseline:
+
+```text
+353 files / pass 1488 / fail 0 / skip 10
+```
+
+`e2e-live` is skipped without a CDP page and `redteam-live` without real model credentials; skipped items do not count as passes.
 
 ### CLI self-check
 
@@ -248,161 +197,139 @@ node lib/cli.js selfcheck
 node lib/cli.js backup
 ```
 
-### Where to find it in DSH
+### Inside DSH
 
 ```text
 DSH → Mind Center
-  → character cards (quick create with a name and one line; use the guide for full setup)
-  → rooms
-  → relationships / mood / memory
-  → learning / channels / review
+  → Character Cards (quick create with a name and one line; use the guide for full setup)
+  → Rooms
+  → Relationships / Mood / Memory
+  → Learning / Channels / Review
   → Advanced → Plugins → Capability Center / Mental State
 ```
 
 ---
 
-## Papers and projects that informed this work
+## Data and Privacy
 
-The ideas here did not come out of nowhere. The following papers and projects shaped the design.
-The code does not reproduce them, and does not use their datasets or trained weights.
+Default data directory: `~/.dsh-mind/`
 
-### Persona, relationships, and state
+```text
+~/.dsh-mind/
+  mind.db                   L-Sem primary database
+  events.jsonl              active event segment (L-Self source of truth)
+  events.d/                 sealed event segments and sha256 manifest
+  cards/                    character cards and isolated per-card data
+  backups/                  backup and restore packages
+  payloads/                 externalized message payloads
+  migration-backups/        pre-migration cold backups
+```
 
-- **MindMem / _We Are What We Remember: Mental-State-Driven Memory for Long-Term Character Dialogue_**
-  Livo Team, arXiv:2611.16223
-  [paper](https://arxiv.org/abs/2611.16223) · [project](https://github.com/jiazhicheng7-ctrl/MindMem)
-  Influence: memory as mental states of the character, user, and relationship, not just a pile of facts; evaluation should look at use.
+- **Text separated from metadata**: event rows do not store message text; payloads live in the payload store and are decrypted and verified on demand.
+- **Delete vs. withdraw**: `delete`, `withdraw`, and `reauthorize` each have ledger records; restore replays tombstones.
+- **Verifiable backups**: the manifest records event sequence, commit watermark, ledger heads, file hashes, and freshness tier.
+- **Key isolation**: KEK and digest keys live outside the data directory and are never carried in backups.
+- **Repository hygiene**: API keys, BDUSS, tokens, real chat content, and character cards do not enter the repository.
 
-- **ToMAgent**
-  arXiv:2501.15355
-  [paper](https://arxiv.org/abs/2501.15355)
-  Influence: the other person has beliefs, desires, and intentions; do not answer only from the surface text.
-
-- **DualMem / RoleMemo**
-  arXiv:2605.25693
-  [paper](https://arxiv.org/abs/2605.25693)
-  Influence: keep facts separate from persona-conditioned interpretation; an inference is not a fact.
-
-- **PsyProbe**
-  Influence: user state and information gaps. Used for companionship here, not diagnosis.
-
-### Long-term memory, retrieval, and compression
-
-- **MemGPT: Towards LLMs as Operating Systems**
-  arXiv:2310.08560
-  [paper](https://arxiv.org/abs/2310.08560)
-  Influence: tiered memory and working sets.
-
-- **Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory**
-  arXiv:2504.19413
-  [paper](https://arxiv.org/abs/2504.19413)
-  Influence: extraction, consolidation, deduplication, and relations.
-
-- **A-MEM: Agentic Memory for LLM Agents**
-  arXiv:2502.12110
-  [paper](https://arxiv.org/abs/2502.12110)
-  Influence: memories can be linked, and new memories can change how older ones are understood.
-
-- **SimpleMem**
-  arXiv:2601.02553
-  [paper](https://arxiv.org/abs/2601.02553)
-  Influence: compression and intent-aware retrieval.
-
-- **MemGuide**
-  AAAI 2026
-  [paper](https://dl.acm.org/doi/abs/10.1609/aaai.v40i36.40313)
-  Influence: align with intent before filling in missing information.
-
-- **MapDia**
-  arXiv:2503.05150
-  [paper](https://arxiv.org/abs/2503.05150)
-  Influence: when to bring an old topic back.
-
-- **Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection**
-  arXiv:2310.11511
-  [paper](https://arxiv.org/abs/2310.11511)
-  Influence: check the evidence after retrieval; do not trust a hit just because it was retrieved.
-
-### Evaluation and benchmarks
-
-- **MemUse**
-  arXiv:2608.24189
-  [paper](https://arxiv.org/abs/2608.24189)
-  Influence: memory is not only about answering questions; it has to work in natural dialogue.
-
-- **LoCoMo-Plus**
-  arXiv:2602.10715
-  [paper](https://arxiv.org/abs/2602.10715)
-  Influence: implicit constraints and cue-triggered recall.
-
-- **MADial-Bench**
-  NAACL 2025
-  [paper](https://aclanthology.org/2025.naacl-long.499.pdf)
-  Influence: emotional support, closeness, and memory injection.
-
-- **StratMem-Bench**
-  arXiv:2604.26243
-  [paper](https://arxiv.org/abs/2604.26243)
-  Influence: required, supportive, and irrelevant memories should not be treated the same.
-
-- **EverMemBench**
-  arXiv:2602.01313
-  [paper](https://arxiv.org/abs/2602.01313)
-  Influence: long-term memory in multi-person chat.
+See [Memory Discipline](docs/记忆纪律.md), [Threat Model](docs/威胁模型.md), and the [Usage Guide](docs/使用手册.md) for details.
 
 ---
 
-## What works, and what does not
+## Status and Boundaries
 
 ### Available now
 
-```text
-character cards
-long-term memory
-relationships and mood
-promises / repair / open loops
-multi-card rooms
-channel settings and review
-capability center
-single- and multi-turn SMR
-```
+- Character cards: create, guide, templates, edit, bind, import/export;
+- Long-term memory: raw archive, fact/preference/event extraction, recall, consolidation, relations, delete propagation;
+- Relationships and mood: relationship stages, promises, repair, open loops, mood and state projections;
+- Persona and self-change: stable prefix injection, persona rules, self-proposal and approval;
+- Proactive presence: schedule and quotas, consent ask, emergency stop, automatic host loop;
+- Multi-card rooms and channel adapters: addressing, yielding, public/private, channel review;
+- Reliability and security: backup/restore, L0/L1/L2 freshness, event segment verification, self-check and diagnostics.
+
+### Engineering acceptance
+
+These are local engineering acceptance results, not public leaderboard scores or a substitute for human blind testing:
+
+| Check | Result | Note |
+|---|---|---|
+| Single-turn SMR scenarios | 20 / 20 | Selection-level: right state selected, sources traceable, budget respected |
+| Multi-turn SMR scenarios | 5 / 5 | 5 two-turn scenarios |
+| Full CI | 353 files, pass 1488 / fail 0 / skip 10 | Environment-gated items skipped separately |
 
 ### Not yet
 
-```text
-standalone app
-public benchmark leader
-completed human blind test
-real L2 deployment
-fully automatic integration for every channel
-```
+- Standalone desktop or mobile app (currently a DSH plugin);
+- Public benchmark ranking and human blind tests;
+- Live L2 coordination service deployment;
+- Live account integration for every channel out of the box.
 
-### External requirements
+### External inputs needed
 
 ```text
-QQ group authorization
-official QQ Bot credentials
-real Douyin account
+QQ group message authorization
+Official QQ Bot AppID / AppSecret
+Real Douyin account
 Tieba BDUSS
-real channel peers
+Live channel peers and credentials
+Human blind-test ratings
 ```
+
+---
+
+## References and Acknowledgements
+
+The following papers and projects informed this design. The code does not reproduce them and does not use their datasets or trained weights.
+
+### Persona, relationships, and state
+
+| Work | Influence |
+|---|---|
+| [MindMem / We Are What We Remember](https://arxiv.org/abs/2611.16223) · [project](https://github.com/jiazhicheng7-ctrl/MindMem) | Memory as mental states of the character, user, and relationship, not a pile of facts |
+| [ToMAgent](https://arxiv.org/abs/2501.15355) | The other person has beliefs, desires, and intentions; do not answer only from surface text |
+| [DualMem / RoleMemo](https://arxiv.org/abs/2605.25693) | Separate facts from persona-conditioned interpretation; inference is not fact |
+| PsyProbe | User state and information gaps; used for companionship, not diagnosis |
+
+### Long-term memory, retrieval, and compression
+
+| Work | Influence |
+|---|---|
+| [MemGPT](https://arxiv.org/abs/2310.08560) | Tiered memory and working sets |
+| [Mem0](https://arxiv.org/abs/2504.19413) | Extraction, consolidation, deduplication, and relations |
+| [A-MEM](https://arxiv.org/abs/2502.12110) | Linked memories; new memories change how old ones are understood |
+| [SimpleMem](https://arxiv.org/abs/2601.02553) | Compression and intent-aware retrieval |
+| [MemGuide](https://dl.acm.org/doi/abs/10.1609/aaai.v40i36.40313) | Align with intent before filling missing information |
+| [MapDia](https://arxiv.org/abs/2503.05150) | When to bring an old topic back |
+| [Self-RAG](https://arxiv.org/abs/2310.11511) | Check evidence after retrieval; a hit is not proof |
+
+### Evaluation and benchmarks
+
+| Work | Influence |
+|---|---|
+| [MemUse](https://arxiv.org/abs/2608.24189) | Memory must work in natural dialogue, not just answer questions |
+| [LoCoMo-Plus](https://arxiv.org/abs/2602.10715) | Implicit constraints and cue-triggered recall |
+| [MADial-Bench](https://aclanthology.org/2025.naacl-long.499.pdf) | Emotional support, closeness, and memory injection |
+| [StratMem-Bench](https://arxiv.org/abs/2604.26243) | Distinguish required, supportive, and irrelevant memories |
+| [EverMemBench](https://arxiv.org/abs/2602.01313) | Long-term memory in multi-person chat |
 
 ---
 
 ## Docs
 
-- [Usage guide (Chinese)](docs/使用手册.md)
-- [Design v4.0 (Chinese)](docs/心智系统-总体设计-v4.0.md)
-- [Handover (Chinese)](docs/交接.md)
-- [Channels (Chinese)](docs/频道.md)
-- [Context policy (Chinese)](docs/上下文策略.md)
-- [Memory discipline (Chinese)](docs/记忆纪律.md)
-- [Threat model (Chinese)](docs/威胁模型.md)
-- [Test plan (Chinese)](docs/测试计划.md)
-- [TODO (Chinese)](docs/待办.md)
+| Document | Contents |
+|---|---|
+| [Usage Guide (Chinese)](docs/使用手册.md) | Install, entry points, features, troubleshooting |
+| [Design v4.0 (Chinese)](docs/心智系统-总体设计-v4.0.md) | Layered architecture, state machines, acceptance spec |
+| [Handover (Chinese)](docs/交接.md) | Current state, code map, first-hour checklist |
+| [Memory Discipline (Chinese)](docs/记忆纪律.md) | Memory protection, review, and forgetting |
+| [Context Policy (Chinese)](docs/上下文策略.md) | Recall, compression, and natural chat |
+| [Threat Model (Chinese)](docs/威胁模型.md) | Local security boundaries and trust assumptions |
+| [Channels (Chinese)](docs/频道.md) | Channel adapters and integration boundaries |
+| [Test Plan (Chinese)](docs/测试计划.md) | Test layers, baseline, and what cannot be automated |
+| [TODO (Chinese)](docs/待办.md) | Current TODOs and external dependencies |
 
 ---
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT © 风中幻铃. See [LICENSE](LICENSE).
