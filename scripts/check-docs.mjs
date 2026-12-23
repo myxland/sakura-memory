@@ -95,15 +95,15 @@ eq('D-13', '§7.1 每日 / 每周额度 2 / 10', [C.PRESENCE.dailyDefault, C.PRE
   rows.push({ id: 'D-18', doc: '附录 E.1 十种基础事件类型都在', actual: missing.length ? `缺 ${missing.join(',')}` : `${C.EVENT_TYPES.length} 种`, expected: '十种齐全', ok: missing.length === 0 })
 }
 
-// ── 方法面（附录 A：14 内部 + 4 契约 = 18；当前有意扩展到 21）──
+// ── 方法面（附录 A：14 内部 + 4 契约 = 18；当前实现扩展到 23）──
 {
   const { __methods } = await import('../lib/api.js')
   const count = __methods.length
-  // 文档已在第七轮更新为 21（§13.1 与附录 A），对账直接按 21 卡
-  const allowed = [21]
+  // 文档已更新为 23（§13.1 与附录 A：新增 self.propose / self.commit）
+  const allowed = [23]
   rows.push({
     id: 'D-19',
-    doc: '§13.1 / 附录 A 方法数 21（第七轮更新）',
+    doc: '§13.1 / 附录 A 方法数 23（含 self.propose / self.commit）',
     actual: count,
     expected: allowed.join(' 或 '),
     ok: allowed.includes(count),
