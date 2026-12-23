@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMind } from '../../lib/api.js'
-import { recordMemoryFeedback, listMemoryFeedback, memoryQualityReport } from '../../lib/sem/quality.js'
+import { recordMemoryFeedback, listMemoryFeedback, memoryQualityReport, generateMemoryRepairs, listMemoryRepairs, applyMemoryRepair, runMemoryRepairCycle, getMemoryRepairPolicy, setMemoryRepairPolicy } from '../../lib/sem/quality.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -112,6 +112,62 @@ await check('MQ-3', '体检与反馈不泄漏记忆正文；负反馈计入问�
     assert(!text.includes(secret), '报告/反馈列表不应包含正文')
     assert(!text.includes('ZEBRA-9173'), '独特正文片段不应出现')
     return `score ${before.score}→${after.score}，无正文泄漏`
+  } finally { e.cleanup() }
+})
+
+await check('MQ-4', '负反馈生成修复候选；归档/删除需正确确认并走生命周期', async () => {
+  const e = fresh('4')
+  try {
+    const m1 = addMemory(e.mind, '会被归档的错误记忆')
+    const m2 = addMemory(e.mind, '会被删除的记忆')
+    const m3 = addMemory(e.mind, '有用的记忆')
+    recordMemoryFeedback(e.mind.db, { memoryId: m1, signal: 'wrong', note: '记错了' })
+    recordMemoryFeedback(e.mind.db, { memoryId: m2, signal: 'should_forget', note: '用户要求' })
+    recordMemoryFeedback(e.mind.db, { memoryId: m3, signal: 'useful' })
+    const gen = generateMemoryRepairs(e.mind.db, { nowMs: 1_700_000_060_000 })
+    assert(gen.ok && gen.created === 2, JSON.stringify(gen))
+    const gen2 = generateMemoryRepairs(e.mind.db, { nowMs: 1_700_000_060_100 })
+    eq(gen2.created, 0, '同一反馈不重复生成')
+    const pending = listMemoryRepairs(e.mind.db, { status: 'pending' })
+    eq(pending.length, 2, '两条待处理')
+    assert(pending.every((x) => x.action === 'archive'), '默认动作归档')
+    const r1 = applyMemoryRepair(e.mind.db, { id: pending.find((x) => x.memoryId === m1).id, action: 'archive', dataDir: e.mind.dataDir, nowMs: 1_700_000_061_000 })
+    assert(r1.ok && r1.status === 'applied', JSON.stringify(r1))
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(m1).lifecycle, 'archived', 'm1 已归档')
+    const r1b = applyMemoryRepair(e.mind.db, { id: pending.find((x) => x.memoryId === m1).id, action: 'archive', dataDir: e.mind.dataDir })
+    eq(r1b.ok, false, '已应用不可重复应用')
+    const rep2 = pending.find((x) => x.memoryId === m2)
+    const noConfirm = applyMemoryRepair(e.mind.db, { id: rep2.id, action: 'delete', dataDir: e.mind.dataDir })
+    eq(noConfirm.ok, false, '删除需显式确认')
+    eq(noConfirm.reason, 'confirm_delete_required', '确认原因')
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(m2).lifecycle, 'active', '未确认不改状态')
+    const del = applyMemoryRepair(e.mind.db, { id: rep2.id, action: 'delete', dataDir: e.mind.dataDir, confirmDelete: true, nowMs: 1_700_000_062_000 })
+    assert(del.ok && del.status === 'applied' && del.action === 'delete', JSON.stringify(del))
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(m2).lifecycle, 'deleted', 'm2 已删除')
+    eq(listMemoryRepairs(e.mind.db, { memoryId: m3 }).length, 0, '有用反馈不生成修复')
+    return '生成/幂等/归档/确认删除正常'
+  } finally { e.cleanup() }
+})
+
+await check('MQ-5', '周期修复：默认待审，开启 autoArchive 后自动归档且不物理删除', async () => {
+  const e = fresh('5')
+  try {
+    const id = addMemory(e.mind, '用户说不要再提的事')
+    recordMemoryFeedback(e.mind.db, { memoryId: id, signal: 'should_forget', note: '别再提' })
+    eq(getMemoryRepairPolicy(e.mind.db).autoArchive, false, '默认不自动归档')
+    const r1 = runMemoryRepairCycle(e.mind.db, { dataDir: e.mind.dataDir, nowMs: 1_700_000_070_000 })
+    assert(r1.ok && r1.generated === 1 && r1.applied === 0 && r1.remaining === 1, JSON.stringify(r1))
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(id).lifecycle, 'active', '默认不改')
+    const set = setMemoryRepairPolicy(e.mind.db, { autoArchive: true, maxPerRun: 3 })
+    assert(set.ok && set.policy.autoArchive === true, JSON.stringify(set))
+    const r2 = runMemoryRepairCycle(e.mind.db, { dataDir: e.mind.dataDir, nowMs: 1_700_000_071_000 })
+    assert(r2.ok && r2.applied === 1 && r2.remaining === 0, JSON.stringify(r2))
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(id).lifecycle, 'archived', '自动归档')
+    const r3 = runMemoryRepairCycle(e.mind.db, { dataDir: e.mind.dataDir, nowMs: 1_700_000_072_000 })
+    assert(r3.generated === 0 && r3.applied === 0, '重复周期幂等')
+    const bad = setMemoryRepairPolicy(e.mind.db, { autoArchive: 'yes' })
+    eq(bad.ok, false, '非法策略拒绝')
+    return '待审 → 自动归档 → 幂等正常'
   } finally { e.cleanup() }
 })
 

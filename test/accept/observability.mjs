@@ -114,6 +114,8 @@ await check('OB-2', '诊断 metrics/timers/jobs 可读，插件调度器启动�
     const tm = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'timers' })
     assert(tm.ok && tm.jobs && tm.jobs.handlers.includes('sync.drain'), JSON.stringify(tm.jobs?.handlers))
     assert(tm.jobs.handlers.includes('channel.drain'), `应登记 channel.drain：${JSON.stringify(tm.jobs.handlers)}`)
+    assert(tm.jobs.handlers.includes('growth.review'), `应登记 growth.review：${JSON.stringify(tm.jobs.handlers)}`)
+    assert(tm.jobs.handlers.includes('memory.repair'), `应登记 memory.repair：${JSON.stringify(tm.jobs.handlers)}`)
     const j = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'jobs', limit: 20 })
     assert(j.ok && j.snapshot && Array.isArray(j.items), JSON.stringify(j).slice(0, 300))
     assert(j.items.some((x) => x.kind === 'channel.drain'), '应有 channel.drain 周期任务')
@@ -123,6 +125,9 @@ await check('OB-2', '诊断 metrics/timers/jobs 可读，插件调度器启动�
     assert(run.ok && Array.isArray(run.results), JSON.stringify(run).slice(0, 300))
     const j2 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'jobs', kind: 'diagnostic.echo', limit: 10 })
     assert(j2.items.some((x) => x.kind === 'diagnostic.echo' && x.status === 'failed'), '未注册任务应 failed')
+    const j3 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'jobs', limit: 20 })
+    assert(j3.items.some((x) => x.kind === 'growth.review'), '应已排期 growth.review')
+    assert(j3.items.some((x) => x.kind === 'memory.repair'), '应已排期 memory.repair')
     return `handlers=${tm.jobs.handlers.join(',')}`
   } finally { e.cleanup() }
 })
@@ -175,6 +180,43 @@ await check('OB-4', '诊断成长提案/候选/解释/审批提交/回滚形成�
     const hist2 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthHistory' })
     assert(hist2.items.some((x) => x.version === 2 && x.kind === 'rollback'), '历史包含回滚版本')
     return '提案→审批→提交→解释→回滚链路完整'
+  } finally { e.cleanup() }
+})
+
+await check('OB-5', '诊断自动成长策略/复盘与记忆修复闭环接线', async () => {
+  const e = await freshPlugin('5')
+  try {
+    const p0 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthPolicy' })
+    assert(p0.ok && p0.policy.autoLowRisk === false, JSON.stringify(p0))
+    const p = await postRoute(e.fake, '/api/dsh-mind/diagnostics', {
+      op: 'growthPropose',
+      change: { kind: 'trait', dim: 'warmth', delta: 2, reason: '更愿意回应' },
+      evidence: ['evt_1'],
+    })
+    assert(p.ok && p.risk === 'low', JSON.stringify(p))
+    const r0 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthReview' })
+    assert(r0.ok && r0.auto.selfChanges === 0, JSON.stringify(r0))
+    const ps = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthPolicySet', policy: { autoLowRisk: true } })
+    assert(ps.ok && ps.policy.autoLowRisk === true, JSON.stringify(ps))
+    const r1 = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthReview' })
+    assert(r1.ok && r1.auto.selfChanges === 1, JSON.stringify(r1))
+    const h = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthHistory' })
+    assert(h.ok && h.items.some((x) => x.version === 1 && x.kind === 'trait'), '自动提交进入版本历史')
+
+    const mem = e.mind.memory.remember({ text: '诊断修复目标', gist: '诊断修复', salience: 0.5, sensitivity: 'normal' })
+    assert(mem.ok, JSON.stringify(mem))
+    const fb = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'memoryFeedback', memoryId: mem.data.id, signal: 'wrong' })
+    assert(fb.ok, JSON.stringify(fb))
+    const gen = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'memoryRepairGenerate' })
+    assert(gen.ok && gen.created === 1, JSON.stringify(gen))
+    const list = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'memoryRepairList', status: 'pending' })
+    assert(list.ok && list.items.length === 1, JSON.stringify(list))
+    const rp = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'memoryRepairPolicySet', policy: { autoArchive: true } })
+    assert(rp.ok && rp.policy.autoArchive === true, JSON.stringify(rp))
+    const run = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'memoryRepairRun' })
+    assert(run.ok && run.applied === 1 && run.remaining === 0, JSON.stringify(run))
+    eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(mem.data.id).lifecycle, 'archived', '修复已归档')
+    return '策略→复盘自动提交；反馈→修复→归档接线正常'
   } finally { e.cleanup() }
 })
 

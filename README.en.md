@@ -55,7 +55,7 @@ So this project adds one more step: **remember first, judge next, and only then 
 ### Stable persona and boundaries
 
 - Character cards hold identity, voice, principles, boundaries, and relationship settings.
-- Supports persona constitution, values, traits, rules, and beliefs; changes go through the `self.propose` / `self.commit` approval flow, with unified growth candidates, risk screening, explanations, and version rollback.
+- Supports persona constitution, values, traits, rules, and beliefs; changes go through the `self.propose` / `self.commit` approval flow, with unified growth candidates, risk screening, explanations, version rollback, and periodic growth review whose automatic low/medium-risk policies are opt-in and never cover high-risk changes.
 - Prompting uses a **stable prefix + dynamic tail**: persona and rules stay stable while state and memory packs update per turn, instead of putting persona text in the middle of the system prompt.
 
 ### Relationships, mood, and daily life
@@ -83,7 +83,7 @@ So this project adds one more step: **remember first, judge next, and only then 
 - Delete, withdraw, and reauthorize are modeled separately; ledger tombstones prevent deleted content from returning during restore.
 - Backups include a unified manifest and cut points, with L0/L1/L2 freshness sources; an embedded L2 service can push ledger heads and orchestrate restore.
 - KEK and digest keys live outside the data directory, never enter backups, and are never committed;
-- Background jobs are scheduled through a persistent SQLite queue, so channel drain and L2 sync survive restarts; key operations expose in-process counters and timings, and memory quality reports return counts without memory text.
+- Background jobs are scheduled through a persistent SQLite queue, so channel drain, L2 sync, memory repair scans, and growth review survive restarts; key operations expose in-process counters and timings, and memory quality reports return counts without memory text; negative feedback feeds a reviewable repair queue where automatic archiving is off by default and physical deletion requires confirmation.
 
 ---
 
@@ -185,7 +185,7 @@ npm run ci         # full CI (docs, contract, inventory, and tests)
 Current baseline:
 
 ```text
-357 files / pass 1506 / fail 0 / skip 10
+357 files / pass 1511 / fail 0 / skip 10
 ```
 
 `e2e-live` is skipped without a CDP page and `redteam-live` without real model credentials; skipped items do not count as passes.
@@ -257,7 +257,7 @@ These are local engineering acceptance results, not public leaderboard scores or
 |---|---|---|
 | Single-turn SMR scenarios | 20 / 20 | Selection-level: right state selected, sources traceable, budget respected |
 | Multi-turn SMR scenarios | 5 / 5 | 5 two-turn scenarios |
-| Full CI | 357 files, pass 1506 / fail 0 / skip 10 | Environment-gated items skipped separately |
+| Full CI | 357 files, pass 1511 / fail 0 / skip 10 | Environment-gated items skipped separately |
 
 ### Not yet
 

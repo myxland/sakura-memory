@@ -13,7 +13,7 @@ import { listBeliefs } from '../../lib/persona/beliefs.js'
 import { listValues } from '../../lib/self/values.js'
 import { loadRules } from '../../lib/persona/claims.js'
 import { ensureLearnTables } from '../../lib/learn/autonomous.js'
-import { proposeGrowth, listGrowthCandidates, explainGrowth, growthHistory, rollbackGrowth } from '../../lib/persona/growth.js'
+import { proposeGrowth, listGrowthCandidates, explainGrowth, growthHistory, rollbackGrowth, getGrowthPolicy, setGrowthPolicy, reviewGrowth, lastGrowthReview } from '../../lib/persona/growth.js'
 
 const rows = []
 async function check(id, name, fn) {
@@ -218,6 +218,92 @@ await check('GR-5', '回滚价值/看法/宪法/规矩并保持单一真源一�
     assert(!loadRules(db).some((r) => r.text === '不替用户做决定'), '规矩已撤销')
     assert(listChanges(db, { limit: 20 }).length >= 4, '提案历史保留')
     return '价值/看法/宪法/规矩回滚正常'
+  } finally { e.cleanup() }
+})
+
+await check('GR-6', '成长复盘：默认只转换候选；显式开启后低风险自动提交并可回滚', async () => {
+  const e = fresh('6')
+  try {
+    const db = e.mind.db
+    eq(getGrowthPolicy(db).autoLowRisk, false, '默认不自动')
+    eq(getGrowthPolicy(db).autoMediumRisk, false, '默认不自动中等')
+    setMeta(db, 'trait.candidates.v1', JSON.stringify([
+      { id: 'tc_review', dim: 'warmth', delta: 2, reason: '连续几天主动关心', evidence: ['evt_1'], status: 'pending', at: new Date(1_700_000_040_000).toISOString() },
+    ]))
+    const before = db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value
+    const r1 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_041_000 })
+    assert(r1.ok, JSON.stringify(r1))
+    eq(r1.generated.traitProposals, 1, '生成一条自我变更提案')
+    eq(r1.auto.selfChanges, 0, '默认不自动提交')
+    eq(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value, before, '默认不改特质')
+    const linked = JSON.parse(db.prepare("SELECT v FROM meta WHERE k='trait.candidates.v1'").get().v)[0]
+    eq(linked.status, 'linked', '候选已关联')
+    assert(linked.proposalId, '记录提案 id')
+    const pendingItem = listChanges(db, { status: 'pending', limit: 20 }).find((x) => x.id === linked.proposalId)
+    assert(pendingItem, '提案待人工审批')
+    const last = lastGrowthReview(db)
+    assert(last && last.auto.selfChanges === 0, '复盘摘要可读')
+
+    const set = setGrowthPolicy(db, { autoLowRisk: true, maxAutoPerRun: 2 })
+    assert(set.ok && set.policy.autoLowRisk, JSON.stringify(set))
+    const r2 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_042_000 })
+    assert(r2.ok, JSON.stringify(r2))
+    eq(r2.auto.selfChanges, 1, '低风险自动提交一条')
+    eq(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value, before + 2, '特质已小步变化')
+    const committed = listChanges(db, { limit: 20 }).find((x) => x.id === linked.proposalId)
+    eq(committed.status, 'committed', '提案已提交')
+    const ex = explainGrowth(db, linked.proposalId)
+    assert(ex.canRollback === true, '自动提交仍可回滚')
+    const rb = rollbackGrowth(db, { proposalId: linked.proposalId, actor: 'user', reason: '自动成长回滚', nowMs: 1_700_000_043_000 })
+    assert(rb.ok, JSON.stringify(rb))
+    eq(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value, before, '回滚恢复')
+    return '默认生成候选；autoLowRisk 自动提交；可回滚'
+  } finally { e.cleanup() }
+})
+
+await check('GR-7', '成长复盘：高风险永不自动、中等需显式开关、学习采纳受置信度门限约束', async () => {
+  const e = fresh('7')
+  try {
+    const db = e.mind.db
+    setGrowthPolicy(db, { autoLowRisk: true, autoMediumRisk: false, maxAutoPerRun: 5 })
+    const c = proposeGrowth(db, {
+      change: { kind: 'constitution', body: '自动测试宪法' },
+      evidence: ['e1', 'e2'],
+      nowMs: 1_700_000_050_000,
+    })
+    assert(c.ok && c.risk === 'high', JSON.stringify(c))
+    const m = proposeGrowth(db, {
+      change: { kind: 'value', value: '耐心', weight: 0.6 },
+      evidence: ['e3'],
+      nowMs: 1_700_000_050_100,
+    })
+    assert(m.ok && m.risk === 'medium', JSON.stringify(m))
+    const r1 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_050_200 })
+    assert(r1.auto.selfChanges === 0, '高/中风险在对应开关关闭时不自动')
+    eq(listChanges(db, { status: 'pending', limit: 20 }).length, 2, '均待审批')
+
+    setGrowthPolicy(db, { autoMediumRisk: true })
+    const r2 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_050_300 })
+    assert(r2.auto.selfChanges === 1, '开启后仅中等风险自动')
+    eq(listChanges(db, { status: 'pending', limit: 20 }).some((x) => x.id === c.item.id), true, '高风险仍待审批')
+
+    ensureLearnTables(db)
+    db.prepare('INSERT INTO learn_candidates(id, article_id, kind, topic, confidence, status, created_at) VALUES(?,?,?,?,?,?,?)').run(
+      'lc_hi', 'art_hi', 'interest', '天文', 0.9, 'pending', new Date(1_700_000_051_000).toISOString(),
+    )
+    db.prepare('INSERT INTO learn_candidates(id, article_id, kind, topic, confidence, status, created_at) VALUES(?,?,?,?,?,?,?)').run(
+      'lc_lo', 'art_lo', 'interest', '冷门', 0.4, 'pending', new Date(1_700_000_051_100).toISOString(),
+    )
+    const r3 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_051_200 })
+    eq(r3.auto.learn, 0, 'autoLearn 默认关闭')
+    setGrowthPolicy(db, { autoLearn: true, autoLearnMinConfidence: 0.75 })
+    const r4 = reviewGrowth(db, { actor: 'system', nowMs: 1_700_000_051_300 })
+    eq(r4.auto.learn, 1, '仅高置信学习候选自动采纳')
+    eq(db.prepare("SELECT status FROM learn_candidates WHERE id='lc_hi'").get().status, 'promoted', '高置信已采纳')
+    eq(db.prepare("SELECT status FROM learn_candidates WHERE id='lc_lo'").get().status, 'pending', '低置信保留待审')
+    const bad = setGrowthPolicy(db, { autoLowRisk: 'yes' })
+    eq(bad.ok, false, '非法策略拒绝')
+    return '高风险不自动；中等需开关；学习按置信度门限'
   } finally { e.cleanup() }
 })
 
