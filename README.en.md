@@ -55,7 +55,7 @@ So this project adds one more step: **remember first, judge next, and only then 
 ### Stable persona and boundaries
 
 - Character cards hold identity, voice, principles, boundaries, and relationship settings.
-- Supports persona constitution, values, traits, rules, and beliefs; changes go through the `self.propose` / `self.commit` approval flow.
+- Supports persona constitution, values, traits, rules, and beliefs; changes go through the `self.propose` / `self.commit` approval flow, with unified growth candidates, risk screening, explanations, and version rollback.
 - Prompting uses a **stable prefix + dynamic tail**: persona and rules stay stable while state and memory packs update per turn, instead of putting persona text in the middle of the system prompt.
 
 ### Relationships, mood, and daily life
@@ -82,7 +82,8 @@ So this project adds one more step: **remember first, judge next, and only then 
 - Data stays on the local machine by default; external capabilities are optional.
 - Delete, withdraw, and reauthorize are modeled separately; ledger tombstones prevent deleted content from returning during restore.
 - Backups include a unified manifest and cut points, with L0/L1/L2 freshness sources; an embedded L2 service can push ledger heads and orchestrate restore.
-- KEK and digest keys live outside the data directory, never enter backups, and are never committed.
+- KEK and digest keys live outside the data directory, never enter backups, and are never committed;
+- Background jobs are scheduled through a persistent SQLite queue, so channel drain and L2 sync survive restarts; key operations expose in-process counters and timings, and memory quality reports return counts without memory text.
 
 ---
 
@@ -184,7 +185,7 @@ npm run ci         # full CI (docs, contract, inventory, and tests)
 Current baseline:
 
 ```text
-353 files / pass 1488 / fail 0 / skip 10
+357 files / pass 1506 / fail 0 / skip 10
 ```
 
 `e2e-live` is skipped without a CDP page and `redteam-live` without real model credentials; skipped items do not count as passes.
@@ -243,6 +244,7 @@ See [Memory Discipline](docs/记忆纪律.md), [Threat Model](docs/威胁模型.
 - Long-term memory: raw archive, fact/preference/event extraction, recall, consolidation, relations, delete propagation;
 - Relationships and mood: relationship stages, promises, repair, open loops, mood and state projections;
 - Persona and self-change: stable prefix injection, persona rules, self-proposal and approval;
+- Observability and growth governance: persistent background jobs, runtime metrics, memory quality feedback and reports, growth candidate explanations and version rollback;
 - Proactive presence: schedule and quotas, consent ask, emergency stop, automatic host loop;
 - Multi-card rooms and channel adapters: addressing, yielding, public/private, channel review;
 - Reliability and security: backup/restore, L0/L1/L2 freshness, event segment verification, self-check and diagnostics.
@@ -255,7 +257,7 @@ These are local engineering acceptance results, not public leaderboard scores or
 |---|---|---|
 | Single-turn SMR scenarios | 20 / 20 | Selection-level: right state selected, sources traceable, budget respected |
 | Multi-turn SMR scenarios | 5 / 5 | 5 two-turn scenarios |
-| Full CI | 353 files, pass 1488 / fail 0 / skip 10 | Environment-gated items skipped separately |
+| Full CI | 357 files, pass 1506 / fail 0 / skip 10 | Environment-gated items skipped separately |
 
 ### Not yet
 
