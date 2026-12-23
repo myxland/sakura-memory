@@ -393,7 +393,7 @@ real channel peers
 
 - [Usage guide (Chinese)](docs/使用手册.md)
 - [Design v4.0 (Chinese)](docs/心智系统-总体设计-v4.0.md)
-- [Mental-state plan (Chinese)](docs/心智状态与记忆选择-实施计划.md)
+- [Handover (Chinese)](docs/交接.md)
 - [Channels (Chinese)](docs/频道.md)
 - [Context policy (Chinese)](docs/上下文策略.md)
 - [Memory discipline (Chinese)](docs/记忆纪律.md)

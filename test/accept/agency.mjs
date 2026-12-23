@@ -77,10 +77,10 @@ await check('GOAL-1', '短期目标：加、列、完成', async () => {
 await check('GOAL-2', '目标进注入；过期的要承认', async () => {
   const e = env()
   addGoal(e.db, { text: '这周学会做松饼', dueAt: new Date(T0 + 30 * 86400000).toISOString(), nowMs: T0 })
-  let inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗' })
+  let inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗', context: { nowMs: T0 } })
   assert((String(inj.tail) + String(inj.state)).includes('【她想做的】'), '进行中')
   addGoal(e.db, { text: '周一给他带书', dueAt: new Date(T0 - 86400000).toISOString(), nowMs: T0 + 1000 })
-  inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗' })
+  inj = buildInjection(e.mind, { identity: { name: '她' }, query: '在吗', context: { nowMs: T0 } })
   assert((String(inj.tail) + String(inj.state)).includes('没做到要承认'), '过期承认')
   e.cleanup()
   return '注入'
