@@ -171,6 +171,49 @@ await check('MQ-5', '周期修复：默认待审，开启 autoArchive 后自动�
   } finally { e.cleanup() }
 })
 
+await check('MQ-6', '修复扫描不被陈旧反馈饿死；终态记忆不卡 pending；策略变更校验并审计', async () => {
+  const e = fresh('6')
+  try {
+    const db = e.mind.db
+    const old = addMemory(e.mind, '早已归档的旧记忆')
+    recordMemoryFeedback(db, { memoryId: old, signal: 'wrong', nowMs: 1_700_000_090_000 })
+    db.prepare("UPDATE memories SET lifecycle = 'archived' WHERE id = ?").run(old)
+    const freshId = addMemory(e.mind, '新的错误记忆')
+    recordMemoryFeedback(db, { memoryId: freshId, signal: 'wrong', nowMs: 1_700_000_090_100 })
+    const gen = generateMemoryRepairs(db, { nowMs: 1_700_000_091_000 })
+    assert(gen.ok && gen.created === 1, JSON.stringify(gen))
+    eq(gen.scanned, 1, '只扫描仍可修复的记忆')
+    const pending = listMemoryRepairs(db, { status: 'pending', limit: 10, oldestFirst: true })
+    eq(pending.length, 1, '新反馈不被旧反馈饿死')
+    eq(pending[0].memoryId, freshId, '修复指向新记忆')
+
+    db.prepare("UPDATE memories SET lifecycle = 'archived' WHERE id = ?").run(freshId)
+    const noop = applyMemoryRepair(db, { id: pending[0].id, action: 'archive', dataDir: e.mind.dataDir, nowMs: 1_700_000_091_100 })
+    assert(noop.ok && noop.status === 'applied' && noop.result?.noop === true, JSON.stringify(noop))
+    eq(listMemoryRepairs(db, { status: 'pending' }).length, 0, '终态不再挂起')
+
+    const gone = addMemory(e.mind, '即将消失的记忆')
+    recordMemoryFeedback(db, { memoryId: gone, signal: 'wrong', nowMs: 1_700_000_092_000 })
+    generateMemoryRepairs(db, { nowMs: 1_700_000_092_100 })
+    const goneRepair = listMemoryRepairs(db, { status: 'pending', memoryId: gone })[0]
+    db.prepare("DELETE FROM memory_fts WHERE memory_id = ?").run(gone)
+    db.prepare("DELETE FROM memories WHERE id = ?").run(gone)
+    const dismissed = applyMemoryRepair(db, { id: goneRepair.id, action: 'archive', dataDir: e.mind.dataDir, nowMs: 1_700_000_092_200 })
+    assert(dismissed.ok && dismissed.status === 'dismissed' && dismissed.result?.noop === true, JSON.stringify(dismissed))
+
+    const bad = setMemoryRepairPolicy(db, { autoArchive: 'yes' })
+    eq(bad.ok, false, '非法策略拒绝')
+    const unk = setMemoryRepairPolicy(db, { maxPerRunTypo: 2 })
+    eq(unk.ok, false, '未知策略键拒绝')
+    assert(String(unk.reason).includes('unknown_key'), unk.reason)
+    const set = setMemoryRepairPolicy(db, { autoArchive: true, actor: 'tester' })
+    assert(set.ok, JSON.stringify(set))
+    const audit = db.prepare("SELECT * FROM audit_logs WHERE action = 'memory_repair_policy_set' ORDER BY at DESC LIMIT 1").get()
+    assert(audit && audit.actor === 'tester', '策略变更审计')
+    return '过滤陈旧反馈；终态 noop/关闭；策略校验与审计正常'
+  } finally { e.cleanup() }
+})
+
 const failed = rows.filter((r) => r.status === 'fail')
 console.log('# 记忆质量反馈与体检验收（MQ 系列）')
 console.log('')

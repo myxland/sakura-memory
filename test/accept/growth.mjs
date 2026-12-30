@@ -12,7 +12,8 @@ import { approveChange, commitChange, listChanges } from '../../lib/persona/self
 import { listBeliefs } from '../../lib/persona/beliefs.js'
 import { listValues } from '../../lib/self/values.js'
 import { loadRules } from '../../lib/persona/claims.js'
-import { ensureLearnTables } from '../../lib/learn/autonomous.js'
+import { ensureLearnTables, nudgeTraitsForLearning } from '../../lib/learn/autonomous.js'
+import { autoDriftOnInput } from '../../lib/persona/drift.js'
 import { proposeGrowth, listGrowthCandidates, explainGrowth, growthHistory, rollbackGrowth, getGrowthPolicy, setGrowthPolicy, reviewGrowth, lastGrowthReview } from '../../lib/persona/growth.js'
 
 const rows = []
@@ -304,6 +305,45 @@ await check('GR-7', '成长复盘：高风险永不自动、中等需显式开�
     const bad = setGrowthPolicy(db, { autoLowRisk: 'yes' })
     eq(bad.ok, false, '非法策略拒绝')
     return '高风险不自动；中等需开关；学习按置信度门限'
+  } finally { e.cleanup() }
+})
+
+await check('GR-8', '自动微漂移纳入成长策略与版本审计：可关闭、记版本、可回滚', async () => {
+  const e = fresh('8')
+  try {
+    const db = e.mind.db
+    const base = db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value
+    eq(getGrowthPolicy(db).autoMicroDrift, true, '默认开启自动微漂移')
+    const off = setGrowthPolicy(db, { autoMicroDrift: false, actor: 'test' })
+    assert(off.ok && off.policy.autoMicroDrift === false, JSON.stringify(off))
+    const blocked = autoDriftOnInput(db, { text: '谢谢你，你真温柔', nowMs: 1_700_000_080_000 })
+    eq(blocked.ok, false, '关闭后不自动漂移')
+    eq(blocked.reason, 'micro_drift_disabled', '关闭原因')
+    eq(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value, base, '关闭时值不变')
+    const nBlocked = nudgeTraitsForLearning(db, { reason: '学到新兴趣', nowMs: 1_700_000_080_100, delta: 0.02 })
+    eq(nBlocked.ok, false, '学习微调同样受策略门控')
+    eq(nBlocked.reason, 'micro_drift_disabled', '学习关闭原因')
+
+    setGrowthPolicy(db, { autoMicroDrift: true })
+    const drift = autoDriftOnInput(db, { text: '谢谢你，你真温柔', nowMs: 1_700_000_081_000 })
+    assert(drift.ok && drift.applied.length >= 1, JSON.stringify(drift))
+    eq(drift.applied[0].version, 1, '自动漂移写入版本 1')
+    assert(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value > base, 'warmth 小幅上升')
+    const hist = growthHistory(db)
+    assert(hist.ok && hist.items.some((x) => x.version === 1 && x.kind === 'trait' && x.rollbackSupported), JSON.stringify(hist.items))
+    const rb = rollbackGrowth(db, { version: 1, actor: 'user', reason: '撤销自动漂移', nowMs: 1_700_000_082_000 })
+    assert(rb.ok && rb.kind === 'trait', JSON.stringify(rb))
+    eq(db.prepare("SELECT value FROM traits WHERE dim='warmth'").get().value, base, '回滚恢复原值')
+
+    const beforeVersions = Number(db.prepare('SELECT COUNT(*) AS c FROM persona_versions').get().c)
+    const nudged = nudgeTraitsForLearning(db, { reason: '学到新兴趣', nowMs: 1_700_000_083_000, delta: 0.02 })
+    assert(nudged.ok && nudged.applied.some((x) => x.ok && Number.isInteger(x.version)), JSON.stringify(nudged))
+    assert(Number(db.prepare('SELECT COUNT(*) AS c FROM persona_versions').get().c) >= beforeVersions + 1, '学习微调写入版本历史')
+
+    const unknown = setGrowthPolicy(db, { autoLowRiskTypo: true })
+    eq(unknown.ok, false, '未知策略键拒绝')
+    assert(String(unknown.reason).includes('unknown_key'), unknown.reason)
+    return '关闭门控；自动漂移与学习微调写入版本；可回滚；未知键拒绝'
   } finally { e.cleanup() }
 })
 

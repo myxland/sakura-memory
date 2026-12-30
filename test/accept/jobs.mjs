@@ -11,6 +11,7 @@ import {
   recoverExpiredJobs,
   listJobs,
   jobStats,
+  pruneJobs,
   JOB_DEFAULTS,
 } from '../../lib/jobs/runner.js'
 
@@ -156,6 +157,31 @@ await check('JB-6', '未知 kind 直接 failed；取消未执行任务', async (
     eq(c2.ok, false, '不可重复取消')
     eq(jobStats(e.db, { nowMs: T }).counts.cancelled, 1, '取消计数')
     return '未知 kind 失败；pending 可取消'
+  } finally { e.cleanup() }
+})
+
+await check('JB-7', '终态任务按保留期与总量上限清理，不影响待执行任务', async () => {
+  const e = fresh()
+  try {
+    const runner = createJobRunner({ db: e.db, now: () => T, owner: 'test' })
+    runner.register('demo.prune', async () => ({ ok: true }))
+    runner.enqueue({ kind: 'demo.prune', dedupeKey: 'old', nowMs: T })
+    await runner.runDue({ nowMs: T })
+    const pending = runner.enqueue({ kind: 'demo.prune', dedupeKey: 'pending', runAt: T + 30 * 86400e3, nowMs: T })
+    assert(pending.ok, JSON.stringify(pending))
+    const p1 = pruneJobs(e.db, { nowMs: T + 8 * 86400e3, finishedMs: 7 * 86400e3, maxFinished: 100 })
+    eq(p1.deleted, 1, '过期 succeeded 被清理')
+    eq(listJobs(e.db, { status: 'pending' }).length, 1, 'pending 不清理')
+    for (let i = 0; i < 3; i += 1) {
+      runner.enqueue({ kind: 'demo.prune', dedupeKey: `new-${i}`, nowMs: T + 9 * 86400e3 + i })
+      await runner.runDue({ nowMs: T + 9 * 86400e3 + i })
+    }
+    const p2 = runner.prune({ nowMs: T + 9 * 86400e3 + 10, finishedMs: 30 * 86400e3, maxFinished: 1 })
+    assert(p2.ok, JSON.stringify(p2))
+    eq(p2.deleted, 2, '超过终态上限被清理')
+    eq(listJobs(e.db, { status: 'succeeded' }).length, 1, '保留最新一条')
+    eq(listJobs(e.db, { status: 'pending' }).length, 1, '待执行仍在')
+    return '保留期与上限清理正常'
   } finally { e.cleanup() }
 })
 

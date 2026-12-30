@@ -27,11 +27,13 @@ function makeCtx() {
   const services = {}
   const routes = new Map()
   const handlers = new Map()
-  services.connection = { fetch: { register: (def) => { routes.set(def.path, def); return () => {} } } }
+  const fake = { routeDisposed: 0 }
+  services.connection = { fetch: { register: (def) => { routes.set(def.path, def); return () => { routes.delete(def.path); fake.routeDisposed += 1 } } } }
   return {
     services,
     routes,
     handlers,
+    get routeDisposed() { return fake.routeDisposed },
     ctx: { get: (name) => services[name], on: (ev, fn) => { handlers.set(ev, fn); return () => handlers.delete(ev) }, effect: () => () => {}, set: () => {} },
   }
 }
@@ -217,6 +219,43 @@ await check('OB-5', '诊断自动成长策略/复盘与记忆修复闭环接线'
     assert(run.ok && run.applied === 1 && run.remaining === 0, JSON.stringify(run))
     eq(e.mind.db.prepare('SELECT lifecycle FROM memories WHERE id = ?').get(mem.data.id).lifecycle, 'archived', '修复已归档')
     return '策略→复盘自动提交；反馈→修复→归档接线正常'
+  } finally { e.cleanup() }
+})
+
+await check('OB-6', 'dispose 执行全部 disposers：反注册路由并停止任务，重复调用幂等', async () => {
+  const e = await freshPlugin('6')
+  try {
+    assert(e.fake.routes.size > 0, '路由已注册')
+    eq(e.mind.jobs.running, true, '任务运行中')
+    e.out()
+    eq(e.fake.routes.size, 0, 'dispose 后路由已反注册')
+    assert(e.fake.routeDisposed > 0, '路由 disposer 被调用')
+    eq(e.mind.jobs.running, false, 'dispose 后任务停止')
+    e.out()
+    eq(e.fake.routes.size, 0, '重复 dispose 幂等')
+    return `routes disposed=${e.fake.routeDisposed}`
+  } finally { e.cleanup() }
+})
+
+await check('OB-7', '多卡 mind 自动启动任务，诊断按 cardId 隔离', async () => {
+  const e = await freshPlugin('7')
+  try {
+    const cards = await postRoute(e.fake, '/api/dsh-mind/cards', { op: 'list' })
+    assert(cards.ok && Array.isArray(cards.cards) && cards.cards.length > 0, JSON.stringify(cards).slice(0, 300))
+    const cardId = cards.cards[0].id
+    const cj = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'jobs', cardId, limit: 20 })
+    assert(cj.ok && cj.snapshot && cj.snapshot.running === true, JSON.stringify(cj).slice(0, 300))
+    assert(cj.items.some((x) => x.kind === 'growth.review'), '卡片排期 growth.review')
+    assert(cj.items.some((x) => x.kind === 'memory.repair'), '卡片排期 memory.repair')
+    const cp = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthPolicy', cardId })
+    assert(cp.ok && cp.policy.autoMicroDrift === true && cp.policy.autoLowRisk === false, JSON.stringify(cp))
+    const set = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthPolicySet', cardId, policy: { autoMicroDrift: false } })
+    assert(set.ok && set.policy.autoMicroDrift === false, JSON.stringify(set))
+    const gp = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'growthPolicy' })
+    assert(gp.ok && gp.policy.autoMicroDrift === true, '卡片策略不影响全局')
+    const cardTimers = await postRoute(e.fake, '/api/dsh-mind/diagnostics', { op: 'timers', cardId })
+    assert(cardTimers.ok && cardTimers.jobs && cardTimers.jobs.owner && cardTimers.jobs.running === true, JSON.stringify(cardTimers).slice(0, 300))
+    return `card=${cardId} 独立启动并隔离诊断`
   } finally { e.cleanup() }
 })
 

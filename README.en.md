@@ -185,7 +185,7 @@ npm run ci         # full CI (docs, contract, inventory, and tests)
 Current baseline:
 
 ```text
-357 files / pass 1511 / fail 0 / skip 10
+357 files / pass 1516 / fail 0 / skip 10
 ```
 
 `e2e-live` is skipped without a CDP page and `redteam-live` without real model credentials; skipped items do not count as passes.
@@ -257,7 +257,7 @@ These are local engineering acceptance results, not public leaderboard scores or
 |---|---|---|
 | Single-turn SMR scenarios | 20 / 20 | Selection-level: right state selected, sources traceable, budget respected |
 | Multi-turn SMR scenarios | 5 / 5 | 5 two-turn scenarios |
-| Full CI | 357 files, pass 1511 / fail 0 / skip 10 | Environment-gated items skipped separately |
+| Full CI | 357 files, pass 1516 / fail 0 / skip 10 | Environment-gated items skipped separately |
 
 ### Not yet
 
@@ -302,7 +302,7 @@ The following papers and projects informed this design. The code does not reprod
 | [SimpleMem](https://arxiv.org/abs/2601.02553) | Compression and intent-aware retrieval |
 | [MemGuide](https://dl.acm.org/doi/abs/10.1609/aaai.v40i36.40313) | Align with intent before filling missing information |
 | [MapDia](https://arxiv.org/abs/2503.05150) | When to bring an old topic back |
-| [Self-RAG](https://arxiv.org/abs/2310.11511) | Check evidence after retrieval; a hit is not proof |
+| [Self-RAG](https://arxiv.org/abs/2310.11516) | Check evidence after retrieval; a hit is not proof |
 
 ### Evaluation and benchmarks
 
